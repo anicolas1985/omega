@@ -1,0 +1,45 @@
+# Omega como servicio: un solo contenedor con la web, el programador y las bases al día.
+#
+#   docker compose up -d                          levanta (o actualiza) Omega
+#   docker compose exec omega omega tokens        carga los tokens, una sola vez
+#   docker compose exec omega omega estado        versión, tokens, bases y últimas corridas
+#   docker compose logs -f                        lo que va haciendo
+#
+# La web queda en http://127.0.0.1:8080 de esta máquina.
+# La versión se elige con OMEGA_VERSION en el archivo .env que está al lado de este (ver omega.env.ejemplo).
+name: omega
+
+services:
+  omega:
+    image: ghcr.io/anicolas1985/omega:${OMEGA_VERSION:?Falta OMEGA_VERSION en el archivo .env}
+    command: ["servicio"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 4096
+    mem_limit: ${OMEGA_MEMORIA:-6g}
+    cpus: ${OMEGA_CPUS:-4}
+    stop_grace_period: 30s
+    ports:
+      - "127.0.0.1:${OMEGA_WEB_PUERTO:-8080}:8080"
+    volumes:
+      - omega-datos:/datos
+    environment:
+      OMEGA_DATOS: /datos
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/salud', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  omega-datos:

@@ -4,3 +4,4 @@ certs/*.crt
 certs/*.pem
 omega-datos/
 *.zip
+.env
