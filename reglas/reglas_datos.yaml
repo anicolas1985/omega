@@ -1,0 +1,77 @@
+# reglas_datos.yaml v0.6.0
+# Reglas propias de datos sensibles bancarios. Solo lo que NO cubren las otras herramientas
+# (Bearer, Checkov, Trivy ni los paquetes oficiales de Semgrep). Para agregar reglas, sumá bloques al final.
+rules:
+  - id: banco.pan-hardcodeado
+    languages: [generic]
+    severity: WARNING
+    message: "Posible número de tarjeta (PAN) escrito en el código. Si es dato de prueba, usar los números de prueba oficiales de la marca."
+    metadata: {category: data-security, cwe: "CWE-312"}
+    paths:
+      include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.json", "*.yaml", "*.yml", "*.properties", "*.sql"]
+    pattern-regex: '["''](4\d{15}|5[1-5]\d{14}|3[47]\d{13})["'']'
+
+  - id: banco.cbu-hardcodeado
+    languages: [generic]
+    severity: INFO
+    message: "Posible CBU (22 dígitos) escrito en el código o configuración."
+    metadata: {category: data-security, cwe: "CWE-312"}
+    paths:
+      include: ["*.java", "*.py", "*.js", "*.ts", "*.json", "*.yaml", "*.yml", "*.properties", "*.sql"]
+    pattern-regex: '["'']\d{22}["'']'
+
+  - id: banco.log-dato-sensible
+    languages: [generic]
+    severity: WARNING
+    message: "Posible log de dato sensible (CVV, tarjeta, clave, PIN, CUIT/CUIL/DNI, token). No registrar datos de autenticación ni identificatorios completos."
+    metadata: {category: data-security, cwe: "CWE-532"}
+    paths:
+      include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.kt", "*.swift"]
+    pattern-regex: '(?i)\b(log\w*\.\w+|logger\.\w+|logging\.\w+|print\w*|System\.out\.print\w*|console\.\w+|NSLog|Log\.[dviwe])\s*\(.*\b(cvv2?|cvc2?|card_?number|numero_?tarjeta|nro_?tarjeta|password|passwd|clave|pin|cuit|cuil|dni|nro_?documento|numero_?documento|token|authorization)\b'
+
+  - id: banco.log-request-completo
+    languages: [generic]
+    severity: WARNING
+    message: "Se registra el cuerpo completo de un request/response (puede incluir datos personales o credenciales). Registrar solo campos no sensibles."
+    metadata: {category: data-security, cwe: "CWE-532"}
+    paths:
+      include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.kt"]
+    pattern-regex: '(?i)\b(log\w*\.\w+|logger\.\w+|logging\.\w+|print\w*|console\.\w+)\s*\(.*\b(req(uest)?\.(body|getBody\w*)|res(ponse)?\.(body|getBody\w*)|requestBody|responseBody)\b'
+
+  - id: banco.token-en-url
+    languages: [generic]
+    severity: WARNING
+    message: "Credencial o token enviado en la URL (queda en logs, historial y proxies). Enviarlo en un header o en el cuerpo."
+    metadata: {category: data-security, cwe: "CWE-598"}
+    paths:
+      include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.kt", "*.swift", "*.properties", "*.yaml", "*.yml"]
+    pattern-regex: '(?i)["''][^"''\s]*[?&](token|access_token|api_?key|apikey|password|passwd|clave|secret)='
+
+  - id: banco.url-http-hardcodeada
+    languages: [generic]
+    severity: INFO
+    message: "URL http:// (sin cifrar) escrita en el código o configuración. Usar https://."
+    metadata: {category: data-security, cwe: "CWE-319"}
+    paths:
+      include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.kt", "*.swift", "*.properties", "*.yaml", "*.yml"]
+    pattern-either:
+      - pattern-regex: '["'']http://(?!localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.|www\.w3\.org|schemas\.|xmlns|maven\.apache\.org)[^"''\s]+["'']'
+      - pattern-regex: '(?m)^\s*[\w.\-]+\s*[:=]\s*http://(?!localhost|127\.0\.0\.1|0\.0\.0\.0|10\.|192\.168\.)\S+'
+
+  - id: banco.debug-activado
+    languages: [generic]
+    severity: WARNING
+    message: "Modo debug activado en la configuración. No debe llegar a producción."
+    metadata: {category: configuration, cwe: "CWE-489"}
+    paths:
+      include: ["*.properties", "*.yaml", "*.yml", "*.env", "*.ini", "*.cfg", "settings*.py", "config*.py"]
+    pattern-regex: '(?im)^\s*(debug|app\.debug)\s*[:=]\s*(true|1)\s*$'
+
+  - id: banco.cors-abierto
+    languages: [generic]
+    severity: WARNING
+    message: "CORS abierto a cualquier origen (*). Restringir a los orígenes necesarios."
+    metadata: {category: configuration, cwe: "CWE-942"}
+    paths:
+      include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.kt", "*.properties", "*.yaml", "*.yml", "*.conf"]
+    pattern-regex: '(?i)(Access-Control-Allow-Origin["'']?\s*[:,=]\s*["'']\*["'']|allowedOrigins\(\s*["'']\*["'']|allowed[-_.]?origins?\s*[:=]\s*\[?\s*["'']?\*|origin\s*:\s*["'']\*["''])'
