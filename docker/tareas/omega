@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Punto de entrada del contenedor de Omega: cada tarea corre en su propio contenedor efímero.
+set -euo pipefail
+APP="${SECOPS_APP:-/opt/secops/app}"
+HOME_SECOPS="${SECOPS_HOME:-/opt/secops}"
+INFORMES="${SECOPS_INFORMES:-/informes}"
+
+ayuda() {
+  cat <<'EOF'
+Tareas del contenedor (normalmente las lanzan los scripts del repo, no a mano):
+  verificar     comprueba que todas las herramientas ejecutan
+  versiones     muestra tools.lock.json
+  bases         baja o actualiza las bases de Trivy y Grype en /bases
+  demo          copia el repo de prueba a /repos/demo/repo-demo
+  clonar        clona repos de GitHub en /repos (el token llega por stdin)
+  escanear      escanea un repo de /repos y deja el resultado en /informes
+  consolidado   arma /informes/informe_global.html con el último escaneo de cada repo
+  informe       rehace el informe de un escaneo
+  enviar        sube los resultados a DefectDojo (el token llega por stdin)
+  web           web de gestión: programación, historial y ajustes (sin acceso a tokens ni a Docker)
+EOF
+}
+
+tarea="${1:-ayuda}"
+[ "$#" -gt 0 ] && shift
+case "$tarea" in
+  verificar)   echo "Usuario: $(id -u):$(id -g)"; exec python3 "$APP/tareas/generar_lock.py" --verificar "$HOME_SECOPS" ;;
+  versiones)   exec cat "$HOME_SECOPS/tools.lock.json" ;;
+  bases)       exec bash "$APP/tareas/bases.sh" "$@" ;;
+  demo)        exec bash "$APP/tareas/demo.sh" "$@" ;;
+  clonar)      exec bash "$APP/tareas/clonar.sh" "$@" ;;
+  escanear)    exec python3 "$APP/scan.py" "$@" ;;
+  consolidado) exec python3 "$APP/informe.py" --base "$INFORMES" "$@" ;;
+  informe)     exec python3 "$APP/informe.py" "$@" ;;
+  enviar)      cd "$APP" && exec python3 -m escaner.envio_dd "$@" ;;
+  web)         cd "$APP" && exec python3 -m escaner.web "$@" ;;
+  ayuda|-h|--help) ayuda ;;
+  *) echo "Tarea desconocida: $tarea" >&2; ayuda >&2; exit 2 ;;
+esac
