@@ -1,0 +1,119 @@
+# Omega
+
+Versión 1.0.0
+
+Omega es la última letra del alfabeto griego, y de ahí viene el nombre: es el último control del ciclo de creación. Revisa el código que ya está escrito, por fuera del pipeline y sin frenar a nadie, y deja a la vista lo que se pasó en las etapas anteriores.
+
+Clona repos de GitHub, los analiza con herramientas gratuitas de código abierto y arma un informe por repo, un informe único de todos y el paquete para DefectDojo. No bloquea nada: solo informa.
+
+Todo corre en Docker. Cada tarea (bajar bases, clonar, escanear, enviar) levanta un contenedor efímero que se borra al terminar. En el servidor solo hacen falta Docker Engine y estos scripts.
+
+## Uso rápido
+
+```bash
+git clone https://github.com/anicolas1985/omega.git ~/omega && cd ~/omega
+./construir.sh                       # construye y verifica la imagen (una vez por versión)
+./actualizar_bases.sh                # baja las bases (opcional: escanear.sh las baja si faltan o tienen más de 24 h)
+./clonar.sh --demo                   # prepara el repo de prueba incluido
+./escanear.sh demo/repo-demo         # escanea
+```
+
+Con repos reales:
+
+```bash
+./clonar.sh dueño/repo otro-dueño/otro-repo     # pide el token sin mostrarlo
+./escanear.sh -t                                 # escanea todos los descargados
+export DD_URL="https://defectdojo.tuempresa.com"
+./enviar_defectdojo.sh --probar                  # prueba conexión y token
+./enviar_defectdojo.sh                           # sube el último escaneo de cada repo
+```
+
+Cada script muestra su ayuda con `-h`.
+
+## Dónde queda cada cosa
+
+Todo vive en `~/omega-datos` (se cambia con `OMEGA_DATOS`):
+
+| Carpeta | Contenido | Cómo la ve el contenedor |
+| --- | --- | --- |
+| `repos/` | Repos clonados, en `<dueño>/<repo>` | Solo lectura al escanear |
+| `bases/` | Bases de Trivy y Grype, caché de KEV y EPSS | Lectura y escritura |
+| `trabajo/` | Copia aislada de cada repo durante el escaneo; se borra al terminar | Lectura y escritura |
+| `informes/` | Un escaneo por carpeta `<repo>/<fecha>_<commit>`, su `.zip` y `informe_global.html` | Lectura y escritura; solo lectura al enviar |
+| `config/` | Programación de escaneos, ajustes y estado del programador | Lectura y escritura solo para la web |
+| `historial/` | Registro y log de cada corrida programada | Solo lectura para la web |
+| `secretos/` | Tokens y proxy para los escaneos programados, legibles solo por tu usuario | Ningún contenedor la ve; el programador pasa cada token por stdin |
+
+## Productos de DefectDojo
+
+Por defecto, cada repo llega a DefectDojo como un producto con su mismo nombre. Para agrupar repos en un producto o asignarles responsable, copiá el ejemplo y editalo antes de escanear:
+
+```bash
+cp productos.ejemplo.json ~/omega-datos/informes/productos.json
+```
+
+Cada clave es el nombre del repo, el que aparece después de la barra en `./escanear.sh -l`. El valor puede ser solo el nombre del producto o un objeto con `producto` y `responsable`.
+
+## Escaneos programados y web de gestión
+
+Omega puede quedar funcionando solo en el servidor, fuera de cualquier pipeline. Desde una web indicás qué repos escanear, cada cuánto (semanal, cada 15 días o mensual), a qué hora y si los resultados se envían a DefectDojo.
+
+```bash
+./construir.sh               # la web viene incluida en la imagen
+./programar.sh tokens        # guarda los tokens de GitHub y DefectDojo, legibles solo por tu usuario
+./programar.sh instalar      # activa el programador: revisa la programación cada minuto
+./web.sh iniciar             # levanta la web en http://127.0.0.1:8080 del servidor
+```
+
+Desde tu PC: `ssh -L 8080:127.0.0.1:8080 USUARIO@SERVIDOR` y abrí http://localhost:8080. La web escucha solo dentro del servidor; el túnel SSH es la forma de entrar.
+
+| Pieza | Qué hace | A qué tiene acceso |
+| --- | --- | --- |
+| Web (contenedor `omega-web`, siempre prendido) | Agregar, editar, pausar y sacar repos; "Escanear ahora"; historial; ajustes | Edita solo `config/`. Ve `historial/` e `informes/` en solo lectura. No tiene tokens ni acceso a Docker |
+| Programador (`programador.py`, lo lanza cron cada minuto) | Para cada repo que venció corre clonar, escanear y, si está activado, enviar; de a uno | Lee los tokens de `secretos/` y pasa cada uno a un solo contenedor por stdin |
+| Contenedores de cada tarea | Los mismos de siempre, efímeros | Los mismos de siempre |
+
+- El horario es el del servidor. Un repo nuevo se escanea por primera vez en su primera fecha programada; para no esperar, "Escanear ahora".
+- El envío a DefectDojo se activa o desactiva en Ajustes, junto con la URL, el tipo de producto y un prefijo opcional para pruebas.
+- Cada corrida queda en `historial/` con su log; `./programar.sh estado` muestra las últimas y `./programar.sh desinstalar` apaga el programador sin borrar nada.
+
+## Herramientas incluidas
+
+cdxgen (SBOM y CBOM), Trivy, Grype, OSV-Scanner, Checkov, Semgrep con `reglas/reglas_datos.yaml` y Bearer. Las versiones están fijadas en `versiones.env`. Lo que quedó instalado en la imagen se ve con `docker run --rm omega:1.0.0 versiones`.
+
+## Variables
+
+| Variable | Para qué | Valor por defecto |
+| --- | --- | --- |
+| `OMEGA_DATOS` | Carpeta de datos | `~/omega-datos` |
+| `OMEGA_IMAGEN` | Nombre de la imagen | `omega:1.0.0` |
+| `OMEGA_MEMORIA` | Memoria máxima por contenedor | `6g` |
+| `OMEGA_CPUS` | CPU máximas por contenedor | todas las del servidor |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Proxy de salida; se pasan al build y a cada contenedor | sin proxy |
+
+Si el proxy inspecciona TLS, la CA corporativa va en `certs/` (ver `certs/LEEME.md`).
+
+## Estructura del repo
+
+| Ruta | Qué es |
+| --- | --- |
+| `Dockerfile` | Build multi-stage: binarios verificados por sha256, Node con cdxgen, Python con Checkov y Semgrep, imagen final sin root |
+| `versiones.env` | Versiones fijadas de imágenes base y herramientas |
+| `construir.sh`, `actualizar_bases.sh`, `clonar.sh`, `escanear.sh`, `enviar_defectdojo.sh` | Scripts del servidor; cada uno lanza su contenedor |
+| `programador.py`, `programar.sh` | Escaneos programados: el programador que lanza cron y su instalación |
+| `web.sh`, `escaner/web.py` | Web de gestión de la programación, el historial y los ajustes |
+| `lib/comun.sh` | Opciones de aislamiento comunes a todos los contenedores |
+| `docker/` | Lo que usa el build y las tareas que corren dentro del contenedor |
+| `escaner/`, `scan.py`, `informe.py`, `diagramas.py` | Código del escáner (Python, solo biblioteca estándar) |
+| `reglas/reglas_datos.yaml` | Reglas propias de datos sensibles bancarios para Semgrep |
+| `productos.ejemplo.json` | Ejemplo de asignación de repos a productos de DefectDojo |
+| `prueba/repo-demo/` | Repo con fallas puestas a propósito para verificar cada carril |
+| `tests/` | Pruebas: `python3 -m unittest` |
+
+## Seguridad
+
+- Los contenedores corren sin root, con el sistema de archivos de solo lectura, sin capabilities (`--cap-drop ALL`), con `no-new-privileges` y con límites de memoria, CPU y procesos.
+- Cada token llega a un solo contenedor y por la entrada estándar: el de GitHub al que clona y el de DefectDojo al que envía. No pasan por variables de entorno, argumentos ni archivos. El contenedor que escanea no recibe ninguno.
+- Los repos se montan en solo lectura y se escanea una copia aislada, sin enlaces que salgan del repo.
+- Los scripts se niegan a correr como root. El usuario que los corre tiene que estar en el grupo `docker`, que equivale a root en ese servidor: usar un servidor dedicado al escaneo.
+- Los resultados son información sensible: muestran por dónde se puede atacar una aplicación. Tratar `informes/` y cada `.zip` con el mismo cuidado que el código fuente.

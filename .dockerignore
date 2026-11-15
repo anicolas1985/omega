@@ -1,0 +1,9 @@
+.git
+.github
+**/__pycache__
+**/*.pyc
+tests
+*.md
+!prueba/**/*.md
+*.zip
+omega-datos

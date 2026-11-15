@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+certs/*.crt
+certs/*.pem
+omega-datos/
+*.zip
