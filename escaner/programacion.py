@@ -28,7 +28,10 @@ AJUSTES_POR_DEFECTO = {
     "dd_tipo_producto": "SecOps Repos",
     "dd_prefijo_producto": "",
     "consultar_kev": True,
+    # Servidores de Git a los que el escaneo único puede conectarse. '*' reemplaza una parte del nombre.
+    "servidores_git": ["github.com", "gitlab.com", "git-codecommit.*.amazonaws.com"],
 }
+MAX_SERVIDORES_GIT = 30
 
 
 class ErrorProgramacion(ValueError):
@@ -137,7 +140,26 @@ def validar_ajustes(datos: dict) -> dict:
         raise ErrorProgramacion("Tipo de producto o prefijo demasiado largos")
     return {"enviar_defectdojo": bool(datos.get("enviar_defectdojo")), "dd_url": url,
             "dd_tipo_producto": tipo, "dd_prefijo_producto": prefijo,
-            "consultar_kev": bool(datos.get("consultar_kev"))}
+            "consultar_kev": bool(datos.get("consultar_kev")),
+            "servidores_git": validar_servidores(datos.get("servidores_git", AJUSTES_POR_DEFECTO["servidores_git"]))}
+
+
+def validar_servidores(valor) -> list[str]:
+    """Acepta una lista o un texto con un servidor por línea (como llega del formulario)."""
+    from .clonado import servidor_valido  # import local: clonado no depende de programacion
+    lineas = valor.splitlines() if isinstance(valor, str) else list(valor)
+    servidores: list[str] = []
+    for linea in lineas:
+        servidor = str(linea).strip().lower()
+        if not servidor or servidor in servidores:
+            continue
+        if not servidor_valido(servidor) or servidor.startswith("*.") and servidor.count(".") < 2:
+            raise ErrorProgramacion(f"Servidor de Git no válido: {servidor} (ejemplos: github.com, "
+                                    f"gitlab.miempresa.com, git-codecommit.*.amazonaws.com)")
+        servidores.append(servidor)
+    if len(servidores) > MAX_SERVIDORES_GIT:
+        raise ErrorProgramacion(f"Como máximo {MAX_SERVIDORES_GIT} servidores de Git")
+    return servidores
 
 
 def agregar(programas: list[dict], nuevo: dict, ahora: datetime) -> dict:
