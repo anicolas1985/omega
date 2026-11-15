@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Programador de Omega: lo lanza cron cada minuto en el servidor.
+"""Programador de Omega.
 
 Revisa la programación, y para cada repo que ya venció (o que alguien pidió "escanear ahora"
-desde la web) corre, uno por vez, los mismos scripts que se usan a mano:
-clonar.sh, escanear.sh y, si está activado en los ajustes, enviar_defectdojo.sh.
-Cada corrida queda en ~/omega-datos/historial. Si ya hay una corrida en curso, sale sin hacer nada.
+desde la web) corre, uno por vez: clonar, escanear y, si está activado en los ajustes, enviar
+a DefectDojo. Cada corrida queda en historial/. Si ya hay una pasada en curso, sale sin hacer nada.
+
+Funciona de dos maneras:
+  - en el servidor, lanzado por cron (programar.sh): usa los scripts clonar.sh, escanear.sh y
+    enviar_defectdojo.sh, que abren un contenedor por tarea;
+  - dentro del contenedor de servicio (OMEGA_MODO=servicio): corre las tareas como procesos.
 
 Uso:  python3 programador.py            una pasada (lo que hace cron)
       python3 programador.py --listar   muestra la programación y la próxima ejecución
@@ -25,15 +29,24 @@ sys.path.insert(0, str(RAIZ))
 
 from escaner import programacion as prog  # noqa: E402
 
-DATOS = Path(os.environ.get("OMEGA_DATOS") or Path.home() / "omega-datos")
+SERVICIO = os.environ.get("OMEGA_MODO") == "servicio"
+DATOS = Path(os.environ.get("OMEGA_DATOS") or ("/datos" if SERVICIO else Path.home() / "omega-datos"))
 CONFIG = DATOS / "config"
 SECRETOS = DATOS / "secretos"
 HISTORIAL = DATOS / "historial"
-LIMITES = {"clonar": 30 * 60, "escanear": 4 * 3600, "enviar": 30 * 60}
+SECRETOS_MONTADOS = Path(os.environ.get("OMEGA_SECRETOS_MONTADOS", "/run/secrets"))
+TAREA = os.environ.get("OMEGA_TAREA", "/opt/secops/app/tareas/omega")
+LIMITES = {"clonar": 30 * 60, "escanear": 4 * 3600, "consolidado": 30 * 60, "enviar": 30 * 60}
 
 
 def entorno() -> dict[str, str]:
-    """Variables para los scripts: las del sistema más el proxy guardado con programar.sh."""
+    """Variables para las tareas: las del sistema más el proxy guardado con programar.sh."""
+    if SERVICIO:
+        variables = {clave: valor for clave, valor in os.environ.items() if not clave.startswith("OMEGA_TOKEN")}
+        variables.update(SECOPS_REPOS=str(DATOS / "repos"), SECOPS_INFORMES=str(DATOS / "informes"),
+                         SECOPS_BASES=str(DATOS / "bases"), SECOPS_CACHE=str(DATOS / "bases" / "cache"),
+                         SECOPS_TRABAJO=str(DATOS / "trabajo"))
+        return variables
     variables = {"PATH": os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin", "HOME": str(Path.home()),
                  "OMEGA_DATOS": str(DATOS), "LANG": "C.UTF-8"}
     for clave in ("OMEGA_IMAGEN", "OMEGA_MEMORIA", "OMEGA_CPUS"):
@@ -49,8 +62,29 @@ def entorno() -> dict[str, str]:
 
 
 def token(nombre: str) -> str:
-    archivo = SECRETOS / f"{nombre}.token"
-    return archivo.read_text().strip() + "\n" if archivo.is_file() else "\n"
+    """Primero un secreto montado por el orquestador (/run/secrets/<nombre>), después secretos/<nombre>.token."""
+    for archivo in (SECRETOS_MONTADOS / nombre, SECRETOS / f"{nombre}.token"):
+        if archivo.is_file():
+            return archivo.read_text().strip() + "\n"
+    return "\n"
+
+
+def pasos_escaneo(repo: str, nombre: str, ajustes: dict) -> list[tuple[str, list[str], str]]:
+    sin_kev = [] if ajustes["consultar_kev"] else ["--sin-kev"]
+    if not SERVICIO:
+        return [("clonar", ["./clonar.sh", repo], token("github")),
+                ("escanear", ["./escanear.sh", *([] if ajustes["consultar_kev"] else ["-k"]), repo], "")]
+    informes = str(DATOS / "informes")
+    return [("clonar", [TAREA, "clonar", "--token-stdin", repo], token("github")),
+            ("escanear", [TAREA, "escanear", str(DATOS / "repos" / repo), "--out-base", informes,
+                          "--repo-name", nombre, *sin_kev], ""),
+            ("consolidado", [TAREA, "consolidado", *sin_kev], "")]
+
+
+def paso_envio(destino: str) -> list[str]:
+    if SERVICIO:
+        return [TAREA, "enviar", "--token-stdin", destino]
+    return ["./enviar_defectdojo.sh", destino]
 
 
 def correr(paso: str, comando: list[str], variables: dict, entrada: str, log) -> bool:
@@ -75,9 +109,10 @@ def ejecutar(programa: dict, ajustes: dict, motivo: str, inicio: datetime) -> di
                 "resultado": "ok", "paso_fallido": None, "informe": None, "enviado": False,
                 "log": f"logs/{nombre_log}"}
     with open(HISTORIAL / "logs" / nombre_log, "w", encoding="utf-8") as log:
-        pasos = [("clonar", ["./clonar.sh", repo], token("github")),
-                 ("escanear", ["./escanear.sh", *([] if ajustes["consultar_kev"] else ["-k"]), repo], "")]
-        for paso, comando, entrada in pasos:
+        for paso, comando, entrada in pasos_escaneo(repo, nombre, ajustes):
+            if paso == "consolidado":   # el informe único es un extra: si falla, la corrida igual vale
+                correr(paso, comando, variables, entrada, log)
+                continue
             if not correr(paso, comando, variables, entrada, log):
                 registro.update(resultado="falla", paso_fallido=paso)
                 break
@@ -92,7 +127,7 @@ def ejecutar(programa: dict, ajustes: dict, motivo: str, inicio: datetime) -> di
                 variables.update(DD_URL=ajustes["dd_url"], DD_TIPO_PRODUCTO=ajustes["dd_tipo_producto"],
                                  DD_PREFIJO_PRODUCTO=ajustes["dd_prefijo_producto"])
                 destino = str(DATOS / "informes" / registro["informe"])
-                if correr("enviar", ["./enviar_defectdojo.sh", destino], variables, token("defectdojo"), log):
+                if correr("enviar", paso_envio(destino), variables, token("defectdojo"), log):
                     registro["enviado"] = True
                 else:
                     registro.update(resultado="falla", paso_fallido="enviar")
@@ -146,7 +181,7 @@ def listar() -> int:
     with prog.bloqueo(CONFIG):
         programas = prog.cargar_programas(CONFIG)
     if not programas:
-        print("No hay repos programados. Agregalos desde la web (./web.sh iniciar).")
+        print("No hay repos programados. Agregalos desde la web.")
     for programa in programas:
         siguiente = prog.proxima(programa, prog.referencia(programa)) if programa.get("creado") else None
         estado = "activo" if programa.get("activo", True) else "pausado"
