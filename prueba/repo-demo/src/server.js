@@ -27,4 +27,10 @@ app.get("/api/reportes", (req, res) => {
   exec("generar-reporte " + req.query.nombre, (err, salida) => res.send(salida));
 });
 
+// Ruta interna que no figura en openapi.yaml: Omega la marca como "sin documentar".
+app.delete("/api/clientes/:id", (req, res) => {
+  console.log("borrando cliente", req.params.id);
+  res.sendStatus(204);
+});
+
 app.listen(3000);
