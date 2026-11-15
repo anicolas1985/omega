@@ -228,5 +228,75 @@ class Web(unittest.TestCase):
         self.assertEqual(self.pedir("/historial")[0], 200)
 
 
+class ProgramadorServicio(unittest.TestCase):
+    """Dentro del contenedor de servicio las tareas corren como procesos, sin scripts de Docker."""
+
+    def setUp(self):
+        self.datos = Path(tempfile.mkdtemp())
+        self.montados = self.datos / "run-secrets"
+        self.montados.mkdir()
+        entorno = {"OMEGA_MODO": "servicio", "OMEGA_DATOS": str(self.datos),
+                   "OMEGA_SECRETOS_MONTADOS": str(self.montados), "OMEGA_TAREA": "/x/omega"}
+        with mock.patch.dict(os.environ, entorno):
+            import programador
+            self.modulo = importlib.reload(programador)
+        (self.datos / "config").mkdir()
+
+    def tearDown(self):
+        shutil.rmtree(self.datos, ignore_errors=True)
+        import programador
+        importlib.reload(programador)
+
+    def test_pasos_como_procesos_con_informe_unico(self):
+        llamadas = []
+
+        def correr(paso, comando, variables, entrada, log):
+            llamadas.append((paso, comando, variables))
+            if paso == "escanear":
+                carpeta = self.datos / "informes" / "pagos"
+                carpeta.mkdir(parents=True)
+                (carpeta / "ultimo.txt").write_text("esc1\n")
+            return paso != "consolidado"   # el informe único falla: la corrida igual vale
+
+        ajustes = {**prog.AJUSTES_POR_DEFECTO, "dd_url": "https://dd.interno"}
+        with mock.patch.object(self.modulo, "correr", correr):
+            registro = self.modulo.ejecutar(programa(frecuencia="semanal", dia_semana=0), ajustes, "manual", LUNES)
+        self.assertEqual([c[0] for c in llamadas], ["clonar", "escanear", "consolidado", "enviar"])
+        self.assertEqual(llamadas[0][1], ["/x/omega", "clonar", "--token-stdin", "mi-org/pagos"])
+        self.assertEqual(llamadas[1][1][:3], ["/x/omega", "escanear", str(self.datos / "repos" / "mi-org" / "pagos")])
+        self.assertEqual(llamadas[3][1], ["/x/omega", "enviar", "--token-stdin", str(self.datos / "informes" / "pagos" / "esc1")])
+        self.assertEqual(llamadas[1][2]["SECOPS_BASES"], str(self.datos / "bases"))
+        self.assertEqual(registro["resultado"], "ok")
+        self.assertTrue(registro["enviado"])
+
+    def test_secreto_montado_tiene_prioridad(self):
+        (self.datos / "secretos").mkdir()
+        (self.datos / "secretos" / "github.token").write_text("del-archivo\n")
+        self.assertEqual(self.modulo.token("github"), "del-archivo\n")
+        (self.montados / "github").write_text("montado\n")
+        self.assertEqual(self.modulo.token("github"), "montado\n")
+        self.assertEqual(self.modulo.token("defectdojo"), "\n")
+
+
+class BasesDelServicio(unittest.TestCase):
+    def test_vencidas_si_faltan_estan_incompletas_o_son_viejas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"OMEGA_DATOS": tmp}):
+                from escaner import servicio
+                servicio = importlib.reload(servicio)
+            bases = Path(tmp) / "bases"
+            self.assertTrue(servicio.bases_vencidas())
+            (bases / "trivy" / "db").mkdir(parents=True)
+            (bases / "trivy" / "db" / "trivy.db").write_text("x")
+            registro = bases / "bases.json"
+            registro.write_text('{"completo": false}')
+            self.assertTrue(servicio.bases_vencidas())
+            registro.write_text('{"completo": true}')
+            self.assertFalse(servicio.bases_vencidas())
+            viejo = registro.stat().st_mtime - 25 * 3600
+            os.utime(registro, (viejo, viejo))
+            self.assertTrue(servicio.bases_vencidas())
+
+
 if __name__ == "__main__":
     unittest.main()
