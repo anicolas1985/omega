@@ -143,6 +143,12 @@ class FinAFin(unittest.TestCase):
         self.assertIn("= sin cambios", global_html)
         self.assertIn("Crítico", global_html)
 
+    def test_bearer_dataflow_corre_despues_de_bearer(self):
+        destino, _ = self.escanear()
+        nombres = [c["nombre"] for c in json.loads((destino / "resumen.json").read_text())["carriles"]]
+        self.assertIn("bearer", nombres)
+        self.assertIn("bearer-dataflow", nombres)
+
     def test_respaldo_de_cdxgen(self):
         (self.inst.bin / "falla_unificado").write_text("")
         destino, resumen = self.escanear()

@@ -13,8 +13,8 @@ from . import __version__
 from .archivos import (ahora_utc, cambiar_propietario, comprimir, devolver_propiedad, escribir_json, escribir_texto,
                        leer_commit, leer_json, nombre_escaneo)
 from .bases import consultar_bases
-from .carriles import (SALIDAS, Carril, Contexto, carril_trivy_sca, carriles_cdxgen_separados, comando_lock_npm,
-                       paquetes_semgrep, planificar)
+from .carriles import (SALIDAS, Carril, Contexto, carril_bearer_dataflow, carril_trivy_sca, carriles_cdxgen_separados,
+                       comando_lock_npm, paquetes_semgrep, planificar)
 from .config import (ConfigEscaneo, Identidad, Instalacion, en_contenedor, instalacion_actual, resolver_usuario_herramientas,
                      validar_config)
 from .copia import Trabajo, copia_de_trabajo, preparar_para_herramientas
@@ -86,11 +86,13 @@ def resolver_locks(trabajo: Trabajo, det: Deteccion, entorno: EntornoHerramienta
     return avisos
 
 
-def encadenar_cdxgen(ctx: Contexto, det: Deteccion,
+def encadenar(ctx: Contexto, det: Deteccion,
                      informar: Callable[[str], None]) -> Callable[[Carril, ResultadoCarril], list[Carril]]:
-    """Después de cdxgen: separa SBOM/CBOM y lanza Trivy sobre el SBOM, o cae al respaldo de dos corridas."""
+    """Carriles que dependen de otro: Trivy sobre el SBOM de cdxgen (o el respaldo) y Bearer de a uno."""
 
     def al_terminar(carril: Carril, resultado: ResultadoCarril) -> list[Carril]:
+        if carril.nombre == "bearer":
+            return [carril_bearer_dataflow(ctx)]
         if carril.nombre == "cdxgen":
             if resultado.estado == "ok":
                 try:
@@ -182,7 +184,7 @@ def _ejecutar_herramientas(cfg: ConfigEscaneo, inst: Instalacion, identidad: Ide
         carriles, no_corren = planificar(ctx, det)
         informar(f"Carriles: {', '.join(c.nombre for c in carriles)} (de a {cfg.paralelo})")
         resultados = ejecutar_en_paralelo(carriles, partial(ejecutar_carril, entorno=entorno), cfg.paralelo,
-                                          cfg.latido, encadenar_cdxgen(ctx, det, informar), informar)
+                                          cfg.latido, encadenar(ctx, det, informar), informar)
         recoger_salidas(trabajo.salidas, destino)
         extra = {"raiz_copia": str(trabajo.repo), "bases": bases, "avisos_escaneo": avisos}
     return consolidar_resultados(resultados, no_corren), extra

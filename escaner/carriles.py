@@ -151,6 +151,10 @@ def _bearer(ctx: Contexto, nombre: str, extra: tuple[str, ...]) -> Carril:
     return Carril(nombre, argv, _salida(ctx, nombre), ctx.timeout)
 
 
+def carril_bearer_dataflow(ctx: Contexto) -> Carril:
+    return _bearer(ctx, "bearer-dataflow", ("--report", "dataflow"))
+
+
 def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[ResultadoCarril]]:
     """Devuelve los carriles a correr (del más lento al más rápido) y los que no corren, con su motivo."""
     carriles = [carril_cdxgen_unificado(ctx), _trivy_fs(ctx), _grype(ctx), _osv(ctx), _checkov(ctx),
@@ -164,8 +168,9 @@ def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[Result
         no_corren.append(ResultadoCarril("semgrep-datos", "fallo", motivo=f"no existe {ctx.reglas_datos}"))
 
     if LENGUAJES_BEARER & set(det.lenguajes):
+        # bearer-dataflow se encadena al terminar bearer (pipeline.encadenar): las dos bajan las reglas de
+        # Bearer a la misma carpeta y, si corren a la vez, una puede leer el archivo a medio escribir.
         carriles.append(_bearer(ctx, "bearer", ()))
-        carriles.append(_bearer(ctx, "bearer-dataflow", ("--report", "dataflow")))
     else:
         motivo = "sin lenguajes soportados por Bearer"
         no_corren += [ResultadoCarril("bearer", "omitido", motivo=motivo),
