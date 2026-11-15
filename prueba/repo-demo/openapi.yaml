@@ -1,0 +1,34 @@
+openapi: 3.0.3
+info:
+  title: Pagos demo
+  version: 1.0.0
+servers:
+  - url: http://pagos.ejemplo.invalid
+paths:
+  /api/pagos:
+    post:
+      summary: Registra un pago
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                card_number:
+                  type: string
+                cvv:
+                  type: string
+      responses:
+        "200":
+          description: OK
+  /api/reportes:
+    get:
+      summary: Genera un reporte
+      parameters:
+        - name: nombre
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK

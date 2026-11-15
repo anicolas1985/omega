@@ -1,0 +1,7 @@
+server:
+  port: 3000
+debug: true
+cors:
+  allowed-origins: "*"
+pagos:
+  url: http://pagos.ejemplo.invalid/api
