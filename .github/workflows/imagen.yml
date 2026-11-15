@@ -7,6 +7,9 @@
 # - En cada push a main y en cada pull request: todo menos publicar y desplegar.
 # - En cada tag vX.Y.Z: todo; si pasa, publica ghcr.io/anicolas1985/omega:X.Y.Z y la despliega en el
 #   runner propio con la etiqueta "ganimede" (docker compose en ~/omega-servicio).
+# Atajo para releases: si el commit del tag ya pasó todo en un run de main y su candidata sigue en el
+# registro, el job "¿ya se probó?" lo detecta y solo corren versión, publicar y desplegar (~2 min).
+# Publica la huella exacta (digest) de esa candidata. Si algo no cierra, se prueba todo de nuevo.
 # Cada caja corre en una máquina nueva de GitHub. La imagen se construye una sola vez, se sube
 # al registro como "candidata" y las demás cajas la bajan de ahí. Publicar no vuelve a construir:
 # le pone el nombre definitivo a la misma candidata que pasó todas las pruebas.
@@ -31,8 +34,54 @@ env:
   CANDIDATA: ghcr.io/anicolas1985/omega:candidata-${{ github.sha }}
 
 jobs:
+  previo:
+    name: "¿ya se probó?"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    outputs:
+      reusar: ${{ steps.buscar.outputs.reusar }}
+      digest: ${{ steps.buscar.outputs.digest }}
+    steps:
+      - name: Buscar un run de main en verde para este commit
+        id: buscar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ES_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          reusar=false
+          digest=""
+          if [ "$ES_TAG" = "true" ]; then
+            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/imagen.yml/runs?branch=main&event=push&status=success&head_sha=$GITHUB_SHA&per_page=1" \
+                   -q '.workflow_runs[0].html_url // empty')"
+            if [ -n "$run" ]; then
+              echo "El commit ${GITHUB_SHA:0:7} ya pasó todo en main: $run"
+              printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+              if digest="$(docker buildx imagetools inspect "$CANDIDATA" --format '{{json .Manifest}}' | jq -r '.digest // empty')" && [ -n "$digest" ]; then
+                reusar=true
+                echo "Candidata en el registro: $digest"
+              else
+                echo "La candidata ya no está en el registro: se prueba todo de nuevo."
+              fi
+              docker logout ghcr.io
+            else
+              echo "No hay un run de main en verde para ${GITHUB_SHA:0:7}: se prueba todo."
+            fi
+          fi
+          echo "reusar=$reusar" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          if [ "$reusar" = "true" ]; then
+            echo "Se reusa la candidata ya probada en main ($digest): se saltean construir y las pruebas." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   pruebas:
     name: pruebas
+    needs: previo
+    if: needs.previo.outputs.reusar != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -71,6 +120,7 @@ jobs:
   construir:
     name: construir
     needs: [pruebas, version]
+    if: needs.pruebas.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -216,8 +266,11 @@ jobs:
 
   publicar:
     name: publicar
-    needs: [version, humo-servicio, autoescaneo]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [previo, version, humo-servicio, autoescaneo]
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') && needs.version.result == 'success' &&
+      (needs.previo.outputs.reusar == 'true' ||
+       (needs.humo-servicio.result == 'success' && needs.autoescaneo.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -228,16 +281,20 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_OMEGA: ${{ needs.version.outputs.version }}
+          DIGEST: ${{ needs.previo.outputs.digest }}
         run: |
+          # Con el atajo se publica la huella exacta que se probó en main; si no, la candidata de este run.
+          origen="$CANDIDATA"
+          if [ -n "$DIGEST" ]; then origen="$REGISTRO@$DIGEST"; fi
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create -t "$REGISTRO:$VERSION_OMEGA" "$CANDIDATA"
+          docker buildx imagetools create -t "$REGISTRO:$VERSION_OMEGA" "$origen"
           docker logout ghcr.io
-          echo "Publicada: $REGISTRO:$VERSION_OMEGA (la misma imagen que $CANDIDATA)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Publicada: $REGISTRO:$VERSION_OMEGA (la misma imagen que $origen)" >> "$GITHUB_STEP_SUMMARY"
 
   desplegar:
     name: "desplegar: ganimede"
     needs: [version, publicar]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.publicar.result == 'success'
     runs-on: [self-hosted, linux, ganimede]
     timeout-minutes: 30
     permissions:
