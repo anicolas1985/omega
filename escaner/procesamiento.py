@@ -1,0 +1,232 @@
+"""De las salidas crudas de un escaneo a los artefactos: hallazgos.json, informes, DefectDojo y diagramas.
+
+Se puede volver a correr sobre un escaneo ya hecho (informe.py) sin repetir las herramientas.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
+from pathlib import Path
+
+from . import __version__, normalizar
+from .archivos import (ahora_utc, escaneo_anterior, escribir_json, escribir_texto, leer_json, leer_ultimo)
+from .bases import avisos_bases
+from .carriles import SALIDAS
+from .config import Instalacion
+from .consolidado import EscaneoRepo, filas_por_producto, producto_de, validar_productos
+from .dedupe import deduplicar, huella
+from .defectdojo import coleccion_postman, documento_dd, entorno_postman, variables_importacion
+from .deteccion import deteccion_desde_dict
+from .diagramas import (cargar_mermaid, diagrama_arquitectura, diagrama_dependencias, diagrama_endpoints,
+                        diagrama_flujo_datos, render_diagramas)
+from .endpoints import endpoint_desde_dict
+from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
+from .informe_html import DatosInforme, render_consolidado, render_informe_repo
+from .inteligencia import obtener_inteligencia
+from .modelo import Hallazgo, ResultadoCarril, hallazgo_a_dict, hallazgo_desde_dict, resultado_desde_dict
+from .priorizacion import contar_por_prioridad, marcar_nuevos, nivel_riesgo, priorizar
+
+NORMALIZADORES = {
+    "trivy-sca": normalizar.desde_trivy,
+    "trivy-fs": normalizar.desde_trivy,
+    "grype": normalizar.desde_grype,
+    "osv": normalizar.desde_osv,
+    "checkov": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "checkov", "iac", confiar_en_nivel=False),
+    "semgrep": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "sast"),
+    "semgrep-datos": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "datos"),
+    "bearer": normalizar.desde_bearer,
+}
+ERRORES_LECTURA = (SalidaIlegible, ArchivoDemasiadoGrande)
+
+
+@dataclass(frozen=True)
+class OpcionesProceso:
+    sin_kev: bool = False
+    dd_severidad_por_prioridad: bool = False
+    generar_informe: bool = True
+    generar_diagramas: bool = True
+
+
+@dataclass(frozen=True)
+class ResumenProceso:
+    conteo: dict[str, int]
+    total: int
+    nivel: str
+    incompleta: bool
+    avisos: tuple[str, ...]
+
+
+def _leer_obligatorio(ruta: Path) -> object:
+    if not ruta.is_file():
+        raise ErrorConfiguracion(f"falta {ruta.name} en {ruta.parent}: ¿es la carpeta de un escaneo?")
+    return leer_json(ruta)
+
+
+def leer_carriles(dir_escaneo: Path) -> list[ResultadoCarril]:
+    datos = _leer_obligatorio(dir_escaneo / "resumen.json")
+    if not isinstance(datos, dict) or not isinstance(datos.get("carriles"), list):
+        raise SalidaIlegible("resumen.json no tiene la lista de carriles")
+    return [resultado_desde_dict(c) for c in datos["carriles"]]
+
+
+def leer_metadata(dir_escaneo: Path) -> dict:
+    datos = _leer_obligatorio(dir_escaneo / "metadata.json")
+    if not isinstance(datos, dict):
+        raise SalidaIlegible("metadata.json debe ser un objeto")
+    return datos
+
+
+def leer_hallazgos(ruta: Path) -> list[Hallazgo]:
+    datos = leer_json(ruta)
+    if not isinstance(datos, dict) or not isinstance(datos.get("hallazgos"), list):
+        raise SalidaIlegible(f"{ruta} no tiene la lista de hallazgos")
+    return [hallazgo_desde_dict(h) for h in datos["hallazgos"]]
+
+
+def cargar_productos(base: Path | None) -> dict:
+    ruta = base / "productos.json" if base else None
+    if ruta is None or not ruta.is_file():
+        return {}
+    try:
+        return validar_productos(leer_json(ruta, 5 * 1024 * 1024))
+    except ValueError as error:
+        raise ErrorConfiguracion(f"productos.json inválido: {error}") from None
+
+
+def recolectar(dir_escaneo: Path, carriles: list[ResultadoCarril], raiz: str) -> tuple[list[Hallazgo], list[ResultadoCarril]]:
+    """Normaliza cada salida. Una salida ilegible convierte su carril en fallo, sin frenar al resto."""
+    hallazgos: list[Hallazgo] = []
+    actualizados = []
+    for carril in carriles:
+        normalizador = NORMALIZADORES.get(carril.nombre)
+        ruta = dir_escaneo / SALIDAS.get(carril.nombre, "")
+        if normalizador is None or carril.estado not in ("ok", "parcial") or not ruta.is_file():
+            actualizados.append(carril)
+            continue
+        try:
+            hallazgos.extend(normalizador(leer_json(ruta), raiz))
+            actualizados.append(carril)
+        except ERRORES_LECTURA as error:
+            actualizados.append(replace(carril, estado="fallo", motivo=f"salida ilegible: {error}"))
+    return hallazgos, actualizados
+
+
+def huellas_del_anterior(dir_escaneo: Path) -> set[str] | None:
+    anterior = escaneo_anterior(dir_escaneo)
+    if anterior is None or not (anterior / "hallazgos.json").is_file():
+        return None
+    try:
+        return {huella(h) for h in leer_hallazgos(anterior / "hallazgos.json")}
+    except ERRORES_LECTURA + (ValueError,):
+        return None
+
+
+def _base_informes(dir_escaneo: Path, versionado: bool) -> Path | None:
+    return dir_escaneo.parent.parent if versionado else None
+
+
+def _cargar_opcional(ruta: Path) -> object:
+    if not ruta.is_file():
+        return None
+    try:
+        return leer_json(ruta)
+    except ERRORES_LECTURA:
+        return None
+
+
+def escribir_paquete_dd(dir_escaneo: Path, hallazgos: list[Hallazgo], producto: str, repo: str, meta: dict,
+                        incompleta: bool, por_prioridad: bool, momento: datetime) -> None:
+    destino = dir_escaneo / "defectdojo"
+    commit, rama = meta.get("commit", ""), meta.get("rama", "")
+    # Si algún carril falló, no se cierran hallazgos viejos: no se pudo revisar si siguen ahí.
+    cerrar = not incompleta
+    escribir_json(destino / "hallazgos_dd.json", documento_dd(hallazgos, por_prioridad))
+    escribir_texto(destino / "importar.env", variables_importacion(producto, repo, commit, rama, cerrar, momento))
+    escribir_json(destino / "DefectDojo.postman_collection.json", coleccion_postman(repo))
+    escribir_json(destino / "DefectDojo.postman_environment.json",
+                  entorno_postman(producto, repo, commit, rama, cerrar, momento))
+
+
+def generar_diagramas(dir_escaneo: Path, inst: Instalacion, hallazgos: list[Hallazgo] | None = None) -> Path:
+    meta = leer_metadata(dir_escaneo)
+    if hallazgos is None:
+        hallazgos = leer_hallazgos(dir_escaneo / "hallazgos.json")
+    deteccion = deteccion_desde_dict(_leer_obligatorio(dir_escaneo / "detected.json"))
+    endpoints_crudos = _cargar_opcional(dir_escaneo / "extra" / "endpoints.json") or []
+    endpoints = [endpoint_desde_dict(e) for e in endpoints_crudos if isinstance(e, dict)]
+    sbom = _cargar_opcional(dir_escaneo / SALIDAS["cdxgen-sbom"])
+    dataflow = _cargar_opcional(dir_escaneo / SALIDAS["bearer-dataflow"])
+    diagramas = [
+        diagrama_arquitectura(deteccion, hallazgos, sbom, endpoints, dataflow),
+        diagrama_flujo_datos(dataflow, hallazgos),
+        diagrama_dependencias(sbom, hallazgos),
+        diagrama_endpoints(endpoints, hallazgos),
+    ]
+    destino = dir_escaneo / "diagramas.html"
+    escribir_texto(destino, render_diagramas(meta.get("repo", dir_escaneo.parent.name), diagramas, cargar_mermaid(inst.mermaid)))
+    return destino
+
+
+def procesar_escaneo(dir_escaneo: Path, opciones: OpcionesProceso, inst: Instalacion, versionado: bool) -> ResumenProceso:
+    meta = leer_metadata(dir_escaneo)
+    repo = str(meta.get("repo") or dir_escaneo.parent.name)
+    momento = ahora_utc()
+
+    crudos, carriles = recolectar(dir_escaneo, leer_carriles(dir_escaneo), str(meta.get("raiz_copia", "")))
+    unicos = deduplicar(crudos)
+    intel = obtener_inteligencia((h.cve for h in unicos if h.cve), inst.cache / "inteligencia", opciones.sin_kev)
+    hallazgos = marcar_nuevos(priorizar(unicos, intel.kev, intel.epss), huellas_del_anterior(dir_escaneo))
+    incompleta = any(not c.completo for c in carriles)
+
+    avisos = [*intel.avisos, *avisos_bases(meta.get("bases") or {}, momento), *meta.get("avisos_escaneo", [])]
+    meta.update(fuente_kev=intel.fuente_kev, fuente_epss=intel.fuente_epss, avisos=avisos, procesado=momento.isoformat())
+    producto = producto_de(repo, cargar_productos(_base_informes(dir_escaneo, versionado))).nombre
+
+    escribir_json(dir_escaneo / "hallazgos.json", {
+        "version_escaner": __version__, "generado": momento.isoformat(),
+        "hallazgos": [{**hallazgo_a_dict(h), "huella": huella(h)} for h in hallazgos],
+    })
+    escribir_json(dir_escaneo / "resumen.json", {"carriles": [asdict(c) for c in carriles]})
+    escribir_json(dir_escaneo / "metadata.json", meta)
+    escribir_paquete_dd(dir_escaneo, hallazgos, producto, repo, meta, incompleta, opciones.dd_severidad_por_prioridad, momento)
+
+    if opciones.generar_diagramas:
+        generar_diagramas(dir_escaneo, inst, hallazgos)
+    if opciones.generar_informe:
+        datos = DatosInforme(repo, producto, meta, hallazgos, carriles, avisos, opciones.generar_diagramas)
+        escribir_texto(dir_escaneo / "informe.html", render_informe_repo(datos))
+
+    return ResumenProceso(contar_por_prioridad(hallazgos), len(hallazgos), nivel_riesgo(hallazgos), incompleta, tuple(avisos))
+
+
+def _cargar_escaneo_repo(dir_repo: Path) -> EscaneoRepo | None:
+    ultimo = leer_ultimo(dir_repo)
+    if ultimo is None:
+        return None
+    hallazgos = leer_hallazgos(ultimo / "hallazgos.json")
+    carriles = leer_carriles(ultimo)
+    meta = leer_metadata(ultimo)
+    anterior = escaneo_anterior(ultimo)
+    total_anterior = None
+    if anterior is not None and (anterior / "hallazgos.json").is_file():
+        total_anterior = len(leer_hallazgos(anterior / "hallazgos.json"))
+    fecha = str(meta.get("fin") or "")[:16].replace("T", " ")
+    return EscaneoRepo(dir_repo.name, ultimo.name, fecha, hallazgos, carriles, total_anterior)
+
+
+def generar_consolidado(base: Path) -> Path:
+    if not base.is_dir():
+        raise ErrorConfiguracion(f"no existe la carpeta de informes: {base}")
+    escaneos, avisos = [], []
+    for dir_repo in sorted(p for p in base.iterdir() if p.is_dir() and not p.is_symlink()):
+        try:
+            escaneo = _cargar_escaneo_repo(dir_repo)
+        except (ErrorConfiguracion, ValueError) + ERRORES_LECTURA as error:
+            avisos.append(f"{dir_repo.name}: no se pudo leer el último escaneo ({error})")
+            continue
+        if escaneo is not None:
+            escaneos.append(escaneo)
+    filas = filas_por_producto(escaneos, cargar_productos(base))
+    destino = base / "informe_global.html"
+    escribir_texto(destino, render_consolidado(filas, ahora_utc().strftime("%Y-%m-%d %H:%M"), __version__, avisos))
+    return destino

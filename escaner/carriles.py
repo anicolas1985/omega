@@ -1,0 +1,180 @@
+"""Qué herramienta corre, con qué argumentos y dónde deja su salida.
+
+Solo arma comandos (funciones puras); ejecutarlos es trabajo de ejecucion.py.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .deteccion import Deteccion
+from .modelo import ResultadoCarril
+
+PAQUETES_BASE = ("p/default", "p/security-audit", "p/owasp-top-ten", "p/secrets")
+PAQUETE_POR_LENGUAJE = {
+    "java": "p/java", "python": "p/python", "javascript": "p/javascript", "typescript": "p/typescript",
+    "golang": "p/golang", "php": "p/php", "ruby": "p/ruby", "csharp": "p/csharp",
+}
+LENGUAJES_BEARER = frozenset({"java", "javascript", "typescript", "ruby", "php", "golang", "python"})
+LENGUAJES_CBOM = frozenset({"java", "python"})
+FRAMEWORKS_CHECKOV = ("terraform", "kubernetes", "helm", "dockerfile", "github_actions", "gitlab_ci", "openapi", "secrets")
+
+# Salida final de cada carril dentro de la carpeta del escaneo; procesamiento.py las lee por este nombre.
+SALIDAS = {
+    "cdxgen": "bom_unificado.cdx.json",
+    "cdxgen-sbom": "sbom.cdx.json",
+    "cdxgen-cbom": "cbom.cdx.json",
+    "trivy-sca": "trivy-sca.json",
+    "trivy-fs": "trivy.json",
+    "grype": "grype.json",
+    "osv": "osv.json",
+    "checkov": "checkov.sarif",
+    "semgrep": "semgrep.sarif",
+    "semgrep-datos": "semgrep-datos.sarif",
+    "bearer": "bearer.json",
+    "bearer-dataflow": "bearer-dataflow.json",
+}
+# Mayor peso = más lento: se lanza primero para que no quede solo al final.
+PESO = {
+    "cdxgen": 100, "cdxgen-sbom": 95, "semgrep": 90, "bearer": 80, "bearer-dataflow": 75, "checkov": 70,
+    "cdxgen-cbom": 65, "grype": 60, "osv": 50, "trivy-fs": 40, "semgrep-datos": 30, "trivy-sca": 20,
+}
+
+
+@dataclass(frozen=True)
+class Carril:
+    nombre: str
+    argv: tuple[str, ...]
+    salida: Path
+    timeout: int
+    codigos_ok: frozenset[int] = frozenset({0})
+    stdout_a_salida: bool = False
+    env: dict[str, str] = field(default_factory=dict)
+    cwd: Path | None = None
+
+    def __post_init__(self) -> None:
+        if not self.argv or not all(isinstance(a, str) and a for a in self.argv):
+            raise ValueError(f"comando inválido para el carril {self.nombre!r}")
+        if self.timeout <= 0:
+            raise ValueError(f"timeout inválido para el carril {self.nombre!r}")
+
+    @property
+    def peso(self) -> int:
+        return PESO.get(self.nombre, 0)
+
+
+@dataclass(frozen=True)
+class Contexto:
+    repo: Path
+    salidas: Path
+    reglas_datos: Path
+    timeout: int
+    actualizar_bases: bool
+
+
+def paquetes_semgrep(det: Deteccion) -> tuple[str, ...]:
+    propios = tuple(PAQUETE_POR_LENGUAJE[l] for l in det.lenguajes if l in PAQUETE_POR_LENGUAJE)
+    movil = ("p/mobsfscan",) if det.movil else ()
+    return PAQUETES_BASE + tuple(sorted(set(propios))) + movil
+
+
+def _salida(ctx: Contexto, nombre: str) -> Path:
+    return ctx.salidas / SALIDAS[nombre]
+
+
+def _cdxgen(ctx: Contexto, nombre: str, extra: tuple[str, ...]) -> Carril:
+    # --no-install-deps: cdxgen no instala dependencias del proyecto (no ejecuta código ajeno).
+    argv = ("cdxgen", "-r", "--no-install-deps", *extra, "-o", str(_salida(ctx, nombre)), str(ctx.repo))
+    return Carril(nombre, argv, _salida(ctx, nombre), ctx.timeout)
+
+
+def carril_cdxgen_unificado(ctx: Contexto) -> Carril:
+    return _cdxgen(ctx, "cdxgen", ("--include-crypto",))
+
+
+def carriles_cdxgen_separados(ctx: Contexto, det: Deteccion) -> list[Carril]:
+    carriles = [_cdxgen(ctx, "cdxgen-sbom", ())]
+    if LENGUAJES_CBOM & set(det.lenguajes):
+        tipos = tuple(arg for l in sorted(LENGUAJES_CBOM & set(det.lenguajes)) for arg in ("-t", l))
+        carriles.append(_cdxgen(ctx, "cdxgen-cbom", ("--include-crypto", *tipos)))
+    return carriles
+
+
+def _sin_actualizar_trivy(ctx: Contexto) -> tuple[str, ...]:
+    return () if ctx.actualizar_bases else ("--skip-db-update", "--skip-java-db-update")
+
+
+def carril_trivy_sca(ctx: Contexto, sbom: Path) -> Carril:
+    argv = ("trivy", "sbom", "--format", "json", "--output", str(_salida(ctx, "trivy-sca")), "--quiet",
+            *_sin_actualizar_trivy(ctx), str(sbom))
+    return Carril("trivy-sca", argv, _salida(ctx, "trivy-sca"), ctx.timeout)
+
+
+def _trivy_fs(ctx: Contexto) -> Carril:
+    sin_checks = () if ctx.actualizar_bases else ("--skip-check-update",)
+    argv = ("trivy", "fs", "--scanners", "secret,misconfig", "--format", "json",
+            "--output", str(_salida(ctx, "trivy-fs")), "--quiet", *_sin_actualizar_trivy(ctx), *sin_checks, str(ctx.repo))
+    return Carril("trivy-fs", argv, _salida(ctx, "trivy-fs"), ctx.timeout)
+
+
+def _grype(ctx: Contexto) -> Carril:
+    # La antigüedad de la base la controla el informe (aviso a los 7 días); Grype no debe abortar por eso.
+    env = {"GRYPE_DB_AUTO_UPDATE": "true" if ctx.actualizar_bases else "false", "GRYPE_DB_VALIDATE_AGE": "false"}
+    argv = ("grype", f"dir:{ctx.repo}", "-o", "json", "--file", str(_salida(ctx, "grype")), "-q")
+    return Carril("grype", argv, _salida(ctx, "grype"), ctx.timeout, env=env)
+
+
+def _osv(ctx: Contexto) -> Carril:
+    # 1 = encontró vulnerabilidades; 128 = no hay manifiestos que analizar. Ninguno es un fallo.
+    argv = ("osv-scanner", "scan", "source", "-r", "--format", "json", str(ctx.repo))
+    return Carril("osv", argv, _salida(ctx, "osv"), ctx.timeout, codigos_ok=frozenset({0, 1, 128}), stdout_a_salida=True)
+
+
+def _checkov(ctx: Contexto) -> Carril:
+    carpeta = ctx.salidas / "checkov"
+    argv = ("checkov", "-d", str(ctx.repo), "-o", "sarif", "--output-file-path", str(carpeta), "--soft-fail",
+            "--quiet", "--compact", "--skip-download", "--framework", *FRAMEWORKS_CHECKOV)
+    return Carril("checkov", argv, carpeta / "results_sarif.sarif", ctx.timeout)
+
+
+def _semgrep(ctx: Contexto, nombre: str, configs: tuple[str, ...]) -> Carril:
+    argv = ("semgrep", "scan", *(a for c in configs for a in ("--config", c)), "--sarif",
+            "--output", str(_salida(ctx, nombre)), "--metrics", "off", "--disable-version-check", "--quiet",
+            "--timeout", "30", "--max-target-bytes", "2000000", str(ctx.repo))
+    return Carril(nombre, argv, _salida(ctx, nombre), ctx.timeout, codigos_ok=frozenset({0, 1}),
+                  env={"SEMGREP_SEND_METRICS": "off"})
+
+
+def _bearer(ctx: Contexto, nombre: str, extra: tuple[str, ...]) -> Carril:
+    argv = ("bearer", "scan", str(ctx.repo), *extra, "--format", "json", "--output", str(_salida(ctx, nombre)),
+            "--quiet", "--disable-version-check", "--exit-code", "0", "--skip-path", "node_modules,vendor")
+    return Carril(nombre, argv, _salida(ctx, nombre), ctx.timeout)
+
+
+def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[ResultadoCarril]]:
+    """Devuelve los carriles a correr (del más lento al más rápido) y los que no corren, con su motivo."""
+    carriles = [carril_cdxgen_unificado(ctx), _trivy_fs(ctx), _grype(ctx), _osv(ctx), _checkov(ctx),
+                _semgrep(ctx, "semgrep", paquetes_semgrep(det))]
+    no_corren: list[ResultadoCarril] = []
+
+    if ctx.reglas_datos.is_file():
+        carriles.append(_semgrep(ctx, "semgrep-datos", (str(ctx.reglas_datos),)))
+    else:
+        # Es una falta de cobertura, no algo que no aplica: cuenta como fallo.
+        no_corren.append(ResultadoCarril("semgrep-datos", "fallo", motivo=f"no existe {ctx.reglas_datos}"))
+
+    if LENGUAJES_BEARER & set(det.lenguajes):
+        carriles.append(_bearer(ctx, "bearer", ()))
+        carriles.append(_bearer(ctx, "bearer-dataflow", ("--report", "dataflow")))
+    else:
+        motivo = "sin lenguajes soportados por Bearer"
+        no_corren += [ResultadoCarril("bearer", "omitido", motivo=motivo),
+                      ResultadoCarril("bearer-dataflow", "omitido", motivo=motivo)]
+
+    return sorted(carriles, key=lambda c: c.peso, reverse=True), no_corren
+
+
+def comando_lock_npm(carpeta: Path, timeout: int) -> Carril:
+    # --ignore-scripts: generar el lockfile no debe ejecutar los scripts de instalación del proyecto.
+    argv = ("npm", "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error")
+    return Carril("npm-lock", argv, carpeta / "package-lock.json", min(timeout, 600), cwd=carpeta)
