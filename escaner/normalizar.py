@@ -43,8 +43,11 @@ def _linea(valor: object) -> int:
 def ruta_relativa(ruta: object, raiz: str) -> str:
     texto = _texto(ruta).removeprefix("file://")
     raiz = raiz.rstrip("/")
-    if raiz and (texto == raiz or texto.startswith(raiz + "/")):
-        texto = texto[len(raiz):]
+    # Checkov escribe la ruta absoluta sin la barra inicial ("datos/trabajo/.../repo/archivo").
+    for prefijo in (raiz, raiz.lstrip("/")):
+        if prefijo and (texto == prefijo or texto.startswith(prefijo + "/")):
+            texto = texto[len(prefijo):]
+            break
     return texto.lstrip("/").removeprefix("./")[:500]
 
 
