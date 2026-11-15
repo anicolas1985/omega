@@ -20,7 +20,7 @@ case "${1:-}" in
   *) error "opción desconocida: $1 (usá --sin-cache o nada)" ;;
 esac
 
-ARGS=(--build-arg "SECOPS_UID=$(id -u)" --build-arg "SECOPS_GID=$(id -g)")
+ARGS=(--build-arg "SECOPS_UID=$(id -u)" --build-arg "SECOPS_GID=$(id -g)" --build-arg "OMEGA_VERSION=$VERSION_OMEGA")
 while IFS='=' read -r clave valor; do
   case "$clave" in ''|\#*) continue ;; esac
   ARGS+=(--build-arg "$clave=$valor")

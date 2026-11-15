@@ -1,7 +1,7 @@
 # Funciones comunes de los scripts del host. Se carga con: . "$AQUI/lib/comun.sh"
 # shellcheck shell=bash
 
-VERSION_OMEGA="1.0.0"
+VERSION_OMEGA="$(tr -d '[:space:]' < "$AQUI/VERSION")"
 IMAGEN="${OMEGA_IMAGEN:-omega:$VERSION_OMEGA}"
 DATOS="${OMEGA_DATOS:-$HOME/omega-datos}"
 MEMORIA="${OMEGA_MEMORIA:-6g}"
