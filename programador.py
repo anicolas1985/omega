@@ -40,6 +40,7 @@ SECRETOS_MONTADOS = Path(os.environ.get("OMEGA_SECRETOS_MONTADOS", "/run/secrets
 TAREA = os.environ.get("OMEGA_TAREA", "/opt/secops/app/tareas/omega")
 LIMITES = {"clonar": 30 * 60, "escanear": 4 * 3600, "consolidado": 30 * 60, "enviar": 30 * 60}
 REPOS_UNICOS = DATOS / "repos" / "_unico"
+PROGRESO = HISTORIAL / "en_curso.json"   # lo escribe el escaneo y lo lee la web (progreso en vivo)
 
 
 def entorno() -> dict[str, str]:
@@ -48,7 +49,7 @@ def entorno() -> dict[str, str]:
         variables = {clave: valor for clave, valor in os.environ.items() if not clave.startswith("OMEGA_TOKEN")}
         variables.update(SECOPS_REPOS=str(DATOS / "repos"), SECOPS_INFORMES=str(DATOS / "informes"),
                          SECOPS_BASES=str(DATOS / "bases"), SECOPS_CACHE=str(DATOS / "bases" / "cache"),
-                         SECOPS_TRABAJO=str(DATOS / "trabajo"))
+                         SECOPS_TRABAJO=str(DATOS / "trabajo"), OMEGA_PROGRESO=str(PROGRESO))
         return variables
     variables = {"PATH": os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin", "HOME": str(Path.home()),
                  "OMEGA_DATOS": str(DATOS), "LANG": "C.UTF-8"}
@@ -93,6 +94,8 @@ def paso_envio(destino: str) -> list[str]:
 def correr(paso: str, comando: list[str], variables: dict, entrada: str, log) -> bool:
     log.write(f"\n=== {paso}: {' '.join(comando)}\n")
     log.flush()
+    if paso == "escanear":
+        PROGRESO.unlink(missing_ok=True)   # que la web no muestre el progreso del escaneo anterior
     try:
         resultado = subprocess.run(comando, input=entrada, text=True, cwd=RAIZ, env=variables,
                                    stdout=log, stderr=subprocess.STDOUT, timeout=LIMITES[paso])

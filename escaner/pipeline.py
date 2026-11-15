@@ -24,6 +24,7 @@ from .endpoints import endpoint_a_dict, extraer_endpoints
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
 from .modelo import ResultadoCarril
 from .normalizar import separar_sbom_cbom
+from .progreso import Progreso
 from .procesamiento import OpcionesProceso, ResumenProceso, procesar_escaneo
 
 MAXIMO_LOCKS_NODE = 20
@@ -161,7 +162,9 @@ def _copiar_lock(inst: Instalacion, destino: Path) -> dict:
 
 
 def _ejecutar_herramientas(cfg: ConfigEscaneo, inst: Instalacion, identidad: Identidad, det: Deteccion,
-                           rutas: list[str], destino: Path, informar: Callable[[str], None]) -> tuple[list[ResultadoCarril], dict]:
+                           rutas: list[str], destino: Path, informar: Callable[[str], None],
+                           progreso: Progreso | None = None) -> tuple[list[ResultadoCarril], dict]:
+    progreso = progreso or Progreso(None)
     base_trabajo = inst.trabajo if os.geteuid() == 0 or inst.trabajo_propio else None
     with copia_de_trabajo(cfg.repo, base_trabajo, identidad, cfg.conservar_copia) as trabajo:
         home = trabajo.raiz / "home"
@@ -185,7 +188,15 @@ def _ejecutar_herramientas(cfg: ConfigEscaneo, inst: Instalacion, identidad: Ide
         ctx = Contexto(trabajo.repo, trabajo.salidas, inst.reglas_datos, cfg.timeout, cfg.actualizar_bases, cfg.grupos)
         carriles, no_corren = planificar(ctx, det)
         informar(f"Carriles: {', '.join(c.nombre for c in carriles)} (de a {cfg.paralelo})")
-        resultados = ejecutar_en_paralelo(carriles, partial(ejecutar_carril, entorno=entorno), cfg.paralelo,
+        progreso.planificar(carriles, no_corren)
+
+        def ejecutar_con_progreso(carril):
+            progreso.empezar(carril.nombre)
+            resultado = ejecutar_carril(carril, entorno=entorno)
+            progreso.terminar(carril.nombre, resultado.estado, resultado.duracion_s, resultado.motivo)
+            return resultado
+
+        resultados = ejecutar_en_paralelo(carriles, ejecutar_con_progreso, cfg.paralelo,
                                           cfg.latido, encadenar(ctx, det, informar), informar)
         recoger_salidas(trabajo.salidas, destino)
         extra = {"raiz_copia": str(trabajo.repo), "bases": bases, "avisos_escaneo": avisos}
@@ -207,13 +218,16 @@ def escanear_repo(cfg: ConfigEscaneo, inst: Instalacion | None = None,
     commit, rama = leer_commit(cfg.repo)
     destino = preparar_destino(cfg, inicio, commit)
     informar(f"Escaneando {cfg.repo_name} ({commit[:7] or 'sin commit'}) → {destino}")
+    progreso = Progreso.desde_entorno()
+    progreso.iniciar(cfg.repo_name, commit)
 
     det, rutas = detectar_repo(cfg.repo)
     escribir_json(destino / "detected.json", deteccion_a_dict(det))
     informar(f"Detectado: {', '.join(det.lenguajes) or 'sin lenguajes reconocidos'}"
              f"{' · ' + ', '.join(det.tecnologias) if det.tecnologias else ''}")
 
-    carriles, extra = _ejecutar_herramientas(cfg, inst, identidad, det, rutas, destino, informar)
+    carriles, extra = _ejecutar_herramientas(cfg, inst, identidad, det, rutas, destino, informar, progreso)
+    progreso.etapa("procesando")
     if det.truncado:
         extra["avisos_escaneo"].append("El repo tiene demasiados archivos: la detección de lenguajes se hizo sobre una parte.")
 
@@ -232,4 +246,5 @@ def escanear_repo(cfg: ConfigEscaneo, inst: Instalacion | None = None,
     if cfg.generar_zip:
         comprimir(destino, destino.with_name(destino.name + ".zip"))
     devolver_propiedad(destino.parent if cfg.out_base is not None else destino)
+    progreso.etapa("terminado")
     return destino, resumen
