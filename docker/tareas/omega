@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Punto de entrada del contenedor de Omega: cada tarea corre en su propio contenedor efímero.
+# Punto de entrada del contenedor de Omega. Dos maneras de usarlo:
+#  - servicio: un contenedor de larga vida con la web, el programador y las bases (docker compose);
+#  - una tarea por contenedor efímero, lanzada por los scripts del repo (clonar.sh, escanear.sh...).
 set -euo pipefail
 APP="${SECOPS_APP:-/opt/secops/app}"
 HOME_SECOPS="${SECOPS_HOME:-/opt/secops}"
@@ -7,7 +9,11 @@ INFORMES="${SECOPS_INFORMES:-/informes}"
 
 ayuda() {
   cat <<'EOF'
-Tareas del contenedor (normalmente las lanzan los scripts del repo, no a mano):
+Tareas del contenedor:
+  servicio      Omega completo: web, programador y bases al día (lo que corre docker compose)
+  tokens        guarda los tokens de GitHub y DefectDojo   (docker compose exec omega omega tokens)
+  estado        versión, tokens, bases y últimas corridas  (docker compose exec omega omega estado)
+Tareas sueltas (normalmente las lanzan los scripts del repo, no a mano):
   verificar     comprueba que todas las herramientas ejecutan
   versiones     muestra tools.lock.json
   bases         baja o actualiza las bases de Trivy y Grype en /bases
@@ -24,6 +30,9 @@ EOF
 tarea="${1:-ayuda}"
 [ "$#" -gt 0 ] && shift
 case "$tarea" in
+  servicio)    cd "$APP" && exec python3 -m escaner.servicio "$@" ;;
+  tokens)      exec bash "$APP/tareas/tokens.sh" "$@" ;;
+  estado)      exec bash "$APP/tareas/estado.sh" "$@" ;;
   verificar)   echo "Usuario: $(id -u):$(id -g)"; exec python3 "$APP/tareas/generar_lock.py" --verificar "$HOME_SECOPS" ;;
   versiones)   exec cat "$HOME_SECOPS/tools.lock.json" ;;
   bases)       exec bash "$APP/tareas/bases.sh" "$@" ;;
