@@ -5,7 +5,8 @@ Es lo que corre `docker compose up` (y más adelante una tarea de ECS). Al arran
   2. levanta la web de gestión;
   3. baja las bases de vulnerabilidades si faltan, quedaron incompletas o tienen más de 24 horas
      (lo vuelve a revisar cada hora);
-  4. cada minuto hace una pasada del programador: escanea lo que venció y lo pedido desde la web.
+  4. cada minuto hace una pasada del programador: escanea lo que venció y lo pedido desde la web
+     (los escaneos únicos se atienden enseguida: la web avisa y el servicio no espera al minuto).
 
 Los escaneos corren como procesos dentro de este mismo contenedor, uno por vez; adentro de cada
 escaneo, las herramientas corren en paralelo. No usa el socket de Docker.
@@ -74,8 +75,13 @@ def iniciar_web() -> subprocess.Popen:
 
 
 def esperar_al_minuto_siguiente() -> None:
+    """Espera al minuto siguiente, o menos si la web avisó que hay un escaneo único para atender."""
     limite = (int(time.time()) // 60 + 1) * 60
+    aviso_web = DATOS / "config" / ".despertar"
     while not detener and time.time() < limite:
+        if aviso_web.exists():
+            aviso_web.unlink(missing_ok=True)
+            return
         time.sleep(1)
 
 

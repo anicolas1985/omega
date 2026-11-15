@@ -19,6 +19,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -28,6 +29,7 @@ RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
 from escaner import programacion as prog  # noqa: E402
+from escaner import unicos  # noqa: E402
 
 SERVICIO = os.environ.get("OMEGA_MODO") == "servicio"
 DATOS = Path(os.environ.get("OMEGA_DATOS") or ("/datos" if SERVICIO else Path.home() / "omega-datos"))
@@ -37,6 +39,7 @@ HISTORIAL = DATOS / "historial"
 SECRETOS_MONTADOS = Path(os.environ.get("OMEGA_SECRETOS_MONTADOS", "/run/secrets"))
 TAREA = os.environ.get("OMEGA_TAREA", "/opt/secops/app/tareas/omega")
 LIMITES = {"clonar": 30 * 60, "escanear": 4 * 3600, "consolidado": 30 * 60, "enviar": 30 * 60}
+REPOS_UNICOS = DATOS / "repos" / "_unico"
 
 
 def entorno() -> dict[str, str]:
@@ -137,6 +140,123 @@ def ejecutar(programa: dict, ajustes: dict, motivo: str, inicio: datetime) -> di
     return registro
 
 
+# ---------------------------------------------------------------- escaneo único (solo modo servicio)
+
+def nombre_unico(pedido: dict) -> str:
+    """Nombre del repo en el informe: el repo y, si se eligió, la subcarpeta."""
+    nombre = pedido["ruta"][-1]
+    if pedido.get("subcarpeta"):
+        nombre = f"{nombre}-{pedido['subcarpeta'].replace('/', '-')}"
+    return nombre[:100]
+
+
+def log_unico(identificador: str):
+    (HISTORIAL / "logs").mkdir(parents=True, exist_ok=True)
+    return open(HISTORIAL / "logs" / f"unico_{identificador}.log", "a", encoding="utf-8")
+
+
+def analizar_unico(pedido: dict) -> None:
+    """Clona el repo con el token del pedido (que se borra al leerlo) y detecta qué contiene."""
+    from escaner.carriles import grupos_sugeridos
+    from escaner.clonado import ErrorOrigen, Origen, clonar
+    from escaner.deteccion import detectar_repo
+
+    identificador = pedido["id"]
+    secreto = unicos.tomar_token(identificador)
+    if not secreto and pedido.get("usar_guardado"):
+        secreto = token("github").strip()
+    try:
+        unicos.cambiar_estado(CONFIG, identificador, ("pendiente-analisis",), "analizando")
+    except unicos.ErrorPedido:
+        return
+    destino = REPOS_UNICOS / identificador / pedido["ruta"][-1]
+    with log_unico(identificador) as log:
+        def avisar(texto: str) -> None:
+            log.write(texto + "\n")
+            log.flush()
+        try:
+            origen = Origen(pedido["proveedor"], pedido["servidor"], tuple(pedido["ruta"]))
+            commit = clonar(origen, destino, pedido.get("usuario", ""), secreto, pedido.get("ref", ""),
+                            bool(pedido.get("historia")), avisar=avisar)
+            secreto = ""
+            raiz = destino / pedido["subcarpeta"] if pedido.get("subcarpeta") else destino
+            if not raiz.is_dir():
+                raise ErrorOrigen(f"La subcarpeta {pedido['subcarpeta']} no existe en el repo")
+            det, _ = detectar_repo(raiz)
+            avisar(f"Lenguajes: {', '.join(det.lenguajes) or 'ninguno'} · Infraestructura: "
+                   f"{', '.join(det.tecnologias) or 'ninguna'} · Archivos: {det.archivos}")
+            unicos.cambiar_estado(CONFIG, identificador, ("analizando",), "analizado", commit=commit,
+                                  lenguajes=list(det.lenguajes), tecnologias=list(det.tecnologias),
+                                  archivos=det.archivos, sugeridos=sorted(grupos_sugeridos(det)), mensaje="")
+        except Exception as error:  # cualquier falla deja el pedido en error, con el motivo ya enmascarado
+            secreto = ""
+            mensaje = str(error) if isinstance(error, ErrorOrigen) else f"Error inesperado: {error!r}"
+            avisar(f"[!] {mensaje}")
+            shutil.rmtree(REPOS_UNICOS / identificador, ignore_errors=True)
+            unicos.actualizar(CONFIG, identificador, estado="error", mensaje=mensaje)
+
+
+def escanear_unico(pedido: dict, ajustes: dict) -> None:
+    identificador = pedido["id"]
+    try:
+        pedido = unicos.cambiar_estado(CONFIG, identificador, ("pendiente-escaneo",), "escaneando")
+    except unicos.ErrorPedido:
+        return
+    inicio = datetime.now()
+    publicar_estado(inicio, pedido["descripcion"])
+    nombre = nombre_unico(pedido)
+    raiz = REPOS_UNICOS / identificador / pedido["ruta"][-1]
+    if pedido.get("subcarpeta"):
+        raiz = raiz / pedido["subcarpeta"]
+    variables = entorno()
+    sin_kev = [] if pedido.get("kev") else ["--sin-kev"]
+    registro = {"inicio": inicio.isoformat(timespec="minutes"), "repo": pedido["descripcion"], "motivo": "único",
+                "resultado": "ok", "paso_fallido": None, "informe": None, "enviado": False,
+                "log": f"logs/unico_{identificador}.log"}
+    with log_unico(identificador) as log:
+        log.write(f"\nCarriles elegidos: {', '.join(pedido['grupos'])}\n")
+        comando = [TAREA, "escanear", str(raiz), "--out-base", str(DATOS / "informes"), "--repo-name", nombre,
+                   "--carriles", ",".join(pedido["grupos"]), *sin_kev]
+        if not correr("escanear", comando, variables, "", log):
+            registro.update(resultado="falla", paso_fallido="escanear")
+        else:
+            correr("consolidado", [TAREA, "consolidado", *sin_kev], variables, "", log)
+            ultimo = DATOS / "informes" / nombre / "ultimo.txt"
+            if ultimo.is_file():
+                registro["informe"] = f"{nombre}/{ultimo.read_text().strip()}"
+        if registro["informe"] and pedido.get("enviar"):
+            if not ajustes["dd_url"]:
+                log.write("\n[!] Se pidió enviar a DefectDojo pero falta la URL en Ajustes\n")
+                registro.update(resultado="falla", paso_fallido="enviar")
+            else:
+                variables.update(DD_URL=ajustes["dd_url"], DD_TIPO_PRODUCTO=ajustes["dd_tipo_producto"],
+                                 DD_PREFIJO_PRODUCTO=ajustes["dd_prefijo_producto"])
+                destino = str(DATOS / "informes" / registro["informe"])
+                if correr("enviar", paso_envio(destino), variables, token("defectdojo"), log):
+                    registro["enviado"] = True
+                else:
+                    registro.update(resultado="falla", paso_fallido="enviar")
+    registro["fin"] = datetime.now().isoformat(timespec="minutes")
+    with open(HISTORIAL / "corridas.jsonl", "a", encoding="utf-8") as archivo:
+        archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+    shutil.rmtree(REPOS_UNICOS / identificador, ignore_errors=True)
+    final = "terminado" if registro["resultado"] == "ok" else "error"
+    mensaje = "" if final == "terminado" else f"Falló en {registro['paso_fallido']}: ver el log"
+    unicos.actualizar(CONFIG, identificador, estado=final, informe=registro["informe"],
+                      enviado=registro["enviado"], mensaje=mensaje)
+
+
+def atender_unicos(ajustes: dict) -> None:
+    if not SERVICIO:
+        return
+    for pedido in reversed(unicos.listar(CONFIG)):  # los más viejos primero
+        if pedido.get("estado") == "pendiente-analisis":
+            analizar_unico(pedido)
+        elif pedido.get("estado") == "pendiente-escaneo":
+            escanear_unico(pedido, ajustes)
+    unicos.limpiar(CONFIG, REPOS_UNICOS)
+
+
 def pendientes(ahora: datetime) -> list[tuple[dict, str]]:
     """Completa la fecha de creación de los programas nuevos y devuelve los que tocan."""
     with prog.bloqueo(CONFIG):
@@ -202,11 +322,13 @@ def main(argv: list[str]) -> int:
             return 0  # ya hay una pasada en curso
         ahora = datetime.now()
         ajustes = prog.cargar_ajustes(CONFIG)
+        atender_unicos(ajustes)
         for programa, motivo in pendientes(ahora):
             inicio = datetime.now()
             publicar_estado(inicio, programa["repo"])
             marcar(programa["id"], inicio, motivo)
             ejecutar(programa, ajustes, motivo, inicio)
+            atender_unicos(ajustes)   # un pedido único no espera a que termine toda la programación
         publicar_estado(datetime.now(), None)
     return 0
 
