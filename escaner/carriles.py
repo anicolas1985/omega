@@ -19,6 +19,44 @@ LENGUAJES_BEARER = frozenset({"java", "javascript", "typescript", "ruby", "php",
 LENGUAJES_CBOM = frozenset({"java", "python"})
 FRAMEWORKS_CHECKOV = ("terraform", "kubernetes", "helm", "dockerfile", "github_actions", "gitlab_ci", "openapi", "secrets")
 
+# Grupos que se pueden elegir en un escaneo (por defecto, todos). Cada uno prende uno o más carriles:
+#   sbom: cdxgen · sca: trivy-sca (sobre el SBOM), grype, osv · sast: semgrep · datos: semgrep-datos
+#   flujo: bearer y bearer-dataflow · iac: checkov y trivy-fs (misconfig) · secretos: trivy-fs (secret)
+GRUPOS = {
+    "sbom": "Inventario de componentes (SBOM y CBOM)",
+    "sca": "Dependencias vulnerables (SCA)",
+    "sast": "Código inseguro (SAST)",
+    "datos": "Datos sensibles en el código",
+    "flujo": "Flujo de datos",
+    "iac": "Infraestructura como código (IaC)",
+    "secretos": "Secretos expuestos",
+}
+TODOS_LOS_GRUPOS = frozenset(GRUPOS)
+TECNOLOGIAS_IAC = frozenset({"docker", "compose", "helm", "terraform", "kubernetes", "ci"})
+NO_ELEGIDO = "no se eligió en este escaneo"
+
+
+def interpretar_grupos(texto: str) -> frozenset[str]:
+    """'sca,sast' -> frozenset({'sca', 'sast'}). Vacío o 'todos' = todos."""
+    elegidos = {g.strip().lower() for g in texto.split(",") if g.strip()}
+    if not elegidos or elegidos == {"todos"}:
+        return TODOS_LOS_GRUPOS
+    desconocidos = elegidos - TODOS_LOS_GRUPOS
+    if desconocidos:
+        raise ValueError(f"grupo(s) desconocido(s): {', '.join(sorted(desconocidos))} "
+                         f"(válidos: {', '.join(GRUPOS)})")
+    return frozenset(elegidos)
+
+
+def grupos_sugeridos(det: Deteccion) -> frozenset[str]:
+    """Lo que tiene sentido correr según lo que tiene el repo."""
+    sugeridos = {"sbom", "sca", "sast", "datos", "secretos"}
+    if LENGUAJES_BEARER & set(det.lenguajes):
+        sugeridos.add("flujo")
+    if TECNOLOGIAS_IAC & set(det.tecnologias):
+        sugeridos.add("iac")
+    return frozenset(sugeridos)
+
 # Salida final de cada carril dentro de la carpeta del escaneo; procesamiento.py las lee por este nombre.
 SALIDAS = {
     "cdxgen": "bom_unificado.cdx.json",
@@ -70,6 +108,7 @@ class Contexto:
     reglas_datos: Path
     timeout: int
     actualizar_bases: bool
+    grupos: frozenset[str] = TODOS_LOS_GRUPOS
 
 
 def paquetes_semgrep(det: Deteccion) -> tuple[str, ...]:
@@ -112,7 +151,8 @@ def carril_trivy_sca(ctx: Contexto, sbom: Path) -> Carril:
 
 def _trivy_fs(ctx: Contexto) -> Carril:
     sin_checks = () if ctx.actualizar_bases else ("--skip-check-update",)
-    argv = ("trivy", "fs", "--scanners", "secret,misconfig", "--format", "json",
+    escaneres = ",".join(n for g, n in (("secretos", "secret"), ("iac", "misconfig")) if g in ctx.grupos)
+    argv = ("trivy", "fs", "--scanners", escaneres, "--format", "json",
             "--output", str(_salida(ctx, "trivy-fs")), "--quiet", *_sin_actualizar_trivy(ctx), *sin_checks, str(ctx.repo))
     return Carril("trivy-fs", argv, _salida(ctx, "trivy-fs"), ctx.timeout)
 
@@ -132,8 +172,9 @@ def _osv(ctx: Contexto) -> Carril:
 
 def _checkov(ctx: Contexto) -> Carril:
     carpeta = ctx.salidas / "checkov"
+    marcos = FRAMEWORKS_CHECKOV if "secretos" in ctx.grupos else tuple(f for f in FRAMEWORKS_CHECKOV if f != "secrets")
     argv = ("checkov", "-d", str(ctx.repo), "-o", "sarif", "--output-file-path", str(carpeta), "--soft-fail",
-            "--quiet", "--compact", "--skip-download", "--framework", *FRAMEWORKS_CHECKOV)
+            "--quiet", "--compact", "--skip-download", "--framework", *marcos)
     return Carril("checkov", argv, carpeta / "results_sarif.sarif", ctx.timeout)
 
 
@@ -157,17 +198,46 @@ def carril_bearer_dataflow(ctx: Contexto) -> Carril:
 
 def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[ResultadoCarril]]:
     """Devuelve los carriles a correr (del más lento al más rápido) y los que no corren, con su motivo."""
-    carriles = [carril_cdxgen_unificado(ctx), _trivy_fs(ctx), _grype(ctx), _osv(ctx), _checkov(ctx),
-                _semgrep(ctx, "semgrep", paquetes_semgrep(det))]
+    g = ctx.grupos
+    carriles: list[Carril] = []
     no_corren: list[ResultadoCarril] = []
 
-    if ctx.reglas_datos.is_file():
+    def no_elegido(*nombres: str) -> None:
+        no_corren.extend(ResultadoCarril(n, "omitido", motivo=NO_ELEGIDO) for n in nombres)
+
+    # El SCA de Trivy trabaja sobre el SBOM: si se pide SCA, cdxgen corre aunque no se haya pedido el SBOM.
+    if g & {"sbom", "sca"}:
+        carriles.append(carril_cdxgen_unificado(ctx))
+    else:
+        no_elegido("cdxgen")
+    if "sca" in g:
+        carriles += [_grype(ctx), _osv(ctx)]
+    else:
+        no_elegido("trivy-sca", "grype", "osv")
+    if g & {"secretos", "iac"}:
+        carriles.append(_trivy_fs(ctx))
+    else:
+        no_elegido("trivy-fs")
+    if "iac" in g:
+        carriles.append(_checkov(ctx))
+    else:
+        no_elegido("checkov")
+    if "sast" in g:
+        carriles.append(_semgrep(ctx, "semgrep", paquetes_semgrep(det)))
+    else:
+        no_elegido("semgrep")
+
+    if "datos" not in g:
+        no_elegido("semgrep-datos")
+    elif ctx.reglas_datos.is_file():
         carriles.append(_semgrep(ctx, "semgrep-datos", (str(ctx.reglas_datos),)))
     else:
         # Es una falta de cobertura, no algo que no aplica: cuenta como fallo.
         no_corren.append(ResultadoCarril("semgrep-datos", "fallo", motivo=f"no existe {ctx.reglas_datos}"))
 
-    if LENGUAJES_BEARER & set(det.lenguajes):
+    if "flujo" not in g:
+        no_elegido("bearer", "bearer-dataflow")
+    elif LENGUAJES_BEARER & set(det.lenguajes):
         # bearer-dataflow se encadena al terminar bearer (pipeline.encadenar): las dos bajan las reglas de
         # Bearer a la misma carpeta y, si corren a la vez, una puede leer el archivo a medio escribir.
         carriles.append(_bearer(ctx, "bearer", ()))

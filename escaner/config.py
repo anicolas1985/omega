@@ -96,6 +96,7 @@ class ConfigEscaneo:
     generar_diagramas: bool = True
     generar_zip: bool = True
     conservar_copia: bool = False
+    grupos: frozenset[str] = frozenset({"sbom", "sca", "sast", "datos", "flujo", "iac", "secretos"})
 
 
 def validar_config(cfg: ConfigEscaneo) -> None:
@@ -103,6 +104,8 @@ def validar_config(cfg: ConfigEscaneo) -> None:
         raise ErrorConfiguracion(f"no existe la carpeta del repo: {cfg.repo}")
     if (cfg.out_base is None) == (cfg.out is None):
         raise ErrorConfiguracion("indicá exactamente una de --out-base o --out")
+    if not cfg.grupos:
+        raise ErrorConfiguracion("elegí al menos un grupo de escaneo")
     if not NOMBRE_SEGURO.match(cfg.repo_name):
         raise ErrorConfiguracion(
             f"nombre de repo inválido: {cfg.repo_name!r} (letras, números, punto, guion y guion bajo; hasta 100)"

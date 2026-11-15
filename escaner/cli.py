@@ -5,8 +5,9 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .carriles import interpretar_grupos
 from .config import ConfigEscaneo, instalacion_actual
-from .errores import ErrorEscaner
+from .errores import ErrorConfiguracion, ErrorEscaner
 from .modelo import PRIORIDADES
 from .pipeline import escanear_repo
 from .procesamiento import OpcionesProceso, ResumenProceso, generar_consolidado, generar_diagramas, procesar_escaneo
@@ -57,6 +58,8 @@ def parser_escaneo() -> argparse.ArgumentParser:
     p.add_argument("--no-diagramas", action="store_true")
     p.add_argument("--no-zip", action="store_true")
     p.add_argument("--keep-copy", action="store_true")
+    p.add_argument("--carriles", default="todos",
+                   help="grupos a correr, separados por coma: sbom, sca, sast, datos, flujo, iac, secretos (por defecto, todos)")
     p.add_argument("--version", action="version", version=__version__)
     return p
 
@@ -71,7 +74,15 @@ def config_desde_args(args: argparse.Namespace) -> ConfigEscaneo:
         resolver_lock=not args.no_resolver_lock, actualizar_bases=args.actualizar_bases, sin_kev=args.sin_kev,
         dd_severidad_por_prioridad=args.dd_severidad_por_prioridad, generar_informe=not args.no_informe,
         generar_diagramas=not args.no_diagramas, generar_zip=not args.no_zip, conservar_copia=args.keep_copy,
+        grupos=_grupos(args.carriles),
     )
+
+
+def _grupos(texto: str) -> frozenset[str]:
+    try:
+        return interpretar_grupos(texto)
+    except ValueError as error:
+        raise ErrorConfiguracion(str(error)) from None
 
 
 def main_escaneo(argv: list[str] | None = None) -> int:

@@ -103,12 +103,14 @@ def encadenar(ctx: Contexto, det: Deteccion,
                         # escribir_json deja 0600 (root); Trivy corre como el usuario de herramientas y debe leerlo.
                         os.chmod(ruta, 0o644)
                     carril.salida.unlink()
+                    if "sca" not in ctx.grupos:
+                        return []
                     return [carril_trivy_sca(ctx, ctx.salidas / SALIDAS["cdxgen-sbom"])]
                 except (SalidaIlegible, ArchivoDemasiadoGrande) as error:
                     informar(f"  cdxgen unificado dejó una salida ilegible ({error})")
             informar("  cdxgen unificado falló: se corren SBOM y CBOM por separado")
             return carriles_cdxgen_separados(ctx, det)
-        if carril.nombre == "cdxgen-sbom" and resultado.estado in ("ok", "parcial"):
+        if carril.nombre == "cdxgen-sbom" and resultado.estado in ("ok", "parcial") and "sca" in ctx.grupos:
             return [carril_trivy_sca(ctx, carril.salida)]
         return []
 
@@ -122,7 +124,7 @@ def consolidar_resultados(resultados: list[ResultadoCarril], no_corren: list[Res
         unificado = por_nombre["cdxgen"]
         por_nombre["cdxgen"] = replace(unificado, estado="omitido",
                                        motivo=f"corrida unificada falló ({unificado.motivo}); se usaron dos corridas")
-    if "trivy-sca" not in por_nombre:
+    if "trivy-sca" not in por_nombre and not any(o.nombre == "trivy-sca" for o in no_corren):
         por_nombre["trivy-sca"] = ResultadoCarril("trivy-sca", "fallo", motivo="no corrió: no se generó el SBOM")
     for omitido in no_corren:
         por_nombre.setdefault(omitido.nombre, omitido)
@@ -180,7 +182,7 @@ def _ejecutar_herramientas(cfg: ConfigEscaneo, inst: Instalacion, identidad: Ide
                       [endpoint_a_dict(e) for e in extraer_endpoints(trabajo.repo, rutas, det.openapi)])
         bases = consultar_bases(entorno)
 
-        ctx = Contexto(trabajo.repo, trabajo.salidas, inst.reglas_datos, cfg.timeout, cfg.actualizar_bases)
+        ctx = Contexto(trabajo.repo, trabajo.salidas, inst.reglas_datos, cfg.timeout, cfg.actualizar_bases, cfg.grupos)
         carriles, no_corren = planificar(ctx, det)
         informar(f"Carriles: {', '.join(c.nombre for c in carriles)} (de a {cfg.paralelo})")
         resultados = ejecutar_en_paralelo(carriles, partial(ejecutar_carril, entorno=entorno), cfg.paralelo,
