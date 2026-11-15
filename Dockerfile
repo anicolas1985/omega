@@ -1,6 +1,7 @@
 # Imagen de Omega.
 # Se construye con ./construir.sh, que pasa las versiones de versiones.env como --build-arg.
-# No usa funciones exclusivas de BuildKit: construye igual con el builder clásico.
+# Necesita BuildKit (el constructor por defecto de Docker): el stage binarios puede recibir un token
+# de GitHub como secreto (--secret id=github_token) sin que quede guardado en la imagen.
 
 ARG PYTHON_IMAGE=python:3.12-slim-trixie
 ARG NODE_IMAGE=node:24.20.0-trixie-slim
@@ -14,7 +15,8 @@ ARG BEARER_VERSION
 COPY certs/ /tmp/certs/
 COPY docker/instalar_ca.sh docker/descargar_release.py /tmp/build/
 RUN sh /tmp/build/instalar_ca.sh
-RUN set -e; \
+RUN --mount=type=secret,id=github_token,required=false \
+    set -e; \
     bajar() { python3 /tmp/build/descargar_release.py --destino /opt/secops/bin --registro /opt/secops/descargas.json "$@"; }; \
     bajar trivy aquasecurity/trivy "v${TRIVY_VERSION}" '^trivy_[0-9.]+_Linux-64bit\.tar\.gz$'; \
     bajar grype anchore/grype "v${GRYPE_VERSION}" '^grype_[0-9.]+_linux_amd64\.tar\.gz$'; \

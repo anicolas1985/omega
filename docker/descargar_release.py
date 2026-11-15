@@ -5,6 +5,10 @@ Se usa solo durante el build de la imagen. Compara el archivo bajado contra el a
 de checksums publicado en el mismo release y, si la API lo informa, también contra el
 digest que GitHub calcula para el asset. Si algo no coincide, el build falla.
 
+Si el build recibe el secreto "github_token" (docker build --secret id=github_token,...), las
+consultas a api.github.com van autenticadas y no chocan con el límite de 60 por hora. El token se
+manda solo a api.github.com, nunca a los servidores de descarga, y no queda en la imagen.
+
 Uso:
   descargar_release.py --destino DIR --registro ARCHIVO.json NOMBRE REPO TAG REGEX_ASSET [BINARIO]
 """
@@ -19,6 +23,7 @@ import sys
 import tarfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Callable
@@ -27,14 +32,32 @@ API = "https://api.github.com/repos/{repo}/releases/tags/{tag}"
 REGEX_CHECKSUMS = re.compile(r"(checksums|sha256sums)(\.txt)?$", re.IGNORECASE)
 LIMITE_BYTES = 600 * 1024 * 1024
 INTENTOS = 3
+RUTA_TOKEN = Path("/run/secrets/github_token")
 
 
 class ErrorDescarga(Exception):
     pass
 
 
+def token_github() -> str:
+    try:
+        return RUTA_TOKEN.read_text().strip()
+    except OSError:
+        return ""
+
+
+def encabezados(url: str, aceptar: str) -> dict[str, str]:
+    """El token va solo a la API: las descargas redirigen a otros servidores y no deben recibirlo."""
+    datos = {"User-Agent": "omega-build", "Accept": aceptar}
+    if urllib.parse.urlsplit(url).hostname == "api.github.com":
+        token = token_github()
+        if token:
+            datos["Authorization"] = f"Bearer {token}"
+    return datos
+
+
 def abrir(url: str, aceptar: str) -> bytes:
-    pedido = urllib.request.Request(url, headers={"User-Agent": "omega-build", "Accept": aceptar})
+    pedido = urllib.request.Request(url, headers=encabezados(url, aceptar))
     for intento in range(1, INTENTOS + 1):
         try:
             with urllib.request.urlopen(pedido, timeout=180) as respuesta:
@@ -46,7 +69,8 @@ def abrir(url: str, aceptar: str) -> bytes:
             if error.code in (403, 429):
                 raise ErrorDescarga(
                     f"GitHub rechazó el pedido (HTTP {error.code}) a {url}. Suele ser el límite de 60 consultas "
-                    "por hora sin autenticar: esperá una hora y volvé a construir.") from None
+                    "por hora sin autenticar: esperá una hora y volvé a construir, o construí pasando un token "
+                    "de solo lectura como secreto github_token.") from None
             if error.code == 404:
                 raise ErrorDescarga(f"no existe {url} (¿versión mal escrita en versiones.env?)") from None
             ultimo = error

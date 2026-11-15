@@ -129,5 +129,21 @@ class EnvioDefectDojo(unittest.TestCase):
             self.assertEqual(envio_dd.main([str(self.base)], entrada=io.StringIO("t\n")), 2)
 
 
+class TokenSoloParaLaApi(unittest.TestCase):
+    def test_el_token_va_a_la_api_y_no_a_las_descargas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = Path(tmp) / "github_token"
+            ruta.write_text("secreto\n")
+            with mock.patch.object(descargar_release, "RUTA_TOKEN", ruta):
+                api = descargar_release.encabezados("https://api.github.com/repos/a/b/releases/tags/v1", "x")
+                descarga = descargar_release.encabezados("https://github.com/a/b/releases/download/v1/x.tar.gz", "x")
+        self.assertEqual(api["Authorization"], "Bearer secreto")
+        self.assertNotIn("Authorization", descarga)
+
+    def test_sin_token_no_manda_encabezado(self):
+        with mock.patch.object(descargar_release, "RUTA_TOKEN", Path("/no/existe")):
+            self.assertNotIn("Authorization", descargar_release.encabezados("https://api.github.com/x", "x"))
+
+
 if __name__ == "__main__":
     unittest.main()
