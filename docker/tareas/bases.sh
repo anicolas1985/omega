@@ -4,7 +4,10 @@
 set -u
 BASES="${SECOPS_BASES:-/bases}"
 export TRIVY_CACHE_DIR="$BASES/trivy" GRYPE_DB_CACHE_DIR="$BASES/grype" NO_COLOR=1
-mkdir -p "$TRIVY_CACHE_DIR" "$GRYPE_DB_CACHE_DIR" "$BASES/cache"
+# Las descargas temporales van al volumen de bases: la base de Java de Trivy pesa más que el /tmp del contenedor.
+export TMPDIR="$BASES/.tmp"
+rm -rf "$TMPDIR"
+mkdir -p "$TRIVY_CACHE_DIR" "$GRYPE_DB_CACHE_DIR" "$BASES/cache" "$TMPDIR"
 FALLO=0
 
 paso() {   # paso "título" comando...
@@ -21,7 +24,7 @@ paso() {   # paso "título" comando...
 }
 
 VACIO="$(mktemp -d)"
-trap 'rm -rf "$VACIO"' EXIT
+trap 'rm -rf "$VACIO" "$TMPDIR"' EXIT
 
 echo "==> Bases de vulnerabilidades en $BASES"
 paso "Trivy: vulnerabilidades"        trivy image --download-db-only --quiet
