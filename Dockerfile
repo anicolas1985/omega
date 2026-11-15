@@ -2,8 +2,8 @@
 # Se construye con ./construir.sh, que pasa las versiones de versiones.env como --build-arg.
 # No usa funciones exclusivas de BuildKit: construye igual con el builder clásico.
 
-ARG PYTHON_IMAGE
-ARG NODE_IMAGE
+ARG PYTHON_IMAGE=python:3.12-slim-trixie
+ARG NODE_IMAGE=node:24.20.0-trixie-slim
 
 # ---------- Stage binarios: Trivy, Grype, OSV-Scanner y Bearer, verificados por sha256 ----------
 FROM ${PYTHON_IMAGE} AS binarios
@@ -63,8 +63,10 @@ FROM ${PYTHON_IMAGE}
 ARG SECOPS_UID=10001
 ARG SECOPS_GID=10001
 ARG MERMAID_VERSION
+ARG OMEGA_VERSION=dev
 LABEL org.opencontainers.image.title="omega" \
-      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.version="${OMEGA_VERSION}" \
+      org.opencontainers.image.source="https://github.com/anicolas1985/omega" \
       omega.uid="${SECOPS_UID}" \
       omega.gid="${SECOPS_GID}"
 
@@ -80,8 +82,8 @@ RUN set -e; \
     if ! getent group "${SECOPS_GID}" >/dev/null; then groupadd -g "${SECOPS_GID}" scanner; fi; \
     if ! getent passwd "${SECOPS_UID}" >/dev/null; then \
       useradd -l -u "${SECOPS_UID}" -g "${SECOPS_GID}" -M -d /tmp -s /usr/sbin/nologin scanner; fi; \
-    mkdir -p /repos /bases /trabajo /informes; \
-    chown "${SECOPS_UID}:${SECOPS_GID}" /repos /bases /trabajo /informes
+    mkdir -p /repos /bases /trabajo /informes /datos; \
+    chown "${SECOPS_UID}:${SECOPS_GID}" /repos /bases /trabajo /informes /datos
 
 COPY --from=binarios /opt/secops/bin/ /opt/secops/bin/
 COPY --from=binarios /opt/secops/descargas.json /opt/secops/descargas.json
@@ -91,7 +93,7 @@ COPY --from=python /opt/secops/venv/ /opt/secops/venv/
 COPY escaner/ /opt/secops/app/escaner/
 COPY reglas/ /opt/secops/app/reglas/
 COPY prueba/ /opt/secops/app/prueba/
-COPY scan.py informe.py diagramas.py /opt/secops/app/
+COPY scan.py informe.py diagramas.py programador.py VERSION /opt/secops/app/
 COPY docker/tareas/ /opt/secops/app/tareas/
 COPY docker/generar_lock.py /opt/secops/app/tareas/generar_lock.py
 
@@ -117,6 +119,7 @@ RUN set -e; \
     ln -s ../venv/checkov/bin/checkov /opt/secops/bin/checkov; \
     ln -s ../venv/semgrep/bin/semgrep /opt/secops/bin/semgrep; \
     ln -s ../node/bin/cdxgen /opt/secops/bin/cdxgen; \
+    ln -s ../app/tareas/omega /opt/secops/bin/omega; \
     chmod 755 /opt/secops/app/tareas/omega; \
     chmod -R a+rX,go-w /opt/secops; \
     MERMAID_VERSION="${MERMAID_VERSION}" python3 /opt/secops/app/tareas/generar_lock.py /opt/secops; \
