@@ -1,0 +1,102 @@
+# Fábrica de Omega.
+#   - En cada push a main y en cada pull request: pruebas, build y prueba de humo (no publica nada).
+#   - En cada tag vX.Y.Z: lo mismo y, si todo pasa, publica ghcr.io/anicolas1985/omega:X.Y.Z
+#     El tag tiene que coincidir con el archivo VERSION.
+name: Imagen
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imagen-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRO: ghcr.io/anicolas1985/omega
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pruebas unitarias
+        run: python3 -m unittest discover -s tests -v
+      - name: Versión coherente con el tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::El tag $GITHUB_REF_NAME no coincide con VERSION ($version)"; exit 1; }
+
+  imagen:
+    needs: pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Liberar disco (las bases ocupan unos 6,5 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
+
+      - name: Construir
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          args=(--build-arg "OMEGA_VERSION=$version" --build-arg SECOPS_UID=10001 --build-arg SECOPS_GID=10001)
+          while IFS='=' read -r clave valor; do
+            case "$clave" in ''|\#*) continue ;; esac
+            args+=(--build-arg "$clave=$valor")
+          done < versiones.env
+          docker build "${args[@]}" -t "omega:$version" .
+          echo "VERSION_OMEGA=$version" >> "$GITHUB_ENV"
+
+      - name: Prueba de humo
+        env:
+          HUMO_VOLUMEN: omega-humo
+        run: ./prueba_humo.sh "omega:$VERSION_OMEGA"
+
+      - name: Omega se escanea a sí mismo
+        run: |
+          docker save "omega:$VERSION_OMEGA" -o "$RUNNER_TEMP/imagen.tar"
+          chmod 644 "$RUNNER_TEMP/imagen.tar"
+          docker run --rm --read-only --tmpfs /tmp:rw,size=1g --cap-drop ALL --security-opt no-new-privileges \
+            -e TRIVY_CACHE_DIR=/datos/bases/trivy -e TMPDIR=/datos/trabajo \
+            -v omega-humo:/datos -v "$RUNNER_TEMP:/entrada:ro" \
+            --entrypoint trivy "omega:$VERSION_OMEGA" image --skip-db-update --skip-java-db-update \
+            --input /entrada/imagen.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --format table | tee "$RUNNER_TEMP/autoescaneo.txt"
+          rm -f "$RUNNER_TEMP/imagen.tar"
+
+      - name: Guardar el resultado del autoescaneo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autoescaneo-${{ env.VERSION_OMEGA }}
+          path: ${{ runner.temp }}/autoescaneo.txt
+          retention-days: 30
+
+      - name: Publicar en el registro
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "omega:$VERSION_OMEGA" "$REGISTRO:$VERSION_OMEGA"
+          docker push "$REGISTRO:$VERSION_OMEGA"
+          docker logout ghcr.io
+          echo "Publicada: $REGISTRO:$VERSION_OMEGA" >> "$GITHUB_STEP_SUMMARY"
