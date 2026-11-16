@@ -1,4 +1,4 @@
 # Labels propias de los runners de Omega (para actionlint).
 self-hosted-runner:
   labels:
-    - ganimede
+    - omega
