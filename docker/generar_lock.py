@@ -40,6 +40,9 @@ def version_de(comando: list[str]) -> str | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     if proceso.returncode != 0:
+        # Sin esto el build solo dice "NO EJECUTA": se muestran las últimas líneas del error para saber por qué.
+        ultimas = (proceso.stderr or proceso.stdout).strip().splitlines()[-6:]
+        print(f"{comando[0]} terminó en {proceso.returncode}:", *(f"    {l[:300]}" for l in ultimas), sep="\n", file=sys.stderr)
         return None
     hallada = VERSION.search(ANSI.sub("", proceso.stdout + proceso.stderr))
     return hallada.group(0) if hallada else None

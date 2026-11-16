@@ -12,11 +12,12 @@ if [ -z "${GUARDDOG_TOP_PACKAGES_CACHE_LOCATION:-}" ]; then
   export GUARDDOG_TOP_PACKAGES_CACHE_LOCATION
 fi
 if mkdir -p "$GUARDDOG_TOP_PACKAGES_CACHE_LOCATION" 2>/dev/null && [ -z "$(ls -A "$GUARDDOG_TOP_PACKAGES_CACHE_LOCATION")" ]; then
-  incluidas="$("$V/python" -c 'import guarddog, os; print(os.path.join(os.path.dirname(guarddog.__file__), "analyzer", "metadata", "resources"))')"
+  # Sin importar guarddog: al importarlo ya carga sus reglas, y con la carpeta vacía la de Go falla.
+  incluidas="$("$V/python" -c 'import importlib.util, os; print(os.path.join(importlib.util.find_spec("guarddog").submodule_search_locations[0], "analyzer", "metadata", "resources"))')"
   cp "$incluidas"/* "$GUARDDOG_TOP_PACKAGES_CACHE_LOCATION"/ 2>/dev/null || true
 fi
 if [ "${2:-}" = "scan" ]; then
-  if "$V/python" -c 'import sys; from guarddog.sandbox import is_available; sys.exit(0 if is_available() else 1)' 2>/dev/null; then
+  if "$V/python" -c 'import sys, nono_py; sys.exit(0 if nono_py.is_supported() else 1)' 2>/dev/null; then
     exec "$V/guarddog" "$@" --sandbox
   fi
   echo "Aviso: este sistema no ofrece Landlock; GuardDog revisa sin su sandbox (el contenedor de Omega sigue aislado)" >&2
