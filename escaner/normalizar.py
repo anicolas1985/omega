@@ -223,6 +223,22 @@ def desde_bearer(datos: object, raiz: str) -> list[Hallazgo]:
     return hallazgos
 
 
+def rutas_relativas_bom(bom: dict, raiz: str) -> dict:
+    """Saca la carpeta de trabajo de las rutas que cdxgen deja en SrcFile y en evidence.occurrences."""
+    for componente in bom.get("components") or []:
+        if not isinstance(componente, dict):
+            continue
+        for propiedad in componente.get("properties") or []:
+            if isinstance(propiedad, dict) and propiedad.get("name") == "SrcFile":
+                propiedad["value"] = ruta_relativa(propiedad.get("value"), raiz)
+        evidencia = componente.get("evidence")
+        if isinstance(evidencia, dict):
+            for ocurrencia in evidencia.get("occurrences") or []:
+                if isinstance(ocurrencia, dict) and ocurrencia.get("location"):
+                    ocurrencia["location"] = ruta_relativa(ocurrencia["location"], raiz)
+    return bom
+
+
 def separar_sbom_cbom(bom: object) -> tuple[dict, dict]:
     """De la corrida unificada de cdxgen salen el SBOM (sin activos criptográficos) y el CBOM (solo esos)."""
     bom = _objeto(bom, "cdxgen")

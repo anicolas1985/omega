@@ -24,7 +24,7 @@ from .endpoints import endpoint_a_dict, extraer_endpoints
 from .estructura import leer_estructura
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
 from .modelo import ResultadoCarril
-from .normalizar import separar_sbom_cbom
+from .normalizar import rutas_relativas_bom, separar_sbom_cbom
 from .progreso import Progreso
 from .procesamiento import OpcionesProceso, ResumenProceso, procesar_escaneo
 
@@ -100,8 +100,11 @@ def encadenar(ctx: Contexto, det: Deteccion,
         if carril.nombre == "cdxgen":
             if resultado.estado == "ok":
                 try:
-                    sbom, cbom = separar_sbom_cbom(leer_json(carril.salida))
-                    for nombre, contenido in (("cdxgen-sbom", sbom), ("cdxgen-cbom", cbom)):
+                    sbom, cbom = separar_sbom_cbom(rutas_relativas_bom(leer_json(carril.salida), str(ctx.repo)))
+                    # La CBOM se guarda solo si se pidió: si no, cdxgen ni buscó criptografía y un archivo vacío
+                    # haría creer que se revisó y no había nada.
+                    partes = [("cdxgen-sbom", sbom)] + ([("cdxgen-cbom", cbom)] if "cbom" in ctx.grupos else [])
+                    for nombre, contenido in partes:
                         ruta = ctx.salidas / SALIDAS[nombre]
                         escribir_json(ruta, contenido)
                         # escribir_json deja 0600 (root); Trivy corre como el usuario de herramientas y debe leerlo.
@@ -240,7 +243,7 @@ def escanear_repo(cfg: ConfigEscaneo, inst: Instalacion | None = None,
     escribir_json(destino / "metadata.json", {
         "version_escaner": __version__, "repo": cfg.repo_name, "commit": commit, "rama": rama,
         "inicio": inicio.isoformat(), "fin": ahora_utc().isoformat(), "paquetes_semgrep": list(paquetes_semgrep(det)),
-        "herramientas": _copiar_lock(inst, destino), **extra,
+        "herramientas": _copiar_lock(inst, destino), "grupos": sorted(cfg.grupos), "marcos": sorted(cfg.marcos), **extra,
     })
 
     opciones = OpcionesProceso(cfg.sin_kev, cfg.dd_severidad_por_prioridad, cfg.generar_informe, cfg.generar_diagramas)

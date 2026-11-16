@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from .web_diagramas import ESTILO_DG, pagina_diagramas
 from . import __version__
 from . import programacion as prog
+from . import cripto
 from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
@@ -1014,7 +1015,8 @@ def descargas(resumen: dict) -> str:
     if carpeta.with_name(carpeta.name + ".zip").is_file():
         enlaces.append(boton("Todo (.zip)", f"/ver/informes/{quote(carpeta.parent.name)}/{quote(carpeta.name)}.zip", ico="bajar"))
     for archivo, texto in (("hallazgos.json", "hallazgos.json"), ("bom_unificado.cdx.json", "SBOM"), ("sbom.cdx.json", "SBOM"),
-                           ("cbom.cdx.json", "CBOM"), ("openapi.json", "openapi.json")):
+                           *((("cbom.cdx.json", "CBOM"),) if "cbom" in (resumen["meta"].get("grupos") or ["cbom"]) else ()),
+                           ("openapi.json", "openapi.json")):
         if (carpeta / archivo).is_file() and not (texto == "SBOM" and any("SBOM" in x for x in enlaces)):
             enlaces.append(boton(texto, f"/ver/informes/{rel}/{archivo}", ico="bajar"))
     return f'<div class="acciones" id="descargas">{"".join(enlaces)}</div>'
@@ -1036,7 +1038,9 @@ def vista_corrida(relativo: str) -> str:
     acciones = etiqueta_riesgo(resumen["nivel"]) + boton("Abrir informe completo", f"/ver/informes/{rel}/informe.html", ico="abrir")
     secciones = ('<nav class="secciones" aria-label="En este escaneo"><a href="#resumen">Resumen</a><a href="#hallazgos">Hallazgos</a>'
                  f'<a href="/corrida/diagramas?i={rel}">Diagramas</a><a href="/corrida/datos?i={rel}">Datos sensibles</a>'
-                 f'<a href="/corrida/contrato?i={rel}">Contrato OpenAPI</a><a href="#herramientas">Herramientas</a>'
+                 f'<a href="/corrida/cripto?i={rel}">Criptografía</a>'
+                 f'<a href="/corrida/contrato?i={rel}">Contrato OpenAPI</a>'
+                 f'<a href="#herramientas">Herramientas</a>'
                  '<a href="#descargas">Descargas</a></nav>')
     nombres = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
     metricas = ('<div id="resumen" class="grilla angosta">' + "".join(
@@ -1128,6 +1132,51 @@ def vista_datos(relativo: str) -> str:
               + f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Dónde aparecen</h2><span class="nota">{datos.get("total_lugares", 0)} lugares</span></div>'
               + tabla(["Dato", "Qué pasa", "Dónde", "Prioridad"], filas, "Sin lugares para mostrar.") + '</div>')
     return pagina("Datos sensibles", cuerpo, "Historial")
+
+
+def vista_cripto(relativo: str) -> str:
+    """La CBOM en pantalla: qué criptografía usa el código y qué es un riesgo."""
+    resumen = resumen_informe(relativo)
+    if resumen is None:
+        raise prog.ErrorProgramacion("Ese escaneo no existe o todavía no terminó")
+    carpeta, meta = resumen["carpeta"], resumen["meta"]
+    archivo = carpeta / "cbom.cdx.json"
+    pedida = "cbom" in meta["grupos"] if isinstance(meta.get("grupos"), list) else None
+    migas = migas_corrida(resumen, "Criptografía")
+    descarga = boton("Bajar la CBOM", f"/ver/informes/{quote(relativo)}/cbom.cdx.json", ico="bajar") if archivo.is_file() and pedida is not False else ""
+    cabeza = cabecera("Criptografía (CBOM)", "Qué algoritmos, claves y certificados aparecen en el código, y cuáles son un riesgo.",
+                      descarga, migas)
+    if pedida is False or (pedida is None and not archivo.is_file()):
+        aviso = ('<div class="tarjeta info"><h2>En este escaneo no se pidió la CBOM</h2><p>Para tenerla, en el próximo escaneo '
+                 'tildá <b>Inventario de criptografía (CBOM)</b>. Los escaneos programados la hacen siempre.</p></div>')
+        return pagina("Criptografía", cabeza + aviso, "Historial")
+    datos = cripto.resumir(prog.leer(archivo, {}))
+    if not datos["total"]:
+        lenguajes = ", ".join((prog.leer(carpeta / "detected.json", {}) or {}).get("lenguajes", [])) or "no detectados"
+        viejo = ('<p class="nota">Este escaneo es anterior a 1.4.0: no se puede saber si se pidió la CBOM o si salió vacía.</p>'
+                 if pedida is None else "")
+        aviso = ('<div class="tarjeta info"><h2>La CBOM salió vacía</h2><p>cdxgen no encontró criptografía en este repo. Hoy detecta '
+                 'sobre todo <b>Java y Python</b>; en otros lenguajes suele no encontrar nada aunque el código cifre.</p>'
+                 f'<p class="nota">Lenguajes de este repo: {e(lenguajes)}.</p>{viejo}</div>')
+        return pagina("Criptografía", cabeza + aviso, "Historial")
+    metricas = ('<div class="grilla angosta">' + metrica("Activos criptográficos", str(datos["total"]))
+                + metrica("Claves privadas en el repo", str(datos["privadas"]), "deberían estar en un gestor de secretos")
+                + metrica("Algoritmos débiles", str(datos["debiles"])) + '</div>')
+    clase = {"critico": ("crítico", "e-critico"), "alto": ("alto", "e-alto"), "medio": ("revisar", "e-medio")}
+    bloques = []
+    for grupo in datos["grupos"]:
+        filas = []
+        for a in grupo["activos"]:
+            riesgo = (etiqueta(clase[a["riesgo"]][0], clase[a["riesgo"]][1]) + f'<div class="nota">{e(a["motivo"])}</div>'
+                      if a["riesgo"] else etiqueta("sin riesgo detectado", "e-ok"))
+            lugares = "<br>".join(f'<code>{e(l["archivo"])}{":" + str(l["linea"]) if l["linea"] else ""}</code>'
+                                  for l in a["lugares"][:3]) or '<span class="sub">sin ubicación</span>'
+            detalle = f'<span class="sub">{e(a["detalle"])}{" · OID " + e(a["oid"]) if a["oid"] else ""}</span>' if a["detalle"] or a["oid"] else ""
+            filas.append(fila(f'<strong>{e(a["nombre"])}</strong>{detalle}', e(a["que"]), lugares, riesgo))
+        bloques.append(f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>{e(grupo["nombre"])}</h2>'
+                       f'<span class="nota">{len(grupo["activos"])}</span></div>'
+                       + tabla(["Nombre", "Qué es", "Dónde", "Riesgo"], filas, "") + '</div>')
+    return pagina("Criptografía", cabeza + metricas + "".join(bloques), "Historial")
 
 
 def vista_contrato(relativo: str, filtro: str = "") -> str:
@@ -1384,6 +1433,7 @@ class Manejador(BaseHTTPRequestHandler):
             "/historial": lambda: vista_historial(consulta.get("f", ""), consulta.get("q", "")[:100]),
             "/corrida": lambda: vista_corrida(consulta.get("i", "")),
             "/corrida/datos": lambda: vista_datos(consulta.get("i", "")),
+            "/corrida/cripto": lambda: vista_cripto(consulta.get("i", "")),
             "/corrida/diagramas": lambda: pagina_diagramas(consulta.get("i", ""), consulta),
             "/corrida/contrato": lambda: vista_contrato(consulta.get("i", ""), consulta.get("f", "")),
             "/log": lambda: vista_log(consulta.get("f", "")),
