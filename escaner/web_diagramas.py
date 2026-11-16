@@ -87,8 +87,8 @@ ESTILO_DG = """
 .ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;padding:14px}
 .bloque{border:1px solid #E3E6EB;border-radius:8px;padding:12px;min-width:0}
 .bloque h4{margin:0 0 8px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
-.campo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;font-size:13px}
-.campo code{font-weight:600}
+.bloque .campo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;font-size:13px}
+.bloque .campo code{font-weight:600}
 .tipo{color:#5B6472;font-size:12px}
 .desconocido{color:#6B7280;font-style:italic;font-size:13px}
 .origen-ep{font-size:12px;color:#5B6472;padding:0 14px 12px}
