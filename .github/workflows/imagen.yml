@@ -38,7 +38,9 @@ env:
 jobs:
   previo:
     name: "¿ya se probó?"
-    runs-on: self-hosted
+    # En una máquina de GitHub: con un tag usa gh, docker buildx y jq, que vienen instalados ahí y no en los
+    # runners propios. Además no espera a que el servidor de Omega esté prendido.
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
