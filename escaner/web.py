@@ -39,6 +39,7 @@ from .deteccion import QUE_REVISA
 from .modelo import motivo_incompleta
 from . import informe_completo
 from .archivos import NOMBRE_ESCANEO, comprimir, escribir_texto
+from .estructura import tapar_titulo
 from .procesamiento import generar_consolidado
 from .clonado import PROVEEDORES, ErrorOrigen, interpretar_url, validar_ref, validar_subcarpeta
 
@@ -252,6 +253,9 @@ def resumen_informe(relativo: str) -> dict | None:
         return guardado[1]
     datos = _json(carpeta / "hallazgos.json", {})
     hallazgos = [h for h in datos.get("hallazgos", []) if isinstance(h, dict)] if isinstance(datos, dict) else []
+    for h in hallazgos:  # escaneos anteriores a 1.5.0: el título de un secreto podía traer el valor
+        if isinstance(h.get("titulo"), str):
+            h["titulo"] = tapar_titulo(h["titulo"], str(h.get("tipo") or ""), str(h.get("regla") or ""))
     conteo = {p: 0 for p in ORDEN_PRIORIDAD}
     for h in hallazgos:
         if h.get("prioridad") in conteo:

@@ -81,7 +81,13 @@ def leer_hallazgos(ruta: Path) -> list[Hallazgo]:
     datos = leer_json(ruta)
     if not isinstance(datos, dict) or not isinstance(datos.get("hallazgos"), list):
         raise SalidaIlegible(f"{ruta} no tiene la lista de hallazgos")
-    return [hallazgo_desde_dict(h) for h in datos["hallazgos"]]
+    # Los títulos de secretos se tapan también al leer: los guardados antes de 1.5.0 pueden traer el valor.
+    return [_titulo_tapado(hallazgo_desde_dict(h)) for h in datos["hallazgos"]]
+
+
+def _titulo_tapado(h: Hallazgo) -> Hallazgo:
+    titulo = estructura.tapar_titulo(h.titulo, h.tipo, h.regla)
+    return h if titulo == h.titulo else replace(h, titulo=titulo)
 
 
 def cargar_productos(base: Path | None) -> dict:
@@ -105,7 +111,7 @@ def recolectar(dir_escaneo: Path, carriles: list[ResultadoCarril], raiz: str) ->
             actualizados.append(carril)
             continue
         try:
-            hallazgos.extend(normalizador(leer_json(ruta), raiz))
+            hallazgos.extend(_titulo_tapado(h) for h in normalizador(leer_json(ruta), raiz))
             actualizados.append(carril)
         except ERRORES_LECTURA as error:
             actualizados.append(replace(carril, estado="fallo", motivo=f"salida ilegible: {error}"))

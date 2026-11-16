@@ -10,6 +10,7 @@ Todo es lectura estática y heurística: lo que no se puede saber leyendo el có
 """
 from __future__ import annotations
 
+import json
 import re
 from collections import defaultdict
 from pathlib import Path, PurePosixPath
@@ -437,18 +438,168 @@ def buscar_evidencias(raiz: Path, rutas: list[str]) -> dict[str, list[dict]]:
 # ------------------------------------------------------------------------------------------------- fragmentos
 
 _SECRETO_EN_LINEA = re.compile(r"""(['"])([A-Za-z0-9+/=_\-.:@!#$%^&*]{8,})\1""")
-_ASIGNACION_SECRETA = re.compile(r"(?i)(pass(word|wd)?|secret|token|api[_-]?key|private[_-]?key|credential|clave)")
 
 
-def tapar(linea: str) -> str:
-    """Tapa valores entre comillas en líneas que parecen tener secretos: deja los 4 primeros caracteres."""
-    return _SECRETO_EN_LINEA.sub(lambda m: f"{m.group(1)}{m.group(2)[:4]}{'*' * 8}{m.group(1)}", linea)
+# clave = valor, clave: valor o "clave": "valor", cuando la clave tiene nombre de secreto. El valor puede no tener comillas.
+_CLAVE_SECRETA = re.compile(r"""(?i)([\w.\-]*(?:pass(?:word|wd)?|pwd|secret|token|key|credential|clave|auth)"""
+                            r"""[\w.\-]*["']?\s*[:=]\s*)(?:(["'])([^"'\n]{4,})\2|([^\s"',;<>]{6,}))""")
+# En un fragmento de un hallazgo de secreto: cualquier valor largo puede ser el secreto (hashes, base64, URLs con token).
+# Lo que va antes de ":" o "=" es el nombre de una clave, no un valor: no se tapa. {16,}+ no retrocede, así una clave
+# larga no queda tapada a medias.
+_VALOR_LARGO = re.compile(r"[A-Za-z0-9+/_\-.$~]{16,}+(?:={1,2}(?!\w))?+(?!\s*[:=])")
+_ENTRE_COMILLAS = re.compile(r"""(['"])([^'"\n]{8,})\1""")
+
+
+# Una ruta de archivo (carpeta/archivo.ext) no es un secreto aunque sea larga: se deja a la vista.
+_ES_RUTA = re.compile(r"(?:[\w.\-]+/)+[\w.\-]+\.[A-Za-z][A-Za-z0-9]{0,5}")
+
+
+def _parece_valor(texto: str) -> bool:
+    if _ES_RUTA.fullmatch(texto):
+        return False
+    clases = (any(c.islower() for c in texto) + any(c.isupper() for c in texto) + any(c.isdigit() for c in texto)
+              + any(not c.isalnum() for c in texto))
+    return clases >= 2 or len(texto) >= 32
+
+
+def _tapar_clave(m: re.Match) -> str:
+    comilla, valor = (m.group(2), m.group(3)) if m.group(3) is not None else ("", m.group(4))
+    if "*" * 8 in valor:
+        return m.group(0)
+    return f"{m.group(1)}{comilla}{valor[:4]}{'*' * 8}{comilla}"
+
+
+def tapar(linea: str, todo: bool = False) -> str:
+    """Tapa lo que puede ser un secreto y deja los 4 primeros caracteres.
+
+    Siempre: valores entre comillas largos y el valor de cualquier clave con nombre de secreto (con o sin comillas).
+    Con todo=True (fragmentos de hallazgos de secretos): además, cualquier valor largo de la línea, aunque no tenga
+    comillas ni clave, como un hash en un volcado o un token dentro de una URL.
+    """
+    linea = _SECRETO_EN_LINEA.sub(lambda m: f"{m.group(1)}{m.group(2)[:4]}{'*' * 8}{m.group(1)}", linea)
+    linea = _CLAVE_SECRETA.sub(_tapar_clave, linea)
+    if todo:
+        linea = _ENTRE_COMILLAS.sub(lambda m: f"{m.group(1)}{m.group(2)[:4]}{'*' * 8}{m.group(1)}"
+                                    if "*" * 8 not in m.group(2) else m.group(0), linea)
+        linea = _VALOR_LARGO.sub(lambda m: f"{m.group(0)[:4]}{'*' * 8}" if _parece_valor(m.group(0)) else m.group(0), linea)
+    return linea
+
+
+def tapar_titulo(titulo: str, tipo: str, regla: str) -> str:
+    """Algunas reglas arman el mensaje con el valor encontrado ("Secrets (dGhp…) should not be stored…")."""
+    return tapar(titulo, True) if es_secreto(tipo, regla) else titulo
+
+
+def valores_secretos(texto: str) -> set[str]:
+    """Los valores de una línea donde se encontró un secreto: lo que hay que tapar si aparece en otro lado.
+
+    Si la línea tiene valores entre comillas o de la forma clave = valor, son esos; si no tiene ninguno (un hash suelto en
+    un volcado, por ejemplo), cualquier valor largo de la línea."""
+    estructurados = [m.group(2) for m in _ENTRE_COMILLAS.finditer(texto)]
+    estructurados += [m.group(3) if m.group(3) is not None else m.group(4) for m in _CLAVE_SECRETA.finditer(texto)]
+    valores = set(estructurados) if estructurados else {v for v in _VALOR_LARGO.findall(texto) if _parece_valor(v)}
+    return {v for v in valores if len(v) >= 8 and "*" * 8 not in v}
+
+
+def es_secreto(tipo: str, regla: str) -> bool:
+    regla = regla.lower()
+    return tipo == "secreto" or "secret" in regla or "hardcoded" in regla or "private" in regla and "key" in regla
+
+
+def lineas_secretas(hallazgos: list) -> dict[str, set[int]]:
+    """Por archivo, las líneas donde alguna herramienta encontró un secreto."""
+    salida: dict[str, set[int]] = {}
+    for h in hallazgos:
+        if h.linea > 0 and h.archivo and es_secreto(h.tipo, h.regla):
+            salida.setdefault(h.archivo, set()).add(h.linea)
+    return salida
+
+
+def tapar_valores(linea: str, valores: list[str]) -> str:
+    """Tapa cada valor conocido como secreto donde aparezca (valores ordenados del más largo al más corto)."""
+    for v in valores:
+        if v in linea:
+            linea = linea.replace(v, f"{v[:4]}{'*' * 8}")
+    return linea
+
+
+def _valores_guardados(fragmentos: dict, secretas: dict[str, set[int]]) -> list[str]:
+    """Los valores de las líneas secretas que quedaron guardadas sin tapar (fragmentos anteriores a 1.5.0)."""
+    valores: set[str] = set()
+    for clave, f in (fragmentos or {}).items():
+        lineas_archivo = secretas.get(clave.rsplit(":", 1)[0], set())
+        for n, t in (f.get("lineas", []) if isinstance(f, dict) else []):
+            if n in lineas_archivo:
+                valores |= valores_secretos(str(t))
+    return sorted(valores, key=len, reverse=True)
+
+
+def tapar_fragmento(fragmento: dict | None, todo: bool, secretas: set[int] | frozenset = frozenset(),
+                    valores: list[str] | tuple = ()) -> dict | None:
+    """Vuelve a tapar un fragmento. Las líneas con un secreto encontrado se tapan enteras aunque el fragmento sea de
+    otro hallazgo (uno de IaC dos líneas más arriba, por ejemplo). Sirve también para los fragmentos ya guardados por
+    escaneos anteriores a 1.5.0, que se tapaban con reglas más flojas."""
+    if not isinstance(fragmento, dict):
+        return fragmento
+    # El tapado completo va en la línea del hallazgo (si es de un secreto) y en las líneas donde se encontró un secreto;
+    # en las de alrededor, solo valores entre comillas, de claves con nombre de secreto y los secretos ya conocidos.
+    marcada = fragmento.get("marcada")
+    return {**fragmento, "lineas": [[n, tapar(tapar_valores(str(t), list(valores)), (todo and n == marcada) or n in secretas)]
+                                    for n, t in fragmento.get("lineas", [])]}
+
+
+def retapar_fragmentos(fragmentos: dict, hallazgos: list) -> dict:
+    """fragmentos.json ("archivo:línea" → fragmento) con todas sus líneas secretas tapadas."""
+    secretas = lineas_secretas(hallazgos)
+    valores = _valores_guardados(fragmentos, secretas)
+    return {clave: tapar_fragmento(f, False, secretas.get(clave.rsplit(":", 1)[0], frozenset()), valores)
+            for clave, f in (fragmentos or {}).items()}
+
+
+def retapar_modelo(modelo: object, hallazgos: list, fragmentos: dict) -> object:
+    """Recorre el modelo de los diagramas (analisis.json) y vuelve a tapar cada fragmento que lleva adentro."""
+    secretas = lineas_secretas(hallazgos)
+    valores = _valores_guardados(fragmentos, secretas)
+    archivo_de = {json.dumps(f.get("lineas"), ensure_ascii=False): clave.rsplit(":", 1)[0]
+                  for clave, f in (fragmentos or {}).items() if isinstance(f, dict)}
+
+    def recorrer(x: object) -> None:
+        if isinstance(x, dict):
+            if isinstance(x.get("titulo"), str) and ("regla" in x or "tipo" in x):
+                x["titulo"] = tapar_titulo(x["titulo"], str(x.get("tipo") or ""), str(x.get("regla") or x.get("id") or ""))
+            if isinstance(x.get("urgentes"), list):
+                x["urgentes"] = [tapar(u, True) if isinstance(u, str) else u for u in x["urgentes"]]
+            for clave in ("fragmento", "frag"):
+                f = x.get(clave)
+                if isinstance(f, dict):
+                    archivo = f.get("archivo") or x.get("archivo") or archivo_de.get(json.dumps(f.get("lineas"), ensure_ascii=False), "")
+                    x[clave] = tapar_fragmento(f, False, secretas.get(archivo, frozenset()), valores)
+            for valor in x.values():
+                recorrer(valor)
+        elif isinstance(x, list):
+            for valor in x:
+                recorrer(valor)
+
+    recorrer(modelo)
+    return modelo
 
 
 def fragmentos(raiz: Path, hallazgos: list) -> dict[str, dict]:
     """Unas líneas de código alrededor de cada hallazgo de código. Clave: "archivo:línea"."""
     salida: dict[str, dict] = {}
     textos: dict[str, list[str] | None] = {}
+    secretas = lineas_secretas(hallazgos)
+    # Los valores encontrados como secretos se tapan también donde aparezcan en otras líneas u otros archivos.
+    valores: set[str] = set()
+    for archivo, numeros in secretas.items():
+        texto_archivo = _leer(raiz, archivo)
+        if texto_archivo:
+            todas = texto_archivo.splitlines()
+            for n in numeros:
+                if n <= len(todas):
+                    valores |= valores_secretos(todas[n - 1][:4000])
+    ordenados = sorted(valores, key=len, reverse=True)
+
     for h in hallazgos:
         if len(salida) >= LIMITE_FRAGMENTOS:
             break
@@ -465,14 +616,13 @@ def fragmentos(raiz: Path, hallazgos: list) -> dict[str, dict]:
             continue
         desde = max(1, h.linea - LINEAS_CONTEXTO)
         hasta = min(len(lineas), h.linea + LINEAS_CONTEXTO)
-        secreto = h.tipo == "secreto" or "secret" in h.regla.lower() or "hardcoded" in h.regla.lower()
+        secreto = es_secreto(h.tipo, h.regla)
         texto = []
         for n in range(desde, hasta + 1):
-            linea = lineas[n - 1][:240]
-            if secreto or _ASIGNACION_SECRETA.search(linea):
-                linea = tapar(linea)
-            texto.append([n, linea])
-        salida[clave] = {"lineas": texto, "marcada": h.linea}
+            # Primero se tapa y después se corta: cortar antes podía dejar un valor sin su comilla de cierre, y sin tapar.
+            completo = (secreto and n == h.linea) or n in secretas.get(h.archivo, ())
+            texto.append([n, tapar(tapar_valores(lineas[n - 1], ordenados), completo)[:240]])
+        salida[clave] = {"lineas": texto, "marcada": h.linea, "archivo": h.archivo}
     return salida
 
 

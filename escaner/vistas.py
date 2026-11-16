@@ -210,7 +210,8 @@ def cuerpo_datos_sensibles(datos: dict, repo: str) -> str:
         + (f'<p class="nota mono">{e(", ".join(t["lugares"][:3]))}</p>' if t.get("lugares") else "") + '</div>'
         for t in datos.get("terceros", []))
     tipos_flujo = "".join(f'<span class="chip">{e(t["nombre"])} · {t["lugares"]}</span>' for t in datos.get("tipos_flujo", []))
-    filas = [fila(etiqueta(l["dato"], "e-" + (l.get("prioridad") or "P4")), e(l.get("titulo", "")),
+    from .estructura import tapar
+    filas = [fila(etiqueta(l["dato"], "e-" + (l.get("prioridad") or "P4")), e(tapar(str(l.get("titulo", "")), True)),
                   f'<code>{e(l.get("archivo", ""))}{":" + str(l["linea"]) if l.get("linea") else ""}</code>',
                   etiqueta(l.get("prioridad") or "—", "e-" + (l.get("prioridad") or "P4"))) for l in datos.get("lugares", [])[:200]]
     sin_flujo = '' if datos.get("hay_flujo") else ('<p class="nota">El flujo de datos (Bearer) no corrió en este escaneo: '

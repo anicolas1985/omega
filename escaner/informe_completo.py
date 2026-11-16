@@ -18,6 +18,7 @@ from . import __version__, vistas
 from . import progreso as prg
 from . import web_diagramas as dg
 from .analisis import ficha_hallazgo
+from .estructura import retapar_fragmentos
 from .html_comun import CSP
 from .modelo import ETIQUETA_SEVERIDAD, ETIQUETA_TIPO, PRIORIDADES, SEVERIDADES, Hallazgo
 from .priorizacion import REGLAS_NIVEL, REGLAS_PRIORIDAD, contar_tipo_por_columna, explicar_nivel, nivel_riesgo
@@ -210,7 +211,7 @@ def _nodo(n: dict) -> str:
                + (f'<p class="dato-hz"><b>Qué pasa hoy</b>{e(n["x"])}</p>' if n.get("x") else "")
                + (f'<p class="dato-hz"><b>Cómo arreglarlo</b>{e(n["f"])}</p>' if n.get("f") else "")
                + f'<p class="dato-hz"><b>Dónde está</b><span class="mono">{e(n["d"] or "—")}</span></p>'
-               + (dg.codigo(n.get("frag")) or '<p class="nota">Sin fragmento de código para este paso.</p>'))
+               + (dg.codigo(n.get("frag"), True) or '<p class="nota">Sin fragmento de código para este paso.</p>'))
     return f'<details class="nodo n-{e(n["e"])}"><summary>{resumen}</summary><div class="hz-cuerpo"><div>{detalle}</div></div></details>'
 
 
@@ -296,7 +297,7 @@ def armar(carpeta: Path, producto: str = "") -> str:
     meta = _leer(carpeta / "metadata.json", {}) or {}
     repo = str(meta.get("repo") or carpeta.parent.name)
     hallazgos = leer_hallazgos(carpeta / "hallazgos.json") if (carpeta / "hallazgos.json").is_file() else []
-    fragmentos = _leer(carpeta / "extra" / "fragmentos.json", {}) or {}
+    fragmentos = retapar_fragmentos(_leer(carpeta / "extra" / "fragmentos.json", {}) or {}, hallazgos)
     fichas = [ficha_hallazgo(h, fragmentos) for h in hallazgos]
     carriles = (_leer(carpeta / "resumen.json", {}) or {}).get("carriles", [])
     modelo = dg.cargar_modelo(carpeta)

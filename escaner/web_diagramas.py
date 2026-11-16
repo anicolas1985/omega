@@ -125,7 +125,10 @@ def etq_cat(cat: str | None, prefijo: str = "") -> str:
     return f'<span class="etiqueta {CLASE_CATEGORIA.get(cat, "")}">{e(prefijo + NOMBRE_CATEGORIA.get(cat, cat))}</span>'
 
 
-def codigo(frag: dict | None) -> str:
+def codigo(frag: dict | None, todo: bool = False) -> str:
+    """El fragmento se vuelve a tapar al mostrarlo: los guardados por escaneos anteriores a 1.5.0 tapaban menos."""
+    from .estructura import tapar_fragmento
+    frag = tapar_fragmento(frag, todo)
     if not frag:
         return ""
     lineas = []
@@ -142,7 +145,8 @@ def hallazgo(h: dict, abierto: bool = False) -> str:
     if h.get("tipo") == "sca" and h.get("paquete"):
         sca = (f'<p class="dato-hz"><b>Paquete</b><span class="mono">{e(h["paquete"])} {e(h.get("version") or "")}</span>'
                + (f' → <span class="mono">{e(h["version_corregida"])}</span>' if h.get("version_corregida") else "") + '</p>')
-    fragmento = codigo(h.get("fragmento")) or (
+    from .estructura import es_secreto
+    fragmento = codigo(h.get("fragmento"), es_secreto(h.get("tipo") or "", h.get("regla") or "")) or (
         '<p class="nota">Sin fragmento de código: es una dependencia, o el escaneo es anterior a 1.3.0.</p>')
     return (f'<details class="hz"{" open" if abierto else ""}><summary>{etq_p(h.get("p", ""))}'
             f'<span><span class="hz-titulo">{e((h.get("titulo") or referencia)[:160])}</span>'
@@ -169,13 +173,16 @@ def cargar_modelo(carpeta: Path) -> dict:
     guardado = _cache.get(str(carpeta))
     if guardado and guardado[0] == marca:
         return guardado[1]
+    from .estructura import retapar_modelo
+    from .procesamiento import _cargar_opcional, leer_hallazgos
+    hallazgos = leer_hallazgos(carpeta / "hallazgos.json") if (carpeta / "hallazgos.json").is_file() else []
+    fragmentos = _cargar_opcional(carpeta / "extra" / "fragmentos.json") or {}
     if archivo.is_file():
         modelo = json.loads(archivo.read_text(encoding="utf-8"))
     else:
         from .analisis import construir
         from .carriles import SALIDAS
         from .endpoints import endpoint_desde_dict
-        from .procesamiento import _cargar_opcional, leer_hallazgos
         crudos = _cargar_opcional(carpeta / "extra" / "endpoints.json") or []
         modelo = construir(leer_hallazgos(carpeta / "hallazgos.json"),
                            [endpoint_desde_dict(x) for x in crudos if isinstance(x, dict)],
@@ -183,6 +190,7 @@ def cargar_modelo(carpeta: Path) -> dict:
                            _cargar_opcional(carpeta / SALIDAS["bearer-dataflow"]),
                            _cargar_opcional(carpeta / SALIDAS["cdxgen-sbom"]),
                            _cargar_opcional(carpeta / "extra" / "fragmentos.json"))
+    modelo = retapar_modelo(modelo, hallazgos, fragmentos if isinstance(fragmentos, dict) else {})
     _cache[str(carpeta)] = (marca, modelo)
     return modelo
 
@@ -408,7 +416,7 @@ def vista_datos(rel: str, modelo: dict, dato: str, paso: str) -> str:
                    + (f'<p class="dato-hz"><b>Qué pasa hoy</b>{e(seleccion["x"])}</p>' if seleccion["x"] else "")
                    + (f'<p class="dato-hz"><b>Cómo arreglarlo</b>{e(seleccion["f"])}</p>' if seleccion["f"] else "")
                    + f'</div><div><p class="dato-hz"><b>Dónde está</b><span class="mono">{e(seleccion["d"] or "—")}</span></p>'
-                   + (codigo(seleccion.get("frag")) or '<p class="nota">Sin fragmento de código para este paso.</p>') + '</div></div>')
+                   + (codigo(seleccion.get("frag"), True) or '<p class="nota">Sin fragmento de código para este paso.</p>') + '</div></div>')
     else:
         detalle = '<p class="nota">Tocá un paso del recorrido para ver la evidencia y cómo arreglarlo.</p>'
     sin_estructura = ("" if d.get("hay_estructura") else
