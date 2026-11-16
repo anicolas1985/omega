@@ -30,7 +30,7 @@ from . import vistas
 from .vistas import ESTILO_BASE, etiqueta, etiqueta_riesgo, fila, icono, metrica, tabla
 from . import __version__
 from . import programacion as prog
-from . import borrado
+from . import borrado, subida
 from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
@@ -595,8 +595,8 @@ def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
     filas = []
     for r in disponibles:
         detalle = " · ".join(x for x in [f"{r.archivos}{'+' if r.aproximado else ''} archivos", r.tamanio] if x)
-        git = (f'<span class="sub">rama {e(r.rama)}{" · " + e(r.commit[:7]) if r.commit else ""}</span>'
-               if r.rama else '<span class="sub">sin historial de git</span>')
+        git = (f'<span class="sub">rama {e(r.rama)}{" · " + e(r.commit[:7]) if r.commit else ""}</span>' if r.rama
+               else f'<span class="sub">{e(r.origen)}</span>' if r.origen else '<span class="sub">sin historial de git</span>')
         ultimo = ultimo_escaneo_de(r.nombre)
         escaneo = (f'<a href="/corrida?i={quote(ultimo["informe"])}">{e(fecha(ultimo.get("inicio")))}</a>'
                    if ultimo else '<span class="sub">todavía no</span>')
@@ -618,17 +618,29 @@ def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
                  f'ghcr.io/anicolas1985/omega:{e(__version__)} -c \'chgrp 10001 /r &amp;&amp; chmod 2775 /r\'</pre>'
                  '<p class="nota">10001 es el usuario sin privilegios con el que corre Omega. La carpeta sigue '
                  'siendo tuya para copiar repos, y Omega puede dejar ahí los que clona.</p></div>')
+    subir = (f'<div class="tarjeta" id="subir"><h2>Subir un repo (.zip)</h2>'
+             f'<form method="post" action="/repos/subir" enctype="multipart/form-data" class="formulario">{campo_token()}'
+             '<div class="grilla"><label class="campo">Archivo .zip<input type="file" name="archivo" accept=".zip,application/zip" required>'
+             f'<span class="nota">Hasta {repos_locales.LIMITE_ZIP // 1024 ** 2} MB, y hasta '
+             f'{repos_locales.LIMITE_DESCOMPRIMIDO // 1024 ** 3} GB descomprimido.</span></label>'
+             '<label class="campo">Nombre del repo (opcional)<input type="text" name="nombre" maxlength="70" '
+             'placeholder="si lo dejás vacío, el del archivo"></label></div>'
+             f'<div><button class="primario">{icono("bajar")}Subir y descomprimir</button></div></form>'
+             '<p class="nota">Si el .zip trae una sola carpeta arriba de todo (como el "Download ZIP" de GitHub), el repo es '
+             'lo que hay adentro. No se descomprimen rutas que salen de la carpeta ni enlaces simbólicos, y no se aceptan '
+             '.zip con contraseña. Queda anotado de qué archivo salió y su sha256.</p></div>')
     ayuda = ('<div class="tarjeta info"><h2>Cómo poner un repo a mano</h2>'
              f'<p>Todo lo que haya en <code>{e(str(REPOS))}</code> se toma como un repo entero para escanear. '
              'En la máquina donde corre Omega, esa carpeta es <code>repos/</code>, al lado de <code>compose.yml</code>: '
-             'copiá ahí la carpeta del repo (o descomprimí un .zip) y aparece en esta lista.</p>'
-             '<p class="nota">Los repos que baja el escaneo único también quedan acá, así los volvés a escanear sin '
-             'volver a pegar el token. Ocupan disco hasta que los borres.</p></div>')
-    cuerpo = (cabecera("Repos disponibles", "Lo que está listo para escanear, venga de un clonado o copiado a mano.",
+             'copiá ahí la carpeta del repo y aparece en esta lista. También podés subirlo como .zip desde esta página.</p>'
+             '<p class="nota">Los repos que baja el escaneo único o que se suben como .zip también quedan acá, así los volvés '
+             'a escanear sin volver a bajarlos. Ocupan disco hasta que los borres.</p></div>')
+    cuerpo = (cabecera("Repos disponibles", "Lo que está listo para escanear: clonado, subido como .zip o copiado a mano.",
                        boton("Bajar uno nuevo", "/unico", primario=True, ico="rayo"))
               + aviso + '<div class="tarjeta">'
               + tabla(["Repo", "Tamaño", "Último escaneo", ""], filas,
-                      "Todavía no hay repos. Bajá uno con Escaneo único o copiá una carpeta.") + '</div>' + ayuda)
+                      "Todavía no hay repos. Bajá uno con Escaneo único, subí un .zip o copiá una carpeta.") + '</div>'
+              + subir + ayuda)
     return pagina("Repos", cuerpo, "Repos", mensaje, es_error)
 
 
@@ -642,7 +654,9 @@ def preparar_repo(datos: dict) -> tuple[str, str]:
     except repos_locales.ErrorRepo as error:
         raise prog.ErrorProgramacion(str(error)) from None
     det, _ = detectar_repo(ruta)
-    pedido = {"origen": "local", "carpeta": nombre, "ruta": [nombre], "descripcion": f"carpeta local {nombre}",
+    origen = repos_locales.origen_de(ruta)
+    descripcion = f"{nombre} (subido de {origen.get('archivo') or 'un .zip'})" if origen else f"carpeta local {nombre}"
+    pedido = {"origen": "local", "carpeta": nombre, "ruta": [nombre], "descripcion": descripcion,
               "proveedor": "local", "servidor": "", "usuario": "", "ref": "", "subcarpeta": "", "historia": False,
               "usar_guardado": False}
     identificador = unicos.crear(CONFIG, pedido, "")
@@ -1246,6 +1260,37 @@ def informe_al_dia(archivo: Path) -> bytes | None:
         return contenido.encode()
 
 
+_candado_subida = threading.Lock()
+
+
+def subir_zip(entrada, cabeceras) -> tuple[str, str]:
+    """Recibe el .zip del formulario y lo descomprime como un repo nuevo. Devuelve (mensaje, destino)."""
+    frontera = re.match(r'multipart/form-data;.*boundary="?([^";]+)"?', cabeceras.get("Content-Type", ""), re.I)
+    try:
+        largo = int(cabeceras.get("Content-Length") or 0)
+    except ValueError:
+        largo = 0
+    if not frontera or largo <= 0:
+        raise subida.ErrorSubida("el formulario llegó mal armado")
+    if largo > repos_locales.LIMITE_ZIP + 1024 ** 2:
+        raise subida.ErrorSubida(f"el .zip pesa más de {repos_locales.LIMITE_ZIP // 1024 ** 2} MB")
+    if not repos_locales.se_puede_escribir(REPOS):
+        raise subida.ErrorSubida("Omega no puede escribir en la carpeta de repos (ver el aviso de esta página)")
+    if not _candado_subida.acquire(blocking=False):
+        raise subida.ErrorSubida("ya hay otra subida en curso: esperá a que termine")
+    try:
+        repos_locales.limpiar_restos(REPOS)
+        campos, guardado, original, sha = subida.leer_formulario(entrada, largo, frontera.group(1).encode(),
+                                                                 TOKEN_FORMULARIOS, REPOS, repos_locales.LIMITE_ZIP)
+        try:
+            nombre, archivos = repos_locales.desde_zip(REPOS, guardado, campos.get("nombre", "").strip(), original, sha)
+        finally:
+            guardado.unlink(missing_ok=True)
+    finally:
+        _candado_subida.release()
+    return (f"Se subió {nombre}: {archivos} archivos. Ya podés revisarlo y escanearlo.", "/repos")
+
+
 def archivo_seguro(base: Path, relativo: str) -> Path | None:
     destino = (base / relativo).resolve()
     try:
@@ -1343,6 +1388,20 @@ class Manejador(BaseHTTPRequestHandler):
             cabeceras["Content-Disposition"] = f'attachment; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", nombre)}"'
         self.responder(cuerpo, tipo, cabeceras)
 
+    def recibir_zip(self) -> None:
+        try:
+            mensaje, destino = subir_zip(self.rfile, self.headers)
+        except subida.TokenInvalido:
+            self.close_connection = True  # el resto del pedido no se lee
+            self.html(pagina("Formulario vencido", cabecera("El formulario venció") +
+                             '<p>Recargá la página y volvé a intentar.</p>'), HTTPStatus.FORBIDDEN)
+            return
+        except (subida.ErrorSubida, repos_locales.ErrorRepo) as error:
+            self.close_connection = True
+            self.redirigir(f"/repos?err=1&m={quote('No se pudo subir el .zip: ' + str(error))}")
+            return
+        self.redirigir(f"{destino}?m={quote(mensaje)}")
+
     def leer_formulario(self) -> dict | None:
         largo = int(self.headers.get("Content-Length") or 0)
         if largo > LIMITE_FORMULARIO:
@@ -1351,6 +1410,9 @@ class Manejador(BaseHTTPRequestHandler):
         return datos if secrets.compare_digest(datos.get("token", ""), TOKEN_FORMULARIOS) else None
 
     def do_POST(self):  # noqa: N802
+        if urlsplit(self.path).path == "/repos/subir":
+            self.recibir_zip()
+            return
         acciones = {"/programas/guardar": (guardar_programa, "/"), "/programas/accion": (accion_programa, "/"),
                     "/ajustes": (guardar_ajustes, "/ajustes"), "/unico/nuevo": (nuevo_unico, "/unico"),
                     "/unico/escanear": (elegir_carriles, "/unico"), "/unico/cancelar": (cancelar_unico, "/unico"),

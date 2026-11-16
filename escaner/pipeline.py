@@ -22,6 +22,7 @@ from .deteccion import Deteccion, deteccion_a_dict, detectar_repo
 from .ejecucion import EntornoHerramientas, crear_entorno, ejecutar_carril, ejecutar_en_paralelo
 from .endpoints import endpoint_a_dict, extraer_endpoints
 from .estructura import leer_estructura
+from .repos import origen_de as repos_origen_de
 from .practicas import higiene
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
 from .modelo import ResultadoCarril
@@ -247,6 +248,8 @@ def escanear_repo(cfg: ConfigEscaneo, inst: Instalacion | None = None,
         "version_escaner": __version__, "repo": cfg.repo_name, "commit": commit, "rama": rama,
         "inicio": inicio.isoformat(), "fin": ahora_utc().isoformat(), "paquetes_semgrep": list(paquetes_semgrep(det)),
         "herramientas": _copiar_lock(inst, destino), "grupos": sorted(cfg.grupos), "marcos": sorted(cfg.marcos), **extra,
+        # Un repo subido como .zip no tiene commit: queda de qué archivo salió y su sha256.
+        **({"origen": origen} if (origen := repos_origen_de(cfg.repo)) else {}),
     })
 
     opciones = OpcionesProceso(cfg.sin_kev, cfg.dd_severidad_por_prioridad, cfg.generar_informe, cfg.generar_diagramas)

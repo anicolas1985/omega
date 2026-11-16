@@ -322,6 +322,9 @@ def armar(carpeta: Path, producto: str = "") -> str:
            + "".join(f'<a href="#{i}">{t}</a>' for i, t in indice) + '</nav>')
     bajada = " · ".join(x for x in [f"Producto <b>{e(producto)}</b>" if producto else "",
                                     f'commit <span class="mono">{e(str(meta.get("commit") or "")[:12])}</span>' if meta.get("commit") else "",
+                                    (f'subido de {e(str(meta["origen"].get("archivo") or "un .zip"))} · sha256 '
+                                     f'<span class="mono">{e(str(meta["origen"].get("sha256") or "")[:16])}…</span>')
+                                    if isinstance(meta.get("origen"), dict) else "",
                                     f'rama {e(meta["rama"])}' if meta.get("rama") else "",
                                     e(str(meta.get("fin") or meta.get("inicio") or "")[:16].replace("T", " ")) + " UTC" if meta.get("fin") or meta.get("inicio") else "",
                                     f'Omega {e(str(meta.get("version_escaner") or __version__))}'] if x)

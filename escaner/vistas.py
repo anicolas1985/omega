@@ -80,6 +80,8 @@ tr:last-child td{border-bottom:0}
 label.campo{display:flex;flex-direction:column;gap:6px;font-weight:500}
 label.campo .nota{font-weight:400}
 input[type=text],input[type=url],input[type=password],input[type=number],input[type=date],input[type=time],input[type=search],select,textarea{min-height:40px;padding:0 12px;border:1px solid #D0D5DD;border-radius:8px;font:inherit;font-weight:400;background:#fff;width:100%}
+input[type=file]{padding:8px;border:1px dashed #98A2B3;border-radius:8px;font:inherit;font-weight:400;background:#fff;width:100%}
+input[type=file]::file-selector-button{margin-right:10px;padding:6px 12px;border:1px solid #D0D5DD;border-radius:6px;background:#F6F7F9;font:inherit;cursor:pointer}
 textarea{padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
 input:focus,select:focus,textarea:focus,button:focus-visible,.boton:focus-visible{outline:2px solid #2F5BEA;outline-offset:1px}
 label.casilla{display:flex;gap:10px;align-items:flex-start;font-weight:400}
