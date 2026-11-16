@@ -47,7 +47,7 @@ def preparar() -> None:
         SECOPS_BASES=str(DATOS / "bases"), SECOPS_CACHE=str(DATOS / "bases" / "cache"),
         SECOPS_TRABAJO=str(DATOS / "trabajo"),
         OMEGA_WEB_CONFIG=str(DATOS / "config"), OMEGA_WEB_HISTORIAL=str(DATOS / "historial"),
-        OMEGA_WEB_INFORMES=str(DATOS / "informes"),
+        OMEGA_WEB_INFORMES=str(DATOS / "informes"), OMEGA_WEB_REPOS=str(DATOS / "repos"),
     )
 
 

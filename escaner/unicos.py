@@ -141,7 +141,10 @@ def descartar_token(identificador: str) -> None:
 # ---------------------------------------------------------------- limpieza
 
 def limpiar(config: Path, repos_unicos: Path, ahora: datetime | None = None) -> None:
-    """Vence lo que quedó sin elegir, borra clones que ya no se usan, tokens viejos y registros viejos."""
+    """Vence lo que quedó sin elegir, y borra tokens, registros viejos y clones de versiones anteriores a 1.3.0.
+
+    Desde 1.3.0 el repo clonado queda en la carpeta de repos disponibles para volver a escanearlo: no se borra solo.
+    """
     ahora = ahora or datetime.now()
     vigentes = set()
     for pedido in listar(config):

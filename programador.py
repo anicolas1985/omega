@@ -29,7 +29,7 @@ RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
 from escaner import programacion as prog  # noqa: E402
-from escaner import unicos  # noqa: E402
+from escaner import repos, unicos  # noqa: E402
 
 SERVICIO = os.environ.get("OMEGA_MODO") == "servicio"
 DATOS = Path(os.environ.get("OMEGA_DATOS") or ("/datos" if SERVICIO else Path.home() / "omega-datos"))
@@ -39,7 +39,8 @@ HISTORIAL = DATOS / "historial"
 SECRETOS_MONTADOS = Path(os.environ.get("OMEGA_SECRETOS_MONTADOS", "/run/secrets"))
 TAREA = os.environ.get("OMEGA_TAREA", "/opt/secops/app/tareas/omega")
 LIMITES = {"clonar": 30 * 60, "escanear": 4 * 3600, "consolidado": 30 * 60, "enviar": 30 * 60}
-REPOS_UNICOS = DATOS / "repos" / "_unico"
+REPOS = DATOS / "repos"              # carpeta de repos disponibles (se monta desde la máquina)
+REPOS_UNICOS = DATOS / "repos" / "_unico"  # clones de versiones anteriores a 1.3.0, solo para limpiarlos
 PROGRESO = HISTORIAL / "en_curso.json"   # lo escribe el escaneo y lo lee la web (progreso en vivo)
 
 
@@ -172,30 +173,36 @@ def analizar_unico(pedido: dict) -> None:
         unicos.cambiar_estado(CONFIG, identificador, ("pendiente-analisis",), "analizando")
     except unicos.ErrorPedido:
         return
-    destino = REPOS_UNICOS / identificador / pedido["ruta"][-1]
+    provisorio = REPOS / f".bajando-{identificador}"
     with log_unico(identificador) as log:
         def avisar(texto: str) -> None:
             log.write(texto + "\n")
             log.flush()
         try:
             origen = Origen(pedido["proveedor"], pedido["servidor"], tuple(pedido["ruta"]))
-            commit = clonar(origen, destino, pedido.get("usuario", ""), secreto, pedido.get("ref", ""),
+            commit = clonar(origen, provisorio, pedido.get("usuario", ""), secreto, pedido.get("ref", ""),
                             bool(pedido.get("historia")), avisar=avisar)
             secreto = ""
+            # Solo un clon completo entra en la carpeta de repos: lo que quedó a medio bajar no aparece como repo.
+            carpeta = repos.nombre_libre(REPOS, pedido["ruta"][-1])
+            destino = REPOS / carpeta
+            provisorio.replace(destino)
+            avisar(f"Disponible en la carpeta de repos como {carpeta}")
             raiz = destino / pedido["subcarpeta"] if pedido.get("subcarpeta") else destino
             if not raiz.is_dir():
                 raise ErrorOrigen(f"La subcarpeta {pedido['subcarpeta']} no existe en el repo")
             det, _ = detectar_repo(raiz)
             avisar(f"Lenguajes: {', '.join(det.lenguajes) or 'ninguno'} · Infraestructura: "
                    f"{', '.join(det.tecnologias) or 'ninguna'} · Archivos: {det.archivos}")
-            unicos.cambiar_estado(CONFIG, identificador, ("analizando",), "analizado", commit=commit,
+            unicos.cambiar_estado(CONFIG, identificador, ("analizando",), "analizado", commit=commit, carpeta=carpeta,
                                   lenguajes=list(det.lenguajes), tecnologias=list(det.tecnologias),
-                                  archivos=det.archivos, sugeridos=sorted(grupos_sugeridos(det)), mensaje="")
+                                  archivos=det.archivos, marcos_iac=list(det.marcos_iac),
+                                  sugeridos=sorted(grupos_sugeridos(det)), mensaje="")
         except Exception as error:  # cualquier falla deja el pedido en error, con el motivo ya enmascarado
             secreto = ""
             mensaje = str(error) if isinstance(error, ErrorOrigen) else f"Error inesperado: {error!r}"
             avisar(f"[!] {mensaje}")
-            shutil.rmtree(REPOS_UNICOS / identificador, ignore_errors=True)
+            shutil.rmtree(provisorio, ignore_errors=True)
             unicos.actualizar(CONFIG, identificador, estado="error", mensaje=mensaje)
 
 
@@ -208,7 +215,7 @@ def escanear_unico(pedido: dict, ajustes: dict) -> None:
     inicio = datetime.now()
     publicar_estado(inicio, pedido["descripcion"])
     nombre = nombre_unico(pedido)
-    raiz = REPOS_UNICOS / identificador / pedido["ruta"][-1]
+    raiz = REPOS / pedido["carpeta"] if pedido.get("carpeta") else REPOS_UNICOS / identificador / pedido["ruta"][-1]
     if pedido.get("subcarpeta"):
         raiz = raiz / pedido["subcarpeta"]
     variables = entorno()
@@ -220,6 +227,8 @@ def escanear_unico(pedido: dict, ajustes: dict) -> None:
         log.write(f"\nCarriles elegidos: {', '.join(pedido['grupos'])}\n")
         comando = [TAREA, "escanear", str(raiz), "--out-base", str(DATOS / "informes"), "--repo-name", nombre,
                    "--carriles", ",".join(pedido["grupos"]), *sin_kev]
+        if pedido.get("marcos"):
+            comando += ["--marcos", ",".join(pedido["marcos"])]
         if not correr("escanear", comando, variables, "", log):
             registro.update(resultado="falla", paso_fallido="escanear")
         else:
@@ -242,7 +251,6 @@ def escanear_unico(pedido: dict, ajustes: dict) -> None:
     registro["fin"] = datetime.now().isoformat(timespec="minutes")
     with open(HISTORIAL / "corridas.jsonl", "a", encoding="utf-8") as archivo:
         archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
-    shutil.rmtree(REPOS_UNICOS / identificador, ignore_errors=True)
     final = "terminado" if registro["resultado"] == "ok" else "error"
     mensaje = "" if final == "terminado" else f"Falló en {registro['paso_fallido']}: ver el log"
     unicos.actualizar(CONFIG, identificador, estado=final, informe=registro["informe"],
@@ -257,7 +265,7 @@ def atender_unicos(ajustes: dict) -> None:
             analizar_unico(pedido)
         elif pedido.get("estado") == "pendiente-escaneo":
             escanear_unico(pedido, ajustes)
-    unicos.limpiar(CONFIG, REPOS_UNICOS)
+    unicos.limpiar(CONFIG, REPOS_UNICOS)  # el repo clonado queda en la carpeta de repos; se borra desde la web
 
 
 def pendientes(ahora: datetime) -> list[tuple[dict, str]]:

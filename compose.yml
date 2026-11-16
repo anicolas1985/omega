@@ -3,6 +3,11 @@
 #   docker compose up -d                          levanta (o actualiza) Omega
 #   docker compose exec omega omega tokens        carga los tokens, una sola vez
 #   docker compose exec omega omega estado        versión, tokens, bases y últimas corridas
+#
+# La carpeta repos/ que está al lado de este archivo es la lista de repos disponibles: todo lo que se copie ahí
+# (una carpeta por repo) se puede escanear desde la web, y los repos que baja el escaneo único también quedan ahí.
+# Preparala una sola vez, antes del primer "docker compose up -d", para que Omega (usuario 10001) pueda escribir:
+#   mkdir -p repos && sudo chown "$USER":10001 repos && chmod 2775 repos
 #   docker compose logs -f                        lo que va haciendo
 #
 # La web queda en http://127.0.0.1:8080 de esta máquina.
@@ -29,6 +34,8 @@ services:
       - "127.0.0.1:${OMEGA_WEB_PUERTO:-8080}:8080"
     volumes:
       - omega-datos:/datos
+      # Repos disponibles para escanear: se pueden copiar a mano en ./repos de esta máquina.
+      - ./repos:/datos/repos
     environment:
       OMEGA_DATOS: /datos
       HTTPS_PROXY: ${HTTPS_PROXY:-}
