@@ -777,9 +777,11 @@ def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
     if not repos_locales.se_puede_escribir(REPOS):
         aviso = ('<div class="tarjeta alerta"><h2>Omega no puede escribir en la carpeta de repos</h2>'
                  '<p>Los repos copiados a mano se pueden escanear igual, pero el escaneo único va a fallar al clonar. '
-                 'En la máquina donde corre Omega, desde la carpeta que tiene <code>compose.yml</code>:</p>'
-                 '<pre class="consola">sudo chown "$USER":10001 repos\nchmod 2775 repos</pre>'
-                 '<p class="nota">10001 es el usuario sin privilegios con el que corre Omega. Así la carpeta sigue '
+                 'El job de despliegue la deja lista solo. Si Omega se levantó a mano, en la máquina, desde la carpeta '
+                 'que tiene <code>compose.yml</code> (sirve con Docker y con Podman):</p>'
+                 f'<pre class="consola">docker run --rm --user 0:10001 --entrypoint sh -v "$PWD/repos:/r" '
+                 f'ghcr.io/anicolas1985/omega:{e(__version__)} -c \'chgrp 10001 /r &amp;&amp; chmod 2775 /r\'</pre>'
+                 '<p class="nota">10001 es el usuario sin privilegios con el que corre Omega. La carpeta sigue '
                  'siendo tuya para copiar repos, y Omega puede dejar ahí los que clona.</p></div>')
     ayuda = ('<div class="tarjeta info"><h2>Cómo poner un repo a mano</h2>'
              f'<p>Todo lo que haya en <code>{e(str(REPOS))}</code> se toma como un repo entero para escanear. '

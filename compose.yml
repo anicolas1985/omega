@@ -3,12 +3,14 @@
 #   docker compose up -d                          levanta (o actualiza) Omega
 #   docker compose exec omega omega tokens        carga los tokens, una sola vez
 #   docker compose exec omega omega estado        versión, tokens, bases y últimas corridas
+#   docker compose logs -f                        lo que va haciendo
 #
 # La carpeta repos/ que está al lado de este archivo es la lista de repos disponibles: todo lo que se copie ahí
 # (una carpeta por repo) se puede escanear desde la web, y los repos que baja el escaneo único también quedan ahí.
-# Preparala una sola vez, antes del primer "docker compose up -d", para que Omega (usuario 10001) pueda escribir:
-#   mkdir -p repos && sudo chown "$USER":10001 repos && chmod 2775 repos
-#   docker compose logs -f                        lo que va haciendo
+# El job de despliegue la deja lista para que Omega (usuario 10001) pueda escribir. Si se levanta a mano,
+# una sola vez, desde esta carpeta (sirve con Docker y con Podman, sin sudo):
+#   mkdir -p repos && docker run --rm --user 0:10001 --entrypoint sh -v "$PWD/repos:/r" \
+#     "ghcr.io/anicolas1985/omega:$(sed -n 's/^OMEGA_VERSION=//p' .env)" -c 'chgrp 10001 /r && chmod 2775 /r'
 #
 # La web queda en http://127.0.0.1:8080 de esta máquina.
 # La versión se elige con OMEGA_VERSION en el archivo .env que está al lado de este (ver omega.env.ejemplo).
@@ -42,7 +44,9 @@ services:
       HTTP_PROXY: ${HTTP_PROXY:-}
       NO_PROXY: ${NO_PROXY:-}
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/salud', timeout=5)"]
+      # Sin proxy: es un pedido a la propia web. Si el servidor tiene HTTP_PROXY, se pasa al contenedor y el chequeo
+      # terminaba yendo al proxy de la empresa en vez de a Omega.
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:8080/salud', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3

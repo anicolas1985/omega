@@ -336,17 +336,21 @@ jobs:
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker compose --project-directory "$HOME/omega-servicio" pull
           docker logout ghcr.io
-      - name: Revisar que Omega pueda escribir en la carpeta de repos
+      - name: Dejar la carpeta de repos lista para Omega
         run: |
-          # Prueba con la misma imagen y el mismo usuario (10001) con los que corre Omega, sin red.
-          # Si no puede escribir, Omega funciona igual, pero el escaneo único falla al clonar: se avisa, no se corta.
+          # Omega corre como el usuario 10001, que no existe en el servidor; con Podman sin root, además, el 10001
+          # del contenedor es otro número afuera. Un contenedor de un solo uso, con la misma imagen y sin red, le da
+          # a la carpeta el grupo 10001 con escritura. El dueño sigue siendo el usuario del runner (puede copiar
+          # repos a mano). Funciona igual con Docker y con Podman, y no necesita sudo.
           imagen="$(docker compose --project-directory "$HOME/omega-servicio" config --images | head -n 1)"
-          if docker run --rm --pull never --network none --entrypoint test \
-               -v "$HOME/omega-servicio/repos:/r" "$imagen" -w /r; then
+          repos="$HOME/omega-servicio/repos"
+          docker run --rm --pull never --network none --user 0:10001 --entrypoint sh \
+            -v "$repos:/r" "$imagen" -c 'chgrp 10001 /r && chmod 2775 /r' || true
+          # Comprobación con el mismo usuario con el que corre Omega.
+          if docker run --rm --pull never --network none --entrypoint test -v "$repos:/r" "$imagen" -w /r; then
             echo "Carpeta de repos: Omega puede escribir"
           else
-            # shellcheck disable=SC2016 # $USER va literal: es el comando para pegar en el servidor
-            aviso='Omega no puede escribir en ~/omega-servicio/repos y el escaneo único va a fallar al clonar. Una sola vez, en el servidor: sudo chown "$USER":10001 ~/omega-servicio/repos && sudo chmod 2775 ~/omega-servicio/repos'
+            aviso="Omega no puede escribir en $repos: el escaneo único va a fallar al clonar. Ver el log de este paso."
             echo "::warning::$aviso"
             echo "Aviso: $aviso" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -368,6 +372,8 @@ jobs:
             sleep 5
           done
           echo "::error::Omega no quedó sano en 5 minutos"
+          echo "Último resultado del chequeo de salud:"
+          docker inspect --format '{{range .State.Health.Log}}{{.ExitCode}} {{.Output}}{{"\n"}}{{end}}' "$(docker compose ps -q omega)" | tail -n 3 || true
           docker compose logs --tail 50
           exit 1
       - name: Borrar el login temporal
