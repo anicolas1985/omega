@@ -89,10 +89,12 @@ DESCRIPCION_GRUPO = {
     "sbom": ("cdxgen", "Lista de componentes del proyecto. Base del diagrama de dependencias y del SCA."),
     "cbom": ("cdxgen", "Inventario de criptografía: qué algoritmos y librerías de cifrado usa el código. "
                        "Hoy cubre sobre todo Java y Python; suma tiempo al escaneo."),
-    "practicas": ("Scorecard + Omega", "Workflows peligrosos, permisos del CI, dependencias sin fijar, binarios, "
-                                      "lockfiles, archivos .env y otras prácticas del repo. Tarda segundos."),
+    "practicas": ("Scorecard + zizmor + Omega", "Workflows peligrosos, permisos del CI, acciones sin fijar, binarios, "
+                                               "lockfiles, archivos .env y otras prácticas del repo. Tarda segundos."),
+    "malicioso": ("GuardDog", "Código que se comporta como un paquete malicioso: descarga y ejecuta, manda datos afuera, "
+                              "se esconde con ofuscación o corre al instalarse. Tarda segundos."),
 }
-ORDEN_GRUPOS = ("sca", "sast", "datos", "flujo", "secretos", "iac", "practicas", "sbom", "cbom")
+ORDEN_GRUPOS = ("sca", "sast", "malicioso", "datos", "flujo", "secretos", "iac", "practicas", "sbom", "cbom")
 
 ESTILO = ESTILO_BASE + ESTILO_DG
 

@@ -143,6 +143,34 @@ EXPLICACIONES = [
      "puede terminar ejecutando código.", "Usar formatos seguros (JSON) o una lista de clases permitidas."),
     (r"open.?redirect|unvalidated.?redirect", None, None, "Se redirige a una dirección que viene en el pedido: sirve para "
      "mandar a la víctima a una página falsa.", "Permitir solo rutas internas o una lista fija."),
+    # zizmor (workflows de GitHub Actions)
+    (r"zizmor/template-injection", None, None, "El workflow mete en un script datos que controla quien abre un PR o un "
+     "issue (título, rama, cuerpo): con eso puede ejecutar comandos en el CI, con sus permisos y secretos.",
+     "Pasar esos datos al script por variables de entorno (env:) en lugar de ${{ }} dentro de run:."),
+    (r"zizmor/unpinned-uses|zizmor/unpinned-images", None, None, "El workflow usa una acción o imagen por etiqueta (@v4, "
+     ":latest): si alguien la altera, el CI corre su código.", "Fijarla por hash (uses: dueño/acción@<sha> # v4)."),
+    (r"zizmor/excessive-permissions|zizmor/undocumented-permissions", None, None, "El token del workflow tiene más "
+     "permisos de los necesarios: un paso comprometido puede modificar el repo o publicar.",
+     "Declarar permissions: contents: read arriba y dar escritura solo al job que la necesita."),
+    (r"zizmor/artipacked", None, None, "El checkout deja guardada la credencial de git en la carpeta, y puede terminar "
+     "dentro de un artefacto publicado.", "Agregar persist-credentials: false al paso de checkout."),
+    (r"zizmor/dangerous-triggers", None, None, "El workflow corre con disparadores (pull_request_target, workflow_run) "
+     "que dan permisos y secretos a código que viene de afuera.", "Usar pull_request, o no hacer checkout del código del PR."),
+    (r"zizmor/cache-poisoning", None, None, "Un workflow que publica versiones usa una caché que otro workflow puede "
+     "envenenar.", "Desactivar la caché en los workflows que publican."),
+    (r"zizmor/", None, None, "El workflow de GitHub Actions tiene una configuración insegura.",
+     "Corregirla como indica la documentación de zizmor para esta regla (docs.zizmor.sh/audits)."),
+    # GuardDog (código malicioso)
+    (r"guarddog/threat-process-download-exec|guarddog/threat-setup-network-in-install", None, None,
+     "El código baja algo de internet y lo ejecuta, o se conecta a la red al instalarse: es lo que hacen los paquetes "
+     "maliciosos.", "Revisar quién agregó ese código y para qué. Si no tiene explicación, tratarlo como un incidente."),
+    (r"guarddog/threat-network-exfil|guarddog/threat-network-reverse-shell|guarddog/threat-network-dns-exfil", None, None,
+     "El código manda información afuera o abre una conexión de control remoto.",
+     "Revisar el código y su historial de cambios; si no tiene explicación, tratarlo como un incidente."),
+    (r"guarddog/threat-runtime-obfuscation", None, None, "El código está ofuscado o arma y ejecuta código escondido, algo "
+     "típico para ocultar comportamiento malicioso.", "Revisar qué hace ese código una vez decodificado."),
+    (r"guarddog/", None, None, "GuardDog encontró un patrón típico de paquetes maliciosos.",
+     "Revisar el código señalado y su historial de cambios; si no tiene explicación, tratarlo como un incidente."),
     (r"eval|new function|code.?inject", None, None, "Se ejecuta como código un texto que puede venir de afuera.",
      "Usar JSON.parse o una alternativa que no ejecute código."),
     (r"random|insecure.?rand|math\.random|weak.?random", None, None, "Se usan números al azar predecibles donde hace falta "

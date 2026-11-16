@@ -14,7 +14,8 @@ from escaner.inteligencia import Inteligencia
 from escaner.pipeline import escanear_repo
 from escaner.procesamiento import generar_consolidado
 
-HERRAMIENTAS = ("cdxgen", "trivy", "grype", "osv-scanner", "checkov", "semgrep", "bearer", "scorecard", "npm")
+HERRAMIENTAS = ("cdxgen", "trivy", "grype", "osv-scanner", "checkov", "semgrep", "bearer", "scorecard", "zizmor", "guarddog",
+                "npm")
 FALSA = Path(__file__).with_name("herramienta_falsa.py")
 INTEL = Inteligencia(frozenset({"CVE-2021-23337"}), {"CVE-2024-99999": 0.5}, "en vivo", "en vivo", ())
 USUARIO_PRUEBA = "secops-prueba"
@@ -97,10 +98,19 @@ class FinAFin(unittest.TestCase):
 
         self.assertFalse(resumen.incompleta)
         self.assertEqual(resumen.nivel, "Crítico")
-        self.assertEqual(resumen.total, 8)
-        self.assertEqual(resumen.conteo, {"P0": 1, "P1": 2, "P2": 2, "P3": 3, "P4": 0})
+        self.assertEqual(resumen.total, 11)
+        self.assertEqual(resumen.conteo, {"P0": 1, "P1": 2, "P2": 4, "P3": 3, "P4": 1})
 
         por_regla = {h["regla"]: h for h in self.hallazgos(destino)}
+        # zizmor: la severidad sale de sus propiedades, y baja un escalón cuando tiene poca confianza.
+        self.assertEqual((por_regla["zizmor/template-injection"]["severidad"], por_regla["zizmor/template-injection"]["tipo"],
+                          por_regla["zizmor/template-injection"]["archivo"]), ("alta", "iac", ".github/workflows/ci.yml"))
+        self.assertEqual(por_regla["zizmor/artipacked"]["severidad"], "baja")
+        # GuardDog: solo las amenazas, no las capacidades normales de una aplicación.
+        self.assertEqual((por_regla["guarddog/threat-process-download-exec"]["severidad"],
+                          por_regla["guarddog/threat-process-download-exec"]["archivo"],
+                          por_regla["guarddog/threat-process-download-exec"]["linea"]), ("alta", "app/install.py", 3))
+        self.assertFalse(any("capability" in r for r in por_regla))
         lodash = por_regla["CVE-2021-23337"]
         self.assertEqual(lodash["prioridad"], "P0")
         self.assertEqual(lodash["herramientas"], ["grype", "osv-scanner", "trivy"])

@@ -106,6 +106,25 @@ elif nombre == "scorecard":
         {"name": "Security-Policy", "score": 10, "reason": "security policy file detected", "details": ["Info: SECURITY.md:1"]},
         {"name": "Packaging", "score": -1, "reason": "packaging workflow not detected", "details": None}]}))
     print(f"token={bool(os.environ.get('GITHUB_TOKEN') or os.environ.get('GITHUB_AUTH_TOKEN'))}", file=sys.stderr)
+elif nombre == "zizmor":
+    # Como el real con --format sarif: severidad y confianza en las propiedades de cada resultado.
+    assert "--offline" in args, "zizmor tiene que correr sin consultar la API de GitHub"
+    print(json.dumps({"runs": [{"tool": {"driver": {"name": "zizmor"}}, "results": [
+        {"ruleId": "zizmor/template-injection", "level": "error", "message": {"text": "code injection via template expansion"},
+         "properties": {"zizmor/severity": "High", "zizmor/confidence": "High"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": ".github/workflows/ci.yml"}, "region": {"startLine": 12}}}]},
+        {"ruleId": "zizmor/artipacked", "level": "note", "message": {"text": "does not set persist-credentials: false"},
+         "properties": {"zizmor/severity": "Medium", "zizmor/confidence": "Low"},
+         "locations": [{"physicalLocation": {"artifactLocation": {"uri": ".github/workflows/ci.yml"}, "region": {"startLine": 8}}}]}]}]}))
+elif nombre == "guarddog":
+    # Como el real con "scan" sobre una carpeta: reglas de amenaza y de capacidad; el código no se copia al informe.
+    assert args[1] == "scan" and "verify" not in args, "GuardDog no debe bajar las dependencias del repo"
+    print(json.dumps({"package": args[2], "errors": {}, "results": {
+        "threat-process-download-exec": [{"location": "app/install.py:3", "code": "NO-COPIAR", "match": "NO-COPIAR",
+                                          "message": "Detects downloading and executing a remote payload"}],
+        "capability-network-outbound": [{"location": "app/reportes.py:23", "code": "x", "message": "Detects outbound requests"}],
+        "threat-network-exfiltration": {}},
+        "risks": [{"threat_rule": "threat-process-download-exec", "severity": "high"}]}))
 elif nombre == "npm":
     Path("package-lock.json").write_text(json.dumps({"lockfileVersion": 3}))
 else:

@@ -14,6 +14,7 @@ from .modelo import Hallazgo, normalizar_severidad, recortar, severidad_de_cvss
 CVE = re.compile(r"^CVE-\d{4}-\d{4,}$")
 SEVERIDAD_BEARER = {"critical": "critica", "high": "alta", "medium": "media", "low": "baja", "warning": "info"}
 LIMITE_LINEA = 10_000_000
+ORDEN_SEV = ("critica", "alta", "media", "baja", "info")
 
 
 def _objeto(datos: object, herramienta: str) -> dict:
@@ -201,6 +202,70 @@ def desde_sarif(datos: object, raiz: str, herramienta: str, tipo: str, confiar_e
                 herramientas=(herramienta,),
                 archivo=ruta_relativa(_dict(fisica.get("artifactLocation")).get("uri"), raiz),
                 linea=_linea(_dict(fisica.get("region")).get("startLine")),
+            ))
+    return hallazgos
+
+
+SEVERIDAD_ZIZMOR = {"high": "alta", "medium": "media", "low": "baja", "informational": "info"}
+UN_ESCALON_MENOS = {"critica": "alta", "alta": "media", "media": "baja", "baja": "info", "info": "info"}
+
+
+def desde_zizmor(datos: object, raiz: str) -> list[Hallazgo]:
+    """zizmor en SARIF. La severidad sale de sus propiedades (zizmor/severity), no del nivel SARIF; si zizmor dice
+    que tiene poca confianza en el hallazgo (zizmor/confidence = Low), baja un escalón."""
+    if datos is None:
+        return []
+    hallazgos = []
+    for corrida in map(_dict, _lista(_objeto(datos, "zizmor").get("runs"))):
+        for resultado in map(_dict, _lista(corrida.get("results"))):
+            regla = _texto(resultado.get("ruleId"))
+            if not regla:
+                continue
+            propiedades = _dict(resultado.get("properties"))
+            severidad = SEVERIDAD_ZIZMOR.get(_texto(propiedades.get("zizmor/severity")).lower(), "media")
+            if _texto(propiedades.get("zizmor/confidence")).lower() == "low":
+                severidad = UN_ESCALON_MENOS[severidad]
+            ubicaciones = _lista(resultado.get("locations"))
+            fisica = _dict(_dict(ubicaciones[0]).get("physicalLocation")) if ubicaciones else {}
+            hallazgos.append(Hallazgo(
+                tipo="iac", regla=regla, titulo=recortar(_dict(resultado.get("message")).get("text")) or regla,
+                severidad=severidad, herramientas=("zizmor",),
+                archivo=ruta_relativa(_dict(fisica.get("artifactLocation")).get("uri"), raiz),
+                linea=_linea(_dict(fisica.get("region")).get("startLine")),
+            ))
+    return hallazgos
+
+
+SEVERIDAD_GUARDDOG = {"critical": "critica", "high": "alta", "medium": "media", "low": "baja"}
+
+
+def desde_guarddog(datos: object, raiz: str) -> list[Hallazgo]:
+    """GuardDog en JSON. Solo las reglas de amenaza (threat-*): las de capacidad (capability-*) marcan cosas normales
+    en cualquier aplicación, como hacer pedidos HTTP o leer archivos. La severidad sale de sus riesgos; sin dato,
+    alta. Del código solo se toma el lugar (archivo:línea), nunca el fragmento."""
+    if datos is None:
+        return []
+    datos = _objeto(datos, "guarddog")
+    severidades = {}
+    for riesgo in map(_dict, _lista(datos.get("risks"))):
+        regla = _texto(riesgo.get("threat_rule"))
+        severidad = SEVERIDAD_GUARDDOG.get(_texto(riesgo.get("severity")).lower())
+        if regla and severidad:
+            actual = severidades.get(regla)
+            severidades[regla] = severidad if actual is None or ORDEN_SEV.index(severidad) < ORDEN_SEV.index(actual) else actual
+    hallazgos = []
+    for regla, encontrados in _dict(datos.get("results")).items():
+        if not isinstance(regla, str) or not regla.startswith("threat-"):
+            continue
+        for item in map(_dict, _lista(encontrados)):
+            archivo, _, linea = _texto(item.get("location")).rpartition(":")
+            if not archivo:
+                archivo, linea = _texto(item.get("location")), ""
+            hallazgos.append(Hallazgo(
+                tipo="sast", regla=f"guarddog/{regla}",
+                titulo=recortar(f"Posible código malicioso: {_texto(item.get('message')) or regla}"),
+                severidad=severidades.get(regla, "alta"), herramientas=("guarddog",),
+                archivo=ruta_relativa(archivo, raiz), linea=int(linea) if linea.isdigit() and int(linea) <= LIMITE_LINEA else 0,
             ))
     return hallazgos
 

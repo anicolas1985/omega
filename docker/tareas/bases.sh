@@ -32,6 +32,9 @@ paso "Trivy: base de Java"            trivy image --download-java-db-only --quie
 paso "Trivy: reglas de IaC"           trivy fs --scanners misconfig --quiet "$VACIO"
 paso "Grype: vulnerabilidades"        grype db update
 paso "OSV: bases offline"             python3 -I "$(dirname "$0")/bases_osv.py" "$BASES/osv"
+# GuardDog: listas de paquetes populares (para nombres parecidos a uno conocido). No es una base de vulnerabilidades
+# ni la necesita para revisar el código: si no se puede actualizar, quedan las que trae la imagen y no cuenta como falla.
+guarddog pypi list-rules >/dev/null 2>&1 || true
 
 trivy version --format json > "$VACIO/trivy.json" 2>/dev/null
 grype db status -o json > "$VACIO/grype.json" 2>/dev/null

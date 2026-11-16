@@ -22,6 +22,8 @@ COMANDOS = {
     "cdxgen": ["cdxgen", "--version"],
     "checkov": ["checkov", "--version"],
     "semgrep": ["semgrep", "--version"],
+    "zizmor": ["zizmor", "--version"],
+    "guarddog": ["guarddog", "--version"],
     "node": ["node", "--version"],
     "npm": ["npm", "--version"],
     "git": ["git", "--version"],

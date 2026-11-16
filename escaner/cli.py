@@ -59,7 +59,7 @@ def parser_escaneo() -> argparse.ArgumentParser:
     p.add_argument("--no-zip", action="store_true")
     p.add_argument("--keep-copy", action="store_true")
     p.add_argument("--carriles", default="todos",
-                   help="grupos a correr, separados por coma: sbom, cbom, sca, sast, datos, flujo, iac, secretos, practicas "
+                   help="grupos a correr, separados por coma: sbom, cbom, sca, sast, datos, flujo, iac, secretos, practicas, malicioso "
                         "(por defecto, todos)")
     p.add_argument("--marcos", default="todos",
                    help="marcos de Checkov para IaC, separados por coma (por defecto, todos los que apliquen): "

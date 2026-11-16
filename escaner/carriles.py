@@ -17,6 +17,9 @@ PAQUETE_POR_LENGUAJE = {
 }
 LENGUAJES_BEARER = frozenset({"java", "javascript", "typescript", "ruby", "php", "golang", "python"})
 LENGUAJES_CBOM = frozenset({"java", "python"})
+# GuardDog revisa el código con las reglas de un ecosistema. Las reglas de código son casi las mismas en todos; se usa
+# el del lenguaje principal del repo (en este orden) para sumar las propias de ese ecosistema.
+ECOSISTEMA_GUARDDOG = (("javascript", "npm"), ("typescript", "npm"), ("python", "pypi"), ("golang", "go"), ("ruby", "rubygems"))
 FRAMEWORKS_CHECKOV = ("terraform", "cloudformation", "kubernetes", "helm", "dockerfile", "github_actions", "gitlab_ci",
                       "bitbucket_pipelines", "circleci_pipelines", "azure_pipelines", "serverless", "ansible", "arm",
                       "bicep", "openapi", "secrets")
@@ -24,6 +27,7 @@ FRAMEWORKS_CHECKOV = ("terraform", "cloudformation", "kubernetes", "helm", "dock
 # Grupos que se pueden elegir en un escaneo (por defecto, todos). Cada uno prende uno o más carriles:
 #   sbom: cdxgen · sca: trivy-sca (sobre el SBOM), grype, osv · sast: semgrep · datos: semgrep-datos
 #   flujo: bearer y bearer-dataflow · iac: checkov y trivy-fs (misconfig) · secretos: trivy-fs (secret)
+#   practicas: scorecard y zizmor · malicioso: guarddog
 GRUPOS = {
     "sbom": "Inventario de componentes (SBOM)",
     "cbom": "Inventario de criptografía (CBOM)",
@@ -34,11 +38,14 @@ GRUPOS = {
     "iac": "Infraestructura como código (IaC)",
     "secretos": "Secretos expuestos",
     "practicas": "Buenas prácticas del repo",
+    "malicioso": "Código malicioso",
 }
 TODOS_LOS_GRUPOS = frozenset(GRUPOS)
 TECNOLOGIAS_IAC = frozenset({"docker", "compose", "helm", "terraform", "kubernetes", "ci"})
 NO_ELEGIDO = "no se eligió en este escaneo"
 SIN_IAC = "el repo no tiene archivos de infraestructura que Checkov sepa revisar"
+SIN_WORKFLOWS = "el repo no tiene workflows de GitHub Actions (zizmor no revisa otros CI, como GitLab CI)"
+SIN_GUARDDOG = "GuardDog revisa código JavaScript, TypeScript, Python, Go y Ruby; este repo no tiene"
 
 
 def marcos_viables(det: Deteccion) -> tuple[str, ...]:
@@ -58,6 +65,11 @@ def interpretar_grupos(texto: str) -> frozenset[str]:
     return frozenset(elegidos)
 
 
+def ecosistema_guarddog(det: Deteccion) -> str | None:
+    lenguajes = set(det.lenguajes)
+    return next((eco for lenguaje, eco in ECOSISTEMA_GUARDDOG if lenguaje in lenguajes), None)
+
+
 def grupos_sugeridos(det: Deteccion) -> frozenset[str]:
     """Lo que tiene sentido correr según lo que tiene el repo."""
     sugeridos = {"sbom", "sca", "sast", "datos", "secretos", "practicas"}
@@ -67,6 +79,8 @@ def grupos_sugeridos(det: Deteccion) -> frozenset[str]:
         sugeridos.add("iac")
     if LENGUAJES_CBOM & set(det.lenguajes):
         sugeridos.add("cbom")
+    if ecosistema_guarddog(det):
+        sugeridos.add("malicioso")
     return frozenset(sugeridos)
 
 # Salida final de cada carril dentro de la carpeta del escaneo; procesamiento.py las lee por este nombre.
@@ -84,11 +98,14 @@ SALIDAS = {
     "bearer": "bearer.json",
     "bearer-dataflow": "bearer-dataflow.json",
     "scorecard": "scorecard.json",
+    "zizmor": "zizmor.sarif",
+    "guarddog": "guarddog.json",
 }
 # Mayor peso = más lento: se lanza primero para que no quede solo al final.
 PESO = {
     "cdxgen": 100, "cdxgen-sbom": 95, "semgrep": 90, "bearer": 80, "bearer-dataflow": 75, "checkov": 70,
     "cdxgen-cbom": 65, "grype": 60, "osv": 50, "trivy-fs": 40, "semgrep-datos": 30, "trivy-sca": 20, "scorecard": 10,
+    "guarddog": 35, "zizmor": 5,
 }
 # Controles de Scorecard que trabajan solo con los archivos del repo. Quedan afuera los que necesitan la API del
 # proveedor (protección de ramas, revisión de código, firmas...) y dos que en modo local engañan: Fuzzing consulta
@@ -210,6 +227,23 @@ def _scorecard(ctx: Contexto) -> Carril:
     return Carril("scorecard", argv, _salida(ctx, "scorecard"), ctx.timeout, stdout_a_salida=True)
 
 
+def _zizmor(ctx: Contexto) -> Carril:
+    # --offline: sin consultar la API de GitHub, aunque hubiera un token (a las herramientas no les llega ninguno).
+    # Revisa los workflows y las acciones del repo. Termina en 0 con SARIF; 10 a 14 son "encontró algo" según la
+    # severidad, no un fallo.
+    argv = ("zizmor", "--offline", "--format", "sarif", "--no-progress", str(ctx.repo))
+    return Carril("zizmor", argv, _salida(ctx, "zizmor"), ctx.timeout, codigos_ok=frozenset({0, 10, 11, 12, 13, 14}),
+                  stdout_a_salida=True)
+
+
+def _guarddog(ctx: Contexto, ecosistema: str) -> Carril:
+    # "scan" sobre una carpeta: revisa el código con sus reglas (semgrep y YARA), sin bajar nada ni ejecutar el código.
+    # No se usa "verify", que baja cada dependencia del registro (las dependencias del repo saldrían a internet).
+    # El lanzador de la imagen (/opt/secops/bin/guarddog) agrega el sandbox del kernel si el sistema lo tiene.
+    argv = ("guarddog", ecosistema, "scan", str(ctx.repo), "--output-format", "json")
+    return Carril("guarddog", argv, _salida(ctx, "guarddog"), ctx.timeout, stdout_a_salida=True)
+
+
 def _checkov(ctx: Contexto, det: Deteccion) -> Carril:
     carpeta = ctx.salidas / "checkov"
     marcos = tuple(m for m in marcos_viables(det) if m in ctx.marcos)
@@ -293,8 +327,20 @@ def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[Result
 
     if "practicas" in g:
         carriles.append(_scorecard(ctx))
+        if "github_actions" in det.marcos_iac:
+            carriles.append(_zizmor(ctx))
+        else:
+            no_corren.append(ResultadoCarril("zizmor", "omitido", motivo=SIN_WORKFLOWS))
     else:
-        no_elegido("scorecard")
+        no_elegido("scorecard", "zizmor")
+
+    ecosistema = ecosistema_guarddog(det)
+    if "malicioso" not in g:
+        no_elegido("guarddog")
+    elif ecosistema:
+        carriles.append(_guarddog(ctx, ecosistema))
+    else:
+        no_corren.append(ResultadoCarril("guarddog", "omitido", motivo=SIN_GUARDDOG))
 
     return sorted(carriles, key=lambda c: c.peso, reverse=True), no_corren
 

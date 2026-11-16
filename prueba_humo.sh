@@ -54,6 +54,17 @@ ultimo = sorted(glob.glob("/datos/informes/repo-demo/*/hallazgos.json"))[-1]
 osv = [h for h in json.load(open(ultimo))["hallazgos"] if "osv-scanner" in h.get("herramientas", [])]
 print(f"OSV (offline) encontró {len(osv)} vulnerabilidades en el repo de prueba")
 sys.exit(0 if osv else 1)' || falla "OSV no encontró nada en el repo de prueba: revisar su base offline"
+  # zizmor y GuardDog tienen que haber corrido de verdad (si no aplican, quedan "omitidos" y la cobertura igual cierra).
+  # El repo de prueba trae un workflow con fallas a propósito: zizmor tiene que encontrarlas.
+  docker run "${FLAGS[@]}" --entrypoint python3 "$IMAGEN" -c '
+import glob, json, sys
+carpeta = sorted(glob.glob("/datos/informes/repo-demo/*/hallazgos.json"))[-1].rsplit("/", 1)[0]
+estados = {c["nombre"]: c["estado"] for c in json.load(open(carpeta + "/resumen.json"))["carriles"]}
+zizmor = [h for h in json.load(open(carpeta + "/hallazgos.json"))["hallazgos"] if "zizmor" in h.get("herramientas", [])]
+z, g = estados.get("zizmor"), estados.get("guarddog")
+print(f"zizmor: {z}, {len(zizmor)} hallazgos · GuardDog: {g}")
+sys.exit(0 if z == "ok" and g == "ok" and zizmor else 1)' \
+    || falla "zizmor o GuardDog no corrieron, o zizmor no encontró las fallas del workflow de prueba"
 }
 
 servicio() {

@@ -46,21 +46,27 @@ RUN set -e; \
     cp /tmp/package/dist/mermaid.min.js /opt/secops/vendor/mermaid.min.js; \
     npm cache clean --force
 
-# ---------- Stage python: Checkov y Semgrep, cada uno en su propio entorno virtual ----------
+# ---------- Stage python: Checkov, Semgrep, zizmor y GuardDog, cada uno en su propio entorno virtual ----------
 FROM ${PYTHON_IMAGE} AS python
 ARG CHECKOV_VERSION
 ARG SEMGREP_VERSION
+ARG ZIZMOR_VERSION
+ARG GUARDDOG_VERSION
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 COPY certs/ /tmp/certs/
 COPY docker/instalar_ca.sh /tmp/build/
 RUN sh /tmp/build/instalar_ca.sh
 RUN set -e; \
-    test -n "$CHECKOV_VERSION" && test -n "$SEMGREP_VERSION"; \
+    test -n "$CHECKOV_VERSION" && test -n "$SEMGREP_VERSION" && test -n "$ZIZMOR_VERSION" && test -n "$GUARDDOG_VERSION"; \
     if [ -s /etc/ssl/certs/secops-ca-extra.pem ]; then export PIP_CERT=/etc/ssl/certs/ca-certificates.crt; fi; \
     python3 -m venv /opt/secops/venv/checkov; \
     /opt/secops/venv/checkov/bin/pip install -q "checkov==${CHECKOV_VERSION}"; \
     python3 -m venv /opt/secops/venv/semgrep; \
-    /opt/secops/venv/semgrep/bin/pip install -q "semgrep==${SEMGREP_VERSION}"
+    /opt/secops/venv/semgrep/bin/pip install -q "semgrep==${SEMGREP_VERSION}"; \
+    python3 -m venv /opt/secops/venv/zizmor; \
+    /opt/secops/venv/zizmor/bin/pip install -q --only-binary=:all: "zizmor==${ZIZMOR_VERSION}"; \
+    python3 -m venv /opt/secops/venv/guarddog; \
+    /opt/secops/venv/guarddog/bin/pip install -q "guarddog==${GUARDDOG_VERSION}"
 
 # ---------- Stage final: solo lo necesario para escanear ----------
 FROM ${PYTHON_IMAGE}
@@ -100,6 +106,7 @@ COPY prueba/ /opt/secops/app/prueba/
 COPY scan.py informe.py diagramas.py programador.py VERSION /opt/secops/app/
 COPY docker/tareas/ /opt/secops/app/tareas/
 COPY docker/generar_lock.py /opt/secops/app/tareas/generar_lock.py
+COPY docker/guarddog.sh /opt/secops/bin/guarddog
 
 ENV SECOPS_CONTENEDOR=1 \
     SECOPS_HOME=/opt/secops \
@@ -122,6 +129,8 @@ ENV SECOPS_CONTENEDOR=1 \
 RUN set -e; \
     ln -s ../venv/checkov/bin/checkov /opt/secops/bin/checkov; \
     ln -s ../venv/semgrep/bin/semgrep /opt/secops/bin/semgrep; \
+    ln -s ../venv/zizmor/bin/zizmor /opt/secops/bin/zizmor; \
+    chmod 755 /opt/secops/bin/guarddog; \
     ln -s ../node/bin/cdxgen /opt/secops/bin/cdxgen; \
     ln -s ../app/tareas/omega /opt/secops/bin/omega; \
     chmod 755 /opt/secops/app/tareas/omega; \

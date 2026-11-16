@@ -31,7 +31,8 @@ LIMITE_HALLAZGOS = 5000
 PRIMEROS = 25
 NOMBRE_P = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
 HERRAMIENTA_DE = {"osv": "osv-scanner", "trivy": "trivy", "grype": "grype", "semgrep": "semgrep", "checkov": "checkov",
-                  "bearer": "bearer", "cdxgen": "cdxgen", "scorecard": "scorecard", "gitleaks": "gitleaks"}
+                  "bearer": "bearer", "cdxgen": "cdxgen", "scorecard": "scorecard", "zizmor": "zizmor",
+                  "guarddog": "guarddog"}
 
 ESTILO_INFORME = """
 body{background:#F6F7F9}

@@ -1,0 +1,14 @@
+# Workflow con fallas puestas a propósito, para que zizmor tenga qué encontrar en la prueba de humo.
+# Está dentro del repo de prueba: GitHub no lo ejecuta (solo corre los de .github/workflows en la raíz del repo).
+name: ci
+on:
+  pull_request_target:
+  issues:
+permissions: write-all
+jobs:
+  saludo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Saludar
+        run: echo "Gracias por el issue ${{ github.event.issue.title }}"

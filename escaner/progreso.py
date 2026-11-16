@@ -28,6 +28,8 @@ DESCRIPCION = {
     "bearer": ("Bearer", "Privacidad del código"),
     "bearer-dataflow": ("Bearer", "Flujo de datos"),
     "scorecard": ("Scorecard", "Buenas prácticas del repo"),
+    "zizmor": ("zizmor", "Seguridad de los workflows de GitHub Actions"),
+    "guarddog": ("GuardDog", "Código malicioso escondido en el repo"),
 }
 ETAPAS = {"preparando": "Preparando el repo", "herramientas": "Corriendo las herramientas",
           "procesando": "Uniendo y priorizando los hallazgos", "terminado": "Terminado"}
