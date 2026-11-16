@@ -292,6 +292,8 @@ class BasesDelServicio(unittest.TestCase):
             registro.write_text('{"completo": false}')
             self.assertTrue(servicio.bases_vencidas())
             registro.write_text('{"completo": true}')
+            self.assertTrue(servicio.bases_vencidas(), "registro de antes de 1.4.0: faltan las bases de OSV")
+            registro.write_text('{"completo": true, "osv": {"ecosistemas": {"npm": {"ok": true}}}}')
             self.assertFalse(servicio.bases_vencidas())
             viejo = registro.stat().st_mtime - 25 * 3600
             os.utime(registro, (viejo, viejo))

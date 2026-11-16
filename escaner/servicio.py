@@ -3,8 +3,8 @@
 Es lo que corre `docker compose up` (y más adelante una tarea de ECS). Al arrancar:
   1. prepara las carpetas de datos en /datos (un solo volumen);
   2. levanta la web de gestión;
-  3. baja las bases de vulnerabilidades si faltan, quedaron incompletas o tienen más de 24 horas
-     (lo vuelve a revisar cada hora);
+  3. baja las bases de vulnerabilidades si falta alguna (también las de OSV), quedaron incompletas o tienen más
+     de 24 horas (lo vuelve a revisar cada hora);
   4. cada minuto hace una pasada del programador: escanea lo que venció y lo pedido desde la web
      (los escaneos únicos se atienden enseguida: la web avisa y el servicio no espera al minuto).
 
@@ -56,10 +56,12 @@ def bases_vencidas() -> bool:
     if not (DATOS / "bases" / "trivy" / "db" / "trivy.db").is_file() or not registro.is_file():
         return True
     try:
-        completo = json.loads(registro.read_text()).get("completo") is True
+        datos = json.loads(registro.read_text())
     except (OSError, ValueError):
         return True
-    return not completo or time.time() - registro.stat().st_mtime > VIGENCIA_BASES
+    # Sin "osv" el registro es de antes de 1.4.0: faltan las bases offline de OSV aunque el resto esté al día.
+    con_osv = isinstance(datos.get("osv"), dict) and bool(datos["osv"].get("ecosistemas"))
+    return datos.get("completo") is not True or not con_osv or time.time() - registro.stat().st_mtime > VIGENCIA_BASES
 
 
 def actualizar_bases() -> bool:
