@@ -27,13 +27,14 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from .web_diagramas import ESTILO_DG, pagina_diagramas
 from . import __version__
 from . import programacion as prog
-from . import cripto
+from . import borrado, cripto
 from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
 from .carriles import GRUPOS, FRAMEWORKS_CHECKOV, marcos_viables
 from .deteccion import QUE_REVISA
 from .modelo import motivo_incompleta
+from .procesamiento import generar_consolidado
 from .clonado import PROVEEDORES, ErrorOrigen, interpretar_url, validar_ref, validar_subcarpeta
 
 CONFIG = Path(os.environ.get("OMEGA_WEB_CONFIG", "/config"))
@@ -212,6 +213,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0;margin-bottom:
 .lista{display:flex;flex-direction:column}
 .fila-reciente{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #E3E6EB;color:#1B1F27;text-decoration:none}
 .fila-reciente:hover{color:#2F5BEA}
+button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro:hover{background:#912018}
 .vista-dg{color:#1B1F27;text-decoration:none;display:block}.vista-dg:hover{border-color:#C7D4FB;color:#1B1F27}
 """ + "".join(f".w-{n}{{width:{n}%}}" for n in range(0, 101, 5)) + ESTILO_DG
 
@@ -972,7 +974,8 @@ def vista_historial(filtro: str = "", busqueda: str = "") -> str:
         except (KeyError, ValueError, TypeError):
             tiempo = "—"
         if resumen:
-            abrir = boton("Abrir", f"/corrida?i={quote(c['informe'])}", chico=True)
+            abrir = (boton("Abrir", f"/corrida?i={quote(c['informe'])}", chico=True)
+                     + boton("Borrar", f"/escaneos/borrar?i={quote(c['informe'])}", chico=True, ico="basura"))
         elif c.get("log"):
             abrir = boton("Ver qué pasó", f"/log?f={quote(c['log'])}", chico=True)
         else:
@@ -1035,7 +1038,8 @@ def vista_corrida(relativo: str) -> str:
                                     f'rama {e(meta["rama"])}' if meta.get("rama") else "",
                                     f'commit <span class="mono">{e(str(meta.get("commit", ""))[:7])}</span>' if meta.get("commit") else "",
                                     f"{ok} de {len(carriles)} herramientas"] if x)
-    acciones = etiqueta_riesgo(resumen["nivel"]) + boton("Abrir informe completo", f"/ver/informes/{rel}/informe.html", ico="abrir")
+    acciones = (etiqueta_riesgo(resumen["nivel"]) + boton("Abrir informe completo", f"/ver/informes/{rel}/informe.html", ico="abrir")
+                + boton("Borrar", f"/escaneos/borrar?i={rel}", ico="basura"))
     secciones = ('<nav class="secciones" aria-label="En este escaneo"><a href="#resumen">Resumen</a><a href="#hallazgos">Hallazgos</a>'
                  f'<a href="/corrida/diagramas?i={rel}">Diagramas</a><a href="/corrida/datos?i={rel}">Datos sensibles</a>'
                  f'<a href="/corrida/cripto?i={rel}">Criptografía</a>'
@@ -1132,6 +1136,76 @@ def vista_datos(relativo: str) -> str:
               + f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Dónde aparecen</h2><span class="nota">{datos.get("total_lugares", 0)} lugares</span></div>'
               + tabla(["Dato", "Qué pasa", "Dónde", "Prioridad"], filas, "Sin lugares para mostrar.") + '</div>')
     return pagina("Datos sensibles", cuerpo, "Historial")
+
+
+# ---------------------------------------------------------------- borrar escaneos
+
+def _destino_borrado(datos: dict) -> tuple[str, str | None]:
+    """(repo, escaneo) desde ?i=repo/escaneo (uno) o ?r=repo (todos)."""
+    if datos.get("i"):
+        partes = datos["i"].split("/")
+        if len(partes) != 2:
+            raise prog.ErrorProgramacion("Escaneo inválido")
+        return partes[0], partes[1]
+    return datos.get("r", ""), None
+
+
+def vista_borrar_escaneos(consulta: dict) -> str:
+    repo, escaneo = _destino_borrado(consulta)
+    try:
+        plan = borrado.planear(INFORMES, HISTORIAL, repo, escaneo)
+    except borrado.ErrorBorrado as error:
+        raise prog.ErrorProgramacion(str(error)) from None
+    cantidad = len(plan.escaneos)
+    if not cantidad and not plan.corridas:
+        raise prog.ErrorProgramacion(f"No hay escaneos de {repo} para borrar")
+    que = (f"el escaneo del {e(fecha_escaneo(escaneo))} de <b>{e(repo)}</b>" if escaneo
+           else f"<b>el único escaneo</b> de <b>{e(repo)}</b>" if cantidad == 1
+           else f"<b>los {cantidad} escaneos</b> de <b>{e(repo)}</b>" if cantidad
+           else f"lo que quedó en el historial de <b>{e(repo)}</b> (corridas que no llegaron a dejar informe)")
+    detalle = [texto for numero, texto in (
+        (cantidad, f"{cantidad} informe{'s' if cantidad != 1 else ''} con sus archivos y su .zip "
+                   f"({repos_locales.RepoLocal('', Path('.'), 0, plan.bytes, False, '', '', 0).tamanio})"),
+        (plan.corridas, f"{plan.corridas} línea{'s' if plan.corridas != 1 else ''} del historial"),
+        (len(plan.logs), f"{len(plan.logs)} log{'s' if len(plan.logs) != 1 else ''}")) if numero]
+    oculto = (f'<input type="hidden" name="i" value="{e(repo)}/{e(escaneo)}">' if escaneo
+              else f'<input type="hidden" name="r" value="{e(repo)}">')
+    otro = ("" if not escaneo else
+            f'<p class="nota">¿Querés borrar todos los escaneos de este repo? <a href="/escaneos/borrar?r={quote(repo)}">Ver qué se borraría</a></p>')
+    volver = f"/corrida?i={quote(repo + '/' + escaneo)}" if escaneo else "/historial"
+    cuerpo = (cabecera("Borrar escaneos", "Esto no se puede deshacer.", "", '<a href="/historial">Historial</a> / Borrar')
+              + f'<div class="tarjeta alerta"><h2>Vas a borrar {que}</h2><ul>'
+              + "".join(f"<li>{x}</li>" for x in detalle)
+              + '</ul><p>El repo en la carpeta de repos, la programación y lo enviado a DefectDojo no se tocan. '
+                'El informe único se vuelve a armar sin estos escaneos.</p>'
+              + f'<form class="linea" method="post" action="/escaneos/borrar">{campo_token()}{oculto}'
+              + f'<button class="peligro">{icono("basura")}Sí, borrar</button> {boton("Cancelar", volver)}</form>'
+              + otro + '</div>')
+    return pagina("Borrar escaneos", cuerpo, "Historial")
+
+
+def borrar_escaneos(datos: dict) -> tuple[str, str]:
+    repo, escaneo = _destino_borrado(datos)
+    try:
+        plan = borrado.borrar(INFORMES, HISTORIAL, repo, escaneo)
+    except borrado.ErrorBorrado as error:
+        raise prog.ErrorProgramacion(str(error)) from None
+    _cache_resumen.clear()
+    try:
+        generar_consolidado(INFORMES)
+        consolidado = ""
+    except Exception as error:  # noqa: BLE001 - el informe único es un extra: el borrado ya se hizo
+        consolidado = f" No se pudo rehacer el informe único ({error})."
+    que = "el escaneo" if escaneo else f"{len(plan.escaneos)} escaneos"
+    return f"Se borró {que} de {repo}.{consolidado}", "/historial"
+
+
+def fecha_escaneo(nombre: str) -> str:
+    """'20261115-200035_3b1f611' → '15/11/2026 20:00'."""
+    try:
+        return datetime.strptime(nombre[:15], "%Y%m%d-%H%M%S").strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return nombre
 
 
 def vista_cripto(relativo: str) -> str:
@@ -1434,6 +1508,7 @@ class Manejador(BaseHTTPRequestHandler):
             "/corrida": lambda: vista_corrida(consulta.get("i", "")),
             "/corrida/datos": lambda: vista_datos(consulta.get("i", "")),
             "/corrida/cripto": lambda: vista_cripto(consulta.get("i", "")),
+            "/escaneos/borrar": lambda: vista_borrar_escaneos(consulta),
             "/corrida/diagramas": lambda: pagina_diagramas(consulta.get("i", ""), consulta),
             "/corrida/contrato": lambda: vista_contrato(consulta.get("i", ""), consulta.get("f", "")),
             "/log": lambda: vista_log(consulta.get("f", "")),
@@ -1480,7 +1555,8 @@ class Manejador(BaseHTTPRequestHandler):
         acciones = {"/programas/guardar": (guardar_programa, "/"), "/programas/accion": (accion_programa, "/"),
                     "/ajustes": (guardar_ajustes, "/ajustes"), "/unico/nuevo": (nuevo_unico, "/unico"),
                     "/unico/escanear": (elegir_carriles, "/unico"), "/unico/cancelar": (cancelar_unico, "/unico"),
-                    "/repos/preparar": (preparar_repo, "/repos"), "/repos/borrar": (borrar_repo, "/repos")}
+                    "/repos/preparar": (preparar_repo, "/repos"), "/repos/borrar": (borrar_repo, "/repos"),
+                    "/escaneos/borrar": (borrar_escaneos, "/historial")}
         ruta = urlsplit(self.path).path
         if ruta not in acciones:
             self.html(pagina("No existe", cabecera("Esa acción no existe")), HTTPStatus.NOT_FOUND)

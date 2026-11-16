@@ -238,3 +238,49 @@ def describir(programa: dict) -> str:
     if frecuencia == "quincenal":
         return f"Cada 15 días desde el {programa['desde']} a las {hora}"
     return "?"
+
+
+# ---------------------------------------------------------------- historial de corridas
+
+@contextlib.contextmanager
+def candado_corridas(historial: Path):
+    """Exclusión entre quien agrega corridas (el programador) y quien borra (la web)."""
+    historial.mkdir(parents=True, exist_ok=True)
+    with open(historial / "corridas.lock", "a") as archivo:
+        fcntl.flock(archivo, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(archivo, fcntl.LOCK_UN)
+
+
+def agregar_corrida(historial: Path, registro: dict) -> None:
+    with candado_corridas(historial):
+        with open(historial / "corridas.jsonl", "a", encoding="utf-8") as archivo:
+            archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+
+
+def quitar_corridas(historial: Path, quitar) -> list[dict]:
+    """Saca del historial las corridas para las que quitar(corrida) es verdadero. Devuelve las que sacó."""
+    with candado_corridas(historial):
+        ruta = historial / "corridas.jsonl"
+        try:
+            lineas = ruta.read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
+            return []
+        quedan, sacadas = [], []
+        for linea in lineas:
+            try:
+                corrida = json.loads(linea)
+            except ValueError:
+                quedan.append(linea)
+                continue
+            if isinstance(corrida, dict) and quitar(corrida):
+                sacadas.append(corrida)
+            else:
+                quedan.append(linea)
+        if sacadas:
+            temporal = ruta.with_name(".corridas.jsonl.tmp")
+            temporal.write_text("".join(l + "\n" for l in quedan), encoding="utf-8")
+            os.replace(temporal, ruta)
+        return sacadas

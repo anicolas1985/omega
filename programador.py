@@ -139,8 +139,7 @@ def ejecutar(programa: dict, ajustes: dict, motivo: str, inicio: datetime) -> di
                 else:
                     registro.update(resultado="falla", paso_fallido="enviar")
     registro["fin"] = datetime.now().isoformat(timespec="minutes")
-    with open(HISTORIAL / "corridas.jsonl", "a", encoding="utf-8") as archivo:
-        archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+    prog.agregar_corrida(HISTORIAL, registro)
     return registro
 
 
@@ -249,8 +248,7 @@ def escanear_unico(pedido: dict, ajustes: dict) -> None:
                 else:
                     registro.update(resultado="falla", paso_fallido="enviar")
     registro["fin"] = datetime.now().isoformat(timespec="minutes")
-    with open(HISTORIAL / "corridas.jsonl", "a", encoding="utf-8") as archivo:
-        archivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+    prog.agregar_corrida(HISTORIAL, registro)
     final = "terminado" if registro["resultado"] == "ok" else "error"
     mensaje = "" if final == "terminado" else f"Falló en {registro['paso_fallido']}: ver el log"
     unicos.actualizar(CONFIG, identificador, estado=final, informe=registro["informe"],
