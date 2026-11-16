@@ -17,6 +17,7 @@ import mimetypes
 import os
 import re
 import secrets
+import threading
 import time
 from datetime import date, datetime, timedelta
 from http import HTTPStatus
@@ -25,15 +26,19 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .web_diagramas import ESTILO_DG, pagina_diagramas
+from . import vistas
+from .vistas import ESTILO_BASE, etiqueta, etiqueta_riesgo, fila, icono, metrica, tabla
 from . import __version__
 from . import programacion as prog
-from . import borrado, cripto, practicas
+from . import borrado
 from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
 from .carriles import GRUPOS, FRAMEWORKS_CHECKOV, marcos_viables
 from .deteccion import QUE_REVISA
 from .modelo import motivo_incompleta
+from . import informe_completo
+from .archivos import NOMBRE_ESCANEO, comprimir, escribir_texto
 from .procesamiento import generar_consolidado
 from .clonado import PROVEEDORES, ErrorOrigen, interpretar_url, validar_ref, validar_subcarpeta
 
@@ -88,174 +93,9 @@ DESCRIPCION_GRUPO = {
 }
 ORDEN_GRUPOS = ("sca", "sast", "datos", "flujo", "secretos", "iac", "practicas", "sbom", "cbom")
 
-ESTILO = """
-*{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;color:#1B1F27;background:#F6F7F9;line-height:1.45}
-a{color:#2F5BEA}a:hover{color:#1E40AF}
-code,pre,.mono{font-family:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;font-size:13px}
-.app{display:flex;flex-wrap:wrap;min-height:100vh}
-.lateral{flex:1 1 220px;max-width:260px;background:#fff;border-right:1px solid #E3E6EB;padding:20px 14px;display:flex;flex-direction:column;gap:4px}
-.marca{display:flex;align-items:center;gap:10px;padding:4px 12px 20px}
-.marca-logo{width:32px;height:32px;border-radius:8px;background:#1B1F27;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600}
-.marca-nombre{font-size:18px;font-weight:600;letter-spacing:.04em}
-.marca-sub{font-size:12px;color:#5B6472}
-.nav{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border-radius:8px;color:#1B1F27;text-decoration:none}
-.nav:hover{background:#F2F4F7;color:#1B1F27}
-.nav.activo{background:#EAF0FF;color:#2F5BEA;font-weight:600}
-.pie{margin-top:auto;padding:16px 12px 0;border-top:1px solid #E3E6EB;font-size:12px;color:#5B6472;display:flex;flex-direction:column;gap:6px}
-.punto{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#98A2B3}
-.punto.ok{background:#067647}.punto.mal{background:#B42318}.punto.aviso{background:#B54708}
-main{flex:999 1 560px;min-width:0;padding:32px 40px 48px}
-.contenido{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
-.migas{font-size:13px;color:#5B6472}
-.cabecera{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
-h1{margin:0;font-size:26px;font-weight:600}
-h2{margin:0;font-size:17px;font-weight:600}
-h3{margin:0;font-size:15px;font-weight:600}
-.bajada{margin:4px 0 0;color:#5B6472}
-.acciones{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.tarjeta{background:#fff;border:1px solid #E3E6EB;border-radius:12px;padding:20px 24px}
-.tarjeta.compacta{padding:16px 18px}
-.tarjeta.destacada{border-color:#C7D4FB}
-.tarjeta.info{background:#EAF0FF;border-color:#C7D4FB}
-.tarjeta.alerta{background:#FEE4E2;border-color:#FDA29B}
-.titulo-tarjeta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.grilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
-.grilla.angosta{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.grilla.ancha{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
-.metrica-etiqueta{font-size:13px;color:#5B6472}
-.metrica-valor{font-size:24px;font-weight:600;margin-top:4px}
-.metrica-nota{font-size:13px;color:#5B6472;margin-top:2px}
-.nota{font-size:13px;color:#5B6472}
-.boton,button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:40px;padding:0 14px;border-radius:8px;font:inherit;font-weight:500;text-decoration:none;background:#fff;color:#1B1F27;border:1px solid #D0D5DD;cursor:pointer}
-.boton:hover,button:hover{background:#F2F4F7;color:#1B1F27}
-.boton.primario,button.primario{background:#2F5BEA;border-color:#2F5BEA;color:#fff}
-.boton.primario:hover,button.primario:hover{background:#1E40AF;color:#fff}
-.boton.chico,button.chico{min-height:34px;padding:0 10px;font-size:13px}
-form.linea{display:inline}
-.tabla{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:720px}
-th{text-align:left;font-size:12px;font-weight:500;color:#5B6472;padding:10px 12px;border-bottom:1px solid #E3E6EB;white-space:nowrap}
-td{padding:12px;border-bottom:1px solid #E3E6EB;vertical-align:middle}
-tr:last-child td{border-bottom:0}
-.sub{display:block;font-size:13px;color:#5B6472}
-.etiqueta{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:500;white-space:nowrap;background:#EEF1F5;color:#475467}
-.e-P0,.e-critico,.e-mal{background:#FEE4E2;color:#B42318}
-.e-P1,.e-alto{background:#FFEAD5;color:#B93815}
-.e-P2,.e-medio,.e-aviso{background:#FEF0C7;color:#93370D}
-.e-P3{background:#EEF1F5;color:#475467}
-.e-P4{background:#F2F4F7;color:#6B7280}
-.e-bajo,.e-ok{background:#DCFAE6;color:#067647}
-.e-info{background:#EAF0FF;color:#2F5BEA}
-.metodo{display:inline-block;min-width:60px;text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px;background:#EAF0FF;color:#2F5BEA}
-.m-POST{background:#DCFAE6;color:#067647}.m-PUT,.m-PATCH{background:#FEF0C7;color:#93370D}.m-DELETE{background:#FEE4E2;color:#B42318}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
-.chip{padding:4px 10px;border-radius:999px;border:1px solid #E3E6EB;background:#fff;font-size:13px}
-.aviso{background:#FEF0C7;border:1px solid #FEC84B;color:#93370D;padding:10px 14px;border-radius:8px}
-.error{background:#FEE4E2;border:1px solid #FDA29B;color:#B42318;padding:10px 14px;border-radius:8px}
-.exito{background:#DCFAE6;border:1px solid #75E0A7;color:#067647;padding:10px 14px;border-radius:8px}
-.formulario{display:flex;flex-direction:column;gap:18px}
-label.campo{display:flex;flex-direction:column;gap:6px;font-weight:500}
-label.campo .nota{font-weight:400}
-input[type=text],input[type=url],input[type=password],input[type=number],input[type=date],input[type=time],input[type=search],select,textarea{min-height:40px;padding:0 12px;border:1px solid #D0D5DD;border-radius:8px;font:inherit;font-weight:400;background:#fff;width:100%}
-textarea{padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
-input:focus,select:focus,textarea:focus,button:focus-visible,.boton:focus-visible{outline:2px solid #2F5BEA;outline-offset:1px}
-label.casilla{display:flex;gap:10px;align-items:flex-start;font-weight:400}
-label.casilla input{margin-top:3px;width:16px;height:16px;flex-shrink:0}
-.marcos{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid #E3E6EB}
-.marcos .casilla{font-size:13px}
-.opciones-prov{display:flex;gap:10px;flex-wrap:wrap}
-.opcion-prov{flex:1 1 180px;display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:10px;border:1px solid #E3E6EB;background:#fff;cursor:pointer}
-.opcion-prov:has(input:checked){border:2px solid #2F5BEA;background:#EAF0FF}
-.opcion-grupo{display:flex;gap:12px;align-items:flex-start;padding:16px;border-radius:12px;border:1px solid #E3E6EB;background:#fff;cursor:pointer}
-.opcion-grupo:has(input:checked){border:2px solid #2F5BEA;background:#EAF0FF}
-.opcion-grupo input{margin-top:3px;width:16px;height:16px}
-.opcion-titulo{display:block;font-weight:600;font-size:15px}
-.opcion-herr{display:block;font-size:12px;color:#5B6472;margin-top:2px}
-.opcion-desc{display:block;font-size:13px;margin-top:8px}
-.opcion-nota{display:block;font-size:12px;color:#93370D;margin-top:6px}
-details>summary{cursor:pointer;font-weight:500}
-.columnas{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
-.col-principal{flex:999 1 520px;min-width:0}
-.col-lateral{flex:1 1 260px;display:flex;flex-direction:column;gap:16px}
-.pasos{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.paso{display:flex;align-items:center;gap:8px;color:#6B7280}
-.paso .num{width:28px;height:28px;border-radius:50%;border:1px solid #E3E6EB;background:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#5B6472}
-.paso.hecho{color:#067647}.paso.hecho .num{background:#067647;border-color:#067647;color:#fff}
-.paso.actual{color:#1B1F27;font-weight:600}.paso.actual .num{background:#2F5BEA;border-color:#2F5BEA;color:#fff}
-.paso.falla .num{background:#B42318;border-color:#B42318;color:#fff}
-.separador{flex:1 1 24px;min-width:16px;height:1px;background:#E3E6EB}
-.barra{height:8px;border-radius:4px;background:#EAF0FF;overflow:hidden}
-.barra>span{display:block;height:8px;background:#2F5BEA}
-.estado{display:inline-flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
-.st-ok{color:#067647}.st-falla{color:#B42318}.st-corre{color:#2F5BEA}.st-espera,.st-no{color:#6B7280}
-.corre-nombre{font-weight:600}
-.girando{animation:girar 1s linear infinite}
-@keyframes girar{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.girando{animation:none}}
-.consola{margin:12px 0 0;background:#0F172A;color:#CBD5E1;border-radius:8px;padding:14px 16px;line-height:1.7;overflow-x:auto;white-space:pre-wrap;word-break:break-word}
-.consola .l-ok{color:#4ADE80}.consola .l-falla{color:#F87171}.consola .l-aviso{color:#FBBF24}.consola .l-titulo{color:#93C5FD;font-weight:600}
-.secciones{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid #E3E6EB;padding-bottom:8px}
-.secciones a{padding:8px 12px;border-radius:8px;color:#1B1F27;text-decoration:none}
-.secciones a:hover{background:#F2F4F7}
-.diagrama{height:110px;border-radius:8px;background:#F6F7F9;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;flex-wrap:wrap}
-.caja{padding:6px 10px;border-radius:8px;border:1px solid #98A2B3;background:#fff;font-size:12px;font-weight:500}
-.caja.mal{border-color:#B42318;color:#B42318;background:#FEE4E2}
-.caja.aviso{border-color:#B54708;color:#93370D;background:#FEF0C7}
-.caja.azul{border-color:#2F5BEA;color:#2F5BEA;background:#EAF0FF}
-.flecha{color:#98A2B3}
-.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.filtro{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:8px;text-decoration:none;background:#fff;color:#1B1F27;border:1px solid #E3E6EB}
-.filtro.activo{background:#1B1F27;color:#fff;border-color:#1B1F27}
-.buscador{margin-left:auto;display:flex;gap:8px;align-items:center}
-.buscador input{width:200px}
-.vacio{text-align:center;padding:32px;color:#5B6472}
-fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0;margin-bottom:8px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.lista{display:flex;flex-direction:column}
-.fila-reciente{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #E3E6EB;color:#1B1F27;text-decoration:none}
-.fila-reciente:hover{color:#2F5BEA}
-button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro:hover{background:#912018}
-.vista-dg{color:#1B1F27;text-decoration:none;display:block}.vista-dg:hover{border-color:#C7D4FB;color:#1B1F27}
-""" + "".join(f".w-{n}{{width:{n}%}}" for n in range(0, 101, 5)) + ESTILO_DG
+ESTILO = ESTILO_BASE + ESTILO_DG
 
 e = html.escape
-
-
-def icono(nombre: str, clase: str = "") -> str:
-    trazos = {
-        "cal": '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
-        "rayo": '<path d="M13 3L4 14h7l-1 7 9-11h-7l1-7z"/>',
-        "hist": '<path d="M12 8v4l3 2"/><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
-        "ajustes": '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
-        "ok": '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
-        "falla": '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
-        "corre": '<path d="M12 3a9 9 0 1 0 9 9"/>',
-        "espera": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-        "no": '<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>',
-        "bajar": '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
-        "abrir": '<path d="M14 4h6v6M10 14L20 4M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"/>',
-        "candado": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-        "escudo": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/>',
-        "mas": '<path d="M12 5v14M5 12h14"/>',
-        "terminal": '<path d="M4 17l6-5-6-5M12 19h8"/>',
-        "carpeta": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>',
-        "lupa": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-        "basura": '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
-    }[nombre]
-    return (f'<svg class="{clase}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-            f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{trazos}</svg>')
-
-
-def etiqueta(texto: str, clase: str = "") -> str:
-    return f'<span class="etiqueta {clase}">{e(texto)}</span>'
-
-
-def etiqueta_riesgo(nivel: str | None) -> str:
-    if not nivel:
-        return etiqueta("Sin datos")
-    clase = {"Crítico": "e-critico", "Alto": "e-alto", "Medio": "e-medio", "Bajo": "e-bajo"}.get(nivel, "")
-    return etiqueta(f"Riesgo {nivel.lower()}", clase)
 
 
 def boton(texto: str, href: str, primario: bool = False, chico: bool = False, ico: str = "") -> str:
@@ -263,21 +103,7 @@ def boton(texto: str, href: str, primario: bool = False, chico: bool = False, ic
     return f'<a class="{clases}" href="{e(href)}">{icono(ico) if ico else ""}{e(texto)}</a>'
 
 
-def metrica(etiqueta_: str, valor: str, nota: str = "", clase_valor: str = "") -> str:
-    return (f'<div class="tarjeta compacta"><div class="metrica-etiqueta">{e(etiqueta_)}</div>'
-            f'<div class="metrica-valor {clase_valor}">{e(valor)}</div>'
-            + (f'<div class="metrica-nota">{e(nota)}</div>' if nota else "") + '</div>')
 
-
-def tabla(cabeceras: list[str], filas: list[str], vacio: str = "Todavía no hay nada para mostrar.") -> str:
-    if not filas:
-        return f'<p class="vacio">{e(vacio)}</p>'
-    return ('<div class="tabla"><table><tr>' + "".join(f"<th>{e(c)}</th>" for c in cabeceras) + "</tr>"
-            + "".join(filas) + "</table></div>")
-
-
-def fila(*celdas: str) -> str:
-    return "<tr>" + "".join(f"<td>{c}</td>" for c in celdas) + "</tr>"
 
 
 def fecha(texto: str | None) -> str:
@@ -1016,7 +842,7 @@ def migas_corrida(resumen: dict, extra: str = "") -> str:
 def descargas(resumen: dict) -> str:
     rel = quote(resumen["relativo"])
     carpeta: Path = resumen["carpeta"]
-    enlaces = []
+    enlaces = [boton("Informe completo (.html)", f"/ver/informes/{rel}/informe.html?descargar=1", primario=True, ico="bajar")]
     if carpeta.with_name(carpeta.name + ".zip").is_file():
         enlaces.append(boton("Todo (.zip)", f"/ver/informes/{quote(carpeta.parent.name)}/{quote(carpeta.name)}.zip", ico="bajar"))
     for archivo, texto in (("hallazgos.json", "hallazgos.json"), ("bom_unificado.cdx.json", "SBOM"), ("sbom.cdx.json", "SBOM"),
@@ -1057,7 +883,7 @@ def vista_corrida(relativo: str) -> str:
                      f'<code>{e(h.get("archivo") or h.get("paquete") or "")}{":" + str(h["linea"]) if h.get("linea") else ""}</code>',
                      f'<span class="sub">{e(", ".join(h.get("herramientas", [])))}</span>') for h in resumen["hallazgos"][:8]]
     hallazgos = (f'<div class="tarjeta" id="hallazgos"><div class="titulo-tarjeta"><h2>Lo más urgente</h2>'
-                 f'{boton("Ver los " + str(len(resumen["hallazgos"])) + " hallazgos", f"/ver/informes/{rel}/informe.html", chico=True, ico="abrir")}</div>'
+                 f'{boton("Ver los " + str(len(resumen["hallazgos"])) + " hallazgos", f"/ver/informes/{rel}/informe.html#hallazgos", chico=True, ico="abrir")}</div>'
                  + tabla(["Prioridad", "Hallazgo", "Dónde", "Herramientas"], urgentes, "Sin hallazgos.") + '</div>')
     def dg(vista: str, titulo: str, desc: str, dibujo: str) -> str:
         return (f'<a class="tarjeta compacta vista-dg" href="/corrida/diagramas?i={rel}&amp;v={vista}">'
@@ -1112,33 +938,11 @@ def vista_datos(relativo: str) -> str:
     resumen = resumen_informe(relativo)
     if resumen is None:
         raise prog.ErrorProgramacion("Ese escaneo no existe o todavía no terminó")
-    datos = resumen["datos"] or {}
-    tarjetas = "".join(
-        f'<div class="tarjeta compacta"><div class="titulo-tarjeta">{etiqueta(d["dato"], "e-" + (d.get("peor") or "P4"))}'
-        f'<span class="metrica-valor">{d["cantidad"]}</span></div><div class="nota">Prioridad más alta: {e(d.get("peor") or "—")}</div></div>'
-        for d in datos.get("por_dato", []))
-    terceros = "".join(
-        f'<div class="tarjeta compacta"><h3>{e(resumen["meta"].get("repo", "app"))} <span class="flecha">→</span> {e(t["nombre"])}</h3>'
-        f'<p class="nota">{e(t.get("tipo") or "Servicio de terceros")} · aparece en {len(t.get("lugares", []))} lugares</p>'
-        + (f'<p class="nota mono">{e(", ".join(t["lugares"][:3]))}</p>' if t.get("lugares") else "") + '</div>'
-        for t in datos.get("terceros", []))
-    tipos_flujo = "".join(f'<span class="chip">{e(t["nombre"])} · {t["lugares"]}</span>' for t in datos.get("tipos_flujo", []))
-    filas = [fila(etiqueta(l["dato"], "e-" + (l.get("prioridad") or "P4")), e(l.get("titulo", "")),
-                  f'<code>{e(l.get("archivo", ""))}{":" + str(l["linea"]) if l.get("linea") else ""}</code>',
-                  etiqueta(l.get("prioridad") or "—", "e-" + (l.get("prioridad") or "P4"))) for l in datos.get("lugares", [])[:200]]
-    sin_flujo = '' if datos.get("hay_flujo") else ('<p class="nota">El flujo de datos (Bearer) no corrió en este escaneo: '
-                                                    'no hay datos de terceros.</p>')
     cuerpo = (cabecera("Datos sensibles", "Qué datos personales o secretos aparecen en el código, dónde y hacia quién viajan.",
                        boton("Ver cómo viajan los datos", f"/corrida/diagramas?i={quote(relativo)}&v=datos", ico="abrir"),
                        migas_corrida(resumen, "Datos sensibles"))
-              + (f'<div class="grilla">{tarjetas}</div>' if tarjetas else '<div class="tarjeta"><p>No se encontraron datos sensibles.</p></div>')
-              + '<h2>Hacia qué terceros viajan</h2>' + sin_flujo
-              + (f'<div class="grilla ancha">{terceros}</div>' if terceros else ('<p class="nota">No se detectaron servicios de terceros.</p>' if datos.get("hay_flujo") else ""))
-              + (f'<div class="tarjeta compacta"><h3>Tipos de dato que maneja el código</h3><div class="chips">{tipos_flujo}</div></div>' if tipos_flujo else "")
-              + f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Dónde aparecen</h2><span class="nota">{datos.get("total_lugares", 0)} lugares</span></div>'
-              + tabla(["Dato", "Qué pasa", "Dónde", "Prioridad"], filas, "Sin lugares para mostrar.") + '</div>')
+              + vistas.cuerpo_datos_sensibles(resumen["datos"] or {}, resumen["meta"].get("repo", "app")))
     return pagina("Datos sensibles", cuerpo, "Historial")
-
 
 # ---------------------------------------------------------------- borrar escaneos
 
@@ -1216,60 +1020,11 @@ def vista_practicas(relativo: str) -> str:
     if resumen is None:
         raise prog.ErrorProgramacion("Ese escaneo no existe o todavía no terminó")
     carpeta, meta = resumen["carpeta"], resumen["meta"]
-    scorecard = prog.leer(carpeta / "scorecard.json", None)
-    higiene_ = prog.leer(carpeta / "extra" / "higiene.json", None)
     cabeza = cabecera("Buenas prácticas del repo", "Cómo está armado el repo y su CI, más allá de las vulnerabilidades.",
                       "", migas_corrida(resumen, "Buenas prácticas"))
-    if scorecard is None and higiene_ is None:
-        pedida = "practicas" in meta["grupos"] if isinstance(meta.get("grupos"), list) else None
-        texto = ("En este escaneo no se pidieron las buenas prácticas. En el próximo, tildá <b>Buenas prácticas del repo</b>; "
-                 "los escaneos programados las revisan siempre." if pedida is False else
-                 "Este escaneo es anterior a 1.4.0, que es cuando se sumó esta revisión. Volvé a escanear el repo para verla."
-                 if pedida is None else "La revisión no dejó resultados: mirá el detalle de la herramienta Scorecard.")
-        return pagina("Buenas prácticas", cabeza + f'<div class="tarjeta info"><p>{texto}</p></div>', "Historial")
-    datos = practicas.resumir(scorecard, higiene_)
-    sello_ = {"ok": ("Cumple", "e-ok"), "mal": ("No cumple", "e-P1"), "aviso": ("A medias", "e-P2"), "na": ("No aplica", "")}
-
-    def problemas(lista: list[dict], mas: int) -> str:
-        if not lista:
-            return ""
-        filas = "".join(f'<li>{e(p["texto"])}' + (f' <code>{e(p["archivo"])}{":" + str(p["linea"]) if p["linea"] else ""}</code>'
-                                                    if p["archivo"] else "") + '</li>' for p in lista)
-        return f'<ul class="cves">{filas}</ul>' + (f'<p class="nota">y {mas} más</p>' if mas else "")
-
-    filas_sc = []
-    for c in datos["scorecard"]:
-        texto, clase = sello_[c["estado"]]
-        detalle = (f'<details><summary class="nota">{len(c["problemas"]) + c["mas"]} caso(s)</summary>'
-                   f'{problemas(c["problemas"], c["mas"])}</details>') if c["problemas"] else (
-            "" if c["estado"] == "ok" else f'<span class="sub">{e(c["motivo"])}</span>')
-        arreglo = f'<div class="nota">Cómo arreglarlo: {e(c["arreglo"])}</div>' if c["estado"] in ("mal", "aviso") else ""
-        filas_sc.append(fila(f'<strong>{e(c["control"])}</strong><div class="nota">{e(c["que"])}</div>{arreglo}',
-                             etiqueta(texto, clase) + (f'<div class="sub">{c["puntaje"]}/10</div>' if c["puntaje"] >= 0 else ""),
-                             detalle))
-    filas_hg = []
-    for c in datos["higiene"]:
-        texto, clase = sello_[c["estado"]]
-        evidencia = ("<ul class=\"cves\">" + "".join(f"<li><code>{e(x)}</code></li>" for x in c["evidencia"]) + "</ul>"
-                     + (f'<p class="nota">y {c["mas"]} más</p>' if c["mas"] else "")) if c["evidencia"] else ""
-        arreglo = f'<div class="nota">Cómo arreglarlo: {e(c["arreglo"])}</div>' if c["estado"] in ("mal", "aviso") else ""
-        filas_hg.append(fila(f'<strong>{e(c["control"])}</strong><div class="nota">{e(c["que"])}</div>{arreglo}',
-                             etiqueta(texto, clase), evidencia or f'<span class="sub">{e(c["detalle"])}</span>'))
-    metricas = ('<div class="grilla angosta">'
-                + metrica("Controles que cumple", f'{datos["cumple"]} de {datos["evaluados"]}')
-                + metrica("No cumple", str(datos["problemas"]), "los más importantes están primero")
-                + metrica("Revisado con", "Scorecard + Omega", "sin red ni token, sobre el código") + '</div>')
-    sc = ('<div class="tarjeta"><div class="titulo-tarjeta"><h2>OpenSSF Scorecard</h2><span class="nota">modo local</span></div>'
-          + (tabla(["Control", "Resultado", "Dónde"], filas_sc, "") if datos["hay_scorecard"] else
-             '<p class="nota">Scorecard no dejó resultados en este escaneo: mirá su detalle en la página del escaneo.</p>')
-          + '</div>')
-    hg = ('<div class="tarjeta"><div class="titulo-tarjeta"><h2>Higiene del repo</h2><span class="nota">revisión de Omega</span></div>'
-          + tabla(["Control", "Resultado", "Dónde"], filas_hg, "No se revisó en este escaneo.") + '</div>')
-    fuera = ('<div class="tarjeta info"><h2>Lo que no se puede ver desde el código</h2><p>'
-             + e((lambda t: t[:1].upper() + t[1:])(", ".join(datos["no_locales"])))
-             + '. Eso se configura en GitHub o GitLab y se revisa ahí, no en los archivos del repo.</p></div>')
-    return pagina("Buenas prácticas", cabeza + metricas + sc + hg + fuera, "Historial")
-
+    contenido = vistas.cuerpo_practicas(prog.leer(carpeta / "scorecard.json", None),
+                                        prog.leer(carpeta / "extra" / "higiene.json", None), meta.get("grupos"))
+    return pagina("Buenas prácticas", cabeza + contenido, "Historial")
 
 def vista_cripto(relativo: str) -> str:
     """La CBOM en pantalla: qué criptografía usa el código y qué es un riesgo."""
@@ -1279,99 +1034,32 @@ def vista_cripto(relativo: str) -> str:
     carpeta, meta = resumen["carpeta"], resumen["meta"]
     archivo = carpeta / "cbom.cdx.json"
     pedida = "cbom" in meta["grupos"] if isinstance(meta.get("grupos"), list) else None
-    migas = migas_corrida(resumen, "Criptografía")
     descarga = boton("Bajar la CBOM", f"/ver/informes/{quote(relativo)}/cbom.cdx.json", ico="bajar") if archivo.is_file() and pedida is not False else ""
     cabeza = cabecera("Criptografía (CBOM)", "Qué algoritmos, claves y certificados aparecen en el código, y cuáles son un riesgo.",
-                      descarga, migas)
-    if pedida is False or (pedida is None and not archivo.is_file()):
-        aviso = ('<div class="tarjeta info"><h2>En este escaneo no se pidió la CBOM</h2><p>Para tenerla, en el próximo escaneo '
-                 'tildá <b>Inventario de criptografía (CBOM)</b>. Los escaneos programados la hacen siempre.</p></div>')
-        return pagina("Criptografía", cabeza + aviso, "Historial")
-    datos = cripto.resumir(prog.leer(archivo, {}))
-    if not datos["total"]:
-        lenguajes = ", ".join((prog.leer(carpeta / "detected.json", {}) or {}).get("lenguajes", [])) or "no detectados"
-        viejo = ('<p class="nota">Este escaneo es anterior a 1.4.0: no se puede saber si se pidió la CBOM o si salió vacía.</p>'
-                 if pedida is None else "")
-        aviso = ('<div class="tarjeta info"><h2>La CBOM salió vacía</h2><p>cdxgen no encontró criptografía en este repo. Hoy detecta '
-                 'sobre todo <b>Java y Python</b>; en otros lenguajes suele no encontrar nada aunque el código cifre.</p>'
-                 f'<p class="nota">Lenguajes de este repo: {e(lenguajes)}.</p>{viejo}</div>')
-        return pagina("Criptografía", cabeza + aviso, "Historial")
-    metricas = ('<div class="grilla angosta">' + metrica("Activos criptográficos", str(datos["total"]))
-                + metrica("Claves privadas en el repo", str(datos["privadas"]), "deberían estar en un gestor de secretos")
-                + metrica("Algoritmos débiles", str(datos["debiles"])) + '</div>')
-    clase = {"critico": ("crítico", "e-critico"), "alto": ("alto", "e-alto"), "medio": ("revisar", "e-medio")}
-    bloques = []
-    for grupo in datos["grupos"]:
-        filas = []
-        for a in grupo["activos"]:
-            riesgo = (etiqueta(clase[a["riesgo"]][0], clase[a["riesgo"]][1]) + f'<div class="nota">{e(a["motivo"])}</div>'
-                      if a["riesgo"] else etiqueta("sin riesgo detectado", "e-ok"))
-            lugares = "<br>".join(f'<code>{e(l["archivo"])}{":" + str(l["linea"]) if l["linea"] else ""}</code>'
-                                  for l in a["lugares"][:3]) or '<span class="sub">sin ubicación</span>'
-            detalle = f'<span class="sub">{e(a["detalle"])}{" · OID " + e(a["oid"]) if a["oid"] else ""}</span>' if a["detalle"] or a["oid"] else ""
-            filas.append(fila(f'<strong>{e(a["nombre"])}</strong>{detalle}', e(a["que"]), lugares, riesgo))
-        bloques.append(f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>{e(grupo["nombre"])}</h2>'
-                       f'<span class="nota">{len(grupo["activos"])}</span></div>'
-                       + tabla(["Nombre", "Qué es", "Dónde", "Riesgo"], filas, "") + '</div>')
-    return pagina("Criptografía", cabeza + metricas + "".join(bloques), "Historial")
-
+                      descarga, migas_corrida(resumen, "Criptografía"))
+    lenguajes = (prog.leer(carpeta / "detected.json", {}) or {}).get("lenguajes", [])
+    contenido = vistas.cuerpo_cripto(prog.leer(archivo, {}) if archivo.is_file() else None, meta.get("grupos"), lenguajes)
+    return pagina("Criptografía", cabeza + contenido, "Historial")
 
 def vista_contrato(relativo: str, filtro: str = "") -> str:
     resumen = resumen_informe(relativo)
     if resumen is None:
         raise prog.ErrorProgramacion("Ese escaneo no existe o todavía no terminó")
     contrato, rel = resumen["contrato"] or {}, quote(relativo)
-    endpoints = contrato.get("endpoints", [])
-    if filtro == "sin":
-        endpoints = [x for x in endpoints if x.get("sin_documentar")]
-    elif filtro == "hallazgos":
-        endpoints = [x for x in endpoints if x.get("hallazgos")]
     hay = (resumen["carpeta"] / "openapi.json").is_file()
-    if contrato.get("origen") == "especificacion-del-repo-y-codigo":
-        explicacion = (f'<h3>{icono("escudo")} Especificación del repo + código</h3><p class="nota">La base es la especificación que '
-                       f'trae el repo ({e(", ".join(contrato.get("especificaciones", [])))}). Se agregaron las rutas que aparecen en el '
-                       f'código y no están documentadas: son APIs que nadie revisa y conviene probarlas primero.</p>')
-    else:
-        explicacion = (f'<h3>{icono("escudo")} Inferido del código</h3><p class="nota">El repo no trae una especificación propia. '
-                       'Omega armó el contrato leyendo las rutas del código: tiene rutas, métodos y parámetros de ruta, pero no el '
-                       'formato de los cuerpos, los tipos ni la autenticación.</p>')
-    explicacion += '<p class="nota">La dirección del servidor queda como variable para que ARGUS la complete según el ambiente.</p>'
-    filas = []
-    for x in endpoints:
-        if x.get("documentado"):
-            doc = etiqueta("Documentado", "e-ok")
-        elif x.get("sin_documentar"):
-            doc = etiqueta("Sin documentar", "e-aviso")
-        else:
-            doc = etiqueta("Inferido", "e-info")
-        metodo = x.get("metodo", "GET")
-        filas.append(fila(f'<span class="metodo m-{e(metodo)}">{e(metodo)}</span>' + ('<span class="sub">método no seguro</span>' if x.get("metodo_incierto") else ""),
-                          f'<code>{e(x.get("ruta", ""))}</code>', f'<span class="sub mono">{e(", ".join(x.get("archivos", [])[:2]))}</span>',
-                          doc, etiqueta(str(x["hallazgos"]), "e-mal") if x.get("hallazgos") else "—"))
     filtros = "".join(f'<a class="filtro{" activo" if filtro == clave else ""}" href="/corrida/contrato?i={rel}{"&f=" + clave if clave else ""}">{texto}</a>'
                       for clave, texto in (("", "Todos"), ("sin", "Sin documentar"), ("hallazgos", "Con hallazgos")))
-    vista_previa = ""
+    previa = []
     if hay:
         try:
-            texto = (resumen["carpeta"] / "openapi.json").read_text(encoding="utf-8").splitlines()[:60]
+            previa = (resumen["carpeta"] / "openapi.json").read_text(encoding="utf-8").splitlines()[:60]
         except OSError:
-            texto = []
-        vista_previa = (f'<div class="tarjeta compacta"><details><summary>Vista previa de openapi.json</summary>'
-                        f'<pre class="consola">{e(chr(10).join(texto))}</pre></details></div>')
+            previa = []
     acciones = boton("Descargar openapi.json", f"/ver/informes/{rel}/openapi.json", primario=True, ico="bajar") if hay else ""
     cuerpo = (cabecera("Contrato OpenAPI", "Mapa de la API, para que ARGUS la recorra con pruebas DAST.", acciones,
                        migas_corrida(resumen, "Contrato OpenAPI"))
-              + (f'<div class="tarjeta info">{explicacion}</div>' if contrato.get("total") else
-                 '<div class="tarjeta"><p>No se encontraron endpoints en este repo, así que no hay contrato.</p></div>')
-              + f'<div class="grilla">{metrica("Endpoints", str(contrato.get("total", 0)), ", ".join(contrato.get("frameworks", [])))}'
-                f'{metrica("Sin documentar", str(contrato.get("sin_documentar", 0)), "en el código, no en la especificación", "st-falla" if contrato.get("sin_documentar") else "")}'
-                f'{metrica("Con hallazgos", str(contrato.get("con_hallazgos", 0)), "conviene empezar el DAST por estos")}'
-                f'{metrica("Formato", "OpenAPI 3.0.3", "importable en ZAP")}</div>'
-              + f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Endpoints</h2><div class="filtros">{filtros}</div></div>'
-              + tabla(["Método", "Ruta", "Dónde está", "Documentación", "Hallazgos"], filas, "Sin endpoints para mostrar.") + '</div>'
-              + vista_previa)
+              + vistas.cuerpo_contrato(contrato, filtro, filtros, previa))
     return pagina("Contrato OpenAPI", cuerpo, "Historial")
-
 
 def vista_log(relativo: str) -> str:
     archivo = archivo_seguro(HISTORIAL, relativo) if relativo.startswith("logs/") else None
@@ -1520,6 +1208,40 @@ def cancelar_unico(datos: dict) -> tuple[str, str]:
 
 # ---------------------------------------------------------------- servidor
 
+_candado_informes = threading.Lock()
+
+
+def informe_al_dia(archivo: Path) -> bytes | None:
+    """Si el informe.html de un escaneo es de un formato anterior, lo rearma con los archivos del escaneo y vuelve a
+    armar el .zip, así la descarga también trae el informe completo. Devuelve el contenido nuevo, o None si no hacía
+    falta. Si no se puede guardar (permisos), igual se muestra el informe nuevo, sin guardarlo."""
+    carpeta = archivo.parent
+    if (archivo.name != "informe.html" or not NOMBRE_ESCANEO.match(carpeta.name)
+            or not (carpeta / "hallazgos.json").is_file() or informe_completo.es_actual(archivo)):
+        return None
+    with _candado_informes:
+        if informe_completo.es_actual(archivo):
+            return None
+        meta = prog.leer(carpeta / "metadata.json", {}) or {}
+        producto = str(meta.get("producto") or "")
+        if not producto:
+            try:
+                from .consolidado import producto_de
+                from .procesamiento import cargar_productos
+                producto = producto_de(str(meta.get("repo") or carpeta.parent.name), cargar_productos(INFORMES)).nombre
+            except Exception:  # un productos.json roto no impide ver el informe
+                producto = ""
+        contenido = informe_completo.armar(carpeta, producto)
+        try:
+            escribir_texto(archivo, contenido)
+            empaquetado = carpeta.with_name(carpeta.name + ".zip")
+            if empaquetado.is_file():
+                comprimir(carpeta, empaquetado)
+        except OSError:
+            pass
+        return contenido.encode()
+
+
 def archivo_seguro(base: Path, relativo: str) -> Path | None:
     destino = (base / relativo).resolve()
     try:
@@ -1586,7 +1308,7 @@ class Manejador(BaseHTTPRequestHandler):
             elif ruta == "/salud":
                 self.responder(b"ok\n", "text/plain; charset=utf-8", CABECERAS_APP)
             elif ruta.startswith("/ver/informes/") or ruta.startswith("/ver/historial/"):
-                self.servir_archivo(ruta)
+                self.servir_archivo(ruta, bool(consulta.get("descargar")))
             else:
                 self.html(pagina("No existe", cabecera("Esa página no existe") + '<p><a href="/">Volver al inicio</a></p>'),
                           HTTPStatus.NOT_FOUND)
@@ -1594,7 +1316,7 @@ class Manejador(BaseHTTPRequestHandler):
             self.html(pagina("Error", cabecera("No se pudo mostrar") + f'<p class="error">{e(str(error))}</p>'),
                       HTTPStatus.BAD_REQUEST)
 
-    def servir_archivo(self, ruta: str) -> None:
+    def servir_archivo(self, ruta: str, descargar: bool = False) -> None:
         base, relativo = (INFORMES, ruta[len("/ver/informes/"):]) if ruta.startswith("/ver/informes/") else \
             (HISTORIAL, ruta[len("/ver/historial/"):])
         archivo = archivo_seguro(base, unquote(relativo))
@@ -1606,7 +1328,16 @@ class Manejador(BaseHTTPRequestHandler):
             tipo = "text/plain"
         if tipo.startswith("text/") or tipo in ("application/json", "image/svg+xml"):
             tipo += "; charset=utf-8"
-        self.responder(archivo.read_bytes(), tipo, CABECERAS_INFORME)
+        if base == INFORMES and archivo.suffix == ".zip" and (archivo.with_suffix("") / "informe.html").is_file():
+            informe_al_dia(archivo.with_suffix("") / "informe.html")  # el .zip se rearma junto con el informe
+        cuerpo = (informe_al_dia(archivo) if base == INFORMES else None) or archivo.read_bytes()
+        cabeceras = dict(CABECERAS_INFORME)
+        if descargar:
+            # informe-<repo>-<fecha del escaneo>.html, para que no se pisen al bajar varios
+            nombre = (f"informe-{archivo.parent.parent.name}-{archivo.parent.name[:15]}.html" if archivo.name == "informe.html"
+                      else archivo.name)
+            cabeceras["Content-Disposition"] = f'attachment; filename="{re.sub(r"[^A-Za-z0-9._-]", "_", nombre)}"'
+        self.responder(cuerpo, tipo, cabeceras)
 
     def leer_formulario(self) -> dict | None:
         largo = int(self.headers.get("Content-Length") or 0)

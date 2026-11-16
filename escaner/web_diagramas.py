@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
+from . import vistas
+
 e = html.escape
 VISTAS = [("partes", "1. Partes y servicios", "¿Qué tiene el repo y con quién habla?"),
           ("actualizar", "2. Qué actualizo primero", "Dependencias, como lista de tareas"),
@@ -192,7 +194,9 @@ def _relevante(p: dict) -> bool:
     return bool(p["total"] or p["endpoints"] or any(s["en_codigo"] for s in p["servicios"]))
 
 
-def svg_partes(rel: str, partes: list[dict], seleccion: str, repo: str) -> str:
+def svg_partes(rel: str, partes: list[dict], seleccion: str, repo: str, destino=None) -> str:
+    """destino(parte) → enlace de cada caja; por defecto, la misma página de la web con esa parte elegida."""
+    destino = destino or (lambda p: enlace(rel, v="partes", parte=p["id"]) + "#hallazgos-parte")
     visibles = [p for p in partes if _relevante(p)][:10]
     servicios = []
     for p in visibles:
@@ -223,7 +227,7 @@ def svg_partes(rel: str, partes: list[dict], seleccion: str, repo: str) -> str:
         resumen = (f'{p["total"]} hallazgos · peor {p["peor"]} ›' if p["total"] else "sin hallazgos")
         extra = f' · {p["endpoints"]} endpoints' if p["endpoints"] else ""
         piezas.append(
-            f'<a href="{e(enlace(rel, v="partes", parte=p["id"]))}#hallazgos-parte">'
+            f'<a href="{e(destino(p))}">'
             f'<rect class="parte{sel}" x="290" y="{y}" width="300" height="{alto_caja}" rx="10" fill="{fondo}" stroke="{borde}"{punteado}/>'
             f'<text x="306" y="{y + 24}" font-size="14" font-weight="600" fill="#1B1F27">{e(p["nombre"][:36])}</text>'
             f'<text x="306" y="{y + 43}" font-size="11" fill="#5B6472">{e(detalle[:48])}{e(extra)}</text>'
@@ -260,7 +264,7 @@ def svg_partes(rel: str, partes: list[dict], seleccion: str, repo: str) -> str:
 
 
 def vista_partes(rel: str, modelo: dict, repo: str, parte: str, fp: str, todos: bool) -> str:
-    w = _web()
+    w = vistas
     m = modelo["partes"]
     partes = m["partes"]
     ocultas = [p for p in partes if not _relevante(p)]
@@ -334,7 +338,7 @@ def _accion(n: int, a: dict) -> str:
 
 
 def vista_actualizar(modelo: dict) -> str:
-    w = _web()
+    w = vistas
     a = modelo["actualizar"]
     if not a["produccion"] and not a["desarrollo"]:
         return '<div class="tarjeta"><p class="vacio">No hay dependencias con vulnerabilidades conocidas.</p></div>'
@@ -359,7 +363,7 @@ def vista_actualizar(modelo: dict) -> str:
 
 
 def vista_datos(rel: str, modelo: dict, dato: str, paso: str) -> str:
-    w = _web()
+    w = vistas
     d = modelo["datos"]
     filas_modelo = d["filas"]
     if not filas_modelo:
@@ -459,8 +463,8 @@ def _sale(f: dict) -> str:
     return '<span class="desconocido">no se pudo determinar</span>' + (f' <span class="nota">(<code>{e(s["tipo"])}</code>)</span>' if s.get("tipo") else "")
 
 
-def vista_endpoints(rel: str, modelo: dict, filtro: str) -> str:
-    w = _web()
+def vista_endpoints(rel: str, modelo: dict, filtro: str, con_filtros: bool = True) -> str:
+    w = vistas
     m = modelo["endpoints"]
     r = m["resumen"]
     if not r["total"]:
@@ -476,6 +480,8 @@ def vista_endpoints(rel: str, modelo: dict, filtro: str) -> str:
                 ("terceros", "Envían a terceros")]
     filtros = '<div class="filtros">' + "".join(
         f'<a class="filtro{" activo" if filtro == k else ""}" href="{e(enlace(rel, v="endpoints", f=k))}">{t}</a>' for k, t in opciones) + '</div>'
+    if not con_filtros:
+        filtros = ""
 
     def pasa(f: dict) -> bool:
         return {"": True, "sensible": bool(f["categorias_entra"] or f["categorias_sale"]), "hallazgo": bool(f["riesgos"]),

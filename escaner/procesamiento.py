@@ -22,7 +22,7 @@ from .diagramas import (cargar_mermaid, diagrama_arquitectura, diagrama_dependen
 from .endpoints import endpoint_desde_dict
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
 from . import analisis, contrato, datos_sensibles, estructura
-from .informe_html import DatosInforme, render_consolidado, render_informe_repo
+from .informe_html import render_consolidado
 from .inteligencia import obtener_inteligencia
 from .modelo import Hallazgo, ResultadoCarril, hallazgo_a_dict, hallazgo_desde_dict, resultado_desde_dict
 from .priorizacion import contar_por_prioridad, marcar_nuevos, nivel_riesgo, priorizar
@@ -210,8 +210,9 @@ def procesar_escaneo(dir_escaneo: Path, opciones: OpcionesProceso, inst: Instala
     incompleta = any(not c.completo for c in carriles)
 
     avisos = [*intel.avisos, *avisos_bases(meta.get("bases") or {}, momento), *meta.get("avisos_escaneo", [])]
-    meta.update(fuente_kev=intel.fuente_kev, fuente_epss=intel.fuente_epss, avisos=avisos, procesado=momento.isoformat())
     producto = producto_de(repo, cargar_productos(_base_informes(dir_escaneo, versionado))).nombre
+    meta.update(fuente_kev=intel.fuente_kev, fuente_epss=intel.fuente_epss, avisos=avisos, procesado=momento.isoformat(),
+                producto=producto)
 
     escribir_json(dir_escaneo / "hallazgos.json", {
         "version_escaner": __version__, "generado": momento.isoformat(),
@@ -227,9 +228,9 @@ def procesar_escaneo(dir_escaneo: Path, opciones: OpcionesProceso, inst: Instala
     generar_analisis(dir_escaneo, hallazgos)
     if opciones.generar_diagramas:
         generar_diagramas(dir_escaneo, inst, hallazgos)
-    if opciones.generar_informe:
-        datos = DatosInforme(repo, producto, meta, hallazgos, carriles, avisos, opciones.generar_diagramas)
-        escribir_texto(dir_escaneo / "informe.html", render_informe_repo(datos))
+    if opciones.generar_informe:  # último: usa todo lo que se escribió arriba en la carpeta del escaneo
+        from .informe_completo import armar
+        escribir_texto(dir_escaneo / "informe.html", armar(dir_escaneo, producto))
 
     return ResumenProceso(contar_por_prioridad(hallazgos), len(hallazgos), nivel_riesgo(hallazgos), incompleta, tuple(avisos))
 
