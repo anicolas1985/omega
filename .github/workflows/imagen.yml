@@ -295,6 +295,7 @@ jobs:
     name: "desplegar: ganimede"
     needs: [version, publicar]
     if: always() && startsWith(github.ref, 'refs/tags/v') && needs.publicar.result == 'success'
+    # Necesita un runner Linux: el job usa bash, rutas de Linux y permisos de Linux (usuario 10001 de Omega).
     runs-on: [self-hosted, linux, ganimede]
     timeout-minutes: 30
     permissions:
@@ -312,7 +313,8 @@ jobs:
           VERSION_OMEGA: ${{ needs.version.outputs.version }}
         run: |
           destino="$HOME/omega-servicio"
-          mkdir -p "$destino"
+          # repos/ la crea el job (con el usuario del runner) para que Docker no la cree como root al montarla.
+          mkdir -p "$destino" "$destino/repos"
           cp compose.yml "$destino/compose.yml"
           touch "$destino/.env"
           # Cambia solo la versión; si en .env hay otras variables (proxy, memoria), quedan como están.
@@ -332,6 +334,20 @@ jobs:
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker compose --project-directory "$HOME/omega-servicio" pull
           docker logout ghcr.io
+      - name: Revisar que Omega pueda escribir en la carpeta de repos
+        run: |
+          # Prueba con la misma imagen y el mismo usuario (10001) con los que corre Omega, sin red.
+          # Si no puede escribir, Omega funciona igual, pero el escaneo único falla al clonar: se avisa, no se corta.
+          imagen="$(docker compose --project-directory "$HOME/omega-servicio" config --images | head -n 1)"
+          if docker run --rm --pull never --network none --entrypoint test \
+               -v "$HOME/omega-servicio/repos:/r" "$imagen" -w /r; then
+            echo "Carpeta de repos: Omega puede escribir"
+          else
+            # shellcheck disable=SC2016 # $USER va literal: es el comando para pegar en el servidor
+            aviso='Omega no puede escribir en ~/omega-servicio/repos y el escaneo único va a fallar al clonar. Una sola vez, en el servidor: sudo chown "$USER":10001 ~/omega-servicio/repos && sudo chmod 2775 ~/omega-servicio/repos'
+            echo "::warning::$aviso"
+            echo "Aviso: $aviso" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Reemplazar el contenedor
         run: docker compose --project-directory "$HOME/omega-servicio" up -d
       - name: Esperar a que Omega esté sano
