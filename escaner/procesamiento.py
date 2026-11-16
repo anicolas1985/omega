@@ -21,7 +21,7 @@ from .diagramas import (cargar_mermaid, diagrama_arquitectura, diagrama_dependen
                         diagrama_flujo_datos, render_diagramas)
 from .endpoints import endpoint_desde_dict
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
-from . import contrato, datos_sensibles
+from . import analisis, contrato, datos_sensibles, estructura
 from .informe_html import DatosInforme, render_consolidado, render_informe_repo
 from .inteligencia import obtener_inteligencia
 from .modelo import Hallazgo, ResultadoCarril, hallazgo_a_dict, hallazgo_desde_dict, resultado_desde_dict
@@ -172,7 +172,9 @@ def generar_contrato_y_datos(dir_escaneo: Path, repo: str, commit: str, hallazgo
     """openapi.json + contrato.json (para ARGUS y la web) y datos_sensibles.json (para la web)."""
     endpoints_crudos = _cargar_opcional(dir_escaneo / "extra" / "endpoints.json") or []
     endpoints = [endpoint_desde_dict(e) for e in endpoints_crudos if isinstance(e, dict)]
-    documento, resumen = contrato.construir(repo, commit, endpoints, hallazgos)
+    estructura_leida = _cargar_opcional(dir_escaneo / "extra" / "estructura.json") or {}
+    documento, resumen = contrato.construir(repo, commit, endpoints, hallazgos,
+                                            estructura_leida.get("campos") if isinstance(estructura_leida, dict) else None)
     if endpoints:
         escribir_json(dir_escaneo / "openapi.json", documento)
     escribir_json(dir_escaneo / "contrato.json", resumen)
@@ -180,7 +182,23 @@ def generar_contrato_y_datos(dir_escaneo: Path, repo: str, commit: str, hallazgo
     escribir_json(dir_escaneo / "datos_sensibles.json", datos_sensibles.resumir(hallazgos, dataflow))
 
 
-def procesar_escaneo(dir_escaneo: Path, opciones: OpcionesProceso, inst: Instalacion, versionado: bool) -> ResumenProceso:
+def generar_analisis(dir_escaneo: Path, hallazgos: list[Hallazgo] | None = None) -> dict:
+    """analisis.json: el modelo de las vistas de diagramas de la web. Sirve también para escaneos viejos."""
+    if hallazgos is None:
+        hallazgos = leer_hallazgos(dir_escaneo / "hallazgos.json")
+    endpoints_crudos = _cargar_opcional(dir_escaneo / "extra" / "endpoints.json") or []
+    modelo = analisis.construir(
+        hallazgos, [endpoint_desde_dict(e) for e in endpoints_crudos if isinstance(e, dict)],
+        _cargar_opcional(dir_escaneo / "extra" / "estructura.json"),
+        _cargar_opcional(dir_escaneo / SALIDAS["bearer-dataflow"]),
+        _cargar_opcional(dir_escaneo / SALIDAS["cdxgen-sbom"]),
+        _cargar_opcional(dir_escaneo / "extra" / "fragmentos.json"))
+    escribir_json(dir_escaneo / "analisis.json", modelo)
+    return modelo
+
+
+def procesar_escaneo(dir_escaneo: Path, opciones: OpcionesProceso, inst: Instalacion, versionado: bool,
+                     fuente: Path | None = None) -> ResumenProceso:
     meta = leer_metadata(dir_escaneo)
     repo = str(meta.get("repo") or dir_escaneo.parent.name)
     momento = ahora_utc()
@@ -203,7 +221,10 @@ def procesar_escaneo(dir_escaneo: Path, opciones: OpcionesProceso, inst: Instala
     escribir_json(dir_escaneo / "metadata.json", meta)
     escribir_paquete_dd(dir_escaneo, hallazgos, producto, repo, meta, incompleta, opciones.dd_severidad_por_prioridad, momento)
 
+    if fuente is not None and fuente.is_dir():
+        escribir_json(dir_escaneo / "extra" / "fragmentos.json", estructura.fragmentos(fuente, hallazgos))
     generar_contrato_y_datos(dir_escaneo, repo, str(meta.get("commit") or ""), hallazgos)
+    generar_analisis(dir_escaneo, hallazgos)
     if opciones.generar_diagramas:
         generar_diagramas(dir_escaneo, inst, hallazgos)
     if opciones.generar_informe:

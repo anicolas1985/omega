@@ -21,6 +21,7 @@ from .copia import Trabajo, copia_de_trabajo, preparar_para_herramientas
 from .deteccion import Deteccion, deteccion_a_dict, detectar_repo
 from .ejecucion import EntornoHerramientas, crear_entorno, ejecutar_carril, ejecutar_en_paralelo
 from .endpoints import endpoint_a_dict, extraer_endpoints
+from .estructura import leer_estructura
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
 from .modelo import ResultadoCarril
 from .normalizar import separar_sbom_cbom
@@ -181,11 +182,13 @@ def _ejecutar_herramientas(cfg: ConfigEscaneo, inst: Instalacion, identidad: Ide
             avisos += resolver_locks(trabajo, det, entorno, cfg.timeout, informar)
         preparar_para_herramientas(trabajo, identidad, permitir_escritura=False)
 
-        escribir_json(destino / "extra" / "endpoints.json",
-                      [endpoint_a_dict(e) for e in extraer_endpoints(trabajo.repo, rutas, det.openapi)])
+        endpoints = extraer_endpoints(trabajo.repo, rutas, det.openapi)
+        escribir_json(destino / "extra" / "endpoints.json", [endpoint_a_dict(e) for e in endpoints])
+        escribir_json(destino / "extra" / "estructura.json", leer_estructura(trabajo.repo, rutas, endpoints))
         bases = consultar_bases(entorno)
 
-        ctx = Contexto(trabajo.repo, trabajo.salidas, inst.reglas_datos, cfg.timeout, cfg.actualizar_bases, cfg.grupos)
+        ctx = Contexto(trabajo.repo, trabajo.salidas, inst.reglas_datos, cfg.timeout, cfg.actualizar_bases,
+                       cfg.grupos, cfg.marcos)
         carriles, no_corren = planificar(ctx, det)
         informar(f"Carriles: {', '.join(c.nombre for c in carriles)} (de a {cfg.paralelo})")
         progreso.planificar(carriles, no_corren)
@@ -239,7 +242,7 @@ def escanear_repo(cfg: ConfigEscaneo, inst: Instalacion | None = None,
     })
 
     opciones = OpcionesProceso(cfg.sin_kev, cfg.dd_severidad_por_prioridad, cfg.generar_informe, cfg.generar_diagramas)
-    resumen = procesar_escaneo(destino, opciones, inst, versionado=cfg.out_base is not None)
+    resumen = procesar_escaneo(destino, opciones, inst, versionado=cfg.out_base is not None, fuente=cfg.repo)
 
     if cfg.out_base is not None:
         escribir_texto(destino.parent / "ultimo.txt", destino.name + "\n")

@@ -33,8 +33,71 @@ def parametros(ruta: str) -> list[str]:
     return re.findall(r"\{([^}/]+)\}", ruta)
 
 
-def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list[Hallazgo]) -> tuple[dict, dict]:
-    """Devuelve (documento OpenAPI, resumen para la web)."""
+TIPO_OPENAPI = {"int": "integer", "integer": "integer", "long": "integer", "short": "integer", "byte": "integer",
+                "double": "number", "float": "number", "bigdecimal": "number", "number": "number",
+                "boolean": "boolean", "bool": "boolean"}
+
+
+def _esquema_tipo(tipo: str) -> dict:
+    base = (tipo or "").split("<")[0].split("[")[0].split(".")[-1].strip().lower()
+    esquema = {"type": TIPO_OPENAPI.get(base, "string")}
+    if base in ("localdate", "date"):
+        esquema["format"] = "date"
+    elif base in ("localdatetime", "instant", "datetime"):
+        esquema["format"] = "date-time"
+    return esquema
+
+
+def _esquema_objeto(objeto: dict) -> dict:
+    """Esquema JSON de un cuerpo leído del código; los campos sensibles llevan x-omega-dato."""
+    from .analisis import categoria_campo
+    if not objeto.get("campos"):
+        return {"type": "object", "x-omega-campos-desconocidos": True} if not objeto.get("conocido") else _esquema_tipo(objeto.get("tipo", ""))
+    propiedades = {}
+    for c in objeto["campos"]:
+        esquema = _esquema_tipo(c.get("tipo", ""))
+        categoria = categoria_campo(c["nombre"])
+        if categoria:
+            esquema["x-omega-dato"] = categoria
+        propiedades[c["nombre"]] = esquema
+    esquema = {"type": "object", "properties": propiedades}
+    if objeto.get("tipo"):
+        esquema["title"] = objeto["tipo"].rstrip("[]")
+    if objeto.get("tipo", "").endswith("[]"):
+        return {"type": "array", "items": esquema}
+    return esquema
+
+
+def _aplicar_campos(operacion: dict, campos: dict) -> None:
+    entra, sale = campos.get("entra") or {}, campos.get("sale") or {}
+    params = operacion.setdefault("parameters", [])
+    nombres = {p["name"] for p in params}
+    for lugar, clave in (("query", "consulta"), ("header", "encabezados")):
+        for c in entra.get(clave, []):
+            if c["nombre"] not in nombres:
+                params.append({"name": c["nombre"], "in": lugar, "required": False, "schema": _esquema_tipo(c.get("tipo", ""))})
+    for p in params:
+        tipo = next((c.get("tipo") for c in entra.get("ruta", []) if c["nombre"] == p["name"] and p["in"] == "path"), None)
+        if tipo:
+            p["schema"] = _esquema_tipo(tipo)
+    if not params:
+        operacion.pop("parameters")
+    if entra.get("cuerpo"):
+        operacion["requestBody"] = {"required": True, "content": {"application/json": {"schema": _esquema_objeto(entra["cuerpo"])}}}
+    if sale.get("pagina"):
+        operacion["responses"] = {"200": {"description": "Página HTML", "content": {"text/html": {}}}}
+    elif sale.get("vacio"):
+        operacion["responses"] = {"204": {"description": "Sin cuerpo"}}
+    elif sale.get("conocido") or sale.get("campos"):
+        operacion["responses"] = {"200": {"description": "Respuesta leída del código",
+                                          "content": {"application/json": {"schema": _esquema_objeto(sale)}}}}
+    operacion["x-omega-campos-leidos"] = True
+
+
+def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list[Hallazgo],
+              campos: list[dict] | None = None) -> tuple[dict, dict]:
+    """Devuelve (documento OpenAPI, resumen para la web). `campos`: datos de entrada y salida leídos del código."""
+    campos_por_lugar = {f'{c["archivo"]}:{c["linea"]}': c for c in campos or []}
     especificaciones = sorted({e.archivo for e in endpoints if e.origen == ORIGEN_ESPECIFICACION})
     hallazgos_por_archivo = Counter(h.archivo for h in hallazgos if h.archivo)
     operaciones: dict[tuple[str, str], dict] = {}
@@ -68,7 +131,8 @@ def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list
             "description": ("Contrato generado por Omega para pruebas DAST. "
                             + ("Base: la especificación del repo, más rutas del código que no están documentadas."
                                if especificaciones else
-                               "Inferido del código: rutas, métodos y parámetros de ruta; sin cuerpos, tipos ni autenticación.")),
+                               "Inferido del código: rutas, métodos, parámetros y, cuando se pudieron leer, los campos "
+                               "de entrada y salida. Sin autenticación.")),
             "x-omega-origen": origen, "x-omega-especificaciones": especificaciones,
         },
         "servers": [{"url": "{protocolo}://{servidor}",
@@ -96,6 +160,10 @@ def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list
         if nombres:
             operacion["parameters"] = [{"name": p, "in": "path", "required": True, "schema": {"type": "string"}}
                                        for p in nombres]
+        if not op["documentado"]:
+            leidos = next((campos_por_lugar[a] for a in op["archivos"] if a in campos_por_lugar), None)
+            if leidos:
+                _aplicar_campos(operacion, leidos)
         documento["paths"].setdefault(ruta, {})[metodo] = operacion
 
     filas = sorted(operaciones.values(), key=lambda o: (-o["hallazgos"], not o["sin_documentar"], o["ruta"], o["metodo"]))
