@@ -74,8 +74,11 @@ print(f"\n   Trivy (vulnerabilidades): base del {fecha(registro['trivy_vulnerabi
 print(f"   Trivy (Java)            : base del {fecha(registro['trivy_java']['actualizada'])}")
 print(f"   Grype                   : base del {fecha(registro['grype']['construida'])}")
 osv = registro["osv"].get("ecosistemas") or {}
-print(f"   OSV (offline)           : {sum(1 for e in osv.values() if e.get('ok'))} de {len(osv)} ecosistemas"
-      f"{', revisada ' + fecha(registro['osv'].get('revisada')) if registro['osv'] else ''}")
+publicadas = {n: e for n, e in osv.items() if e.get("publicada", True)}
+sin_base = [n for n in osv if n not in publicadas]
+print(f"   OSV (offline)           : {sum(1 for e in publicadas.values() if e.get('ok'))} de {len(publicadas)} ecosistemas"
+      f"{', revisada ' + fecha(registro['osv'].get('revisada')) if registro['osv'] else ''}"
+      f"{' (OSV no publica base para ' + ', '.join(sin_base) + ')' if sin_base else ''}")
 PY
 
 if [ "$FALLO" -ne 0 ]; then

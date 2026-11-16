@@ -26,13 +26,14 @@ def zip_con(*nombres: str) -> bytes:
 
 class Servidor(http.server.BaseHTTPRequestHandler):
     archivos: dict[str, bytes] = {}
+    errores: dict[str, int] = {}
     pedidos: list[str] = []
 
     def do_GET(self):  # noqa: N802
         Servidor.pedidos.append(self.path)
         contenido = Servidor.archivos.get(self.path)
         if contenido is None:
-            self.send_response(404)
+            self.send_response(Servidor.errores.get(self.path, 404))
             self.end_headers()
             return
         etag = f'"{len(contenido)}-{hash(contenido) & 0xffff}"'
@@ -66,9 +67,10 @@ class BasesOSV(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base, True)
         Servidor.pedidos = []
         Servidor.archivos = {"/npm/all.zip": zip_con("GHSA-1", "GHSA-2"), "/GitHub%20Actions/all.zip": zip_con("GHSA-3")}
+        Servidor.errores = {"/Caido/all.zip": 500}
         self.original = (bases_osv.ORIGEN, bases_osv.ECOSISTEMAS)
         bases_osv.ORIGEN = f"http://127.0.0.1:{self.http.server_port}"
-        bases_osv.ECOSISTEMAS = ("npm", "GitHub Actions", "Inventado")
+        bases_osv.ECOSISTEMAS = ("npm", "GitHub Actions", "SinBase", "Caido")
         self.addCleanup(lambda: setattr(bases_osv, "ORIGEN", self.original[0]) or setattr(bases_osv, "ECOSISTEMAS", self.original[1]))
 
     def correr(self) -> tuple[int, dict]:
@@ -77,13 +79,22 @@ class BasesOSV(unittest.TestCase):
 
     def test_baja_en_la_carpeta_que_usa_osv_y_avisa_lo_que_falta(self):
         codigo, estado = self.correr()
-        self.assertEqual(codigo, 1, "un ecosistema no existe: la actualización queda incompleta")
+        self.assertEqual(codigo, 1, "un ecosistema dio error: la actualización queda incompleta")
         self.assertEqual(estado["npm"]["registros"], 2)
         self.assertTrue((self.base / "osv-scalibr" / "npm" / "all.zip").is_file())
         self.assertTrue((self.base / "osv-scalibr" / "GitHub Actions" / "all.zip").is_file(), "nombre con espacio")
-        self.assertFalse(estado["Inventado"]["ok"])
-        self.assertIn("404", estado["Inventado"]["error"])
+        self.assertFalse(estado["Caido"]["ok"])
+        self.assertIn("500", estado["Caido"]["error"])
+        self.assertTrue(estado["SinBase"]["ok"], "404: OSV no publica base para ese ecosistema, no es una falla")
+        self.assertIs(estado["SinBase"]["publicada"], False)
         self.assertEqual(list((self.base / "osv-scalibr" / "npm").glob(".bajando-*")), [], "no quedan temporales")
+
+    def test_que_osv_no_publique_un_ecosistema_no_corta_la_actualizacion(self):
+        bases_osv.ECOSISTEMAS = ("npm", "SinBase")
+        codigo, estado = self.correr()
+        self.assertEqual(codigo, 0)
+        self.assertIs(estado["SinBase"]["publicada"], False)
+        self.assertFalse((self.base / "osv-scalibr" / "SinBase" / "all.zip").exists())
 
     def test_si_no_cambio_no_vuelve_a_bajar(self):
         self.correr()

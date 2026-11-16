@@ -15,9 +15,12 @@ if [ -f "$DATOS/bases/bases.json" ]; then
 import json, sys
 eco = (json.load(open(sys.argv[1])).get("osv") or {}).get("ecosistemas") or {}
 if eco:
+    sin_base = [e for e, r in eco.items() if r.get("publicada") is False]
     malos = [e for e, r in eco.items() if not r.get("ok")]
-    print(f"OSV offline: {len(eco) - len(malos)} de {len(eco)} ecosistemas al día"
-          + (f" (sin actualizar: {', '.join(malos)})" if malos else ""))
+    publicadas = len(eco) - len(sin_base)
+    print(f"OSV offline: {publicadas - len(malos)} de {publicadas} ecosistemas al día"
+          + (f" (sin actualizar: {', '.join(malos)})" if malos else "")
+          + (f" (OSV no publica base para {', '.join(sin_base)})" if sin_base else ""))
 PY2
 else
   echo "Bases: todavía no se bajaron"

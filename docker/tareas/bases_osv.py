@@ -8,6 +8,8 @@ anteriores; la prueba de humo del pipeline lo verifica con el binario real.)
   un escaneo nunca ve una base a medio bajar.
 - Si un ecosistema no se puede bajar, sigue con los demás y conserva la copia anterior si la hay. Termina en 1
   para que la actualización de bases figure incompleta.
+- Un 404 no es una falla: OSV no publica base para ese ecosistema (hoy ConanCenter y Bioconductor). Queda anotado en
+  el estado, no corta la actualización, y si OSV la empieza a publicar se baja sola.
 - Deja estado.json con el resultado de cada ecosistema.
 """
 from __future__ import annotations
@@ -63,6 +65,9 @@ def bajar(ecosistema: str, carpeta: Path) -> dict:
     except urllib.error.HTTPError as error:
         if error.code == 304:
             return {"ok": True, "cambio": False, "bytes": destino.stat().st_size}
+        if error.code == 404:
+            return {"ok": True, "publicada": False, "anterior": destino.is_file(),
+                    "nota": "OSV no publica una base para este ecosistema"}
         motivo = f"el servidor respondió {error.code}"
     except (urllib.error.URLError, OSError, zipfile.BadZipFile) as error:
         motivo = str(getattr(error, "reason", error))
@@ -79,6 +84,9 @@ def main(argv: list[str]) -> int:
     malos = {e: r["error"] for e, r in resultado.items() if not r["ok"]}
     for ecosistema, motivo in malos.items():
         print(f"{ecosistema}: {motivo}", file=sys.stderr)
+    sin_base = [e for e, r in resultado.items() if r.get("publicada") is False]
+    if sin_base:
+        print(f"OSV no publica base para: {', '.join(sin_base)}")
     return 1 if malos else 0
 
 

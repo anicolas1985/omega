@@ -261,7 +261,8 @@ class CarrilesRedTest(unittest.TestCase):
             log.write("Scanned go.mod\ncould not load db for Go ecosystem: unable to fetch OSV database\n")
         self.addCleanup(os.unlink, log.name)
         self.assertEqual(causa_en_log(Path(log.name)),
-                         "falta la base offline de OSV para Go (se baja con la actualización de bases)")
+                         "falta la base offline de OSV para Go: la baja la actualización de bases, salvo que OSV no la "
+                         "publique (ConanCenter y Bioconductor no tienen)")
         Path(log.name).write_text("Get https://repo1.maven.org/...: 429 Too Many Requests\n")
         self.assertEqual(causa_en_log(Path(log.name)), "el servidor limitó las consultas (429)")
         Path(log.name).write_text("todo bien\n")

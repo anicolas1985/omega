@@ -106,7 +106,8 @@ def evaluar_estado(carril: Carril, codigo: int | None, vencido: bool) -> tuple[s
 # Errores conocidos en los logs de las herramientas: (patrón, explicación). La explicación puede usar \1.
 CAUSAS_CONOCIDAS = (
     (re.compile(r"could not load db for (\S+) ecosystem"),
-     r"falta la base offline de OSV para \1 (se baja con la actualización de bases)"),
+     r"falta la base offline de OSV para \1: la baja la actualización de bases, salvo que OSV no la publique "
+     r"(ConanCenter y Bioconductor no tienen)"),
     (re.compile(r"\b429\b|Too Many Requests"), "el servidor limitó las consultas (429)"),
     (re.compile(r"connection timed out|i/o timeout|Client.Timeout exceeded"), "se cortó la conexión de red"),
     (re.compile(r"no such host|Temporary failure in name resolution"), "no se pudo resolver un servidor (DNS)"),
