@@ -38,7 +38,7 @@ env:
 jobs:
   previo:
     name: "¿ya se probó?"
-    runs-on: ubuntu-24.04
+    runs-on: self-hosted
     timeout-minutes: 5
     permissions:
       contents: read
