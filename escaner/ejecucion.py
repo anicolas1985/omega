@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -102,6 +103,35 @@ def evaluar_estado(carril: Carril, codigo: int | None, vencido: bool) -> tuple[s
     return "fallo", f"código de salida {codigo}, sin salida"
 
 
+# Errores conocidos en los logs de las herramientas: (patrón, explicación). La explicación puede usar \1.
+CAUSAS_CONOCIDAS = (
+    (re.compile(r"could not load db for (\S+) ecosystem"),
+     r"falta la base offline de OSV para \1 (se baja con la actualización de bases)"),
+    (re.compile(r"\b429\b|Too Many Requests"), "el servidor limitó las consultas (429)"),
+    (re.compile(r"connection timed out|i/o timeout|Client.Timeout exceeded"), "se cortó la conexión de red"),
+    (re.compile(r"no such host|Temporary failure in name resolution"), "no se pudo resolver un servidor (DNS)"),
+    (re.compile(r"connection refused"), "un servidor rechazó la conexión"),
+    (re.compile(r"certificate signed by unknown authority|CERTIFICATE_VERIFY_FAILED"),
+     "certificado no reconocido (¿proxy que inspecciona TLS?)"),
+)
+MAX_LOG_CAUSA = 64 * 1024
+
+
+def causa_en_log(log: Path) -> str:
+    """La primera causa conocida que aparece al final del log, o vacío."""
+    try:
+        with open(log, "rb") as archivo:
+            archivo.seek(max(0, archivo.seek(0, 2) - MAX_LOG_CAUSA))
+            texto = archivo.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    for patron, explicacion in CAUSAS_CONOCIDAS:
+        encontrado = patron.search(texto)
+        if encontrado:
+            return encontrado.expand(explicacion)
+    return ""
+
+
 def ejecutar_carril(carril: Carril, entorno: EntornoHerramientas) -> ResultadoCarril:
     log = entorno.logs / f"{carril.nombre}.log"
     comando = armar_comando(carril.argv, entorno)
@@ -154,6 +184,10 @@ def ejecutar_carril(carril: Carril, entorno: EntornoHerramientas) -> ResultadoCa
                 destino_stdout.close()
 
     estado, motivo = evaluar_estado(carril, codigo, vencido)
+    if estado != "ok":
+        causa = causa_en_log(log)
+        if causa:
+            motivo = f"{causa}; {motivo}" if motivo else causa
     return ResultadoCarril(carril.nombre, estado, round(time.monotonic() - inicio, 1), codigo, motivo)
 
 

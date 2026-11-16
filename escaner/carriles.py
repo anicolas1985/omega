@@ -186,10 +186,12 @@ def _grype(ctx: Contexto) -> Carril:
 
 def _osv(ctx: Contexto) -> Carril:
     # 1 = encontró vulnerabilidades; 128 = no hay manifiestos que analizar. Ninguno es un fallo.
-    # Resuelve dependencias transitivas contra deps.dev (pom.xml, requirements.txt): es la única vista de las
-    # transitivas de Maven, porque cdxgen arma el SBOM sin instalar dependencias. Puede tardar o cortarse, así que
-    # lleva un tope propio: si se pasa, el carril queda incompleto con su motivo, nunca en silencio.
-    argv = ("osv-scanner", "scan", "source", "-r", "--format", "json", str(ctx.repo))
+    # --offline: compara contra la base local que baja la actualización de bases (OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY)
+    # y no se conecta a nada: ni a api.osv.dev (se cortaba) ni a deps.dev. Las dependencias de los repos no salen
+    # de la red. No resuelve transitivas de pom.xml (OSV mismo advierte que es riesgoso con código ajeno).
+    # En modo manual (bases durante el escaneo) baja solo las bases de los ecosistemas que encuentra.
+    descarga = ("--download-offline-databases",) if ctx.actualizar_bases else ()
+    argv = ("osv-scanner", "scan", "source", "-r", "--offline", *descarga, "--format", "json", str(ctx.repo))
     return Carril("osv", argv, _salida(ctx, "osv"), min(ctx.timeout, TIMEOUT_OSV), codigos_ok=frozenset({0, 1, 128}), stdout_a_salida=True)
 
 

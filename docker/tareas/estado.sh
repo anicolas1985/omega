@@ -11,6 +11,14 @@ for t in github defectdojo; do
 done
 if [ -f "$DATOS/bases/bases.json" ]; then
   echo "Bases: $(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(("completas" if d.get("completo") else "INCOMPLETAS") + ", " + "actualizadas " + str(d.get("actualizado_utc", ""))[:16].replace("T", " ") + " UTC")' "$DATOS/bases/bases.json")"
+  python3 - "$DATOS/bases/bases.json" <<'PY2'
+import json, sys
+eco = (json.load(open(sys.argv[1])).get("osv") or {}).get("ecosistemas") or {}
+if eco:
+    malos = [e for e, r in eco.items() if not r.get("ok")]
+    print(f"OSV offline: {len(eco) - len(malos)} de {len(eco)} ecosistemas al día"
+          + (f" (sin actualizar: {', '.join(malos)})" if malos else ""))
+PY2
 else
   echo "Bases: todavía no se bajaron"
 fi

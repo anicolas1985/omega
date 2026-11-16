@@ -31,9 +31,11 @@ paso "Trivy: vulnerabilidades"        trivy image --download-db-only --quiet
 paso "Trivy: base de Java"            trivy image --download-java-db-only --quiet
 paso "Trivy: reglas de IaC"           trivy fs --scanners misconfig --quiet "$VACIO"
 paso "Grype: vulnerabilidades"        grype db update
+paso "OSV: bases offline"             python3 -I "$(dirname "$0")/bases_osv.py" "$BASES/osv"
 
 trivy version --format json > "$VACIO/trivy.json" 2>/dev/null
 grype db status -o json > "$VACIO/grype.json" 2>/dev/null
+cp "$BASES/osv/estado.json" "$VACIO/osv.json" 2>/dev/null
 python3 - "$VACIO" "$BASES/bases.json" "$FALLO" <<'PY'
 import datetime as dt
 import json
@@ -59,6 +61,7 @@ registro = {
     "trivy_vulnerabilidades": {"version": vdb.get("Version"), "actualizada": vdb.get("UpdatedAt")},
     "trivy_java": {"actualizada": jdb.get("UpdatedAt")},
     "grype": {"construida": g.get("built") or g.get("Built"), "esquema": g.get("schemaVersion") or g.get("SchemaVersion")},
+    "osv": leer("osv.json"),
 }
 destino.write_text(json.dumps(registro, indent=2) + "\n")
 
@@ -70,6 +73,9 @@ def fecha(valor):
 print(f"\n   Trivy (vulnerabilidades): base del {fecha(registro['trivy_vulnerabilidades']['actualizada'])}")
 print(f"   Trivy (Java)            : base del {fecha(registro['trivy_java']['actualizada'])}")
 print(f"   Grype                   : base del {fecha(registro['grype']['construida'])}")
+osv = registro["osv"].get("ecosistemas") or {}
+print(f"   OSV (offline)           : {sum(1 for e in osv.values() if e.get('ok'))} de {len(osv)} ecosistemas"
+      f"{', revisada ' + fecha(registro['osv'].get('revisada')) if registro['osv'] else ''}")
 PY
 
 if [ "$FALLO" -ne 0 ]; then

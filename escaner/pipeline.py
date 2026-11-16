@@ -45,6 +45,8 @@ def variables_herramientas(inst: Instalacion, home: Path) -> dict[str, str]:
         "TMPDIR": str(home / "tmp"),
         "TRIVY_CACHE_DIR": str(inst.bases / "trivy"),
         "GRYPE_DB_CACHE_DIR": str(inst.bases / "grype"),
+        # OSV busca su base en <esto>/osv-scalibr/<ecosistema>/all.zip (OSV-Scanner 2.7).
+        "OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY": str(inst.bases / "osv"),
         "BEARER_DISABLE_VERSION_CHECK": "true",
         "SEMGREP_SEND_METRICS": "off",
     }

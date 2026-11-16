@@ -46,6 +46,14 @@ escaneo() {
   echo "$salida" | grep -E '^\s*\[|Nivel de riesgo|Cobertura' || true
   if echo "$salida" | grep -q "Cobertura INCOMPLETA"; then falla "alguna herramienta no completó el escaneo"; fi
   echo "$salida" | grep -q "Nivel de riesgo" || falla "el escaneo no dejó el resumen"
+  # OSV corre con --offline: si la base local no estuviera donde OSV la busca, terminaría "bien" sin encontrar nada
+  # en algunos casos. El repo de prueba tiene dependencias npm vulnerables, así que OSV tiene que encontrar algo.
+  docker run "${FLAGS[@]}" --entrypoint python3 "$IMAGEN" -c '
+import glob, json, sys
+ultimo = sorted(glob.glob("/datos/informes/repo-demo/*/hallazgos.json"))[-1]
+osv = [h for h in json.load(open(ultimo))["hallazgos"] if "osv-scanner" in h.get("herramientas", [])]
+print(f"OSV (offline) encontró {len(osv)} vulnerabilidades en el repo de prueba")
+sys.exit(0 if osv else 1)' || falla "OSV no encontró nada en el repo de prueba: revisar su base offline"
 }
 
 servicio() {

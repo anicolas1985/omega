@@ -1,6 +1,7 @@
 import shlex
 import subprocess
 import tempfile
+import os
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -243,12 +244,28 @@ class CarrilesRedTest(unittest.TestCase):
         self.assertIn("--offline-scan", _trivy_fs(self._ctx()).argv)
         self.assertIn("--offline-scan", carril_trivy_sca(self._ctx(), Path("/s/sbom.json")).argv)
 
-    def test_osv_resuelve_transitivas_pero_con_tope(self):
-        from escaner.carriles import TIMEOUT_OSV, _osv
+    def test_osv_offline_con_tope(self):
+        from escaner.carriles import TIMEOUT_OSV, Contexto, _osv
         c = _osv(self._ctx())
-        self.assertNotIn("--no-resolve", c.argv, "las transitivas de Maven solo las ve OSV")
+        self.assertIn("--offline", c.argv, "no depende de api.osv.dev ni manda dependencias afuera")
+        self.assertNotIn("--download-offline-databases", c.argv, "en modo servicio la base la baja la tarea de bases")
         self.assertEqual(c.timeout, TIMEOUT_OSV)
+        manual = Contexto(repo=Path("/r"), salidas=Path("/s"), reglas_datos=Path("/d"), timeout=60, actualizar_bases=True)
+        self.assertIn("--download-offline-databases", _osv(manual).argv)
         self.assertEqual(_osv(self._ctx(timeout=120)).timeout, 120)
+
+    def test_motivo_dice_la_causa_que_aparece_en_el_log(self):
+        import tempfile
+        from escaner.ejecucion import causa_en_log
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as log:
+            log.write("Scanned go.mod\ncould not load db for Go ecosystem: unable to fetch OSV database\n")
+        self.addCleanup(os.unlink, log.name)
+        self.assertEqual(causa_en_log(Path(log.name)),
+                         "falta la base offline de OSV para Go (se baja con la actualización de bases)")
+        Path(log.name).write_text("Get https://repo1.maven.org/...: 429 Too Many Requests\n")
+        self.assertEqual(causa_en_log(Path(log.name)), "el servidor limitó las consultas (429)")
+        Path(log.name).write_text("todo bien\n")
+        self.assertEqual(causa_en_log(Path(log.name)), "")
 
 
 class RutaRelativaTest(unittest.TestCase):
