@@ -24,16 +24,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from .web_diagramas import ESTILO_DG, pagina_diagramas
 from . import __version__
 from . import programacion as prog
+from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
-from .carriles import GRUPOS
+from .carriles import GRUPOS, FRAMEWORKS_CHECKOV, marcos_viables
+from .deteccion import QUE_REVISA
+from .modelo import motivo_incompleta
 from .clonado import PROVEEDORES, ErrorOrigen, interpretar_url, validar_ref, validar_subcarpeta
 
 CONFIG = Path(os.environ.get("OMEGA_WEB_CONFIG", "/config"))
 HISTORIAL = Path(os.environ.get("OMEGA_WEB_HISTORIAL", "/historial"))
 INFORMES = Path(os.environ.get("OMEGA_WEB_INFORMES", "/informes"))
+REPOS = Path(os.environ.get("OMEGA_WEB_REPOS", "/datos/repos"))
 DATOS = Path(os.environ["OMEGA_DATOS"]) if os.environ.get("OMEGA_DATOS") else None
 LIMITE_FORMULARIO = 64 * 1024
 CORRIDAS_VISIBLES = 100
@@ -73,9 +78,11 @@ DESCRIPCION_GRUPO = {
     "flujo": ("Bearer", "Por dónde viajan los datos sensibles y a qué servicios de terceros."),
     "secretos": ("Trivy", "Claves, contraseñas y tokens escritos en el código."),
     "iac": ("Checkov, Trivy", "Dockerfile, Terraform, Kubernetes y CI con configuraciones inseguras."),
-    "sbom": ("cdxgen", "Lista de componentes y de criptografía usada. Base del diagrama de dependencias."),
+    "sbom": ("cdxgen", "Lista de componentes del proyecto. Base del diagrama de dependencias y del SCA."),
+    "cbom": ("cdxgen", "Inventario de criptografía: qué algoritmos y librerías de cifrado usa el código. "
+                       "Hoy cubre sobre todo Java y Python; suma tiempo al escaneo."),
 }
-ORDEN_GRUPOS = ("sca", "sast", "datos", "flujo", "secretos", "iac", "sbom")
+ORDEN_GRUPOS = ("sca", "sast", "datos", "flujo", "secretos", "iac", "sbom", "cbom")
 
 ESTILO = """
 *{box-sizing:border-box}
@@ -151,6 +158,8 @@ textarea{padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:13
 input:focus,select:focus,textarea:focus,button:focus-visible,.boton:focus-visible{outline:2px solid #2F5BEA;outline-offset:1px}
 label.casilla{display:flex;gap:10px;align-items:flex-start;font-weight:400}
 label.casilla input{margin-top:3px;width:16px;height:16px;flex-shrink:0}
+.marcos{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid #E3E6EB}
+.marcos .casilla{font-size:13px}
 .opciones-prov{display:flex;gap:10px;flex-wrap:wrap}
 .opcion-prov{flex:1 1 180px;display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:10px;border:1px solid #E3E6EB;background:#fff;cursor:pointer}
 .opcion-prov:has(input:checked){border:2px solid #2F5BEA;background:#EAF0FF}
@@ -202,7 +211,8 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0;margin-bottom:
 .lista{display:flex;flex-direction:column}
 .fila-reciente{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #E3E6EB;color:#1B1F27;text-decoration:none}
 .fila-reciente:hover{color:#2F5BEA}
-""" + "".join(f".w-{n}{{width:{n}%}}" for n in range(0, 101, 5))
+.vista-dg{color:#1B1F27;text-decoration:none;display:block}.vista-dg:hover{border-color:#C7D4FB;color:#1B1F27}
+""" + "".join(f".w-{n}{{width:{n}%}}" for n in range(0, 101, 5)) + ESTILO_DG
 
 e = html.escape
 
@@ -224,6 +234,9 @@ def icono(nombre: str, clase: str = "") -> str:
         "escudo": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/>',
         "mas": '<path d="M12 5v14M5 12h14"/>',
         "terminal": '<path d="M4 17l6-5-6-5M12 19h8"/>',
+        "carpeta": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>',
+        "lupa": '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+        "basura": '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
     }[nombre]
     return (f'<svg class="{clase}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
             f'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{trazos}</svg>')
@@ -325,8 +338,8 @@ def pagina(titulo: str, cuerpo: str, activo: str = "", mensaje: str = "", es_err
            refrescar: int = 0) -> str:
     aviso = f'<p class="{"error" if es_error else "exito"}" role="status">{e(mensaje)}</p>' if mensaje else ""
     refresco = f'<meta http-equiv="refresh" content="{refrescar}">' if refrescar else ""
-    secciones = [("Programación", "/", "cal"), ("Escaneo único", "/unico", "rayo"), ("Historial", "/historial", "hist"),
-                 ("Ajustes", "/ajustes", "ajustes")]
+    secciones = [("Programación", "/", "cal"), ("Escaneo único", "/unico", "rayo"), ("Repos", "/repos", "carpeta"),
+                 ("Historial", "/historial", "hist"), ("Ajustes", "/ajustes", "ajustes")]
     actual = ' aria-current="page"'
     nav = "".join(f'<a class="nav{" activo" if nombre == activo else ""}" href="{href}"'
                   f'{actual if nombre == activo else ""}>{icono(ico)}{nombre}</a>'
@@ -733,9 +746,100 @@ def vista_unico(mensaje: str = "", es_error: bool = False) -> str:
     return pagina("Escaneo único", cuerpo, "Escaneo único", mensaje, es_error)
 
 
+# ---------------------------------------------------------------- repos disponibles
+
+def ultimo_escaneo_de(nombre: str) -> dict | None:
+    for c in leer_corridas():
+        if c.get("repo", "").rstrip("/").endswith(nombre) and c.get("informe"):
+            return c
+    return None
+
+
+def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
+    disponibles = repos_locales.listar(REPOS)
+    filas = []
+    for r in disponibles:
+        detalle = " · ".join(x for x in [f"{r.archivos}{'+' if r.aproximado else ''} archivos", r.tamanio] if x)
+        git = (f'<span class="sub">rama {e(r.rama)}{" · " + e(r.commit[:7]) if r.commit else ""}</span>'
+               if r.rama else '<span class="sub">sin historial de git</span>')
+        ultimo = ultimo_escaneo_de(r.nombre)
+        escaneo = (f'<a href="/corrida?i={quote(ultimo["informe"])}">{e(fecha(ultimo.get("inicio")))}</a>'
+                   if ultimo else '<span class="sub">todavía no</span>')
+        acciones = (f'<form class="linea" method="post" action="/repos/preparar">{campo_token()}'
+                    f'<input type="hidden" name="r" value="{e(r.nombre)}">'
+                    f'<button class="primario chico">{icono("lupa")}Revisar y escanear</button></form> '
+                    f'<form class="linea" method="post" action="/repos/borrar">{campo_token()}'
+                    f'<input type="hidden" name="r" value="{e(r.nombre)}">'
+                    f'<button class="chico">{icono("basura")}Borrar</button></form>')
+        filas.append(fila(f'<strong>{e(r.nombre)}</strong>{git}', f'<span class="sub">{e(detalle)}</span>',
+                          escaneo, acciones))
+    aviso = ""
+    if not repos_locales.se_puede_escribir(REPOS):
+        aviso = ('<div class="tarjeta alerta"><h2>Omega no puede escribir en la carpeta de repos</h2>'
+                 '<p>Los repos copiados a mano se pueden escanear igual, pero el escaneo único va a fallar al clonar. '
+                 'En la máquina donde corre Omega, desde la carpeta que tiene <code>compose.yml</code>:</p>'
+                 '<pre class="consola">sudo chown "$USER":10001 repos\nchmod 2775 repos</pre>'
+                 '<p class="nota">10001 es el usuario sin privilegios con el que corre Omega. Así la carpeta sigue '
+                 'siendo tuya para copiar repos, y Omega puede dejar ahí los que clona.</p></div>')
+    ayuda = ('<div class="tarjeta info"><h2>Cómo poner un repo a mano</h2>'
+             f'<p>Todo lo que haya en <code>{e(str(REPOS))}</code> se toma como un repo entero para escanear. '
+             'En la máquina donde corre Omega, esa carpeta es <code>repos/</code>, al lado de <code>compose.yml</code>: '
+             'copiá ahí la carpeta del repo (o descomprimí un .zip) y aparece en esta lista.</p>'
+             '<p class="nota">Los repos que baja el escaneo único también quedan acá, así los volvés a escanear sin '
+             'volver a pegar el token. Ocupan disco hasta que los borres.</p></div>')
+    cuerpo = (cabecera("Repos disponibles", "Lo que está listo para escanear, venga de un clonado o copiado a mano.",
+                       boton("Bajar uno nuevo", "/unico", primario=True, ico="rayo"))
+              + aviso + '<div class="tarjeta">'
+              + tabla(["Repo", "Tamaño", "Último escaneo", ""], filas,
+                      "Todavía no hay repos. Bajá uno con Escaneo único o copiá una carpeta.") + '</div>' + ayuda)
+    return pagina("Repos", cuerpo, "Repos", mensaje, es_error)
+
+
+def preparar_repo(datos: dict) -> tuple[str, str]:
+    """Revisión rápida de un repo de la carpeta y alta del pedido, ya listo para elegir qué escanear."""
+    from .carriles import grupos_sugeridos
+    from .deteccion import detectar_repo
+    nombre = datos.get("r", "")
+    try:
+        ruta = repos_locales.ruta_de(REPOS, nombre)
+    except repos_locales.ErrorRepo as error:
+        raise prog.ErrorProgramacion(str(error)) from None
+    det, _ = detectar_repo(ruta)
+    pedido = {"origen": "local", "carpeta": nombre, "ruta": [nombre], "descripcion": f"carpeta local {nombre}",
+              "proveedor": "local", "servidor": "", "usuario": "", "ref": "", "subcarpeta": "", "historia": False,
+              "usar_guardado": False}
+    identificador = unicos.crear(CONFIG, pedido, "")
+    rama, commit = repos_locales.info_git(ruta)
+    unicos.cambiar_estado(CONFIG, identificador, ("pendiente-analisis",), "analizado", commit=commit,
+                          lenguajes=list(det.lenguajes), tecnologias=list(det.tecnologias), archivos=det.archivos,
+                          marcos_iac=list(det.marcos_iac), sugeridos=sorted(grupos_sugeridos(det)), mensaje="")
+    return f"Revisamos {nombre}: elegí qué escanear.", f"/unico/ver?id={identificador}"
+
+
+def borrar_repo(datos: dict) -> tuple[str, str]:
+    nombre = datos.get("r", "")
+    try:
+        repos_locales.borrar(REPOS, nombre)
+    except repos_locales.ErrorRepo as error:
+        raise prog.ErrorProgramacion(str(error)) from None
+    return f"Se borró la carpeta del repo {nombre}.", "/repos"
+
+
 def boton_pedido(identificador: str, accion: str, texto: str) -> str:
     return (f'<form class="linea" method="post" action="{accion}">{campo_token()}'
             f'<input type="hidden" name="id" value="{e(identificador)}"><button>{e(texto)}</button></form>')
+
+
+def casillas_marcos(pedido: dict) -> str:
+    """Los marcos de Checkov que tienen algo que revisar en este repo; IaC puede ser caro y no siempre se quiere todo."""
+    viables = [m for m in FRAMEWORKS_CHECKOV if m != "secrets" and m in set(pedido.get("marcos_iac", []))]
+    if not viables:
+        return ('<span class="opcion-nota">No se encontraron archivos de infraestructura (Terraform, Kubernetes, '
+                'Dockerfile, CI): si lo dejás marcado, Checkov no corre.</span>')
+    casillas = "".join(f'<label class="casilla"><input type="checkbox" name="m_{m}" value="1" checked>'
+                       f'<span>{e(QUE_REVISA.get(m, m))}</span></label>' for m in viables)
+    return (f'<span class="opcion-desc">Qué revisar, de lo que encontramos en este repo:</span>'
+            f'<span class="marcos">{casillas}</span>')
 
 
 def formulario_carriles(pedido: dict) -> str:
@@ -743,16 +847,19 @@ def formulario_carriles(pedido: dict) -> str:
     sugeridos = set(pedido.get("sugeridos", []))
     chips = [f'<span class="chip">{e(x)}</span>' for x in pedido.get("lenguajes", []) + pedido.get("tecnologias", [])]
     chips.append(f'<span class="chip">{e(str(pedido.get("archivos", 0)))} archivos</span>')
+    origen = ("Es una carpeta de la lista de repos: no se clona nada." if pedido.get("origen") == "local"
+              else "Omega clonó el repo y lo dejó en la lista de repos disponibles.")
     encontrado = (f'<div class="tarjeta compacta"><h3>Qué encontró Omega</h3><div class="chips">{"".join(chips)}</div>'
-                  f'<p class="nota">Marcamos lo que tiene sentido para este repo. Podés cambiarlo.</p></div>')
+                  f'<p class="nota">{e(origen)} Marcamos lo que tiene sentido para este repo. Podés cambiarlo.</p></div>')
     casillas = []
     for g in ORDEN_GRUPOS:
         herramientas, descripcion = DESCRIPCION_GRUPO[g]
         marcada = g in sugeridos
         nota = "" if marcada else '<span class="opcion-nota">No parece aplicar a este repo</span>'
+        extra = casillas_marcos(pedido) if g == "iac" else ""
         casillas.append(f'<label class="opcion-grupo"><input type="checkbox" name="g_{g}" value="1"{" checked" if marcada else ""}>'
                         f'<span><span class="opcion-titulo">{e(GRUPOS[g])}</span><span class="opcion-herr">{e(herramientas)}</span>'
-                        f'<span class="opcion-desc">{e(descripcion)}</span>{nota}</span></label>')
+                        f'<span class="opcion-desc">{e(descripcion)}</span>{nota}{extra}</span></label>')
     kev = " checked" if ajustes["consultar_kev"] else ""
     dd = "" if ajustes["dd_url"] else " disabled"
     nota_dd = "" if ajustes["dd_url"] else '<span class="sub">Falta la URL de DefectDojo en Ajustes.</span>'
@@ -775,7 +882,9 @@ def vista_pedido(identificador: str, mensaje: str = "", es_error: bool = False) 
         e(pedido["ref"]) if pedido.get("ref") else "", f'subcarpeta {e(pedido["subcarpeta"])}' if pedido.get("subcarpeta") else "",
         f'commit {e(pedido["commit"][:12])}' if pedido.get("commit") else ""] if x)
     log = f"logs/unico_{identificador}.log"
-    migas = '<a href="/unico">Escaneo único</a> / ' + e(pedido.get("ruta", ["?"])[-1])
+    local = pedido.get("origen") == "local"
+    seccion = ("Repos", "/repos") if local else ("Escaneo único", "/unico")
+    migas = f'<a href="{seccion[1]}">{seccion[0]}</a> / ' + e(pedido.get("ruta", ["?"])[-1])
     cancelar = boton_pedido(identificador, "/unico/cancelar", "Cancelar")
     if estado in ("pendiente-analisis", "analizando"):
         titulo, refrescar = "Analizando el repo", 5
@@ -815,9 +924,9 @@ def vista_pedido(identificador: str, mensaje: str = "", es_error: bool = False) 
                        f'<p>{e(pedido.get("mensaje") or "")}</p></div>'
                        f'<div class="tarjeta compacta"><details open><summary>{icono("terminal")} Detalle técnico</summary>'
                        f'{consola(HISTORIAL / log, 60)}</details></div>')
-        acciones = boton("Volver a intentar", "/unico", primario=True)
+        acciones = boton("Volver a intentar", seccion[1], primario=True)
     cuerpo = cabecera(titulo, f'{e(pedido.get("descripcion", ""))}{" · " + detalle if detalle else ""}', acciones, migas) + contenido
-    return pagina(titulo, cuerpo, "Escaneo único", mensaje, es_error, refrescar)
+    return pagina(titulo, cuerpo, seccion[0], mensaje, es_error, refrescar)
 
 
 def vista_progreso() -> str:
@@ -903,7 +1012,7 @@ def descargas(resumen: dict) -> str:
     if carpeta.with_name(carpeta.name + ".zip").is_file():
         enlaces.append(boton("Todo (.zip)", f"/ver/informes/{quote(carpeta.parent.name)}/{quote(carpeta.name)}.zip", ico="bajar"))
     for archivo, texto in (("hallazgos.json", "hallazgos.json"), ("bom_unificado.cdx.json", "SBOM"), ("sbom.cdx.json", "SBOM"),
-                           ("openapi.json", "openapi.json")):
+                           ("cbom.cdx.json", "CBOM"), ("openapi.json", "openapi.json")):
         if (carpeta / archivo).is_file() and not (texto == "SBOM" and any("SBOM" in x for x in enlaces)):
             enlaces.append(boton(texto, f"/ver/informes/{rel}/{archivo}", ico="bajar"))
     return f'<div class="acciones" id="descargas">{"".join(enlaces)}</div>'
@@ -924,7 +1033,7 @@ def vista_corrida(relativo: str) -> str:
                                     f"{ok} de {len(carriles)} herramientas"] if x)
     acciones = etiqueta_riesgo(resumen["nivel"]) + boton("Abrir informe completo", f"/ver/informes/{rel}/informe.html", ico="abrir")
     secciones = ('<nav class="secciones" aria-label="En este escaneo"><a href="#resumen">Resumen</a><a href="#hallazgos">Hallazgos</a>'
-                 f'<a href="#diagramas">Diagramas</a><a href="/corrida/datos?i={rel}">Datos sensibles</a>'
+                 f'<a href="/corrida/diagramas?i={rel}">Diagramas</a><a href="/corrida/datos?i={rel}">Datos sensibles</a>'
                  f'<a href="/corrida/contrato?i={rel}">Contrato OpenAPI</a><a href="#herramientas">Herramientas</a>'
                  '<a href="#descargas">Descargas</a></nav>')
     nombres = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
@@ -938,23 +1047,19 @@ def vista_corrida(relativo: str) -> str:
     hallazgos = (f'<div class="tarjeta" id="hallazgos"><div class="titulo-tarjeta"><h2>Lo más urgente</h2>'
                  f'{boton("Ver los " + str(len(resumen["hallazgos"])) + " hallazgos", f"/ver/informes/{rel}/informe.html", chico=True, ico="abrir")}</div>'
                  + tabla(["Prioridad", "Hallazgo", "Dónde", "Herramientas"], urgentes, "Sin hallazgos.") + '</div>')
-    hay_diagramas = (resumen["carpeta"] / "diagramas.html").is_file()
-    enlace_dg = f"/ver/informes/{rel}/diagramas.html"
-
-    def dg(titulo: str, desc: str, dibujo: str) -> str:
-        enlace = f'<a href="{enlace_dg}">Ver diagrama</a>' if hay_diagramas else '<span class="nota">No se generó</span>'
-        return (f'<div class="tarjeta compacta"><div class="diagrama" aria-hidden="true">{dibujo}</div>'
-                f'<h3>{titulo}</h3><p class="nota">{desc}</p>{enlace}</div>')
+    def dg(vista: str, titulo: str, desc: str, dibujo: str) -> str:
+        return (f'<a class="tarjeta compacta vista-dg" href="/corrida/diagramas?i={rel}&amp;v={vista}">'
+                f'<div class="diagrama" aria-hidden="true">{dibujo}</div><h3>{titulo}</h3><p class="nota">{desc}</p></a>')
     fl = '<span class="flecha">→</span>'
     diagramas = ('<div id="diagramas" class="formulario"><h2>Diagramas</h2><div class="grilla">'
-                 + dg("Arquitectura", "Componentes, servicios externos y dónde están los hallazgos.",
-                      f'<span class="caja">Cliente</span>{fl}<span class="caja mal">{e(meta.get("repo", "app"))}</span>{fl}<span class="caja">Datos</span>')
-                 + dg("Flujo de datos", "Qué datos sensibles salen y hacia qué terceros.",
-                      f'<span class="caja aviso">Dato</span>{fl}<span class="caja azul">Tercero</span>')
-                 + dg("Dependencias vulnerables", "Cómo llega cada librería vulnerable al proyecto.",
-                      f'<span class="caja">Directa</span>{fl}<span class="caja mal">Vulnerable</span>')
-                 + dg("Endpoints", "Rutas de la API, con sus hallazgos.",
-                      '<span class="caja mal">/api/a</span><span class="caja aviso">/api/b</span><span class="caja">/salud</span>')
+                 + dg("partes", "Partes y servicios", "Qué tiene el repo, con quién habla y dónde están los hallazgos.",
+                      f'<span class="caja">Usuario</span>{fl}<span class="caja mal">{e(meta.get("repo", "app"))}</span>{fl}<span class="caja">Servicio</span>')
+                 + dg("actualizar", "Qué actualizo primero", "Dependencias vulnerables como lista de tareas.",
+                      '<span class="caja mal">1</span><span class="caja aviso">2</span><span class="caja">3</span>')
+                 + dg("datos", "Cómo viajan los datos", "Recorrido de cada dato sensible y si tiene la protección que necesita.",
+                      f'<span class="caja aviso">Dato</span>{fl}<span class="caja">Código</span>{fl}<span class="caja azul">Destino</span>')
+                 + dg("endpoints", "Endpoints y sus datos", "Qué entra, qué sale y qué riesgo tiene cada ruta.",
+                      '<span class="caja mal">POST</span><span class="caja aviso">GET</span><span class="caja">DELETE</span>')
                  + '</div></div>')
     datos, contrato = resumen["datos"] or {}, resumen["contrato"] or {}
     chips_datos = "".join(etiqueta(f'{d["dato"]} · {d["cantidad"]}', f'e-{d.get("peor") or "P4"}') for d in datos.get("por_dato", [])[:6])
@@ -979,11 +1084,15 @@ def vista_corrida(relativo: str) -> str:
                                    f'<span class="sub">{e(que)}</span>', f'<span class="{clase}">{e(texto)}</span>',
                                    e(duracion(x.get("duracion_s")) if x.get("estado") != "omitido" else "—"),
                                    f'<span class="sub">{e(x.get("motivo", ""))}</span>'))
+    motivo = motivo_incompleta(carriles)
+    aviso_cobertura = (f'<div class="tarjeta alerta"><h2>Cobertura incompleta</h2><p>No corrió todo: {e(motivo)}.</p>'
+                       f'<p class="nota">Que algo no aparezca en este informe no significa que no exista. '
+                       f'El detalle de cada herramienta está más abajo.</p></div>') if motivo else ""
     herramientas = ('<div class="tarjeta" id="herramientas"><div class="titulo-tarjeta"><h2>Herramientas</h2>'
                     + (boton("Detalle técnico", f"/log?f={quote(corrida['log'])}", chico=True, ico="terminal") if corrida.get("log") else "")
                     + '</div>' + tabla(["Herramienta", "Qué revisa", "Estado", "Tiempo", ""], filas_carriles) + '</div>')
     cuerpo = (cabecera(meta.get("repo") or relativo, bajada, acciones, '<a href="/historial">Historial</a> / ' + e(fecha(corrida.get("inicio") or meta.get("inicio"))))
-              + secciones + metricas + hallazgos + diagramas + tarjetas + herramientas + '<h2>Descargas</h2>' + descargas(resumen))
+              + secciones + aviso_cobertura + metricas + hallazgos + diagramas + tarjetas + herramientas + '<h2>Descargas</h2>' + descargas(resumen))
     return pagina(f"{meta.get('repo') or relativo}", cuerpo, "Historial")
 
 
@@ -1008,7 +1117,7 @@ def vista_datos(relativo: str) -> str:
     sin_flujo = '' if datos.get("hay_flujo") else ('<p class="nota">El flujo de datos (Bearer) no corrió en este escaneo: '
                                                     'no hay datos de terceros.</p>')
     cuerpo = (cabecera("Datos sensibles", "Qué datos personales o secretos aparecen en el código, dónde y hacia quién viajan.",
-                       boton("Ver diagrama de flujo", f"/ver/informes/{quote(relativo)}/diagramas.html", ico="abrir"),
+                       boton("Ver cómo viajan los datos", f"/corrida/diagramas?i={quote(relativo)}&v=datos", ico="abrir"),
                        migas_corrida(resumen, "Datos sensibles"))
               + (f'<div class="grilla">{tarjetas}</div>' if tarjetas else '<div class="tarjeta"><p>No se encontraron datos sensibles.</p></div>')
               + '<h2>Hacia qué terceros viajan</h2>' + sin_flujo
@@ -1204,7 +1313,8 @@ def elegir_carriles(datos: dict) -> tuple[str, str]:
     grupos = [g for g in GRUPOS if datos.get(f"g_{g}")]
     if not grupos:
         raise prog.ErrorProgramacion("Elegí al menos una opción de escaneo")
-    unicos.cambiar_estado(CONFIG, identificador, ("analizado",), "pendiente-escaneo", grupos=grupos,
+    marcos = [m for m in FRAMEWORKS_CHECKOV if datos.get(f"m_{m}")] or list(FRAMEWORKS_CHECKOV)
+    unicos.cambiar_estado(CONFIG, identificador, ("analizado",), "pendiente-escaneo", grupos=grupos, marcos=marcos,
                           kev=bool(datos.get("kev")), enviar=bool(datos.get("enviar")))
     unicos.despertar(CONFIG)
     return "Escaneo en cola.", f"/unico/ver?id={identificador}"
@@ -1266,11 +1376,13 @@ class Manejador(BaseHTTPRequestHandler):
             "/editar": lambda: vista_editar(consulta.get("id", "")),
             "/borrar": lambda: vista_borrar(consulta.get("id", "")),
             "/unico": lambda: vista_unico(mensaje, es_error),
+            "/repos": lambda: vista_repos(mensaje, es_error),
             "/unico/ver": lambda: vista_pedido(consulta.get("id", ""), mensaje, es_error),
             "/progreso": vista_progreso,
             "/historial": lambda: vista_historial(consulta.get("f", ""), consulta.get("q", "")[:100]),
             "/corrida": lambda: vista_corrida(consulta.get("i", "")),
             "/corrida/datos": lambda: vista_datos(consulta.get("i", "")),
+            "/corrida/diagramas": lambda: pagina_diagramas(consulta.get("i", ""), consulta),
             "/corrida/contrato": lambda: vista_contrato(consulta.get("i", ""), consulta.get("f", "")),
             "/log": lambda: vista_log(consulta.get("f", "")),
             "/ajustes": lambda: vista_ajustes(mensaje, es_error),
@@ -1315,7 +1427,8 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         acciones = {"/programas/guardar": (guardar_programa, "/"), "/programas/accion": (accion_programa, "/"),
                     "/ajustes": (guardar_ajustes, "/ajustes"), "/unico/nuevo": (nuevo_unico, "/unico"),
-                    "/unico/escanear": (elegir_carriles, "/unico"), "/unico/cancelar": (cancelar_unico, "/unico")}
+                    "/unico/escanear": (elegir_carriles, "/unico"), "/unico/cancelar": (cancelar_unico, "/unico"),
+                    "/repos/preparar": (preparar_repo, "/repos"), "/repos/borrar": (borrar_repo, "/repos")}
         ruta = urlsplit(self.path).path
         if ruta not in acciones:
             self.html(pagina("No existe", cabecera("Esa acción no existe")), HTTPStatus.NOT_FOUND)
