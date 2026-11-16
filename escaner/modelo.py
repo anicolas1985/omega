@@ -144,6 +144,23 @@ class ResultadoCarril:
         return self.estado in ("ok", "omitido")
 
 
+ESTADO_EN_PALABRAS = {"fallo": "falló", "timeout": "se pasó del tiempo", "parcial": "quedó a medias"}
+
+
+def motivo_incompleta(carriles: "list[ResultadoCarril] | list[dict]") -> str:
+    """Por qué la cobertura quedó incompleta: qué carril falló y con qué motivo. Vacío si está completa."""
+    partes = []
+    for c in carriles:
+        estado = c.get("estado", "") if isinstance(c, dict) else c.estado
+        if estado in ("ok", "omitido"):
+            continue
+        nombre = c.get("nombre", "") if isinstance(c, dict) else c.nombre
+        motivo = (c.get("motivo", "") if isinstance(c, dict) else c.motivo) or ""
+        palabras = ESTADO_EN_PALABRAS.get(estado, estado)
+        partes.append(f"{nombre} {palabras}" + (f" ({motivo})" if motivo else ""))
+    return "; ".join(partes)
+
+
 def resultado_desde_dict(datos: dict) -> ResultadoCarril:
     return ResultadoCarril(
         nombre=str(datos["nombre"]),

@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from .consolidado import FilaProducto, contar_niveles
 from .html_comun import (CABECERAS_HALLAZGO, JS_FILTRO, Html, atributos_hallazgo, avisos, buscador, e, fila_hallazgo,
                          insignia, pagina, selector, tabla, tarjetas)
-from .modelo import ETIQUETA_SEVERIDAD, ETIQUETA_TIPO, PRIORIDADES, SEVERIDADES, Hallazgo, ResultadoCarril
+from .modelo import (ETIQUETA_SEVERIDAD, ETIQUETA_TIPO, PRIORIDADES, SEVERIDADES, Hallazgo, ResultadoCarril,
+                     motivo_incompleta)
 from .priorizacion import (NIVELES, REGLAS_NIVEL, REGLAS_PRIORIDAD, contar_por_prioridad, contar_tipo_por_columna,
                            explicar_nivel, nivel_riesgo)
 
@@ -91,7 +92,8 @@ def render_informe_repo(datos: DatosInforme) -> str:
     incompleta = any(not c.completo for c in datos.carriles)
     avisos_todos = list(datos.avisos)
     if incompleta:
-        avisos_todos.insert(0, "Cobertura incompleta: algún carril falló o quedó parcial. Que algo no aparezca no significa que no exista.")
+        avisos_todos.insert(0, f"Cobertura incompleta: {motivo_incompleta(datos.carriles)}. "
+                               f"Que algo no aparezca no significa que no exista; el detalle está en Cobertura.")
 
     primeros = [h for h in hallazgos if h.prioridad in ("P0", "P1", "P2")][:PRIMEROS_A_ATENDER]
     boton = '<p class="solo-pantalla"><a class="boton" href="diagramas.html">Ver diagramas</a></p>' if datos.tiene_diagramas else ""
@@ -154,7 +156,8 @@ def render_consolidado(filas: list[FilaProducto], fecha: str, version: str, avis
         f'<div class="meta">{len(filas)} producto(s) · generado {e(fecha)} UTC · escáner {e(version)}</div>',
         '<p class="solo-pantalla"><button onclick="window.print()">Imprimir resumen / guardar PDF</button> '
         "<button onclick=\"descargarCsv('tabla-productos','resumen_por_producto.csv')\">Descargar resumen por producto (CSV)</button></p>",
-        avisos(([f"Cobertura incompleta en: {', '.join(incompletos)}. El nivel puede estar subestimado."] if incompletos else [])
+        avisos(([f"Cobertura incompleta en: {', '.join(incompletos)}. El nivel puede estar subestimado; "
+                 f"el motivo está en el informe de cada repo."] if incompletos else [])
                + avisos_extra),
         "<h2>Resumen ejecutivo</h2>",
         tarjetas((n, niveles[n], f"borde-{'P0' if n == 'Crítico' else 'P1' if n == 'Alto' else 'P2' if n == 'Medio' else 'P4'}")
