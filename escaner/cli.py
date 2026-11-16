@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .carriles import interpretar_grupos
+from .carriles import FRAMEWORKS_CHECKOV, interpretar_grupos
 from .config import ConfigEscaneo, instalacion_actual
 from .errores import ErrorConfiguracion, ErrorEscaner
 from .modelo import PRIORIDADES
@@ -59,7 +59,11 @@ def parser_escaneo() -> argparse.ArgumentParser:
     p.add_argument("--no-zip", action="store_true")
     p.add_argument("--keep-copy", action="store_true")
     p.add_argument("--carriles", default="todos",
-                   help="grupos a correr, separados por coma: sbom, sca, sast, datos, flujo, iac, secretos (por defecto, todos)")
+                   help="grupos a correr, separados por coma: sbom, cbom, sca, sast, datos, flujo, iac, secretos "
+                        "(por defecto, todos)")
+    p.add_argument("--marcos", default="todos",
+                   help="marcos de Checkov para IaC, separados por coma (por defecto, todos los que apliquen): "
+                        + ", ".join(FRAMEWORKS_CHECKOV))
     p.add_argument("--version", action="version", version=__version__)
     return p
 
@@ -74,8 +78,19 @@ def config_desde_args(args: argparse.Namespace) -> ConfigEscaneo:
         resolver_lock=not args.no_resolver_lock, actualizar_bases=args.actualizar_bases, sin_kev=args.sin_kev,
         dd_severidad_por_prioridad=args.dd_severidad_por_prioridad, generar_informe=not args.no_informe,
         generar_diagramas=not args.no_diagramas, generar_zip=not args.no_zip, conservar_copia=args.keep_copy,
-        grupos=_grupos(args.carriles),
+        grupos=_grupos(args.carriles), marcos=_marcos(args.marcos),
     )
+
+
+def _marcos(texto: str) -> frozenset[str]:
+    elegidos = {m.strip().lower() for m in texto.split(",") if m.strip()}
+    if not elegidos or elegidos == {"todos"}:
+        return frozenset(FRAMEWORKS_CHECKOV)
+    desconocidos = elegidos - set(FRAMEWORKS_CHECKOV)
+    if desconocidos:
+        raise ErrorConfiguracion(f"marco(s) de Checkov desconocido(s): {', '.join(sorted(desconocidos))} "
+                                 f"(válidos: {', '.join(FRAMEWORKS_CHECKOV)})")
+    return frozenset(elegidos)
 
 
 def _grupos(texto: str) -> frozenset[str]:

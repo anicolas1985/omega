@@ -229,3 +229,31 @@ class Inteligencia(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CarrilesRedTest(unittest.TestCase):
+    """Trivy y OSV no deben depender de Maven Central ni de deps.dev durante el escaneo."""
+
+    def _ctx(self, timeout=1800):
+        from escaner.carriles import Contexto
+        return Contexto(repo=Path("/r"), salidas=Path("/s"), reglas_datos=Path("/d"), timeout=timeout, actualizar_bases=False)
+
+    def test_trivy_sin_consultas_a_registros(self):
+        from escaner.carriles import _trivy_fs, carril_trivy_sca
+        self.assertIn("--offline-scan", _trivy_fs(self._ctx()).argv)
+        self.assertIn("--offline-scan", carril_trivy_sca(self._ctx(), Path("/s/sbom.json")).argv)
+
+    def test_osv_resuelve_transitivas_pero_con_tope(self):
+        from escaner.carriles import TIMEOUT_OSV, _osv
+        c = _osv(self._ctx())
+        self.assertNotIn("--no-resolve", c.argv, "las transitivas de Maven solo las ve OSV")
+        self.assertEqual(c.timeout, TIMEOUT_OSV)
+        self.assertEqual(_osv(self._ctx(timeout=120)).timeout, 120)
+
+
+class RutaRelativaTest(unittest.TestCase):
+    def test_ruta_absoluta_sin_barra_de_checkov(self):
+        raiz = "/datos/trabajo/omega-abc/repo"
+        self.assertEqual(ruta_relativa("datos/trabajo/omega-abc/repo/k8s/x.yml", raiz), "k8s/x.yml")
+        self.assertEqual(ruta_relativa("/datos/trabajo/omega-abc/repo/k8s/x.yml", raiz), "k8s/x.yml")
+        self.assertEqual(ruta_relativa("k8s/x.yml", raiz), "k8s/x.yml")

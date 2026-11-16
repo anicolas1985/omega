@@ -11,8 +11,8 @@ bin_dir = Path(sys.argv[0]).parent
 print(f"uid={os.getuid()} token={'GH_TOKEN' in os.environ}", file=sys.stderr)
 
 
-def valor(flag):
-    return args[args.index(flag) + 1]
+def valor(flag, por_defecto=None):
+    return args[args.index(flag) + 1] if flag in args else por_defecto
 
 
 def escribir(ruta, datos):
@@ -33,7 +33,7 @@ def resultado(regla, archivo, linea, nivel, mensaje):
 repo = args[-1] if args else ""
 
 if nombre == "cdxgen":
-    unificado = "--include-crypto" in args and "-t" not in args
+    unificado = valor("-o", "").endswith("bom_unificado.cdx.json")
     if unificado and (bin_dir / "falla_unificado").exists():
         sys.exit(1)
     componentes = [

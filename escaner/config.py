@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .carriles import FRAMEWORKS_CHECKOV
+
 import os
 import pwd
 import re
@@ -96,7 +98,8 @@ class ConfigEscaneo:
     generar_diagramas: bool = True
     generar_zip: bool = True
     conservar_copia: bool = False
-    grupos: frozenset[str] = frozenset({"sbom", "sca", "sast", "datos", "flujo", "iac", "secretos"})
+    grupos: frozenset[str] = frozenset({"sbom", "cbom", "sca", "sast", "datos", "flujo", "iac", "secretos"})
+    marcos: frozenset[str] = frozenset(FRAMEWORKS_CHECKOV)  # marcos de Checkov elegidos (IaC)
 
 
 def validar_config(cfg: ConfigEscaneo) -> None:
@@ -106,6 +109,9 @@ def validar_config(cfg: ConfigEscaneo) -> None:
         raise ErrorConfiguracion("indicá exactamente una de --out-base o --out")
     if not cfg.grupos:
         raise ErrorConfiguracion("elegí al menos un grupo de escaneo")
+    desconocidos = cfg.marcos - set(FRAMEWORKS_CHECKOV)
+    if desconocidos:
+        raise ErrorConfiguracion(f"marco(s) de Checkov desconocido(s): {', '.join(sorted(desconocidos))}")
     if not NOMBRE_SEGURO.match(cfg.repo_name):
         raise ErrorConfiguracion(
             f"nombre de repo inválido: {cfg.repo_name!r} (letras, números, punto, guion y guion bajo; hasta 100)"

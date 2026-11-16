@@ -17,13 +17,16 @@ PAQUETE_POR_LENGUAJE = {
 }
 LENGUAJES_BEARER = frozenset({"java", "javascript", "typescript", "ruby", "php", "golang", "python"})
 LENGUAJES_CBOM = frozenset({"java", "python"})
-FRAMEWORKS_CHECKOV = ("terraform", "kubernetes", "helm", "dockerfile", "github_actions", "gitlab_ci", "openapi", "secrets")
+FRAMEWORKS_CHECKOV = ("terraform", "cloudformation", "kubernetes", "helm", "dockerfile", "github_actions", "gitlab_ci",
+                      "bitbucket_pipelines", "circleci_pipelines", "azure_pipelines", "serverless", "ansible", "arm",
+                      "bicep", "openapi", "secrets")
 
 # Grupos que se pueden elegir en un escaneo (por defecto, todos). Cada uno prende uno o más carriles:
 #   sbom: cdxgen · sca: trivy-sca (sobre el SBOM), grype, osv · sast: semgrep · datos: semgrep-datos
 #   flujo: bearer y bearer-dataflow · iac: checkov y trivy-fs (misconfig) · secretos: trivy-fs (secret)
 GRUPOS = {
-    "sbom": "Inventario de componentes (SBOM y CBOM)",
+    "sbom": "Inventario de componentes (SBOM)",
+    "cbom": "Inventario de criptografía (CBOM)",
     "sca": "Dependencias vulnerables (SCA)",
     "sast": "Código inseguro (SAST)",
     "datos": "Datos sensibles en el código",
@@ -34,6 +37,12 @@ GRUPOS = {
 TODOS_LOS_GRUPOS = frozenset(GRUPOS)
 TECNOLOGIAS_IAC = frozenset({"docker", "compose", "helm", "terraform", "kubernetes", "ci"})
 NO_ELEGIDO = "no se eligió en este escaneo"
+SIN_IAC = "el repo no tiene archivos de infraestructura que Checkov sepa revisar"
+
+
+def marcos_viables(det: Deteccion) -> tuple[str, ...]:
+    """Los marcos de Checkov que tienen algo que revisar en este repo (sin contar secretos)."""
+    return tuple(m for m in FRAMEWORKS_CHECKOV if m != "secrets" and m in set(det.marcos_iac))
 
 
 def interpretar_grupos(texto: str) -> frozenset[str]:
@@ -53,8 +62,10 @@ def grupos_sugeridos(det: Deteccion) -> frozenset[str]:
     sugeridos = {"sbom", "sca", "sast", "datos", "secretos"}
     if LENGUAJES_BEARER & set(det.lenguajes):
         sugeridos.add("flujo")
-    if TECNOLOGIAS_IAC & set(det.tecnologias):
+    if marcos_viables(det) or TECNOLOGIAS_IAC & set(det.tecnologias):
         sugeridos.add("iac")
+    if LENGUAJES_CBOM & set(det.lenguajes):
+        sugeridos.add("cbom")
     return frozenset(sugeridos)
 
 # Salida final de cada carril dentro de la carpeta del escaneo; procesamiento.py las lee por este nombre.
@@ -109,6 +120,7 @@ class Contexto:
     timeout: int
     actualizar_bases: bool
     grupos: frozenset[str] = TODOS_LOS_GRUPOS
+    marcos: frozenset[str] = frozenset(FRAMEWORKS_CHECKOV)  # marcos de Checkov elegidos
 
 
 def paquetes_semgrep(det: Deteccion) -> tuple[str, ...]:
@@ -128,19 +140,27 @@ def _cdxgen(ctx: Contexto, nombre: str, extra: tuple[str, ...]) -> Carril:
 
 
 def carril_cdxgen_unificado(ctx: Contexto) -> Carril:
-    return _cdxgen(ctx, "cdxgen", ("--include-crypto",))
+    # --include-crypto suma el inventario de criptografía (CBOM); sin él cdxgen tarda bastante menos.
+    return _cdxgen(ctx, "cdxgen", ("--include-crypto",) if "cbom" in ctx.grupos else ())
 
 
 def carriles_cdxgen_separados(ctx: Contexto, det: Deteccion) -> list[Carril]:
     carriles = [_cdxgen(ctx, "cdxgen-sbom", ())]
-    if LENGUAJES_CBOM & set(det.lenguajes):
+    if "cbom" in ctx.grupos:
         tipos = tuple(arg for l in sorted(LENGUAJES_CBOM & set(det.lenguajes)) for arg in ("-t", l))
         carriles.append(_cdxgen(ctx, "cdxgen-cbom", ("--include-crypto", *tipos)))
     return carriles
 
 
+# OSV consulta servicios externos y en repos grandes puede colgarse; no debe frenar el escaneo entero.
+TIMEOUT_OSV = 600
+
+
 def _sin_actualizar_trivy(ctx: Contexto) -> tuple[str, ...]:
-    return () if ctx.actualizar_bases else ("--skip-db-update", "--skip-java-db-update")
+    # --offline-scan: Trivy no consulta Maven Central para completar dependencias de pom.xml
+    # (con muchos repos devuelve 429 y el carril falla). Las versiones ya salen del SBOM y los manifiestos.
+    base = () if ctx.actualizar_bases else ("--skip-db-update", "--skip-java-db-update")
+    return (*base, "--offline-scan")
 
 
 def carril_trivy_sca(ctx: Contexto, sbom: Path) -> Carril:
@@ -166,13 +186,18 @@ def _grype(ctx: Contexto) -> Carril:
 
 def _osv(ctx: Contexto) -> Carril:
     # 1 = encontró vulnerabilidades; 128 = no hay manifiestos que analizar. Ninguno es un fallo.
+    # Resuelve dependencias transitivas contra deps.dev (pom.xml, requirements.txt): es la única vista de las
+    # transitivas de Maven, porque cdxgen arma el SBOM sin instalar dependencias. Puede tardar o cortarse, así que
+    # lleva un tope propio: si se pasa, el carril queda incompleto con su motivo, nunca en silencio.
     argv = ("osv-scanner", "scan", "source", "-r", "--format", "json", str(ctx.repo))
-    return Carril("osv", argv, _salida(ctx, "osv"), ctx.timeout, codigos_ok=frozenset({0, 1, 128}), stdout_a_salida=True)
+    return Carril("osv", argv, _salida(ctx, "osv"), min(ctx.timeout, TIMEOUT_OSV), codigos_ok=frozenset({0, 1, 128}), stdout_a_salida=True)
 
 
-def _checkov(ctx: Contexto) -> Carril:
+def _checkov(ctx: Contexto, det: Deteccion) -> Carril:
     carpeta = ctx.salidas / "checkov"
-    marcos = FRAMEWORKS_CHECKOV if "secretos" in ctx.grupos else tuple(f for f in FRAMEWORKS_CHECKOV if f != "secrets")
+    marcos = tuple(m for m in marcos_viables(det) if m in ctx.marcos)
+    if "secretos" in ctx.grupos:
+        marcos += ("secrets",)
     argv = ("checkov", "-d", str(ctx.repo), "-o", "sarif", "--output-file-path", str(carpeta), "--soft-fail",
             "--quiet", "--compact", "--skip-download", "--framework", *marcos)
     return Carril("checkov", argv, carpeta / "results_sarif.sarif", ctx.timeout)
@@ -206,7 +231,7 @@ def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[Result
         no_corren.extend(ResultadoCarril(n, "omitido", motivo=NO_ELEGIDO) for n in nombres)
 
     # El SCA de Trivy trabaja sobre el SBOM: si se pide SCA, cdxgen corre aunque no se haya pedido el SBOM.
-    if g & {"sbom", "sca"}:
+    if g & {"sbom", "sca", "cbom"}:
         carriles.append(carril_cdxgen_unificado(ctx))
     else:
         no_elegido("cdxgen")
@@ -218,10 +243,13 @@ def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[Result
         carriles.append(_trivy_fs(ctx))
     else:
         no_elegido("trivy-fs")
-    if "iac" in g:
-        carriles.append(_checkov(ctx))
-    else:
+    if "iac" not in g:
         no_elegido("checkov")
+    elif marcos_viables(det) and ctx.marcos & set(marcos_viables(det)):
+        carriles.append(_checkov(ctx, det))
+    else:
+        motivo = SIN_IAC if not marcos_viables(det) else "no se eligió ningún marco de los que aplican"
+        no_corren.append(ResultadoCarril("checkov", "omitido", motivo=motivo))
     if "sast" in g:
         carriles.append(_semgrep(ctx, "semgrep", paquetes_semgrep(det)))
     else:

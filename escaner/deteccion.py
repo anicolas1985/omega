@@ -22,8 +22,36 @@ LIMITE_CABECERAS = 3000
 BYTES_CABECERA = 4096
 
 _OPENAPI = re.compile(r"""^\s*["']?(openapi|swagger)["']?\s*:""", re.MULTILINE)
+_CFN = re.compile(r"AWSTemplateFormatVersion|^\s*[\"']?Resources[\"']?\s*:\s*$", re.MULTILINE)
+_ARM = re.compile(r"schema\.management\.azure\.com/.*deploymentTemplate")
 _K8S_API = re.compile(r"^apiVersion\s*:", re.MULTILINE)
 _K8S_KIND = re.compile(r"^kind\s*:", re.MULTILINE)
+
+
+# Marcos de Checkov y cómo se reconoce cada uno por el nombre del archivo. Lo que se reconoce por el
+# contenido (kubernetes, cloudformation, arm, openapi) se resuelve aparte, con las cabeceras.
+MARCO_POR_NOMBRE = (
+    ("terraform", lambda r: r.suffix in (".tf", ".tfvars")),
+    ("bicep", lambda r: r.suffix == ".bicep"),
+    ("helm", lambda r: r.name == "Chart.yaml"),
+    ("dockerfile", lambda r: r.name == "Dockerfile" or r.name.startswith("Dockerfile.") or r.suffix == ".dockerfile"),
+    ("github_actions", lambda r: ".github" in r.parts and "workflows" in r.parts and r.suffix in (".yml", ".yaml")),
+    ("gitlab_ci", lambda r: r.name == ".gitlab-ci.yml"),
+    ("bitbucket_pipelines", lambda r: r.name == "bitbucket-pipelines.yml"),
+    ("circleci_pipelines", lambda r: ".circleci" in r.parts and r.name.startswith("config.")),
+    ("azure_pipelines", lambda r: r.name.startswith("azure-pipelines") and r.suffix in (".yml", ".yaml")),
+    ("serverless", lambda r: r.name.startswith("serverless.") and r.suffix in (".yml", ".yaml")),
+    ("ansible", lambda r: r.name in ("ansible.cfg", "playbook.yml", "site.yml") or "roles" in r.parts and r.name == "main.yml"),
+)
+# Qué revisa cada marco, para explicarlo en la web.
+QUE_REVISA = {
+    "terraform": "Terraform (.tf)", "bicep": "Bicep (.bicep)", "helm": "Charts de Helm",
+    "dockerfile": "Dockerfile", "github_actions": "Workflows de GitHub Actions", "gitlab_ci": "Pipelines de GitLab CI",
+    "bitbucket_pipelines": "Pipelines de Bitbucket", "circleci_pipelines": "Pipelines de CircleCI",
+    "azure_pipelines": "Pipelines de Azure DevOps", "serverless": "Serverless Framework", "ansible": "Playbooks de Ansible",
+    "kubernetes": "Manifiestos de Kubernetes", "cloudformation": "Plantillas de CloudFormation",
+    "arm": "Plantillas ARM de Azure", "openapi": "Especificaciones OpenAPI", "secrets": "Secretos en cualquier archivo",
+}
 
 
 @dataclass(frozen=True)
@@ -35,6 +63,7 @@ class Deteccion:
     movil: bool
     archivos: int
     truncado: bool
+    marcos_iac: tuple[str, ...] = ()
 
 
 def listar_archivos(raiz: Path, limite: int = LIMITE_ARCHIVOS) -> tuple[list[str], bool]:
@@ -100,8 +129,11 @@ def detectar(rutas: list[str], cabeceras: dict[str, str], truncado: bool = False
     dirs_package: set[str] = set()
     dirs_lock: set[str] = set()
 
+    marcos: set[str] = set()
+
     for texto in rutas:
         ruta = PurePosixPath(texto)
+        marcos |= {m for m, aplica in MARCO_POR_NOMBRE if aplica(ruta)}
         lenguaje = EXT_LENGUAJE.get(ruta.suffix.lower())
         if lenguaje:
             conteo[lenguaje] += 1
@@ -115,10 +147,16 @@ def detectar(rutas: list[str], cabeceras: dict[str, str], truncado: bool = False
     for relativa, cabecera in cabeceras.items():
         if _OPENAPI.search(cabecera):
             openapi.append(relativa)
+        elif _ARM.search(cabecera):
+            marcos.add("arm")
+        elif _CFN.search(cabecera):
+            marcos.add("cloudformation")
         elif _K8S_API.search(cabecera) and _K8S_KIND.search(cabecera):
             tecnologias.add("kubernetes")
+            marcos.add("kubernetes")
     if openapi:
         tecnologias.add("openapi")
+        marcos.add("openapi")
 
     return Deteccion(
         lenguajes=tuple(l for l, _ in conteo.most_common()),
@@ -128,6 +166,7 @@ def detectar(rutas: list[str], cabeceras: dict[str, str], truncado: bool = False
         movil=bool({"android", "ios"} & tecnologias),
         archivos=len(rutas),
         truncado=truncado,
+        marcos_iac=tuple(sorted(marcos)),
     )
 
 
@@ -150,4 +189,5 @@ def deteccion_desde_dict(datos: dict) -> Deteccion:
         movil=bool(datos.get("movil", False)),
         archivos=int(datos.get("archivos", 0)),
         truncado=bool(datos.get("truncado", False)),
+        marcos_iac=tuple(datos.get("marcos_iac", ())),
     )

@@ -155,9 +155,20 @@ class FinAFin(unittest.TestCase):
         carriles = {c["nombre"]: c for c in json.loads((destino / "resumen.json").read_text())["carriles"]}
         self.assertEqual(carriles["cdxgen"]["estado"], "omitido")
         self.assertEqual(carriles["cdxgen-sbom"]["estado"], "ok")
-        self.assertNotIn("cdxgen-cbom", carriles, "sin Java ni Python no corre la CBOM separada")
+        self.assertEqual(carriles["cdxgen-cbom"]["nombre"], "cdxgen-cbom", "se pidió la CBOM: el respaldo la corre aparte")
         self.assertEqual(carriles["trivy-sca"]["estado"], "ok")
         self.assertFalse(resumen.incompleta)
+
+    def test_sin_cbom_elegida_no_se_pide_criptografia(self):
+        from escaner.carriles import Contexto, carril_cdxgen_unificado, carriles_cdxgen_separados
+        from escaner.deteccion import Deteccion
+        det = Deteccion((), (), (), (), False, 0, False)
+        base = dict(repo=Path("/r"), salidas=Path("/s"), reglas_datos=Path("/d"), timeout=60, actualizar_bases=False)
+        con = Contexto(**base, grupos=frozenset({"sbom", "cbom"}))
+        sin = Contexto(**base, grupos=frozenset({"sbom"}))
+        self.assertIn("--include-crypto", carril_cdxgen_unificado(con).argv)
+        self.assertNotIn("--include-crypto", carril_cdxgen_unificado(sin).argv)
+        self.assertEqual([c.nombre for c in carriles_cdxgen_separados(sin, det)], ["cdxgen-sbom"])
 
     def test_carril_roto_marca_cobertura_incompleta(self):
         (self.inst.bin / "grype").unlink()
