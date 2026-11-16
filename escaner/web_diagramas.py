@@ -546,6 +546,7 @@ def pagina_diagramas(relativo: str, consulta: dict) -> str:
     secciones = ('<nav class="secciones" aria-label="En este escaneo">'
                  f'<a href="/corrida?i={rel}">Resumen</a><a class="activo" href="{e(enlace(relativo))}">Diagramas</a>'
                  f'<a href="/corrida/datos?i={rel}">Datos sensibles</a><a href="/corrida/cripto?i={rel}">Criptografía</a>'
+                 f'<a href="/corrida/practicas?i={rel}">Buenas prácticas</a>'
                  f'<a href="/corrida/contrato?i={rel}">Contrato OpenAPI</a></nav>')
     meta = resumen["meta"]
     bajada = " · ".join(x for x in [f'commit <span class="mono">{e(str(meta.get("commit", ""))[:7])}</span>' if meta.get("commit") else "",

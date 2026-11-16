@@ -27,6 +27,7 @@ DESCRIPCION = {
     "semgrep-datos": ("Semgrep", "Datos sensibles"),
     "bearer": ("Bearer", "Privacidad del código"),
     "bearer-dataflow": ("Bearer", "Flujo de datos"),
+    "scorecard": ("Scorecard", "Buenas prácticas del repo"),
 }
 ETAPAS = {"preparando": "Preparando el repo", "herramientas": "Corriendo las herramientas",
           "procesando": "Uniendo y priorizando los hallazgos", "terminado": "Terminado"}

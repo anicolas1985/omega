@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from .web_diagramas import ESTILO_DG, pagina_diagramas
 from . import __version__
 from . import programacion as prog
-from . import borrado, cripto
+from . import borrado, cripto, practicas
 from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
@@ -83,8 +83,10 @@ DESCRIPCION_GRUPO = {
     "sbom": ("cdxgen", "Lista de componentes del proyecto. Base del diagrama de dependencias y del SCA."),
     "cbom": ("cdxgen", "Inventario de criptografía: qué algoritmos y librerías de cifrado usa el código. "
                        "Hoy cubre sobre todo Java y Python; suma tiempo al escaneo."),
+    "practicas": ("Scorecard + Omega", "Workflows peligrosos, permisos del CI, dependencias sin fijar, binarios, "
+                                      "lockfiles, archivos .env y otras prácticas del repo. Tarda segundos."),
 }
-ORDEN_GRUPOS = ("sca", "sast", "datos", "flujo", "secretos", "iac", "sbom", "cbom")
+ORDEN_GRUPOS = ("sca", "sast", "datos", "flujo", "secretos", "iac", "practicas", "sbom", "cbom")
 
 ESTILO = """
 *{box-sizing:border-box}
@@ -1042,7 +1044,7 @@ def vista_corrida(relativo: str) -> str:
                 + boton("Borrar", f"/escaneos/borrar?i={rel}", ico="basura"))
     secciones = ('<nav class="secciones" aria-label="En este escaneo"><a href="#resumen">Resumen</a><a href="#hallazgos">Hallazgos</a>'
                  f'<a href="/corrida/diagramas?i={rel}">Diagramas</a><a href="/corrida/datos?i={rel}">Datos sensibles</a>'
-                 f'<a href="/corrida/cripto?i={rel}">Criptografía</a>'
+                 f'<a href="/corrida/cripto?i={rel}">Criptografía</a><a href="/corrida/practicas?i={rel}">Buenas prácticas</a>'
                  f'<a href="/corrida/contrato?i={rel}">Contrato OpenAPI</a>'
                  f'<a href="#herramientas">Herramientas</a>'
                  '<a href="#descargas">Descargas</a></nav>')
@@ -1206,6 +1208,67 @@ def fecha_escaneo(nombre: str) -> str:
         return datetime.strptime(nombre[:15], "%Y%m%d-%H%M%S").strftime("%d/%m/%Y %H:%M")
     except ValueError:
         return nombre
+
+
+def vista_practicas(relativo: str) -> str:
+    """Buenas prácticas del repo: Scorecard en modo local y la lista de higiene de Omega."""
+    resumen = resumen_informe(relativo)
+    if resumen is None:
+        raise prog.ErrorProgramacion("Ese escaneo no existe o todavía no terminó")
+    carpeta, meta = resumen["carpeta"], resumen["meta"]
+    scorecard = prog.leer(carpeta / "scorecard.json", None)
+    higiene_ = prog.leer(carpeta / "extra" / "higiene.json", None)
+    cabeza = cabecera("Buenas prácticas del repo", "Cómo está armado el repo y su CI, más allá de las vulnerabilidades.",
+                      "", migas_corrida(resumen, "Buenas prácticas"))
+    if scorecard is None and higiene_ is None:
+        pedida = "practicas" in meta["grupos"] if isinstance(meta.get("grupos"), list) else None
+        texto = ("En este escaneo no se pidieron las buenas prácticas. En el próximo, tildá <b>Buenas prácticas del repo</b>; "
+                 "los escaneos programados las revisan siempre." if pedida is False else
+                 "Este escaneo es anterior a 1.4.0, que es cuando se sumó esta revisión. Volvé a escanear el repo para verla."
+                 if pedida is None else "La revisión no dejó resultados: mirá el detalle de la herramienta Scorecard.")
+        return pagina("Buenas prácticas", cabeza + f'<div class="tarjeta info"><p>{texto}</p></div>', "Historial")
+    datos = practicas.resumir(scorecard, higiene_)
+    sello_ = {"ok": ("Cumple", "e-ok"), "mal": ("No cumple", "e-P1"), "aviso": ("A medias", "e-P2"), "na": ("No aplica", "")}
+
+    def problemas(lista: list[dict], mas: int) -> str:
+        if not lista:
+            return ""
+        filas = "".join(f'<li>{e(p["texto"])}' + (f' <code>{e(p["archivo"])}{":" + str(p["linea"]) if p["linea"] else ""}</code>'
+                                                    if p["archivo"] else "") + '</li>' for p in lista)
+        return f'<ul class="cves">{filas}</ul>' + (f'<p class="nota">y {mas} más</p>' if mas else "")
+
+    filas_sc = []
+    for c in datos["scorecard"]:
+        texto, clase = sello_[c["estado"]]
+        detalle = (f'<details><summary class="nota">{len(c["problemas"]) + c["mas"]} caso(s)</summary>'
+                   f'{problemas(c["problemas"], c["mas"])}</details>') if c["problemas"] else (
+            "" if c["estado"] == "ok" else f'<span class="sub">{e(c["motivo"])}</span>')
+        arreglo = f'<div class="nota">Cómo arreglarlo: {e(c["arreglo"])}</div>' if c["estado"] in ("mal", "aviso") else ""
+        filas_sc.append(fila(f'<strong>{e(c["control"])}</strong><div class="nota">{e(c["que"])}</div>{arreglo}',
+                             etiqueta(texto, clase) + (f'<div class="sub">{c["puntaje"]}/10</div>' if c["puntaje"] >= 0 else ""),
+                             detalle))
+    filas_hg = []
+    for c in datos["higiene"]:
+        texto, clase = sello_[c["estado"]]
+        evidencia = ("<ul class=\"cves\">" + "".join(f"<li><code>{e(x)}</code></li>" for x in c["evidencia"]) + "</ul>"
+                     + (f'<p class="nota">y {c["mas"]} más</p>' if c["mas"] else "")) if c["evidencia"] else ""
+        arreglo = f'<div class="nota">Cómo arreglarlo: {e(c["arreglo"])}</div>' if c["estado"] in ("mal", "aviso") else ""
+        filas_hg.append(fila(f'<strong>{e(c["control"])}</strong><div class="nota">{e(c["que"])}</div>{arreglo}',
+                             etiqueta(texto, clase), evidencia or f'<span class="sub">{e(c["detalle"])}</span>'))
+    metricas = ('<div class="grilla angosta">'
+                + metrica("Controles que cumple", f'{datos["cumple"]} de {datos["evaluados"]}')
+                + metrica("No cumple", str(datos["problemas"]), "los más importantes están primero")
+                + metrica("Revisado con", "Scorecard + Omega", "sin red ni token, sobre el código") + '</div>')
+    sc = ('<div class="tarjeta"><div class="titulo-tarjeta"><h2>OpenSSF Scorecard</h2><span class="nota">modo local</span></div>'
+          + (tabla(["Control", "Resultado", "Dónde"], filas_sc, "") if datos["hay_scorecard"] else
+             '<p class="nota">Scorecard no dejó resultados en este escaneo: mirá su detalle en la página del escaneo.</p>')
+          + '</div>')
+    hg = ('<div class="tarjeta"><div class="titulo-tarjeta"><h2>Higiene del repo</h2><span class="nota">revisión de Omega</span></div>'
+          + tabla(["Control", "Resultado", "Dónde"], filas_hg, "No se revisó en este escaneo.") + '</div>')
+    fuera = ('<div class="tarjeta info"><h2>Lo que no se puede ver desde el código</h2><p>'
+             + e((lambda t: t[:1].upper() + t[1:])(", ".join(datos["no_locales"])))
+             + '. Eso se configura en GitHub o GitLab y se revisa ahí, no en los archivos del repo.</p></div>')
+    return pagina("Buenas prácticas", cabeza + metricas + sc + hg + fuera, "Historial")
 
 
 def vista_cripto(relativo: str) -> str:
@@ -1508,6 +1571,7 @@ class Manejador(BaseHTTPRequestHandler):
             "/corrida": lambda: vista_corrida(consulta.get("i", "")),
             "/corrida/datos": lambda: vista_datos(consulta.get("i", "")),
             "/corrida/cripto": lambda: vista_cripto(consulta.get("i", "")),
+            "/corrida/practicas": lambda: vista_practicas(consulta.get("i", "")),
             "/escaneos/borrar": lambda: vista_borrar_escaneos(consulta),
             "/corrida/diagramas": lambda: pagina_diagramas(consulta.get("i", ""), consulta),
             "/corrida/contrato": lambda: vista_contrato(consulta.get("i", ""), consulta.get("f", "")),

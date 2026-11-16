@@ -22,6 +22,7 @@ from .deteccion import Deteccion, deteccion_a_dict, detectar_repo
 from .ejecucion import EntornoHerramientas, crear_entorno, ejecutar_carril, ejecutar_en_paralelo
 from .endpoints import endpoint_a_dict, extraer_endpoints
 from .estructura import leer_estructura
+from .practicas import higiene
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
 from .modelo import ResultadoCarril
 from .normalizar import rutas_relativas_bom, separar_sbom_cbom
@@ -190,6 +191,8 @@ def _ejecutar_herramientas(cfg: ConfigEscaneo, inst: Instalacion, identidad: Ide
         endpoints = extraer_endpoints(trabajo.repo, rutas, det.openapi)
         escribir_json(destino / "extra" / "endpoints.json", [endpoint_a_dict(e) for e in endpoints])
         escribir_json(destino / "extra" / "estructura.json", leer_estructura(trabajo.repo, rutas, endpoints))
+        if "practicas" in cfg.grupos:
+            escribir_json(destino / "extra" / "higiene.json", higiene(trabajo.repo, rutas, det))
         bases = consultar_bases(entorno)
 
         ctx = Contexto(trabajo.repo, trabajo.salidas, inst.reglas_datos, cfg.timeout, cfg.actualizar_bases,

@@ -18,6 +18,7 @@ COMANDOS = {
     "grype": ["grype", "version"],
     "osv-scanner": ["osv-scanner", "--version"],
     "bearer": ["bearer", "version"],
+    "scorecard": ["scorecard", "version"],
     "cdxgen": ["cdxgen", "--version"],
     "checkov": ["checkov", "--version"],
     "semgrep": ["semgrep", "--version"],

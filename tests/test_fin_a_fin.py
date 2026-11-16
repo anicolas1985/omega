@@ -14,7 +14,7 @@ from escaner.inteligencia import Inteligencia
 from escaner.pipeline import escanear_repo
 from escaner.procesamiento import generar_consolidado
 
-HERRAMIENTAS = ("cdxgen", "trivy", "grype", "osv-scanner", "checkov", "semgrep", "bearer", "npm")
+HERRAMIENTAS = ("cdxgen", "trivy", "grype", "osv-scanner", "checkov", "semgrep", "bearer", "scorecard", "npm")
 FALSA = Path(__file__).with_name("herramienta_falsa.py")
 INTEL = Inteligencia(frozenset({"CVE-2021-23337"}), {"CVE-2024-99999": 0.5}, "en vivo", "en vivo", ())
 USUARIO_PRUEBA = "secops-prueba"

@@ -33,6 +33,7 @@ GRUPOS = {
     "flujo": "Flujo de datos",
     "iac": "Infraestructura como código (IaC)",
     "secretos": "Secretos expuestos",
+    "practicas": "Buenas prácticas del repo",
 }
 TODOS_LOS_GRUPOS = frozenset(GRUPOS)
 TECNOLOGIAS_IAC = frozenset({"docker", "compose", "helm", "terraform", "kubernetes", "ci"})
@@ -59,7 +60,7 @@ def interpretar_grupos(texto: str) -> frozenset[str]:
 
 def grupos_sugeridos(det: Deteccion) -> frozenset[str]:
     """Lo que tiene sentido correr según lo que tiene el repo."""
-    sugeridos = {"sbom", "sca", "sast", "datos", "secretos"}
+    sugeridos = {"sbom", "sca", "sast", "datos", "secretos", "practicas"}
     if LENGUAJES_BEARER & set(det.lenguajes):
         sugeridos.add("flujo")
     if marcos_viables(det) or TECNOLOGIAS_IAC & set(det.tecnologias):
@@ -82,12 +83,19 @@ SALIDAS = {
     "semgrep-datos": "semgrep-datos.sarif",
     "bearer": "bearer.json",
     "bearer-dataflow": "bearer-dataflow.json",
+    "scorecard": "scorecard.json",
 }
 # Mayor peso = más lento: se lanza primero para que no quede solo al final.
 PESO = {
     "cdxgen": 100, "cdxgen-sbom": 95, "semgrep": 90, "bearer": 80, "bearer-dataflow": 75, "checkov": 70,
-    "cdxgen-cbom": 65, "grype": 60, "osv": 50, "trivy-fs": 40, "semgrep-datos": 30, "trivy-sca": 20,
+    "cdxgen-cbom": 65, "grype": 60, "osv": 50, "trivy-fs": 40, "semgrep-datos": 30, "trivy-sca": 20, "scorecard": 10,
 }
+# Controles de Scorecard que trabajan solo con los archivos del repo. Quedan afuera los que necesitan la API del
+# proveedor (protección de ramas, revisión de código, firmas...) y dos que en modo local engañan: Fuzzing consulta
+# a internet y hace fallar todo el comando, y Vulnerabilities, sin red, dice "0 vulnerabilidades" sin haber
+# consultado nada (las vulnerabilidades ya las cubre el SCA).
+CONTROLES_SCORECARD = ("Binary-Artifacts", "Dangerous-Workflow", "Dependency-Update-Tool", "License", "Packaging",
+                       "Pinned-Dependencies", "SAST", "Security-Policy", "Token-Permissions")
 
 
 @dataclass(frozen=True)
@@ -195,6 +203,13 @@ def _osv(ctx: Contexto) -> Carril:
     return Carril("osv", argv, _salida(ctx, "osv"), min(ctx.timeout, TIMEOUT_OSV), codigos_ok=frozenset({0, 1, 128}), stdout_a_salida=True)
 
 
+def _scorecard(ctx: Contexto) -> Carril:
+    # --local: revisa la copia del repo, sin token ni red. Termina en 0 aunque un control no se cumpla.
+    argv = ("scorecard", "--local", str(ctx.repo), "--checks", ",".join(CONTROLES_SCORECARD), "--format", "json",
+            "--show-details")
+    return Carril("scorecard", argv, _salida(ctx, "scorecard"), ctx.timeout, stdout_a_salida=True)
+
+
 def _checkov(ctx: Contexto, det: Deteccion) -> Carril:
     carpeta = ctx.salidas / "checkov"
     marcos = tuple(m for m in marcos_viables(det) if m in ctx.marcos)
@@ -275,6 +290,11 @@ def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[Result
         motivo = "sin lenguajes soportados por Bearer"
         no_corren += [ResultadoCarril("bearer", "omitido", motivo=motivo),
                       ResultadoCarril("bearer-dataflow", "omitido", motivo=motivo)]
+
+    if "practicas" in g:
+        carriles.append(_scorecard(ctx))
+    else:
+        no_elegido("scorecard")
 
     return sorted(carriles, key=lambda c: c.peso, reverse=True), no_corren
 

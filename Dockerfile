@@ -6,12 +6,13 @@
 ARG PYTHON_IMAGE=python:3.12-slim-trixie
 ARG NODE_IMAGE=node:24.20.0-trixie-slim
 
-# ---------- Stage binarios: Trivy, Grype, OSV-Scanner y Bearer, verificados por sha256 ----------
+# ---------- Stage binarios: Trivy, Grype, OSV-Scanner, Bearer y Scorecard, verificados por sha256 ----------
 FROM ${PYTHON_IMAGE} AS binarios
 ARG TRIVY_VERSION
 ARG GRYPE_VERSION
 ARG OSV_SCANNER_VERSION
 ARG BEARER_VERSION
+ARG SCORECARD_VERSION
 COPY certs/ /tmp/certs/
 COPY docker/instalar_ca.sh docker/descargar_release.py /tmp/build/
 RUN sh /tmp/build/instalar_ca.sh
@@ -21,7 +22,8 @@ RUN --mount=type=secret,id=github_token,required=false \
     bajar trivy aquasecurity/trivy "v${TRIVY_VERSION}" '^trivy_[0-9.]+_Linux-64bit\.tar\.gz$'; \
     bajar grype anchore/grype "v${GRYPE_VERSION}" '^grype_[0-9.]+_linux_amd64\.tar\.gz$'; \
     bajar osv-scanner google/osv-scanner "v${OSV_SCANNER_VERSION}" '^osv-scanner_linux_amd64$'; \
-    bajar bearer Bearer/bearer "v${BEARER_VERSION}" '^bearer_[0-9.]+_linux[-_]amd64\.tar\.gz$'
+    bajar bearer Bearer/bearer "v${BEARER_VERSION}" '^bearer_[0-9.]+_linux[-_]amd64\.tar\.gz$'; \
+    bajar scorecard ossf/scorecard "v${SCORECARD_VERSION}" '^scorecard_[0-9.]+_linux_amd64\.tar\.gz$'
 
 # ---------- Stage node: Node.js, npm, cdxgen y mermaid.min.js ----------
 FROM ${NODE_IMAGE} AS node

@@ -98,6 +98,14 @@ elif nombre == "bearer" and "--report" in args:
 elif nombre == "bearer":
     escribir(valor("--output"), {"high": [{"id": "javascript_lang_logger_leak", "title": "Leakage of sensitive data in logger",
                                           "filename": "app.js", "line_number": 10, "snippet": "NO-COPIAR", "code_extract": "NO-COPIAR"}]})
+elif nombre == "scorecard":
+    # Como el real: el token no hace falta en modo local y no debe llegar a la herramienta.
+    print(json.dumps({"score": 4.5, "checks": [
+        {"name": "Dangerous-Workflow", "score": 0, "reason": "dangerous workflow patterns detected",
+         "details": ["Warn: script injection with untrusted input ' github.event.pull_request.title ': .github/workflows/x.yml:12"]},
+        {"name": "Security-Policy", "score": 10, "reason": "security policy file detected", "details": ["Info: SECURITY.md:1"]},
+        {"name": "Packaging", "score": -1, "reason": "packaging workflow not detected", "details": None}]}))
+    print(f"token={bool(os.environ.get('GITHUB_TOKEN') or os.environ.get('GITHUB_AUTH_TOKEN'))}", file=sys.stderr)
 elif nombre == "npm":
     Path("package-lock.json").write_text(json.dumps({"lockfileVersion": 3}))
 else:

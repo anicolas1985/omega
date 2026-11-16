@@ -98,7 +98,7 @@ class ConfigEscaneo:
     generar_diagramas: bool = True
     generar_zip: bool = True
     conservar_copia: bool = False
-    grupos: frozenset[str] = frozenset({"sbom", "cbom", "sca", "sast", "datos", "flujo", "iac", "secretos"})
+    grupos: frozenset[str] = frozenset({"sbom", "cbom", "sca", "sast", "datos", "flujo", "iac", "secretos", "practicas"})
     marcos: frozenset[str] = frozenset(FRAMEWORKS_CHECKOV)  # marcos de Checkov elegidos (IaC)
 
 
