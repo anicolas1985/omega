@@ -626,7 +626,12 @@ def fragmentos(raiz: Path, hallazgos: list) -> dict[str, dict]:
         texto = []
         for n in range(desde, hasta + 1):
             # Primero se tapa y después se corta: cortar antes podía dejar un valor sin su comilla de cierre, y sin tapar.
-            completo = (secreto and n == h.linea) or n in secretas.get(h.archivo, ()) or n in lineas_pii.get(h.archivo, ())
+            if n in lineas_pii.get(h.archivo, ()):
+                # No basta el enmascaramiento de secretos: email, DNI y CBU
+                # no necesariamente coinciden con sus patrones.
+                texto.append([n, "[LÍNEA CON PII OCULTA]"])
+                continue
+            completo = (secreto and n == h.linea) or n in secretas.get(h.archivo, ())
             texto.append([n, tapar(tapar_valores(lineas[n - 1], ordenados), completo)[:240]])
         salida[clave] = {"lineas": texto, "marcada": h.linea, "archivo": h.archivo}
     return salida

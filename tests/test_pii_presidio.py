@@ -50,7 +50,7 @@ class TestPII(unittest.TestCase):
         import json
         with TemporaryDirectory() as d:
             raiz = Path(d)
-            (raiz / "demo.py").write_text("correo=prueba@example.com\\nprint('ok')\\n")
+            (raiz / "demo.py").write_text("correo=prueba@example.com\nprint('ok')\n")
             pii = Hallazgo(tipo="datos", regla="PRESIDIO_EMAIL_ADDRESS",
                            titulo="Posible dato personal: EMAIL_ADDRESS",
                            severidad="info", herramientas=("presidio",),

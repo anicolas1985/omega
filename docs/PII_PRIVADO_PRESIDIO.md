@@ -19,7 +19,7 @@ Se aplican límites de bytes por archivo, volumen total y resultados. Si se omit
 
 ## Confidencialidad
 
-El carril guarda solamente entidad, ruta relativa, línea y score. No incluye valores de PII, posiciones de texto o muestras en su JSON. Los informes construidos a partir de estos hallazgos tampoco muestran los valores; las líneas coincidentes se ocultan en el artefacto `fragmentos.json` incluso si otro detector genera hallazgos cercanos.
+El carril guarda solamente entidad, ruta relativa, línea y score. No incluye valores de PII, posiciones de texto o muestras en su JSON. Los informes construidos a partir de estos hallazgos tampoco muestran los valores; las líneas coincidentes se reemplazan por un marcador completo en el artefacto `fragmentos.json` incluso si otro detector genera hallazgos cercanos.
 
 Límites de la garantía: otros escáneres pueden generar salidas crudas con fragmentos sensibles y los repositorios originales pueden contener valores. La no exposición en la salida del carril Presidio no sustituye el control integral de datos en el resto de las herramientas y reportes.
 

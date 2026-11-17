@@ -41,7 +41,7 @@ from pathlib import Path
 from escaner.pii_presidio import configurar, escanear
 with tempfile.TemporaryDirectory() as d:
     root = Path(d)
-    (root / "datos.txt").write_text("mail: prueba@example.com\\nDNI 12345678\\n", encoding="utf-8")
+    (root / "datos.txt").write_text("mail: prueba@example.com\nDNI 12345678\n", encoding="utf-8")
     resultado = escanear(root, configurar())
     entidades = {item["entidad"] for item in resultado["resultados"]}
     assert "EMAIL_ADDRESS" in entidades, entidades
