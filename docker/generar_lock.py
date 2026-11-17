@@ -24,6 +24,7 @@ COMANDOS = {
     "semgrep": ["semgrep", "--version"],
     "zizmor": ["zizmor", "--version"],
     "guarddog": ["guarddog", "--version"],
+    "presidio": ["/opt/secops/venv/presidio/bin/python", "-c", "import importlib.metadata; print(importlib.metadata.version('presidio-analyzer'))"],
     "node": ["node", "--version"],
     "npm": ["npm", "--version"],
     "git": ["git", "--version"],
