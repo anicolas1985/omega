@@ -61,6 +61,13 @@ class TestPrivadoBridge(unittest.TestCase):
         self.assertEqual(len(lista), 2)
         self.assertEqual(len(deduplicar(lista + lista)), 2)
 
+    def test_huella_estable_si_cambia_pathid(self):
+        original = informe_raw()
+        h1 = privado_bridge.normalizar(privado_bridge.sanear(original), "")
+        original["dataFlow"]["third_parties"][0]["sinks"][0]["paths"][0]["pathId"] = "otro-id-aleatorio"
+        h2 = privado_bridge.normalizar(privado_bridge.sanear(original), "")
+        self.assertEqual(h1[0].regla, h2[0].regla)
+
     def test_rutas_rechazadas(self):
         for valor in ["/etc/passwd", "../otros/clave", "C:/secretos", "src/../secretos", "a\nb"]:
             with self.subTest(ruta=valor):

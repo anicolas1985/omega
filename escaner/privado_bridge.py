@@ -1,7 +1,7 @@
 """Puente de Privado OSS: la ejecución requiere Docker, pero Omega NO recibe su socket.
 
 El ejecutor del HOST pasa privado.json por stdin. Solo persistimos metadatos
-controlados: tipo de flujo, huella irreversible de IDs, archivo relativo y línea.
+controlados: tipo de flujo, huella SHA-256 (pseudonimizada, no anonimizada) de IDs, archivo relativo y línea.
 Se descartan samples, excerpts, nombres de campos, destinos concretos y violaciones
 sin ubicación verificable. Un flujo inferido NO demuestra una fuga de datos.
 """
@@ -103,8 +103,9 @@ def sanear(datos: object) -> dict:
                             break
                     if not archivo:
                         sin_ubicacion += 1
-                    # IDs y pathId pueden contener datos personales: solo se conserva su hash.
-                    cadena = json.dumps([tipo, origen, destino, camino.get("pathId"), archivo, linea],
+                    # IDs pueden contener PII: solo se conserva su hash. No usar pathId:
+                    # podría ser un identificador distinto en cada escaneo.
+                    cadena = json.dumps([tipo, origen, destino, archivo, linea],
                                         ensure_ascii=True, default=str)
                     identidad = hashlib.sha256(cadena.encode()).hexdigest()[:20]
                     clave = (tipo, identidad, archivo, linea)
