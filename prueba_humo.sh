@@ -33,6 +33,29 @@ herramientas() {
   uid="$(docker run --rm --entrypoint id "$IMAGEN" -u)"
   [ "$uid" != "0" ] || falla "la imagen corre como root"
   echo "Usuario del contenedor: $uid (sin root)"
+  echo "==> PII sintética: Presidio real sin acceso a red"
+  docker run "${FLAGS[@]}" --network none --entrypoint /opt/secops/venv/presidio/bin/python "$IMAGEN" -c '
+import json
+import tempfile
+from pathlib import Path
+from escaner.pii_presidio import configurar, escanear
+engine = configurar()
+import tldextract
+from unittest.mock import patch
+assert tldextract.TLDExtract().suffix_list_urls == (), "tldextract intentaría descargar la lista de dominios"
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d)
+    (root / "datos.txt").write_text("mail: prueba@example.com\nDNI 12345678\n", encoding="utf-8")
+    with patch("requests.sessions.Session.request", side_effect=AssertionError("PII intentó una llamada HTTP")):
+        resultado = escanear(root, engine)
+    entidades = {item["entidad"] for item in resultado["resultados"]}
+    assert "EMAIL_ADDRESS" in entidades, entidades
+    assert "AR_DNI" in entidades, entidades
+    texto = json.dumps(resultado)
+    assert "prueba@example.com" not in texto
+    assert "12345678" not in texto
+    print("PII sin red: email y DNI detectados sin persistir valores.")
+' || falla "Presidio no pudo analizar PII localmente, o filtró datos personales"
 }
 
 escaneo() {

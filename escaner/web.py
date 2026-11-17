@@ -82,7 +82,7 @@ NOTA_PROVEEDOR = {"github": "github.com o servidor propio", "gitlab": "gitlab.co
 DESCRIPCION_GRUPO = {
     "sca": ("Trivy, Grype, OSV-Scanner", "Librerías con vulnerabilidades conocidas, priorizadas por si se explotan hoy."),
     "sast": ("Semgrep", "Inyecciones, criptografía débil, validaciones que faltan."),
-    "datos": ("Semgrep con reglas propias", "Tarjetas, cuentas, tokens y datos sensibles en el código y en los logs."),
+    "datos": ("Semgrep + Presidio", "Patrones de riesgo y presencia probable de PII (DNI, CUIT, CBU, email); no demuestra exposición."),
     "flujo": ("Bearer", "Por dónde viajan los datos sensibles y a qué servicios de terceros."),
     "secretos": ("Trivy", "Claves, contraseñas y tokens escritos en el código."),
     "iac": ("Checkov, Trivy", "Dockerfile, Terraform, Kubernetes y CI con configuraciones inseguras."),

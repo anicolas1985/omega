@@ -24,6 +24,10 @@ COMANDOS = {
     "semgrep": ["semgrep", "--version"],
     "zizmor": ["zizmor", "--version"],
     "guarddog": ["guarddog", "--version"],
+    # Verificar tanto el paquete como el modelo de spaCy que usa Presidio en modo offline.
+    "presidio": ["/opt/secops/venv/presidio/bin/python", "-c",
+                 "import importlib.metadata as m, spacy; spacy.load('en_core_web_sm'); "
+                 "print(m.version('presidio-analyzer'))"],
     "node": ["node", "--version"],
     "npm": ["npm", "--version"],
     "git": ["git", "--version"],
