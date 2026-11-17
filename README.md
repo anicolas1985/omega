@@ -1,6 +1,6 @@
 # Omega
 
-Versión 1.5.1
+Versión 1.5.2
 
 Omega es la última letra del alfabeto griego, y de ahí viene el nombre: es el último control del ciclo de creación. Revisa el código que ya está escrito, por fuera del pipeline y sin frenar a nadie, y deja a la vista lo que se pasó en las etapas anteriores.
 
@@ -120,14 +120,14 @@ Desde tu PC: `ssh -L 8080:127.0.0.1:8080 USUARIO@SERVIDOR` y abrí http://localh
 
 ## Herramientas incluidas
 
-cdxgen (SBOM y CBOM), Trivy, Grype, OSV-Scanner (con base offline), Checkov, Semgrep con `reglas/reglas_datos.yaml`, Bearer, OpenSSF Scorecard (modo local), zizmor (workflows de GitHub Actions) GuardDog (código malicioso) y Presidio (presencia probable de PII). Las versiones están fijadas en `versiones.env`. Lo que quedó instalado en la imagen se ve con `docker run --rm omega:1.5.0 versiones`.
+cdxgen (SBOM y CBOM), Trivy, Grype, OSV-Scanner (con base offline), Checkov, Semgrep con `reglas/reglas_datos.yaml`, Bearer, OpenSSF Scorecard (modo local), zizmor (workflows de GitHub Actions) GuardDog (código malicioso) y Presidio (presencia probable de PII). Las versiones están fijadas en `versiones.env`. Lo que quedó instalado en la imagen se ve con `docker run --rm omega:1.5.2 versiones`.
 
 ## Variables
 
 | Variable | Para qué | Valor por defecto |
 | --- | --- | --- |
 | `OMEGA_DATOS` | Carpeta de datos | `~/omega-datos` |
-| `OMEGA_IMAGEN` | Nombre de la imagen | `omega:1.5.0` |
+| `OMEGA_IMAGEN` | Nombre de la imagen | `omega:1.5.2` |
 | `OMEGA_MEMORIA` | Memoria máxima por contenedor | `6g` |
 | `OMEGA_CPUS` | CPU máximas por contenedor | todas las del servidor |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Proxy de salida; se pasan al build y a cada contenedor | sin proxy |
