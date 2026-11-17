@@ -95,6 +95,7 @@ SALIDAS = {
     "checkov": "checkov.sarif",
     "semgrep": "semgrep.sarif",
     "semgrep-datos": "semgrep-datos.sarif",
+    "presidio-pii": "presidio-pii.json",
     "bearer": "bearer.json",
     "bearer-dataflow": "bearer-dataflow.json",
     "scorecard": "scorecard.json",
@@ -105,7 +106,7 @@ SALIDAS = {
 PESO = {
     "cdxgen": 100, "cdxgen-sbom": 95, "semgrep": 90, "bearer": 80, "bearer-dataflow": 75, "checkov": 70,
     "cdxgen-cbom": 65, "grype": 60, "osv": 50, "trivy-fs": 40, "semgrep-datos": 30, "trivy-sca": 20, "scorecard": 10,
-    "guarddog": 35, "zizmor": 5,
+    "guarddog": 35, "zizmor": 5, "presidio-pii": 25,
 }
 # Controles de Scorecard que trabajan solo con los archivos del repo. Quedan afuera los que necesitan la API del
 # proveedor (protección de ramas, revisión de código, firmas...) y dos que en modo local engañan: Fuzzing consulta
@@ -262,6 +263,12 @@ def _semgrep(ctx: Contexto, nombre: str, configs: tuple[str, ...]) -> Carril:
                   env={"SEMGREP_SEND_METRICS": "off"})
 
 
+def _presidio(ctx: Contexto) -> Carril:
+    argv = ("/opt/secops/venv/presidio/bin/python", "/opt/secops/app/escaner/pii_presidio.py",
+            str(ctx.repo), "--output", str(_salida(ctx, "presidio-pii")))
+    return Carril("presidio-pii", argv, _salida(ctx, "presidio-pii"), ctx.timeout)
+
+
 def _bearer(ctx: Contexto, nombre: str, extra: tuple[str, ...]) -> Carril:
     argv = ("bearer", "scan", str(ctx.repo), *extra, "--format", "json", "--output", str(_salida(ctx, nombre)),
             "--quiet", "--disable-version-check", "--exit-code", "0", "--skip-path", "node_modules,vendor")
@@ -307,12 +314,14 @@ def planificar(ctx: Contexto, det: Deteccion) -> tuple[list[Carril], list[Result
         no_elegido("semgrep")
 
     if "datos" not in g:
-        no_elegido("semgrep-datos")
+        no_elegido("semgrep-datos", "presidio-pii")
     elif ctx.reglas_datos.is_file():
         carriles.append(_semgrep(ctx, "semgrep-datos", (str(ctx.reglas_datos),)))
+        carriles.append(_presidio(ctx))
     else:
         # Es una falta de cobertura, no algo que no aplica: cuenta como fallo.
         no_corren.append(ResultadoCarril("semgrep-datos", "fallo", motivo=f"no existe {ctx.reglas_datos}"))
+        carriles.append(_presidio(ctx))
 
     if "flujo" not in g:
         no_elegido("bearer", "bearer-dataflow")
