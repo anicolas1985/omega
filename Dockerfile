@@ -134,7 +134,8 @@ RUN set -e; \
     ln -s ../venv/checkov/bin/checkov /opt/secops/bin/checkov; \
     ln -s ../venv/semgrep/bin/semgrep /opt/secops/bin/semgrep; \
     ln -s ../venv/zizmor/bin/zizmor /opt/secops/bin/zizmor; \
-    chmod 755 /opt/secops/bin/guarddog; \
+    chmod 755 /opt/secops/bin/guarddog /opt/secops/app/escaner/pii_presidio.py; \
+    ln -s ../app/escaner/pii_presidio.py /opt/secops/bin/presidio-pii; \
     ln -s ../node/bin/cdxgen /opt/secops/bin/cdxgen; \
     ln -s ../app/tareas/omega /opt/secops/bin/omega; \
     chmod 755 /opt/secops/app/tareas/omega; \
