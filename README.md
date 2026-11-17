@@ -1,6 +1,6 @@
 # Omega
 
-Versión 1.5.0
+Versión 1.5.1
 
 Omega es la última letra del alfabeto griego, y de ahí viene el nombre: es el último control del ciclo de creación. Revisa el código que ya está escrito, por fuera del pipeline y sin frenar a nadie, y deja a la vista lo que se pasó en las etapas anteriores.
 
@@ -49,6 +49,8 @@ Todo vive en `~/omega-datos` (se cambia con `OMEGA_DATOS`):
 Una **colección** agrupa varios repos sin moverlos en disco. Un mismo repositorio puede pertenecer a varias colecciones; conserva un único historial y su identidad en DefectDojo. En la web, abrí **Colecciones** para crear un grupo, asignar o quitar repos y ver su consolidado. El informe global sigue mostrando todos los repositorios.
 
 En **Repos → Subir**, seleccioná una colección opcional y elegí **Un repositorio** o **Varios repositorios**, con archivo `.zip` o `.tar.gz`. En modo múltiple, el comprimido debe tener **al menos dos carpetas en la raíz** y cada una representa un repo. No se aceptan archivos sueltos en esa raíz. Los nombres repetidos reciben sufijos; nunca se sobrescriben repos existentes.
+
+**Vista previa de importación masiva:** Omega almacena el comprimido en staging oculto durante un máximo de 30 minutos y presenta las carpetas detectadas, nombres finales, cantidad de archivos y tamaños declarados. Elegí **Confirmar importación** para extraer y registrar o **Cancelar** para descartar el archivo. Antes de confirmar no se crean repositorios. Se revalidan los nombres, la integridad SHA-256 y el contenido al confirmar; si cambió una colisión de nombre, se pide volver a subir el archivo. El modo individual conserva su carga directa sin vista previa.
 
 ```text
 equipo-pagos.tar.gz
