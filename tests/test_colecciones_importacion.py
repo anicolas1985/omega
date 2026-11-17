@@ -83,7 +83,7 @@ class ColeccionesEImportacion(unittest.TestCase):
     def test_rutas_maliciosas_no_dejan_restos(self):
         for nombre in ("../escape.txt", "/etc/passwd", "C:/tmp/x", "a/../../escape"):
             with self.subTest(nombre):
-                ruta = self.archivo_tar({"frontend/a": "x", f"backend/{nombre}": "bad"})
+                ruta = self.archivo_tar({"frontend/a": "x", "backend/a": "x", nombre: "bad"})
                 with self.assertRaises(repos.ErrorRepo):
                     importacion.importar(self.repos, ruta, "paquete.tar.gz", modo="varios")
                 self.assertFalse((self.base / "escape.txt").exists())

@@ -30,7 +30,7 @@ from . import vistas
 from .vistas import ESTILO_BASE, etiqueta, etiqueta_riesgo, fila, icono, metrica, tabla
 from . import __version__
 from . import programacion as prog
-from . import borrado, subida
+from . import borrado, subida, colecciones, importacion
 from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
@@ -173,7 +173,7 @@ def pagina(titulo: str, cuerpo: str, activo: str = "", mensaje: str = "", es_err
     aviso = f'<p class="{"error" if es_error else "exito"}" role="status">{e(mensaje)}</p>' if mensaje else ""
     refresco = f'<meta http-equiv="refresh" content="{refrescar}">' if refrescar else ""
     secciones = [("Programación", "/", "cal"), ("Escaneo único", "/unico", "rayo"), ("Repos", "/repos", "carpeta"),
-                 ("Historial", "/historial", "hist"), ("Ajustes", "/ajustes", "ajustes")]
+                 ("Colecciones", "/colecciones", "carpeta"), ("Historial", "/historial", "hist"), ("Ajustes", "/ajustes", "ajustes")]
     actual = ' aria-current="page"'
     nav = "".join(f'<a class="nav{" activo" if nombre == activo else ""}" href="{href}"'
                   f'{actual if nombre == activo else ""}>{icono(ico)}{nombre}</a>'
@@ -1266,7 +1266,7 @@ _candado_subida = threading.Lock()
 
 
 def subir_zip(entrada, cabeceras) -> tuple[str, str]:
-    """Recibe el .zip del formulario y lo descomprime como un repo nuevo. Devuelve (mensaje, destino)."""
+    """Mismo importador seguro para web y CLI, recibiendo archivos por partes con CSRF."""
     frontera = re.match(r'multipart/form-data;.*boundary="?([^";]+)"?', cabeceras.get("Content-Type", ""), re.I)
     try:
         largo = int(cabeceras.get("Content-Length") or 0)
@@ -1275,22 +1275,33 @@ def subir_zip(entrada, cabeceras) -> tuple[str, str]:
     if not frontera or largo <= 0:
         raise subida.ErrorSubida("el formulario llegó mal armado")
     if largo > repos_locales.LIMITE_ZIP + 1024 ** 2:
-        raise subida.ErrorSubida(f"el .zip pesa más de {repos_locales.LIMITE_ZIP // 1024 ** 2} MB")
+        raise subida.ErrorSubida(f"el archivo pesa más de {repos_locales.LIMITE_ZIP // 1024 ** 2} MB")
     if not repos_locales.se_puede_escribir(REPOS):
         raise subida.ErrorSubida("Omega no puede escribir en la carpeta de repos (ver el aviso de esta página)")
     if not _candado_subida.acquire(blocking=False):
         raise subida.ErrorSubida("ya hay otra subida en curso: esperá a que termine")
     try:
         repos_locales.limpiar_restos(REPOS)
-        campos, guardado, original, sha = subida.leer_formulario(entrada, largo, frontera.group(1).encode(),
-                                                                 TOKEN_FORMULARIOS, REPOS, repos_locales.LIMITE_ZIP)
+        campos, guardado, original, sha = subida.leer_formulario(
+            entrada, largo, frontera.group(1).encode(), TOKEN_FORMULARIOS, REPOS, repos_locales.LIMITE_ZIP)
         try:
-            nombre, archivos = repos_locales.desde_zip(REPOS, guardado, campos.get("nombre", "").strip(), original, sha)
+            modo, clave = campos.get("modo", "uno"), campos.get("coleccion", "").strip()
+            colecciones.validar_destino(CONFIG, clave)
+            nuevos = importacion.importar(REPOS, guardado, original, modo, campos.get("nombre", "").strip(), sha)
+            try:
+                colecciones.asignar(CONFIG, REPOS, clave, [nombre for nombre, _ in nuevos])
+            except Exception:
+                for nombre, _ in nuevos:
+                    repos_locales.borrar(REPOS, nombre)
+                raise
+            if clave:
+                generar_consolidado(INFORMES)
         finally:
             guardado.unlink(missing_ok=True)
     finally:
         _candado_subida.release()
-    return (f"Se subió {nombre}: {archivos} archivos. Ya podés revisarlo y escanearlo.", "/repos")
+    lista = ", ".join(nombre for nombre, _ in nuevos)
+    return f"Se subió {lista}: {sum(c for _, c in nuevos)} archivos. Ya podés revisarlos y escanearlos.", "/repos"
 
 
 def archivo_seguro(base: Path, relativo: str) -> Path | None:
@@ -1338,6 +1349,7 @@ class Manejador(BaseHTTPRequestHandler):
             "/borrar": lambda: vista_borrar(consulta.get("id", "")),
             "/unico": lambda: vista_unico(mensaje, es_error),
             "/repos": lambda: vista_repos(mensaje, es_error),
+            "/colecciones": lambda: vista_colecciones(mensaje, es_error),
             "/unico/ver": lambda: vista_pedido(consulta.get("id", ""), mensaje, es_error),
             "/progreso": vista_progreso,
             "/historial": lambda: vista_historial(consulta.get("f", ""), consulta.get("q", "")[:100]),
@@ -1363,7 +1375,7 @@ class Manejador(BaseHTTPRequestHandler):
             else:
                 self.html(pagina("No existe", cabecera("Esa página no existe") + '<p><a href="/">Volver al inicio</a></p>'),
                           HTTPStatus.NOT_FOUND)
-        except prog.ErrorProgramacion as error:
+        except (prog.ErrorProgramacion, colecciones.ErrorColeccion) as error:
             self.html(pagina("Error", cabecera("No se pudo mostrar") + f'<p class="error">{e(str(error))}</p>'),
                       HTTPStatus.BAD_REQUEST)
 
@@ -1398,9 +1410,9 @@ class Manejador(BaseHTTPRequestHandler):
             self.html(pagina("Formulario vencido", cabecera("El formulario venció") +
                              '<p>Recargá la página y volvé a intentar.</p>'), HTTPStatus.FORBIDDEN)
             return
-        except (subida.ErrorSubida, repos_locales.ErrorRepo) as error:
+        except (subida.ErrorSubida, repos_locales.ErrorRepo, colecciones.ErrorColeccion) as error:
             self.close_connection = True
-            self.redirigir(f"/repos?err=1&m={quote('No se pudo subir el .zip: ' + str(error))}")
+            self.redirigir(f"/repos?err=1&m={quote('No se pudo subir el archivo: ' + str(error))}")
             return
         self.redirigir(f"{destino}?m={quote(mensaje)}")
 
@@ -1419,6 +1431,10 @@ class Manejador(BaseHTTPRequestHandler):
                     "/ajustes": (guardar_ajustes, "/ajustes"), "/unico/nuevo": (nuevo_unico, "/unico"),
                     "/unico/escanear": (elegir_carriles, "/unico"), "/unico/cancelar": (cancelar_unico, "/unico"),
                     "/repos/preparar": (preparar_repo, "/repos"), "/repos/borrar": (borrar_repo, "/repos"),
+                    "/colecciones/crear": (crear_coleccion, "/colecciones"),
+                    "/colecciones/asignar": (asignar_coleccion, "/colecciones"),
+                    "/colecciones/quitar": (quitar_coleccion, "/colecciones"),
+                    "/colecciones/borrar": (borrar_coleccion, "/colecciones"),
                     "/escaneos/borrar": (borrar_escaneos, "/historial")}
         ruta = urlsplit(self.path).path
         if ruta not in acciones:
@@ -1432,7 +1448,7 @@ class Manejador(BaseHTTPRequestHandler):
         funcion, volver = acciones[ruta]
         try:
             resultado = funcion(datos)
-        except prog.ErrorProgramacion as error:
+        except (prog.ErrorProgramacion, colecciones.ErrorColeccion, repos_locales.ErrorRepo) as error:
             separador = "&" if "?" in volver else "?"
             self.redirigir(f"{volver}{separador}err=1&m={quote(str(error))}")
             return
