@@ -27,6 +27,27 @@ from .inteligencia import obtener_inteligencia
 from .modelo import Hallazgo, ResultadoCarril, hallazgo_a_dict, hallazgo_desde_dict, resultado_desde_dict
 from .priorizacion import contar_por_prioridad, marcar_nuevos, nivel_riesgo, priorizar
 
+def normalizar_presidio(datos: object, raiz: str) -> list[Hallazgo]:
+    """Presencia de PII: dato informativo, no vulnerabilidad confirmada."""
+    if not isinstance(datos, dict) or not isinstance(datos.get("resultados"), list):
+        raise SalidaIlegible("Presidio: esquema JSON inválido")
+    hallazgos = []
+    for item in datos["resultados"][:5000]:
+        if not isinstance(item, dict):
+            continue
+        entidad = item.get("entidad")
+        archivo = item.get("archivo")
+        linea = item.get("linea")
+        if not isinstance(entidad, str) or not entidad.replace("_", "").isalnum():
+            continue
+        if not isinstance(archivo, str) or not isinstance(linea, int) or isinstance(linea, bool) or linea < 1:
+            continue
+        hallazgos.append(Hallazgo(
+            tipo="datos", regla=f"PRESIDIO_{entidad}", titulo=f"Posible dato personal: {entidad}",
+            severidad="info", herramientas=("presidio",), archivo=archivo, linea=linea))
+    return hallazgos
+
+
 NORMALIZADORES = {
     "trivy-sca": normalizar.desde_trivy,
     "trivy-fs": normalizar.desde_trivy,
@@ -35,6 +56,7 @@ NORMALIZADORES = {
     "checkov": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "checkov", "iac", confiar_en_nivel=False),
     "semgrep": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "sast"),
     "semgrep-datos": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "datos"),
+    "presidio-pii": normalizar_presidio,
     "bearer": normalizar.desde_bearer,
     "zizmor": normalizar.desde_zizmor,
     "guarddog": normalizar.desde_guarddog,
