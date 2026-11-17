@@ -6,6 +6,7 @@ Salida: tipo de entidad, ruta relativa, línea y score. Detección != exposició
 from __future__ import annotations
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -21,6 +22,10 @@ ENTIDADES = ["EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "AR_CUIT", "AR_CBU"
 
 
 def configurar():
+    # EmailRecognizer usa tldextract, que por defecto intenta descargar la PSL.
+    # Forzar el snapshot incluido en la dependencia, sin consultas HTTP.
+    # Debe hacerse ANTES de importar Presidio/tldextract (requiere tldextract >=5.4).
+    os.environ["TLDEXTRACT_PUBLIC_SUFFIX_LIST_URLS"] = ""
     from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer, RecognizerRegistry
     from presidio_analyzer.nlp_engine import NlpEngineProvider
     nlp = NlpEngineProvider(nlp_configuration={

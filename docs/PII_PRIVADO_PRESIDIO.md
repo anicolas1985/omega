@@ -2,7 +2,7 @@
 
 ## Estado en la rama de integración
 
-El carril **`presidio-pii`** forma parte del grupo `datos` del escaneo normal, junto a Semgrep-datos. Usa `presidio-analyzer==2.2.366` y spaCy con modelo inglés instalado en la **imagen**, sin requerir servicios PII externos en ejecución. La CI principal `Imagen` valida los tests y ejecuta Presidio real con red deshabilitada. Se elimina el workflow independiente `Pruebas de PII (PR)`.
+El carril **`presidio-pii`** forma parte del grupo `datos` del escaneo normal, junto a Semgrep-datos. Usa `presidio-analyzer==2.2.366` y spaCy con modelo inglés instalado en la **imagen**, sin requerir servicios PII externos en ejecución. La biblioteca `tldextract==5.4.0` se configura expresamente con una lista de URLs vacía para impedir el intento de descargar la Public Suffix List; utiliza el snapshot incorporado y puede no conocer TLD recién incorporados. La CI principal `Imagen` valida los tests y ejecuta Presidio real con red deshabilitada. Se elimina el workflow independiente `Pruebas de PII (PR)`.
 
 **PII no equivale a vulnerabilidad ni fuga.** Los hallazgos se etiquetan `datos`, severidad `info`, prioridad correspondiente a la política actual de Omega. Forman parte de los informes, matrices y artefactos DefectDojo como información de revisión. La existencia de valores en código requiere análisis humano, no constituye incumplimiento confirmado.
 

@@ -39,10 +39,13 @@ import json
 import tempfile
 from pathlib import Path
 from escaner.pii_presidio import configurar, escanear
+engine = configurar()
+import tldextract
+assert not tldextract.extract.suffix_list_urls, "tldextract intentaría obtener la lista de dominios por HTTP"
 with tempfile.TemporaryDirectory() as d:
     root = Path(d)
     (root / "datos.txt").write_text("mail: prueba@example.com\nDNI 12345678\n", encoding="utf-8")
-    resultado = escanear(root, configurar())
+    resultado = escanear(root, engine)
     entidades = {item["entidad"] for item in resultado["resultados"]}
     assert "EMAIL_ADDRESS" in entidades, entidades
     assert "AR_DNI" in entidades, entidades
