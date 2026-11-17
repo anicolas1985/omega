@@ -53,7 +53,8 @@ def _filtros(ident: str, hallazgos: list[Hallazgo], productos: list[str] | None 
     return f'<div class="filtros solo-pantalla">{"".join(partes)}</div>'
 
 
-def render_consolidado(filas: list[FilaProducto], fecha: str, version: str, avisos_extra: list[str]) -> str:
+def render_consolidado(filas: list[FilaProducto], fecha: str, version: str, avisos_extra: list[str],
+                       titulo: str = "Informe consolidado de seguridad de repositorios") -> str:
     niveles = contar_niveles(filas)
     cabeceras = ["Producto", "Responsable", "Nivel", *PRIORIDADES, "Total", "Qué explica el nivel", "Tendencia",
                  "Último escaneo", "Cobertura", "Repos"]
@@ -69,7 +70,7 @@ def render_consolidado(filas: list[FilaProducto], fecha: str, version: str, avis
     incompletos = [f.producto for f in filas if f.cobertura == "Incompleta"]
 
     cuerpo = [
-        "<h1>Informe consolidado de seguridad de repositorios</h1>",
+        f"<h1>{e(titulo)}</h1>",
         f'<div class="meta">{len(filas)} producto(s) · generado {e(fecha)} UTC · escáner {e(version)}</div>',
         '<p class="solo-pantalla"><button onclick="window.print()">Imprimir resumen / guardar PDF</button> '
         "<button onclick=\"descargarCsv('tabla-productos','resumen_por_producto.csv')\">Descargar resumen por producto (CSV)</button></p>",

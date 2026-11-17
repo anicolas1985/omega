@@ -21,7 +21,7 @@ from .diagramas import (cargar_mermaid, diagrama_arquitectura, diagrama_dependen
                         diagrama_flujo_datos, render_diagramas)
 from .endpoints import endpoint_desde_dict
 from .errores import ArchivoDemasiadoGrande, ErrorConfiguracion, SalidaIlegible
-from . import analisis, contrato, datos_sensibles, estructura
+from . import analisis, contrato, datos_sensibles, estructura, colecciones
 from .informe_html import render_consolidado
 from .inteligencia import obtener_inteligencia
 from .modelo import Hallazgo, ResultadoCarril, hallazgo_a_dict, hallazgo_desde_dict, resultado_desde_dict
@@ -270,7 +270,22 @@ def generar_consolidado(base: Path) -> Path:
             continue
         if escaneo is not None:
             escaneos.append(escaneo)
-    filas = filas_por_producto(escaneos, cargar_productos(base))
+    productos = cargar_productos(base)
+    fecha = ahora_utc().strftime("%Y-%m-%d %H:%M")
+    filas = filas_por_producto(escaneos, productos)
     destino = base / "informe_global.html"
-    escribir_texto(destino, render_consolidado(filas, ahora_utc().strftime("%Y-%m-%d %H:%M"), __version__, avisos))
+    escribir_texto(destino, render_consolidado(filas, fecha, __version__, avisos))
+
+    # Los grupos no alteran la identidad de los repos ni los informes históricos.
+    # Se toman los últimos resultados existentes por repo, sin volver a escanear.
+    config = base.parent / "config"
+    for clave, grupo in colecciones.cargar(config).items():
+        miembros = set(grupo["repos"])
+        seleccion = [escaneo for escaneo in escaneos if escaneo.repo in miembros]
+        faltantes = sorted(miembros - {escaneo.repo for escaneo in seleccion})
+        notas = [f"{repo}: todavía no tiene un informe de escaneo." for repo in faltantes]
+        destino_grupo = base / "colecciones" / f"{clave}.html"
+        escribir_texto(destino_grupo, render_consolidado(
+            filas_por_producto(seleccion, productos), fecha, __version__, notas,
+            titulo=f"Informe de la colección: {grupo['nombre']}"))
     return destino

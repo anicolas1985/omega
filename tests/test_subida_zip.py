@@ -201,7 +201,7 @@ class SubidaPorLaWeb(unittest.TestCase):
         self.assertEqual(estado, 403)
         estado, html, _ = self.subir(formulario([("token", None, self.web.TOKEN_FORMULARIOS.encode()),
                                                  ("archivo", "a.zip", b"no soy un zip")]))
-        self.assertIn("No se pudo subir el .zip: el archivo no es un .zip válido", html)
+        self.assertIn("No se pudo subir el archivo: el archivo no es un .zip válido", html)
         self.assertEqual(list((self.raiz / "repos").iterdir()), [])
 
 

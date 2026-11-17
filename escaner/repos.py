@@ -29,7 +29,7 @@ LIMITE_REPOS = 200
 LIMITE_ZIP = 500 * 1024 ** 2               # tamaño del .zip que se sube
 LIMITE_DESCOMPRIMIDO = 2 * 1024 ** 3       # lo que puede ocupar una vez descomprimido
 RESERVA_DISCO = 200 * 1024 ** 2            # disco que tiene que quedar libre después de descomprimir
-RESTOS = re.compile(r"^\.(subida|subiendo)-[0-9a-f]+(\.zip)?$")
+RESTOS = re.compile(r"^\.(subida|subiendo)-[0-9a-f]+(\.(zip|archivo))?$")
 
 
 class ErrorRepo(Exception):

@@ -44,6 +44,45 @@ Todo vive en `~/omega-datos` (se cambia con `OMEGA_DATOS`):
 | `historial/` | Registro y log de cada corrida programada | Solo lectura para la web |
 | `secretos/` | Tokens y proxy para los escaneos programados, legibles solo por tu usuario | Ningún contenedor la ve; el programador pasa cada token por stdin |
 
+## Colecciones e importación masiva
+
+Una **colección** agrupa varios repos sin moverlos en disco. Un mismo repositorio puede pertenecer a varias colecciones; conserva un único historial y su identidad en DefectDojo. En la web, abrí **Colecciones** para crear un grupo, asignar o quitar repos y ver su consolidado. El informe global sigue mostrando todos los repositorios.
+
+En **Repos → Subir**, seleccioná una colección opcional y elegí **Un repositorio** o **Varios repositorios**, con archivo `.zip` o `.tar.gz`. En modo múltiple, el comprimido debe tener **al menos dos carpetas en la raíz** y cada una representa un repo. No se aceptan archivos sueltos en esa raíz. Los nombres repetidos reciben sufijos; nunca se sobrescriben repos existentes.
+
+```text
+equipo-pagos.tar.gz
+├── api-pagos/
+│   └── src/
+└── front-pagos/
+    └── package.json
+```
+
+El mismo importador seguro está disponible en la CLI del contenedor persistente. Para importar sin subir por la web, copiá el archivo a una carpeta oculta dentro del bind mount (así no aparece como un repo) y ejecutá:
+
+```bash
+mkdir -p ~/omega-servicio/repos/.cargas
+cp equipo-pagos.tar.gz ~/omega-servicio/repos/.cargas/
+cd ~/omega-servicio
+docker compose exec -T omega omega importar /datos/repos/.cargas/equipo-pagos.tar.gz --modo varios --coleccion pagos
+```
+
+El ID de la colección (por ejemplo `pagos`) debe existir previamente; podés crearlo desde la web. Si omitís `--coleccion`, los repos quedan sin agrupar. Para importar un solo repo: `--modo uno` y opcionalmente `--nombre nombre-repo`.
+
+Límites por archivo: **500 MB comprimidos, 2 GB descomprimidos, 200 000 entradas**, reserva mínima de disco y limpieza ante errores. Se rechazan rutas que escapen del directorio, no se extraen enlaces ni dispositivos y se registra el origen y SHA-256. Estos controles aplican a la CLI y la web; no descomprimas archivos no confiables manualmente en el bind mount.
+
+### Acceder al contenedor
+
+Omega sigue desplegado en **Docker Compose**, no en un Pod de Kubernetes:
+
+```bash
+cd ~/omega-servicio
+docker compose exec omega sh
+ls -lah /datos/repos /datos/informes /datos/config
+```
+
+La carpeta persistente `~/omega-servicio/repos/` está montada como `/datos/repos/`. Para transferencias desde Ganimede, trabajá con ese bind mount; no guardes datos en el filesystem efímero del contenedor. Los informes y la configuración persisten en el volumen Docker `omega-datos`.
+
 ## Productos de DefectDojo
 
 Por defecto, cada repo llega a DefectDojo como un producto con su mismo nombre. Para agrupar repos en un producto o asignarles responsable, copiá el ejemplo y editalo antes de escanear:

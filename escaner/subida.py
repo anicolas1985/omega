@@ -138,7 +138,7 @@ def leer_formulario(entrada, largo: int, frontera: bytes, token: str, carpeta: P
                 if not secrets.compare_digest(campos.get("token", ""), token):
                     raise TokenInvalido("el token del formulario no coincide")
                 original = es_archivo.group(1).replace("\\", "/").rsplit("/", 1)[-1]
-                guardado = carpeta / f".subida-{secrets.token_hex(8)}.zip"
+                guardado = carpeta / f".subida-{secrets.token_hex(8)}.archivo"
                 sha = hashlib.sha256()
                 with open(guardado, "xb") as salida:
                     def escribir(datos: bytes) -> None:
@@ -148,7 +148,7 @@ def leer_formulario(entrada, largo: int, frontera: bytes, token: str, carpeta: P
                         _, ultima = _hasta(lector, separador, escribir, limite)
                     except ErrorSubida as error:
                         if str(error) == "demasiado grande":
-                            raise ErrorSubida(f"el .zip pesa más de {limite // 1024 ** 2} MB") from None
+                            raise ErrorSubida(f"el archivo pesa más de {limite // 1024 ** 2} MB") from None
                         raise
                 resumen = sha.hexdigest()
             else:
@@ -159,7 +159,7 @@ def leer_formulario(entrada, largo: int, frontera: bytes, token: str, carpeta: P
                     raise TokenInvalido("el token del formulario no coincide")
             primera = False
         if guardado is None or not original:
-            raise ErrorSubida("no llegó ningún archivo: elegí un .zip")
+            raise ErrorSubida("no llegó ningún archivo: elegí un .zip o .tar.gz")
         return campos, guardado, original, resumen
     except BaseException:
         if guardado is not None:
