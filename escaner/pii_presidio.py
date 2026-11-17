@@ -1,3 +1,4 @@
+#!/opt/secops/venv/presidio/bin/python
 """PII en archivos de texto con Presidio, sin persistir ni imprimir valores personales.
 
 Salida: tipo de entidad, ruta relativa, línea y score. Detección != exposición.
