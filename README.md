@@ -79,7 +79,7 @@ Desde tu PC: `ssh -L 8080:127.0.0.1:8080 USUARIO@SERVIDOR` y abrí http://localh
 
 ## Herramientas incluidas
 
-cdxgen (SBOM y CBOM), Trivy, Grype, OSV-Scanner (con base offline), Checkov, Semgrep con `reglas/reglas_datos.yaml`, Bearer, OpenSSF Scorecard (modo local), zizmor (workflows de GitHub Actions) y GuardDog (código malicioso). Las versiones están fijadas en `versiones.env`. Lo que quedó instalado en la imagen se ve con `docker run --rm omega:1.5.0 versiones`.
+cdxgen (SBOM y CBOM), Trivy, Grype, OSV-Scanner (con base offline), Checkov, Semgrep con `reglas/reglas_datos.yaml`, Bearer, Presidio (datos personales), OpenSSF Scorecard (modo local), zizmor (workflows de GitHub Actions) y GuardDog (código malicioso). Presidio registra ubicación y tipo sin conservar valores PII. Privado OSS se ejecuta opcionalmente desde el host, sin socket Docker en OMEGA (ver `docs/PII_PRIVADO_PRESIDIO.md`). Las versiones están fijadas en `versiones.env`. Lo que quedó instalado en la imagen se ve con `docker run --rm omega:1.5.0 versiones`.
 
 ## Variables
 
