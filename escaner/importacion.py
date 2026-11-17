@@ -95,6 +95,55 @@ def _listar_entradas(archivo, formato: str):
     return entradas, total
 
 
+def _nombres_varios(base: Path, entradas: list) -> dict[str, str]:
+    """Misma asignación de nombres en vista previa e importación definitiva."""
+    primeras = {partes[0] for _, partes, _ in entradas}
+    if len(primeras) < 2 or len(primeras) > repos.LIMITE_REPOS or any(len(partes) < 2 for _, partes, _ in entradas):
+        raise repos.ErrorRepo(
+            f"Para importar varios repos, usá entre 2 y {repos.LIMITE_REPOS} carpetas de primer nivel, "
+            "sin archivos sueltos.")
+    nombres = {p: repos.nombre_libre(base, p) for p in sorted(primeras)}
+    usados = set()
+    for carpeta, candidato in list(nombres.items()):
+        if candidato in usados:
+            for numero in range(2, 1000):
+                alternativo = f"{candidato[:65]}-{numero}"
+                if alternativo not in usados and not (base / alternativo).exists():
+                    candidato = alternativo
+                    break
+            else:
+                raise repos.ErrorRepo("Nombres de repositorios repetidos.")
+        nombres[carpeta] = candidato
+        usados.add(candidato)
+    return nombres
+
+
+def previsualizar(base: Path, comprimido: Path, original: str) -> dict:
+    """Inspecciona un lote sin descomprimir ni escribir repositorios.
+
+    No promete detección automática de proyectos: cada carpeta superior es un repo.
+    El mismo lector, límite y asignador de nombres se vuelven a ejecutar al confirmar.
+    """
+    formato = tipo(original)
+    if comprimido.stat().st_size > repos.LIMITE_ZIP:
+        raise repos.ErrorRepo("El archivo pesa más de 500 MB.")
+    try:
+        archivo = zipfile.ZipFile(comprimido) if formato == "zip" else tarfile.open(comprimido, "r:gz")
+        with archivo:
+            entradas, total = _listar_entradas(archivo, formato)
+            nombres = _nombres_varios(base, entradas)
+            if shutil.disk_usage(base).free < total + repos.RESERVA_DISCO:
+                raise repos.ErrorRepo("No hay espacio suficiente para importar el lote.")
+            resumen = {clave: {"origen": clave, "nombre": nombre, "archivos": 0, "bytes": 0}
+                       for clave, nombre in nombres.items()}
+            for _, partes, tam in entradas:
+                resumen[partes[0]]["archivos"] += 1
+                resumen[partes[0]]["bytes"] += tam
+            return {"repos": [resumen[k] for k in sorted(resumen)], "total_bytes": total}
+    except (OSError, zipfile.BadZipFile, tarfile.TarError, EOFError) as error:
+        raise repos.ErrorRepo(f"No se pudo inspeccionar el archivo: {error}") from None
+
+
 def importar(base: Path, comprimido: Path, original: str, modo: str = "uno",
              nombre: str = "", sha256: str = "") -> list[tuple[str, int]]:
     """Importa a /datos/repos y devuelve [(nombre_repo, archivos), ...].
@@ -129,22 +178,7 @@ def importar(base: Path, comprimido: Path, original: str, modo: str = "uno",
             raise repos.ErrorRepo("No hay espacio suficiente para descomprimir.")
         primeras = {partes[0] for _, partes, _ in entradas}
         if modo == "varios":
-            if len(primeras) < 2 or any(len(partes) < 2 for _, partes, _ in entradas):
-                raise repos.ErrorRepo("Para importar varios repos, usá al menos dos carpetas de primer nivel, sin archivos sueltos.")
-            nombres = {p: repos.nombre_libre(base, p) for p in sorted(primeras)}
-            # Dos nombres diferentes pueden normalizarse igual; desambiguar sin pisar.
-            usados = set()
-            for carpeta, candidato in list(nombres.items()):
-                if candidato in usados:
-                    for numero in range(2, 1000):
-                        alternativo = f"{candidato[:65]}-{numero}"
-                        if alternativo not in usados and not (base / alternativo).exists():
-                            candidato = alternativo
-                            break
-                    else:
-                        raise repos.ErrorRepo("Nombres de repositorios repetidos.")
-                nombres[carpeta] = candidato
-                usados.add(candidato)
+            nombres = _nombres_varios(base, entradas)
         else:
             unico = repos.nombre_libre(base, nombre or _nombre_base(original) or "repo")
             nombres = {"": unico}
