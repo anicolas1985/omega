@@ -55,8 +55,10 @@ def _listar_entradas(archivo, formato: str):
     vistos = set()
     total = 0
     elementos = archivo.infolist() if formato == "zip" else iter(archivo)
+    contador = 0
     for info in elementos:
-        if len(entradas) + len(vistos) > repos.LIMITE_ENTRADAS:
+        contador += 1  # Contar también carpetas y enlaces: un TAR puede tener millones.
+        if contador > repos.LIMITE_ENTRADAS:
             raise repos.ErrorRepo("El archivo contiene demasiadas entradas.")
         partes = _partes(info.filename if formato == "zip" else info.name)
         if not partes or partes[0] == "__MACOSX" or partes[-1] == ".DS_Store":
@@ -150,6 +152,7 @@ def importar(base: Path, comprimido: Path, original: str, modo: str = "uno",
         creados: list[Path] = []
         registros: list[Path] = []
         cuentas = {n: 0 for n in nombres.values()}
+        bytes_por_repo = {n: 0 for n in nombres.values()}
         escritos = 0
         temporal.mkdir()
         try:
@@ -177,6 +180,7 @@ def importar(base: Path, comprimido: Path, original: str, modo: str = "uno",
                         if propio > declarado or escritos > repos.LIMITE_DESCOMPRIMIDO:
                             raise repos.ErrorRepo("El archivo descomprime más de lo permitido.")
                         salida.write(bloque)
+                bytes_por_repo[nombres[clave]] += propio
                 if propio != declarado:
                     raise repos.ErrorRepo("El tamaño real no coincide con el declarado.")
                 cuentas[nombres[clave]] += 1
@@ -195,7 +199,7 @@ def importar(base: Path, comprimido: Path, original: str, modo: str = "uno",
                     "sha256": sha256,
                     "subido": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                     "archivos": cantidad,
-                    "bytes": escritos,
+                    "bytes": bytes_por_repo[definitivo],
                     "modo": modo,
                 }
                 registro.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
