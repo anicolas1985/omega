@@ -594,6 +594,7 @@ def ultimo_escaneo_de(nombre: str) -> dict | None:
 
 def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
     disponibles = repos_locales.listar(REPOS)
+    grupos = colecciones.cargar(CONFIG)
     filas = []
     for r in disponibles:
         detalle = " · ".join(x for x in [f"{r.archivos}{'+' if r.aproximado else ''} archivos", r.tamanio] if x)
@@ -608,7 +609,17 @@ def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
                     f'<form class="linea" method="post" action="/repos/borrar">{campo_token()}'
                     f'<input type="hidden" name="r" value="{e(r.nombre)}">'
                     f'<button class="chico">{icono("basura")}Borrar</button></form>')
-        filas.append(fila(f'<strong>{e(r.nombre)}</strong>{git}', f'<span class="sub">{e(detalle)}</span>',
+        en_grupos = colecciones.de_repo(CONFIG, r.nombre)
+        etiquetas = ("<div class=\"sub\">" + " · ".join(
+            f'<a href="/colecciones">{e(nombre)}</a>' for _, nombre in en_grupos) + "</div>") if en_grupos else ""
+        if grupos:
+            opciones = "".join(f'<option value="{e(clave)}">{e(info["nombre"])}</option>'
+                               for clave, info in sorted(grupos.items()))
+            acciones += (f'<form class="linea" method="post" action="/colecciones/asignar">{campo_token()}'
+                        f'<input type="hidden" name="repo" value="{e(r.nombre)}">'
+                        f'<select name="coleccion" aria-label="Colección">{opciones}</select>'
+                        '<button class="chico">Asignar</button></form>')
+        filas.append(fila(f'<strong>{e(r.nombre)}</strong>{git}{etiquetas}', f'<span class="sub">{e(detalle)}</span>',
                           escaneo, acciones))
     aviso = ""
     if not repos_locales.se_puede_escribir(REPOS):
@@ -620,17 +631,24 @@ def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
                  f'ghcr.io/anicolas1985/omega:{e(__version__)} -c \'chgrp 10001 /r &amp;&amp; chmod 2775 /r\'</pre>'
                  '<p class="nota">10001 es el usuario sin privilegios con el que corre Omega. La carpeta sigue '
                  'siendo tuya para copiar repos, y Omega puede dejar ahí los que clona.</p></div>')
-    subir = (f'<div class="tarjeta" id="subir"><h2>Subir un repo (.zip)</h2>'
+    opciones_coleccion = '<option value="">Sin colección</option>' + "".join(
+        f'<option value="{e(clave)}">{e(info["nombre"])}</option>' for clave, info in sorted(grupos.items()))
+    subir = (f'<div class="tarjeta" id="subir"><h2>Importar repositorios (.zip / .tar.gz)</h2>'
              f'<form method="post" action="/repos/subir" enctype="multipart/form-data" class="formulario">{campo_token()}'
-             '<div class="grilla"><label class="campo">Archivo .zip<input type="file" name="archivo" accept=".zip,application/zip" required>'
-             f'<span class="nota">Hasta {repos_locales.LIMITE_ZIP // 1024 ** 2} MB, y hasta '
-             f'{repos_locales.LIMITE_DESCOMPRIMIDO // 1024 ** 3} GB descomprimido.</span></label>'
-             '<label class="campo">Nombre del repo (opcional)<input type="text" name="nombre" maxlength="70" '
-             'placeholder="si lo dejás vacío, el del archivo"></label></div>'
-             f'<div><button class="primario">{icono("bajar")}Subir y descomprimir</button></div></form>'
-             '<p class="nota">Si el .zip trae una sola carpeta arriba de todo (como el "Download ZIP" de GitHub), el repo es '
-             'lo que hay adentro. No se descomprimen rutas que salen de la carpeta ni enlaces simbólicos, y no se aceptan '
-             '.zip con contraseña. Queda anotado de qué archivo salió y su sha256.</p></div>')
+             '<div class="grilla"><label class="campo">Archivo ZIP o TAR.GZ'
+             '<input type="file" name="archivo" accept=".zip,.tar.gz,application/zip,application/gzip" required>'
+             f'<span class="nota">Hasta {repos_locales.LIMITE_ZIP // 1024 ** 2} MB comprimidos y '
+             f'{repos_locales.LIMITE_DESCOMPRIMIDO // 1024 ** 3} GB extraídos.</span></label>'
+             '<label class="campo">Nombre (solo modo uno)<input name="nombre" maxlength="70" '
+             'placeholder="si está vacío, el nombre del archivo"></label>'
+             '<label class="campo">Modo<select name="modo">'
+             '<option value="uno">Un repositorio</option>'
+             '<option value="varios">Varios repositorios (una carpeta por repo)</option></select></label>'
+             f'<label class="campo">Colección<select name="coleccion">{opciones_coleccion}</select></label></div>'
+             f'<button class="primario">{icono("bajar")}Subir e importar</button></form>'
+             '<p class="nota">En modo varios se necesitan al menos dos carpetas de primer nivel, sin archivos '
+             'sueltos en la raíz. Cada carpeta se importa como un repositorio independiente. '
+             'No se sobrescriben repos, se registran los SHA-256 y se descartan enlaces.</p></div>')
     ayuda = ('<div class="tarjeta info"><h2>Cómo poner un repo a mano</h2>'
              f'<p>Todo lo que haya en <code>{e(str(REPOS))}</code> se toma como un repo entero para escanear. '
              'En la máquina donde corre Omega, esa carpeta es <code>repos/</code>, al lado de <code>compose.yml</code>: '
@@ -638,12 +656,78 @@ def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
              '<p class="nota">Los repos que baja el escaneo único o que se suben como .zip también quedan acá, así los volvés '
              'a escanear sin volver a bajarlos. Ocupan disco hasta que los borres.</p></div>')
     cuerpo = (cabecera("Repos disponibles", "Lo que está listo para escanear: clonado, subido como .zip o copiado a mano.",
-                       boton("Bajar uno nuevo", "/unico", primario=True, ico="rayo"))
+                       boton("Bajar uno nuevo", "/unico", primario=True, ico="rayo")
+                       + boton("Colecciones", "/colecciones", ico="carpeta"))
               + aviso + '<div class="tarjeta">'
               + tabla(["Repo", "Tamaño", "Último escaneo", ""], filas,
                       "Todavía no hay repos. Bajá uno con Escaneo único, subí un .zip o copiá una carpeta.") + '</div>'
               + subir + ayuda)
     return pagina("Repos", cuerpo, "Repos", mensaje, es_error)
+
+
+
+def vista_colecciones(mensaje: str = "", es_error: bool = False) -> str:
+    """Un repositorio puede aparecer en varios consolidados sin duplicar archivos."""
+    catalogo = colecciones.cargar(CONFIG)
+    disponibles = {r.nombre for r in repos_locales.listar(REPOS)}
+    opciones = "".join(f'<option value="{e(repo)}">{e(repo)}</option>' for repo in sorted(disponibles))
+    filas = []
+    for clave, grupo in sorted(catalogo.items(), key=lambda par: par[1]["nombre"].lower()):
+        miembros = "".join(
+            f'<form class="linea" method="post" action="/colecciones/quitar">{campo_token()}'
+            f'<input type="hidden" name="coleccion" value="{e(clave)}">'
+            f'<input type="hidden" name="repo" value="{e(repo)}">'
+            f'<span>{e(repo)}{" (no disponible)" if repo not in disponibles else ""}</span>'
+            '<button class="chico">Quitar</button></form>' for repo in grupo["repos"])
+        agregar = (f'<form class="linea" method="post" action="/colecciones/asignar">{campo_token()}'
+                   f'<input type="hidden" name="coleccion" value="{e(clave)}">'
+                   f'<select name="repo" aria-label="Repositorio">{opciones}</select>'
+                   '<button class="chico">Agregar</button></form>') if opciones else ""
+        acciones = (boton("Informe", f"/ver/informes/colecciones/{quote(clave)}.html", chico=True)
+                    + agregar
+                    + f'<form class="linea" method="post" action="/colecciones/borrar">{campo_token()}'
+                    f'<input type="hidden" name="coleccion" value="{e(clave)}">'
+                    '<button class="chico">Borrar colección</button></form>')
+        filas.append(fila(f'<strong>{e(grupo["nombre"])}</strong><span class="sub mono">{e(clave)}</span>',
+                          str(len(grupo["repos"])), miembros or "Todavía sin repos", acciones))
+    crear = (f'<div class="tarjeta"><h2>Nueva colección</h2>'
+             f'<form method="post" action="/colecciones/crear" class="formulario">{campo_token()}'
+             '<label class="campo">Nombre<input name="nombre" maxlength="100" placeholder="Homebanking" required></label>'
+             '<button class="primario">Crear colección</button></form>'
+             '<p class="nota">Las colecciones son lógicas: no mueven repositorios ni cambian DefectDojo. '
+             'Un repo puede pertenecer a varias. Sus informes se filtran por pertenencia.</p></div>')
+    cuerpo = (cabecera("Colecciones", "Agrupá repositorios y consultá informes consolidados por colección.",
+                       boton("Informe global", "/ver/informes/informe_global.html", ico="abrir"))
+              + '<div class="tarjeta">' + tabla(["Colección", "Repos", "Integrantes", "Acciones"], filas,
+                  "No hay colecciones todavía.") + '</div>' + crear)
+    return pagina("Colecciones", cuerpo, "Colecciones", mensaje, es_error)
+
+
+def crear_coleccion(datos: dict) -> tuple[str, str]:
+    nombre = datos.get("nombre", "").strip()
+    colecciones.crear(CONFIG, nombre)
+    generar_consolidado(INFORMES)
+    return f"Colección creada: {nombre}", "/colecciones"
+
+
+def asignar_coleccion(datos: dict) -> tuple[str, str]:
+    repo = datos.get("repo", "")
+    colecciones.asignar(CONFIG, REPOS, datos.get("coleccion", ""), [repo])
+    generar_consolidado(INFORMES)
+    return f"Se agregó {repo} a la colección.", "/colecciones"
+
+
+def quitar_coleccion(datos: dict) -> tuple[str, str]:
+    colecciones.quitar(CONFIG, datos.get("coleccion", ""), datos.get("repo", ""))
+    generar_consolidado(INFORMES)
+    return "Se quitó el repositorio de la colección.", "/colecciones"
+
+
+def borrar_coleccion(datos: dict) -> tuple[str, str]:
+    clave = datos.get("coleccion", "")
+    colecciones.borrar(CONFIG, clave)
+    (INFORMES / "colecciones" / f"{clave}.html").unlink(missing_ok=True)
+    return "Colección eliminada, sin borrar repositorios ni informes.", "/colecciones"
 
 
 def preparar_repo(datos: dict) -> tuple[str, str]:
@@ -673,7 +757,9 @@ def borrar_repo(datos: dict) -> tuple[str, str]:
     nombre = datos.get("r", "")
     try:
         repos_locales.borrar(REPOS, nombre)
-    except repos_locales.ErrorRepo as error:
+        colecciones.retirar_repo(CONFIG, nombre)
+        generar_consolidado(INFORMES)
+    except (repos_locales.ErrorRepo, colecciones.ErrorColeccion) as error:
         raise prog.ErrorProgramacion(str(error)) from None
     return f"Se borró la carpeta del repo {nombre}.", "/repos"
 
