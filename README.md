@@ -1,6 +1,6 @@
 # Omega
 
-Versión 1.5.2
+Versión 1.5.3
 
 Omega es la última letra del alfabeto griego, y de ahí viene el nombre: es el último control del ciclo de creación. Revisa el código que ya está escrito, por fuera del pipeline y sin frenar a nadie, y deja a la vista lo que se pasó en las etapas anteriores.
 
@@ -167,7 +167,7 @@ La imagen incorpora el modelo spaCy inglés de forma local. No garantiza identif
 
 **Privado OSS** se integra mediante un **puente externo opt-in**: el script de host `scripts/privado_oss.sh` ejecuta el CLI del fabricante con Docker, pero el servicio Omega **NO** recibe el socket Docker. El resultado bruto se transmite por stdin al comando `omega privado importar` y se sanea **antes** de persistirlo en informes. Solo conserva tipo de flujo, identificador hash, archivo relativo y línea. No se persisten valores PII, extractos, terceros concretos ni fuentes con datos personales. Después pasa por deduplicación, priorización, informes y DefectDojo, con severidad informativa y cobertura marcada como **parcial** cuando se omiten dependencias o ubicaciones. El flujo no demuestra una fuga confirmada.
 
-**La ejecución no está habilitada automáticamente.** Primero deben validarse en Ganimede la versión del CLI y la imagen Docker, la telemetría, las dependencias y la salida de red. La herramienta usa una imagen del fabricante y `--skip-upload` NO equivale a aislamiento de red; `--skip-dependency-download` reduce cobertura. Por eso el script exige explícitamente `OMEGA_PRIVADO_HABILITADO=1` y `OMEGA_PRIVADO_EGRESO_VALIDADO=1`. Se requiere Privado CLI instalado en el **host** y acceso a Docker únicamente para ese ejecutor.
+**La ejecución no está habilitada automáticamente.** Primero deben validarse en Ganimede la versión del CLI y la imagen Docker, la telemetría, las dependencias y la salida de red. La herramienta usa una imagen del fabricante y `--skip-upload` NO equivale a aislamiento de red; `--skip-dependency-download` reduce cobertura. Por eso el script exige explícitamente `OMEGA_PRIVADO_HABILITADO=1` y `OMEGA_PRIVADO_EGRESO_VALIDADO=1`. Se requiere Privado CLI instalado en el **host** y acceso a Docker únicamente para ese ejecutor. Al desplegar una versión que contenga esta integración, el pipeline copia `scripts/privado_oss.sh` a `~/omega-servicio/privado_oss.sh`, sin ejecutarlo ni habilitarlo.
 
 Ejemplo, **solo después de validar esos controles**:
 

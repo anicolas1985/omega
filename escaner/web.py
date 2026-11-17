@@ -83,7 +83,7 @@ DESCRIPCION_GRUPO = {
     "sca": ("Trivy, Grype, OSV-Scanner", "Librerías con vulnerabilidades conocidas, priorizadas por si se explotan hoy."),
     "sast": ("Semgrep", "Inyecciones, criptografía débil, validaciones que faltan."),
     "datos": ("Semgrep + Presidio", "Patrones de riesgo y presencia probable de PII (DNI, CUIT, CBU, email); no demuestra exposición."),
-    "flujo": ("Bearer", "Por dónde viajan los datos sensibles y a qué servicios de terceros."),
+    "flujo": ("Bearer (Privado OSS externo opcional)", "Por dónde viajan los datos sensibles. Privado requiere ejecutor en el host y sus resultados se importan por separado."),
     "secretos": ("Trivy", "Claves, contraseñas y tokens escritos en el código."),
     "iac": ("Checkov, Trivy", "Dockerfile, Terraform, Kubernetes y CI con configuraciones inseguras."),
     "sbom": ("cdxgen", "Lista de componentes del proyecto. Base del diagrama de dependencias y del SCA."),

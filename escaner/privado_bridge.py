@@ -184,9 +184,12 @@ def importar(base: Path, repo: str, nombre: str, raw: bytes) -> dict:
     from .procesamiento import leer_carriles
     from dataclasses import asdict
     carriles = [c for c in leer_carriles(dir_escaneo) if c.nombre != "privado-oss"]
-    estado = "parcial" if limpio["truncado"] or limpio["sin_ubicacion"] else "ok"
-    motivo = ("flujos truncados o sin ubicación verificable" if estado == "parcial"
-              else "Privado ejecutado por proceso externo")
+    # El ejecutor externo utiliza --skip-dependency-download.
+    # No hay evidencia suficiente para afirmar cobertura completa.
+    estado = "parcial"
+    motivo = ("Privado externo: dependencias no descargadas; "
+              "flujos truncados o sin ubicación" if limpio["truncado"] or limpio["sin_ubicacion"]
+              else "Privado externo: cobertura de dependencias no verificada")
     carriles.append(ResultadoCarril("privado-oss", estado, motivo=motivo))
     escribir_json(dir_escaneo / "privado-oss.json", limpio)
     escribir_json(dir_escaneo / "resumen.json", {"carriles": [asdict(c) for c in carriles]})
