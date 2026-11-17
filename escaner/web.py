@@ -30,7 +30,7 @@ from . import vistas
 from .vistas import ESTILO_BASE, etiqueta, etiqueta_riesgo, fila, icono, metrica, tabla
 from . import __version__
 from . import programacion as prog
-from . import borrado, subida, colecciones, importacion
+from . import borrado, subida, colecciones, importacion, previsualizacion
 from . import repos as repos_locales
 from . import progreso as prg
 from . import unicos
@@ -645,7 +645,9 @@ def vista_repos(mensaje: str = "", es_error: bool = False) -> str:
              '<option value="uno">Un repositorio</option>'
              '<option value="varios">Varios repositorios (una carpeta por repo)</option></select></label>'
              f'<label class="campo">Colección<select name="coleccion">{opciones_coleccion}</select></label></div>'
-             f'<button class="primario">{icono("bajar")}Subir e importar</button></form>'
+             f'<button class="primario">{icono("bajar")}Subir o previsualizar</button></form>'
+             '<p class="nota">En modo varios primero se muestra una vista previa para confirmar o cancelar. '
+             'Vence después de 30 minutos sin confirmar. En modo uno se importa directamente.</p>'
              '<p class="nota">En modo varios se necesitan al menos dos carpetas de primer nivel, sin archivos '
              'sueltos en la raíz. Cada carpeta se importa como un repositorio independiente. '
              'No se sobrescriben repos, se registran los SHA-256 y se descartan enlaces.</p></div>')
@@ -1352,7 +1354,7 @@ _candado_subida = threading.Lock()
 
 
 def subir_zip(entrada, cabeceras) -> tuple[str, str]:
-    """Mismo importador seguro para web y CLI, recibiendo archivos por partes con CSRF."""
+    """Recibe ZIP/TAR.GZ por partes. Los lotes requieren confirmación explícita."""
     frontera = re.match(r'multipart/form-data;.*boundary="?([^";]+)"?', cabeceras.get("Content-Type", ""), re.I)
     try:
         largo = int(cabeceras.get("Content-Length") or 0)
@@ -1368,15 +1370,20 @@ def subir_zip(entrada, cabeceras) -> tuple[str, str]:
         raise subida.ErrorSubida("ya hay otra subida en curso: esperá a que termine")
     try:
         repos_locales.limpiar_restos(REPOS)
+        previsualizacion.limpiar(REPOS)
         campos, guardado, original, sha = subida.leer_formulario(
             entrada, largo, frontera.group(1).encode(), TOKEN_FORMULARIOS, REPOS, repos_locales.LIMITE_ZIP)
         try:
             modo, clave = campos.get("modo", "uno"), campos.get("coleccion", "").strip()
             colecciones.validar_destino(CONFIG, clave)
+            if modo == "varios":
+                # Guardar oculto para confirmar. Aún no se publica ningún repo.
+                ident = previsualizacion.crear(REPOS, guardado, original, sha, clave)
+                return "Revisá los repositorios y confirmá la importación.", f"/repos/previa?id={ident}"
             nuevos = importacion.importar(REPOS, guardado, original, modo, campos.get("nombre", "").strip(), sha)
             try:
                 colecciones.asignar(CONFIG, REPOS, clave, [nombre for nombre, _ in nuevos])
-            except Exception:
+            except BaseException:
                 for nombre, _ in nuevos:
                     repos_locales.borrar(REPOS, nombre)
                 raise
@@ -1388,6 +1395,59 @@ def subir_zip(entrada, cabeceras) -> tuple[str, str]:
         _candado_subida.release()
     lista = ", ".join(nombre for nombre, _ in nuevos)
     return f"Se subió {lista}: {sum(c for _, c in nuevos)} archivos. Ya podés revisarlos y escanearlos.", "/repos"
+
+
+def vista_previa(identificador: str, mensaje: str = "", es_error: bool = False) -> str:
+    """Preview solo de metadatos. No se extrae nada hasta confirmar."""
+    plan = previsualizacion.cargar(REPOS, identificador)
+    grupos = colecciones.cargar(CONFIG)
+    clave = str(plan.get("coleccion", ""))
+    destino = grupos[clave]["nombre"] if clave and clave in grupos else "Sin colección"
+    filas = [fila(e(repo["origen"]), f'<strong>{e(repo["nombre"])}</strong>',
+                  str(repo["archivos"]), f'{repo["bytes"] / 1024 ** 2:.2f} MiB')
+             for repo in plan["repos"]]
+    aceptar = (f'<form class="linea" method="post" action="/repos/confirmar">{campo_token()}'
+               f'<input type="hidden" name="id" value="{e(identificador)}">'
+               '<button class="primario">Confirmar importación</button></form>')
+    cancelar = (f'<form class="linea" method="post" action="/repos/cancelar">{campo_token()}'
+                f'<input type="hidden" name="id" value="{e(identificador)}">'
+                '<button>Cancelar y descartar archivo</button></form>')
+    cuerpo = (cabecera("Vista previa de la importación",
+                       "Los repositorios todavía NO se incorporaron. Revisá los nombres antes de confirmar.")
+              + '<div class="tarjeta">'
+              + f'<p><strong>Archivo:</strong> {e(str(plan["original"]))}</p>'
+              + f'<p><strong>Colección:</strong> {e(destino)}</p>'
+              + f'<p><strong>Repositorios:</strong> {len(plan["repos"])} · '
+                f'<strong>Datos declarados:</strong> {plan["total_bytes"] / 1024 ** 2:.2f} MiB</p>'
+              + tabla(["Carpeta del archivo", "Repo en Omega", "Archivos", "Tamaño"], filas)
+              + '<p class="nota">Cada carpeta superior se trata como repo; no se demuestra que sea un proyecto '
+                'Git independiente. Los enlaces y archivos especiales no se importan. El contenido se valida '
+                'otra vez al confirmar. La vista previa vence a los 30 minutos.</p>'
+              + f'<div class="acciones">{aceptar}{cancelar}</div></div>')
+    return pagina("Vista previa", cuerpo, "Repos", mensaje, es_error)
+
+
+def confirmar_previa(datos: dict) -> tuple[str, str]:
+    if not _candado_subida.acquire(blocking=False):
+        raise repos_locales.ErrorRepo("Ya hay otra importación en curso.")
+    try:
+        nuevos, grupo = previsualizacion.confirmar(REPOS, CONFIG, datos.get("id", ""))
+        if grupo:
+            generar_consolidado(INFORMES)
+    finally:
+        _candado_subida.release()
+    nombres = ", ".join(nombre for nombre, _ in nuevos)
+    return f"Se importaron {len(nuevos)} repositorios: {nombres}. Ya podés escanearlos.", "/repos"
+
+
+def cancelar_previa(datos: dict) -> tuple[str, str]:
+    if not _candado_subida.acquire(blocking=False):
+        raise repos_locales.ErrorRepo("Ya hay otra importación en curso.")
+    try:
+        previsualizacion.cancelar(REPOS, datos.get("id", ""))
+    finally:
+        _candado_subida.release()
+    return "Se descartó el archivo sin importar repositorios.", "/repos"
 
 
 def archivo_seguro(base: Path, relativo: str) -> Path | None:
@@ -1435,6 +1495,7 @@ class Manejador(BaseHTTPRequestHandler):
             "/borrar": lambda: vista_borrar(consulta.get("id", "")),
             "/unico": lambda: vista_unico(mensaje, es_error),
             "/repos": lambda: vista_repos(mensaje, es_error),
+            "/repos/previa": lambda: vista_previa(consulta.get("id", ""), mensaje, es_error),
             "/colecciones": lambda: vista_colecciones(mensaje, es_error),
             "/unico/ver": lambda: vista_pedido(consulta.get("id", ""), mensaje, es_error),
             "/progreso": vista_progreso,
@@ -1461,7 +1522,7 @@ class Manejador(BaseHTTPRequestHandler):
             else:
                 self.html(pagina("No existe", cabecera("Esa página no existe") + '<p><a href="/">Volver al inicio</a></p>'),
                           HTTPStatus.NOT_FOUND)
-        except (prog.ErrorProgramacion, colecciones.ErrorColeccion) as error:
+        except (prog.ErrorProgramacion, colecciones.ErrorColeccion, repos_locales.ErrorRepo) as error:
             self.html(pagina("Error", cabecera("No se pudo mostrar") + f'<p class="error">{e(str(error))}</p>'),
                       HTTPStatus.BAD_REQUEST)
 
@@ -1500,7 +1561,7 @@ class Manejador(BaseHTTPRequestHandler):
             self.close_connection = True
             self.redirigir(f"/repos?err=1&m={quote('No se pudo subir el archivo: ' + str(error))}")
             return
-        self.redirigir(f"{destino}?m={quote(mensaje)}")
+        self.redirigir(f"{destino}{'&' if '?' in destino else '?'}m={quote(mensaje)}")
 
     def leer_formulario(self) -> dict | None:
         largo = int(self.headers.get("Content-Length") or 0)
@@ -1513,7 +1574,9 @@ class Manejador(BaseHTTPRequestHandler):
         if urlsplit(self.path).path == "/repos/subir":
             self.recibir_zip()
             return
-        acciones = {"/programas/guardar": (guardar_programa, "/"), "/programas/accion": (accion_programa, "/"),
+        acciones = {"/repos/confirmar": (confirmar_previa, "/repos"),
+                    "/repos/cancelar": (cancelar_previa, "/repos"),
+                    "/programas/guardar": (guardar_programa, "/"), "/programas/accion": (accion_programa, "/"),
                     "/ajustes": (guardar_ajustes, "/ajustes"), "/unico/nuevo": (nuevo_unico, "/unico"),
                     "/unico/escanear": (elegir_carriles, "/unico"), "/unico/cancelar": (cancelar_unico, "/unico"),
                     "/repos/preparar": (preparar_repo, "/repos"), "/repos/borrar": (borrar_repo, "/repos"),
