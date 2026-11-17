@@ -264,8 +264,7 @@ def _semgrep(ctx: Contexto, nombre: str, configs: tuple[str, ...]) -> Carril:
 
 
 def _presidio(ctx: Contexto) -> Carril:
-    argv = ("/opt/secops/venv/presidio/bin/python", "/opt/secops/app/escaner/pii_presidio.py",
-            str(ctx.repo), "--output", str(_salida(ctx, "presidio-pii")))
+    argv = ("presidio-pii", str(ctx.repo), "--output", str(_salida(ctx, "presidio-pii")))
     return Carril("presidio-pii", argv, _salida(ctx, "presidio-pii"), ctx.timeout)
 
 
