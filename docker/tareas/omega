@@ -24,6 +24,7 @@ Tareas sueltas (normalmente las lanzan los scripts del repo, no a mano):
   informe       rehace el informe de un escaneo
   enviar        sube los resultados a DefectDojo (el token llega por stdin)
   importar      importa uno o varios repos de un .zip/.tar.gz seguro (incluso en colecciones)
+  privado       consulta el último escaneo o importa el resultado saneado de Privado por stdin
   web           web de gestión: programación, historial y ajustes (sin acceso a tokens ni a Docker)
 EOF
 }
@@ -43,6 +44,7 @@ case "$tarea" in
   consolidado) exec python3 "$APP/informe.py" --base "$INFORMES" "$@" ;;
   informe)     exec python3 "$APP/informe.py" "$@" ;;
   importar)    cd "$APP" && exec python3 -m escaner.importacion "$@" ;;
+  privado)     cd "$APP" && exec python3 -m escaner.privado_bridge "$@" ;;
   enviar)      cd "$APP" && exec python3 -m escaner.envio_dd "$@" ;;
   web)         cd "$APP" && exec python3 -m escaner.web "$@" ;;
   ayuda|-h|--help) ayuda ;;

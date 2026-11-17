@@ -96,6 +96,7 @@ SALIDAS = {
     "semgrep": "semgrep.sarif",
     "semgrep-datos": "semgrep-datos.sarif",
     "presidio-pii": "presidio-pii.json",
+    "privado-oss": "privado-oss.json",
     "bearer": "bearer.json",
     "bearer-dataflow": "bearer-dataflow.json",
     "scorecard": "scorecard.json",

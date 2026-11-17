@@ -95,6 +95,8 @@ jobs:
           persist-credentials: false
       - name: Pruebas unitarias
         run: python3 -m unittest discover -s tests -v
+      - name: Sintaxis del ejecutor Privado OSS
+        run: bash -n scripts/privado_oss.sh
 
   version:
     name: versión
@@ -336,7 +338,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: compose.yml
+          sparse-checkout: |
+            compose.yml
+            scripts/privado_oss.sh
           sparse-checkout-cone-mode: false
       - name: Preparar la carpeta del servicio
         env:
@@ -346,6 +350,8 @@ jobs:
           # repos/ la crea el job (con el usuario del runner) para que Docker no la cree como root al montarla.
           mkdir -p "$destino" "$destino/repos"
           cp compose.yml "$destino/compose.yml"
+          # El ejecutor queda en el host, sin montarlo al contenedor de Omega.
+          install -m 750 scripts/privado_oss.sh "$destino/privado_oss.sh"
           touch "$destino/.env"
           # Cambia solo la versión; si en .env hay otras variables (proxy, memoria), quedan como están.
           if grep -q '^OMEGA_VERSION=' "$destino/.env"; then

@@ -61,6 +61,8 @@ NORMALIZADORES = {
     "semgrep": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "sast"),
     "semgrep-datos": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "datos"),
     "presidio-pii": normalizar_presidio,
+    # Carga diferida: Privado se ejecuta fuera del servicio y NO accede a Docker.
+    "privado-oss": lambda datos, raiz: __import__("escaner.privado_bridge", fromlist=["normalizar"]).normalizar(datos, raiz),
     "bearer": normalizar.desde_bearer,
     "zizmor": normalizar.desde_zizmor,
     "guarddog": normalizar.desde_guarddog,
