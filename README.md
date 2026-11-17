@@ -165,4 +165,17 @@ El grupo **Datos** ejecuta Semgrep y **Presidio** dentro de Omega. Presidio reco
 
 La imagen incorpora el modelo spaCy inglés de forma local. No garantiza identificación lingüística completa en español, ni análisis de PDFs o imágenes. La validación de CI se hace con datos sintéticos y el motor sin red; no envía repositorios a servicios de PII externos.
 
-**Privado OSS** se mantiene como utilitario independiente del host, **deshabilitado por defecto**. No integra hallazgos en Omega ni DefectDojo, ni debe utilizarse con información confidencial antes de verificar empíricamente telemetría y salida de red. Omega nunca recibe el socket Docker. El script `scripts/privado_oss.sh` utiliza la carpeta real `~/omega-servicio/repos` (o `OMEGA_REPOS`) y guarda el resultado, con permisos privados, en `~/omega-privado-resultados` (o `OMEGA_PRIVADO_SALIDA`). La opción `--skip-upload` no constituye garantía de cero tráfico saliente.
+**Privado OSS** se integra mediante un **puente externo opt-in**: el script de host `scripts/privado_oss.sh` ejecuta el CLI del fabricante con Docker, pero el servicio Omega **NO** recibe el socket Docker. El resultado bruto se transmite por stdin al comando `omega privado importar` y se sanea **antes** de persistirlo en informes. Solo conserva tipo de flujo, identificador hash, archivo relativo y línea. No se persisten valores PII, extractos, terceros concretos ni fuentes con datos personales. Después pasa por deduplicación, priorización, informes y DefectDojo, con severidad informativa y cobertura marcada como **parcial** cuando se omiten dependencias o ubicaciones. El flujo no demuestra una fuga confirmada.
+
+**La ejecución no está habilitada automáticamente.** Primero deben validarse en Ganimede la versión del CLI y la imagen Docker, la telemetría, las dependencias y la salida de red. La herramienta usa una imagen del fabricante y `--skip-upload` NO equivale a aislamiento de red; `--skip-dependency-download` reduce cobertura. Por eso el script exige explícitamente `OMEGA_PRIVADO_HABILITADO=1` y `OMEGA_PRIVADO_EGRESO_VALIDADO=1`. Se requiere Privado CLI instalado en el **host** y acceso a Docker únicamente para ese ejecutor.
+
+Ejemplo, **solo después de validar esos controles**:
+
+```bash
+cd ~/omega-servicio
+OMEGA_PRIVADO_HABILITADO=1 OMEGA_PRIVADO_EGRESO_VALIDADO=1 ./privado_oss.sh backend
+```
+
+`backend` debe coincidir con el nombre de la carpeta en `~/omega-servicio/repos/` y tener un escaneo de Omega finalizado. `omega privado ultimo backend` devuelve el ID del último escaneo y `omega privado importar backend <ID>` acepta el JSON de Privado **solo por stdin**. Si cambia el último escaneo durante el proceso, la importación se rechaza.
+
+La deduplicación propia de Privado se conserva; su opción `--disable-deduplication` no se utiliza. Luego `escaner/dedupe.py` aplica la deduplicación de Omega por regla y ubicación. Esto no hace correlación semántica automática entre Bearer y Privado.
