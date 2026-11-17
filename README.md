@@ -120,7 +120,7 @@ Desde tu PC: `ssh -L 8080:127.0.0.1:8080 USUARIO@SERVIDOR` y abrí http://localh
 
 ## Herramientas incluidas
 
-cdxgen (SBOM y CBOM), Trivy, Grype, OSV-Scanner (con base offline), Checkov, Semgrep con `reglas/reglas_datos.yaml`, Bearer, OpenSSF Scorecard (modo local), zizmor (workflows de GitHub Actions) y GuardDog (código malicioso). Las versiones están fijadas en `versiones.env`. Lo que quedó instalado en la imagen se ve con `docker run --rm omega:1.5.0 versiones`.
+cdxgen (SBOM y CBOM), Trivy, Grype, OSV-Scanner (con base offline), Checkov, Semgrep con `reglas/reglas_datos.yaml`, Bearer, OpenSSF Scorecard (modo local), zizmor (workflows de GitHub Actions) GuardDog (código malicioso) y Presidio (presencia probable de PII). Las versiones están fijadas en `versiones.env`. Lo que quedó instalado en la imagen se ve con `docker run --rm omega:1.5.0 versiones`.
 
 ## Variables
 
@@ -158,3 +158,11 @@ Si el proxy inspecciona TLS, la CA corporativa va en `certs/` (ver `certs/LEEME.
 - Los repos se montan en solo lectura y se escanea una copia aislada, sin enlaces que salgan del repo.
 - Los scripts se niegan a correr como root. El usuario que los corre tiene que estar en el grupo `docker`, que equivale a root en ese servidor: usar un servidor dedicado al escaneo.
 - Los resultados son información sensible: muestran por dónde se puede atacar una aplicación. Tratar `informes/` y cada `.zip` con el mismo cuidado que el código fuente.
+
+## PII: Presidio integrado y Privado opcional
+
+El grupo **Datos** ejecuta Semgrep y **Presidio** dentro de Omega. Presidio reconoce candidatos de DNI, CUIT/CUIL, CBU, email, teléfono y tarjeta en archivos de texto; sus salidas solo registran entidad, archivo, línea y puntaje. El hallazgo es **informativo**: no demuestra exposición, legalidad del tratamiento ni fuga. No se admiten valores de PII en informes; las líneas coincidentes se ocultan en los fragmentos de código. La cobertura queda **parcial** si se superan límites de tamaño o cantidad de resultados.
+
+La imagen incorpora el modelo spaCy inglés de forma local. No garantiza identificación lingüística completa en español, ni análisis de PDFs o imágenes. La validación de CI se hace con datos sintéticos y el motor sin red; no envía repositorios a servicios de PII externos.
+
+**Privado OSS** se mantiene como utilitario independiente del host, **deshabilitado por defecto**. No integra hallazgos en Omega ni DefectDojo, ni debe utilizarse con información confidencial antes de verificar empíricamente telemetría y salida de red. Omega nunca recibe el socket Docker. El script `scripts/privado_oss.sh` utiliza la carpeta real `~/omega-servicio/repos` (o `OMEGA_REPOS`) y guarda el resultado, con permisos privados, en `~/omega-privado-resultados` (o `OMEGA_PRIVADO_SALIDA`). La opción `--skip-upload` no constituye garantía de cero tráfico saliente.

@@ -52,12 +52,13 @@ ARG CHECKOV_VERSION
 ARG SEMGREP_VERSION
 ARG ZIZMOR_VERSION
 ARG GUARDDOG_VERSION
+ARG PRESIDIO_VERSION
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 COPY certs/ /tmp/certs/
 COPY docker/instalar_ca.sh /tmp/build/
 RUN sh /tmp/build/instalar_ca.sh
 RUN set -e; \
-    test -n "$CHECKOV_VERSION" && test -n "$SEMGREP_VERSION" && test -n "$ZIZMOR_VERSION" && test -n "$GUARDDOG_VERSION"; \
+    test -n "$CHECKOV_VERSION" && test -n "$SEMGREP_VERSION" && test -n "$ZIZMOR_VERSION" && test -n "$GUARDDOG_VERSION" && test -n "$PRESIDIO_VERSION"; \
     if [ -s /etc/ssl/certs/secops-ca-extra.pem ]; then export PIP_CERT=/etc/ssl/certs/ca-certificates.crt; fi; \
     python3 -m venv /opt/secops/venv/checkov; \
     /opt/secops/venv/checkov/bin/pip install -q "checkov==${CHECKOV_VERSION}"; \
@@ -66,7 +67,10 @@ RUN set -e; \
     python3 -m venv /opt/secops/venv/zizmor; \
     /opt/secops/venv/zizmor/bin/pip install -q --only-binary=:all: "zizmor==${ZIZMOR_VERSION}"; \
     python3 -m venv /opt/secops/venv/guarddog; \
-    /opt/secops/venv/guarddog/bin/pip install -q "guarddog==${GUARDDOG_VERSION}"
+    /opt/secops/venv/guarddog/bin/pip install -q "guarddog==${GUARDDOG_VERSION}"; \
+    python3 -m venv /opt/secops/venv/presidio; \
+    /opt/secops/venv/presidio/bin/pip install -q "presidio-analyzer==${PRESIDIO_VERSION}"; \
+    /opt/secops/venv/presidio/bin/python -m spacy download en_core_web_sm
 
 # ---------- Stage final: solo lo necesario para escanear ----------
 FROM ${PYTHON_IMAGE}
@@ -130,7 +134,8 @@ RUN set -e; \
     ln -s ../venv/checkov/bin/checkov /opt/secops/bin/checkov; \
     ln -s ../venv/semgrep/bin/semgrep /opt/secops/bin/semgrep; \
     ln -s ../venv/zizmor/bin/zizmor /opt/secops/bin/zizmor; \
-    chmod 755 /opt/secops/bin/guarddog; \
+    chmod 755 /opt/secops/bin/guarddog /opt/secops/app/escaner/pii_presidio.py; \
+    ln -s ../app/escaner/pii_presidio.py /opt/secops/bin/presidio-pii; \
     ln -s ../node/bin/cdxgen /opt/secops/bin/cdxgen; \
     ln -s ../app/tareas/omega /opt/secops/bin/omega; \
     chmod 755 /opt/secops/app/tareas/omega; \

@@ -27,6 +27,31 @@ from .inteligencia import obtener_inteligencia
 from .modelo import Hallazgo, ResultadoCarril, hallazgo_a_dict, hallazgo_desde_dict, resultado_desde_dict
 from .priorizacion import contar_por_prioridad, marcar_nuevos, nivel_riesgo, priorizar
 
+def normalizar_presidio(datos: object, raiz: str) -> list[Hallazgo]:
+    """Presencia probable de PII, nunca exposición confirmada. No incluir valores."""
+    if not isinstance(datos, dict) or not isinstance(datos.get("resultados"), list):
+        raise SalidaIlegible("Presidio: esquema de salida inválido")
+    permitidas = {"EMAIL_ADDRESS", "PHONE_NUMBER", "CREDIT_CARD", "AR_CUIT", "AR_CBU", "AR_DNI"}
+    hallazgos: list[Hallazgo] = []
+    for item in datos["resultados"][:5000]:
+        if not isinstance(item, dict) or item.get("entidad") not in permitidas:
+            continue
+        archivo, linea = item.get("archivo"), item.get("linea")
+        if not isinstance(archivo, str) or not archivo or len(archivo) > 1000:
+            continue
+        p = Path(archivo.replace("\\", "/"))
+        if p.is_absolute() or ".." in p.parts or ":" in archivo or "\x00" in archivo:
+            continue
+        if not isinstance(linea, int) or isinstance(linea, bool) or not 1 <= linea <= 1_000_000:
+            continue
+        entidad = item["entidad"]
+        hallazgos.append(Hallazgo(
+            tipo="datos", regla=f"PRESIDIO_{entidad}",
+            titulo=f"Posible dato personal: {entidad}",
+            severidad="info", herramientas=("presidio",), archivo=archivo, linea=linea))
+    return hallazgos
+
+
 NORMALIZADORES = {
     "trivy-sca": normalizar.desde_trivy,
     "trivy-fs": normalizar.desde_trivy,
@@ -35,6 +60,7 @@ NORMALIZADORES = {
     "checkov": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "checkov", "iac", confiar_en_nivel=False),
     "semgrep": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "sast"),
     "semgrep-datos": lambda datos, raiz: normalizar.desde_sarif(datos, raiz, "semgrep", "datos"),
+    "presidio-pii": normalizar_presidio,
     "bearer": normalizar.desde_bearer,
     "zizmor": normalizar.desde_zizmor,
     "guarddog": normalizar.desde_guarddog,
@@ -113,8 +139,13 @@ def recolectar(dir_escaneo: Path, carriles: list[ResultadoCarril], raiz: str) ->
             actualizados.append(carril)
             continue
         try:
-            hallazgos.extend(_titulo_tapado(h) for h in normalizador(leer_json(ruta), raiz))
-            actualizados.append(carril)
+            datos = leer_json(ruta)
+            hallazgos.extend(_titulo_tapado(h) for h in normalizador(datos, raiz))
+            if carril.nombre == "presidio-pii" and isinstance(datos, dict) and datos.get("truncado"):
+                actualizados.append(replace(carril, estado="parcial",
+                                            motivo="archivos o coincidencias fuera de los límites PII"))
+            else:
+                actualizados.append(carril)
         except ERRORES_LECTURA as error:
             actualizados.append(replace(carril, estado="fallo", motivo=f"salida ilegible: {error}"))
     return hallazgos, actualizados

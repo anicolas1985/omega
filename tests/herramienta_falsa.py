@@ -125,6 +125,9 @@ elif nombre == "guarddog":
         "capability-network-outbound": [{"location": "app/reportes.py:23", "code": "x", "message": "Detects outbound requests"}],
         "threat-network-exfiltration": {}},
         "risks": [{"threat_rule": "threat-process-download-exec", "severity": "high"}]}))
+elif nombre == "presidio-pii":
+    escribir(valor("--output"), {"herramienta": "Presidio", "archivos_revisados": 1,
+                                 "truncado": False, "resultados": []})
 elif nombre == "npm":
     Path("package-lock.json").write_text(json.dumps({"lockfileVersion": 3}))
 else:

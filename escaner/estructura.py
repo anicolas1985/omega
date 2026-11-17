@@ -589,6 +589,12 @@ def fragmentos(raiz: Path, hallazgos: list) -> dict[str, dict]:
     salida: dict[str, dict] = {}
     textos: dict[str, list[str] | None] = {}
     secretas = lineas_secretas(hallazgos)
+    # Presidio no persiste los valores, pero otros hallazgos en la misma ventana
+    # de código podrían exhibirlos. Se tapan TODAS las líneas que contienen PII.
+    lineas_pii: dict[str, set[int]] = defaultdict(set)
+    for h in hallazgos:
+        if h.regla.startswith("PRESIDIO_") and h.archivo and h.linea > 0:
+            lineas_pii[h.archivo].add(h.linea)
     # Los valores encontrados como secretos se tapan también donde aparezcan en otras líneas u otros archivos.
     valores: set[str] = set()
     for archivo, numeros in secretas.items():
@@ -620,7 +626,7 @@ def fragmentos(raiz: Path, hallazgos: list) -> dict[str, dict]:
         texto = []
         for n in range(desde, hasta + 1):
             # Primero se tapa y después se corta: cortar antes podía dejar un valor sin su comilla de cierre, y sin tapar.
-            completo = (secreto and n == h.linea) or n in secretas.get(h.archivo, ())
+            completo = (secreto and n == h.linea) or n in secretas.get(h.archivo, ()) or n in lineas_pii.get(h.archivo, ())
             texto.append([n, tapar(tapar_valores(lineas[n - 1], ordenados), completo)[:240]])
         salida[clave] = {"lineas": texto, "marcada": h.linea, "archivo": h.archivo}
     return salida
