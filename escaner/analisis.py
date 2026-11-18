@@ -658,7 +658,7 @@ def construir(hallazgos: list[Hallazgo], endpoints: list[Endpoint], estructura: 
     datos_archivo = _datos_por_archivo(dataflow)
     endpoints_vista, fichas = vista_endpoints(endpoints, estructura.get("campos") or [], hallazgos, servicios, fragmentos)
     return {
-        "version": 1,
+        "version": 2,
         "hay_estructura": bool(estructura),
         "partes": vista_partes(partes, hallazgos, fichas, servicios, datos_archivo, fragmentos),
         "actualizar": vista_actualizar(hallazgos, sbom, partes),
