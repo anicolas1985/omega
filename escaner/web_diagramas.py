@@ -409,8 +409,7 @@ def vista_datos(rel: str, modelo: dict, dato: str, paso: str, todos: bool = Fals
                      f'<td><a href="{url}"><span class="etiqueta {CLASE_NIVEL.get(f["nivel"], "")}">{e(f["nivel"])}</span></a></td>{celdas}'
                      f'<td><a href="{url}"><b>{verificados}</b><div class="barrita"><span class="w-{ancho}"></span></div></a></td></tr>')
     matriz = (f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Nivel de protección por dato</h2><div class="leyenda">{leyenda}</div></div>'
-              '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
-              + selector
+              + selector + '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
               + "".join(f'<th class="centro">{e(n)}</th>' for _, n in controles) + '<th>Verificados</th></tr></thead><tbody>'
               + "".join(filas) + '</tbody></table></div></div>')
 

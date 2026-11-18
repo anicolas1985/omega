@@ -237,9 +237,9 @@ def _datos(modelo: dict) -> str:
                      f'<td><a href="{ancla}"><span class="etiqueta {dg.CLASE_NIVEL.get(f["nivel"], "")}">{e(f["nivel"])}</span></a></td>{celdas}'
                      f'<td><a href="{ancla}"><b>{verificados}</b><div class="barrita"><span class="w-{ancho}"></span></div></a></td></tr>')
     matriz = (f'<div class="tarjeta"><div class="titulo-tarjeta"><h3>Nivel de protección por dato</h3><div class="leyenda">{leyenda}</div></div>'
-              '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
               + '<p class="nota">Vista completa: incluye todas las categorías, incluso las que no fueron identificadas. '
                 'No identificado no equivale a ausente.</p>'
+              + '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
               + "".join(f'<th class="centro">{e(n)}</th>' for _, n in controles) + '<th>Verificados</th></tr></thead><tbody>'
               + "".join(filas) + '</tbody></table></div></div>')
     recorridos = []
