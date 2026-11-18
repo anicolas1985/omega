@@ -504,7 +504,8 @@ def _clasificar_hallazgos(hallazgos: list[Hallazgo], datos_archivo: dict[str, se
             continue
         propia = h.regla.startswith("reglas.")
         texto = linea if propia else f"{h.regla} {h.titulo} {linea}"
-        categoria = e["categoria"] or categoria_hallazgo_dato(h) or _categoria_por_texto(texto)
+        # Para reglas propias, la línea específica prevalece sobre el título genérico.
+        categoria = e["categoria"] or _categoria_por_texto(texto) or categoria_hallazgo_dato(h)
         if not categoria:
             cats = datos_archivo.get(h.archivo)
             if not cats:

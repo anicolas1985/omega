@@ -166,7 +166,7 @@ class ModeloDeVistas(unittest.TestCase):
         datos = analisis.vista_datos([log], [ficha], evid, {}, [], frag, True)
         fila = datos["filas"][0]
         self.assertEqual(fila["id"], "credencial")
-        self.assertEqual((fila["estados"]["guardar"], fila["estados"]["logs"], fila["estados"]["terceros"]), ("ok", "mal", "ok"))
+        self.assertEqual((fila["estados"]["guardar"], fila["estados"]["logs"], fila["estados"]["terceros"]), ("aviso", "mal", "nose"))
         nodo = next(n for etapa, nodos in fila["recorrido"] if etapa == "Termina en" for n in nodos if n["e"] == "mal")
         self.assertEqual(nodo["frag"]["marcada"], 5)
 
