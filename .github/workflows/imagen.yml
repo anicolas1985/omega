@@ -297,10 +297,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_OMEGA: ${{ needs.version.outputs.version }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "GitHub Release existente: $GITHUB_REF_NAME"
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Omega v$VERSION_OMEGA" \
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Omega v$VERSION_OMEGA" \
               --notes "Versión validada en main; publicada por digest sin reconstrucción ni reescaneo."
           fi
           echo "Release $GITHUB_REF_NAME registrado." >> "$GITHUB_STEP_SUMMARY"
