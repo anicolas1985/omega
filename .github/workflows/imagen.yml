@@ -1,20 +1,5 @@
-# Fábrica de Omega: una caja por control.
-#
-#   pruebas ──┐
-#             ├─► construir ─┬─► humo: herramientas ─► humo: escaneo ─► humo: servicio ─┐
-#   versión ──┘              └─► autoescaneo ───────────────────────────────────────────┴─► publicar ─► desplegar
-#
-# - En cada push a main y en cada pull request: todo menos publicar y desplegar.
-# - En cada tag vX.Y.Z: todo; si pasa, publica ghcr.io/anicolas1985/omega:X.Y.Z y la despliega en el
-#   servidor de Omega: el runner propio Linux con la etiqueta "omega" (docker compose en ~/omega-servicio).
-#   La etiqueta es de rol, no de máquina: para mudar Omega a otro servidor, se registra ahí un runner con
-#   la etiqueta "omega" y se saca el anterior. El workflow no cambia.
-# Atajo para releases: si el commit del tag ya pasó todo en un run de main y su candidata sigue en el
-# registro, el job "¿ya se probó?" lo detecta y solo corren versión, publicar y desplegar (~2 min).
-# Publica la huella exacta (digest) de esa candidata. Si algo no cierra, se prueba todo de nuevo.
-# Cada caja corre en una máquina nueva de GitHub. La imagen se construye una sola vez, se sube
-# al registro como "candidata" y las demás cajas la bajan de ahí. Publicar no vuelve a construir:
-# le pone el nombre definitivo a la misma candidata que pasó todas las pruebas.
+# Omega: push/PR = test/build/escaneo; tag = verificar SHA/digest, publicar y desplegar.
+# Sin un run exitoso de main para el SHA exacto, el tag falla sin reanalizar.
 name: Imagen
 
 on:
@@ -69,12 +54,16 @@ jobs:
                 reusar=true
                 echo "Candidata en el registro: $digest"
               else
-                echo "La candidata ya no está en el registro: se prueba todo de nuevo."
+                echo "::error::La imagen candidata ya no está disponible en GHCR."
               fi
               docker logout ghcr.io
             else
-              echo "No hay un run de main en verde para ${GITHUB_SHA:0:7}: se prueba todo."
+              echo "::error::No existe un run exitoso de main para ${GITHUB_SHA:0:7}."
             fi
+          fi
+          if [ "$ES_TAG" = "true" ] && { [ "$reusar" != "true" ] || ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; }; then
+            echo "::error::Tag rechazado: falta validación de main y digest de imagen disponible."
+            exit 1
           fi
           echo "reusar=$reusar" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
@@ -85,7 +74,7 @@ jobs:
   pruebas:
     name: pruebas
     needs: previo
-    if: needs.previo.outputs.reusar != 'true'
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.previo.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -126,7 +115,7 @@ jobs:
   construir:
     name: construir
     needs: [pruebas, version]
-    if: needs.pruebas.result == 'success'
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') && needs.pruebas.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -160,6 +149,7 @@ jobs:
 
   humo-herramientas:
     name: "humo: herramientas"
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     needs: construir
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -183,6 +173,7 @@ jobs:
 
   humo-escaneo:
     name: "humo: escaneo"
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     needs: humo-herramientas
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -210,6 +201,7 @@ jobs:
 
   humo-servicio:
     name: "humo: servicio"
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     needs: humo-escaneo
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -233,6 +225,7 @@ jobs:
 
   autoescaneo:
     name: autoescaneo
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     needs: [construir, version]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -272,61 +265,50 @@ jobs:
 
   publicar:
     name: publicar
-    needs: [previo, version, humo-servicio, autoescaneo]
-    # Publicación excepcional de v1.5.2 desde main, autorizada tras validar todo el pipeline.
-    # Conservamos el mecanismo de tags para releases posteriores.
+    needs: [previo, version]
+    # El tag SOLO publica la imagen del mismo commit ya validado en main.
     if: >-
-      always() &&
-      (startsWith(github.ref, 'refs/tags/v') ||
-       (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: v1.5.2')) &&
-      needs.version.result == 'success' &&
-      (needs.previo.outputs.reusar == 'true' ||
-       (needs.humo-servicio.result == 'success' && needs.autoescaneo.result == 'success'))
+      always() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.previo.result == 'success' &&
+      needs.previo.outputs.reusar == 'true' &&
+      needs.version.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
       packages: write
     steps:
-      - name: Ponerle el nombre definitivo a la candidata
+      - name: Publicar el digest previamente probado en main
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_OMEGA: ${{ needs.version.outputs.version }}
           DIGEST: ${{ needs.previo.outputs.digest }}
         run: |
-          # Con el atajo se publica la huella exacta que se probó en main; si no, la candidata de este run.
-          origen="$CANDIDATA"
-          if [ -n "$DIGEST" ]; then origen="$REGISTRO@$DIGEST"; fi
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Digest inválido"; exit 1; }
+          origen="$REGISTRO@$DIGEST"
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx imagetools create -t "$REGISTRO:$VERSION_OMEGA" "$origen"
           docker logout ghcr.io
-          echo "Publicada: $REGISTRO:$VERSION_OMEGA (la misma imagen que $origen)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Crear tag y release de Omega 1.5.2
-        if: github.ref == 'refs/heads/main'
+          echo "Publicada: $REGISTRO:$VERSION_OMEGA desde $origen" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar GitHub Release (si no fue creado en la interfaz)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_OMEGA: ${{ needs.version.outputs.version }}
         run: |
-          # La etiqueta nace solo después de construir, probar y publicar la imagen exacta.
-          [ "$VERSION_OMEGA" = "1.5.2" ] || { echo "::error::Release inesperada"; exit 1; }
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION_OMEGA" >/dev/null 2>&1; then
-            echo "::error::Ya existe v$VERSION_OMEGA; no se reemplazan tags"; exit 1
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "GitHub Release existente: $GITHUB_REF_NAME"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Omega v$VERSION_OMEGA" \
+              --notes "Versión validada en main; publicada por digest sin reconstrucción ni reescaneo."
           fi
-          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f "ref=refs/tags/v$VERSION_OMEGA" -f "sha=$GITHUB_SHA" >/dev/null
-          gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
-            -f "tag_name=v$VERSION_OMEGA" -f "name=Omega v$VERSION_OMEGA" \
-            -f "body=Omega 1.5.2: detección local de PII con Presidio, protección de evidencia sensible y validación offline. Privado OSS permanece experimental, fuera del pipeline y deshabilitado por defecto." >/dev/null
-          echo "Release v$VERSION_OMEGA: tag y publicación creados." >> "$GITHUB_STEP_SUMMARY"
-
+          echo "Release $GITHUB_REF_NAME registrado." >> "$GITHUB_STEP_SUMMARY"
 
   desplegar:
     name: "desplegar"
     needs: [version, publicar]
     if: >-
-      always() && needs.publicar.result == 'success' &&
-      (startsWith(github.ref, 'refs/tags/v') ||
-       (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release: v1.5.2'))
+      always() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.publicar.result == 'success'
     # Necesita un runner Linux: el job usa bash, rutas de Linux y permisos de Linux (usuario 10001 de Omega).
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 30
