@@ -1,6 +1,6 @@
 # Omega
 
-Versión 1.5.4
+Versión 1.5.5
 
 Omega es la última letra del alfabeto griego, y de ahí viene el nombre: es el último control del ciclo de creación. Revisa el código que ya está escrito, por fuera del pipeline y sin frenar a nadie, y deja a la vista lo que se pasó en las etapas anteriores.
 
@@ -188,6 +188,10 @@ Una marca de **verificado** requiere evidencia suficiente del control. La ausenc
 
 La web ofrece «Solo identificados» y «Todas las categorías»; el informe HTML autónomo incluye el inventario completo. Para informes anteriores se reconstruye la matriz con la nueva lógica sin volver a escanear el repositorio, usando las evidencias persistidas que estén disponibles.
 
-## Publicación rápida por tag
+## Publicar una versión
 
-El push a `main` valida el código, construye una imagen candidata y ejecuta los escaneos y pruebas de humo. Para publicar, crear el tag `v1.5.4` **sobre el mismo commit de `main` que ya tenga el workflow `Imagen` en verde**. El workflow del tag solo comprueba SHA y digest, verifica VERSION, publica la imagen ya validada en GHCR y crea el GitHub Release si aún no existe. Después espera el runner `omega` para desplegar. **Nunca vuelve a ejecutar pruebas, reconstrucción ni autoescaneo al crear un tag.** Sin candidata válida, el release falla y exige volver a validar `main`, no repite el trabajo automáticamente.
+Se publica subiendo `VERSION` en `main` (por ejemplo, de `1.5.5` a `1.5.6`). Ese mismo run del workflow `Imagen` prueba el código, construye la imagen candidata y corre las pruebas de humo y el autoescaneo. Si todo pasa, publica en GHCR **esa misma imagen** (por digest, sin reconstruir), crea el tag `vX.Y.Z` y el GitHub Release sobre ese commit, y despliega en el runner `omega`. No hace falta crear el tag a mano ni esperar un segundo run.
+
+Un push a `main` sin cambio de `VERSION` solo valida. Un pull request nunca publica. Si falla el despliegue (por ejemplo, porque el servidor estaba apagado), alcanza con **Re-run failed jobs** en ese run: no se repite nada de lo que ya pasó.
+
+Un tag puesto a mano sigue funcionando: el run del tag solo comprueba que el mismo commit tenga un run de `main` en verde y su imagen en el registro, publica y despliega. No vuelve a ejecutar pruebas, reconstrucción ni autoescaneo.
