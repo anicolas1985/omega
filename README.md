@@ -1,6 +1,6 @@
 # Omega
 
-Versión 1.5.3
+Versión 1.5.4
 
 Omega es la última letra del alfabeto griego, y de ahí viene el nombre: es el último control del ciclo de creación. Revisa el código que ya está escrito, por fuera del pipeline y sin frenar a nadie, y deja a la vista lo que se pasó en las etapas anteriores.
 
@@ -179,3 +179,15 @@ OMEGA_PRIVADO_HABILITADO=1 OMEGA_PRIVADO_EGRESO_VALIDADO=1 ./privado_oss.sh back
 `backend` debe coincidir con el nombre de la carpeta en `~/omega-servicio/repos/` y tener un escaneo de Omega finalizado. `omega privado ultimo backend` devuelve el ID del último escaneo y `omega privado importar backend <ID>` acepta el JSON de Privado **solo por stdin**. Si cambia el último escaneo durante el proceso, la importación se rechaza.
 
 La deduplicación propia de Privado se conserva; su opción `--disable-deduplication` no se utiliza. Luego `escaner/dedupe.py` aplica la deduplicación de Omega por regla y ubicación. Esto no hace correlación semántica automática entre Bearer y Privado.
+
+## Matriz de protección: evidencia y alcance
+
+La matriz identifica tipos de datos a partir de endpoints, Bearer Dataflow, Presidio, reglas de datos y hallazgos de Privado OSS. **Identificado no equivale a expuesto, y no identificado no equivale a ausente**. Los flujos de Privado cuyo identificador original fue saneado se agrupan en «Datos por clasificar»; no se inventa una clasificación precisa.
+
+Una marca de **verificado** requiere evidencia suficiente del control. La ausencia de alertas, una URL HTTPS aislada, referencias a gestores de secretos, hashes o cookies HttpOnly generan como máximo un indicio o un estado no verificable, nunca cumplimiento confirmado de todo un tipo de dato. Se preserva el detalle de los hallazgos y las fuentes.
+
+La web ofrece «Solo identificados» y «Todas las categorías»; el informe HTML autónomo incluye el inventario completo. Para informes anteriores se reconstruye la matriz con la nueva lógica sin volver a escanear el repositorio, usando las evidencias persistidas que estén disponibles.
+
+## Publicación rápida por tag
+
+El push a `main` valida el código, construye una imagen candidata y ejecuta los escaneos y pruebas de humo. Para publicar, crear el tag `v1.5.4` **sobre el mismo commit de `main` que ya tenga el workflow `Imagen` en verde**. El workflow del tag solo comprueba SHA y digest, verifica VERSION, publica la imagen ya validada en GHCR y crea el GitHub Release si aún no existe. Después espera el runner `omega` para desplegar. **Nunca vuelve a ejecutar pruebas, reconstrucción ni autoescaneo al crear un tag.** Sin candidata válida, el release falla y exige volver a validar `main`, no repite el trabajo automáticamente.

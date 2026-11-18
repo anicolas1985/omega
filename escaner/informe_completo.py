@@ -25,7 +25,7 @@ from .priorizacion import REGLAS_NIVEL, REGLAS_PRIORIDAD, contar_tipo_por_column
 from .vistas import e, etiqueta, etiqueta_riesgo, fila, metrica, tabla
 
 # Sube cuando cambia lo que trae el informe: la web rearma los que tengan un número menor.
-FORMATO = 2
+FORMATO = 3
 MARCA = f'<meta name="omega-informe" content="{FORMATO}">'
 LIMITE_HALLAZGOS = 5000
 PRIMEROS = 25
@@ -228,12 +228,19 @@ def _datos(modelo: dict) -> str:
         celdas = "".join(f'<td class="centro"><a href="{ancla}">{dg.sello(f["estados"][c]) if c in f["estados"] else dg.sello("na")}</a></td>'
                          for c, _ in controles)
         ancho = round(f["cumple"] / max(f["total"], 1) * 20) * 5
-        filas.append(f'<tr class="fila-dato"><td><a href="{ancla}"><b>{e(f["nombre"])}</b><span class="sub">{e(f["ejemplo"])}</span></a></td>'
+        fuentes = ", ".join(f.get("fuentes") or [])
+        deteccion = "Identificado" if f.get("detectada", True) else "Sin evidencia de presencia"
+        sub = deteccion + (f" · {fuentes}" if fuentes else "")
+        verificados = f'{f["cumple"]} de {f["total"]} verificados' if f["total"] else "Por clasificar"
+        filas.append(f'<tr class="fila-dato"><td><a href="{ancla}"><b>{e(f["nombre"])}</b><span class="sub">{e(f["ejemplo"])}</span>'
+                     f'<span class="sub">{e(sub)}</span></a></td>'
                      f'<td><a href="{ancla}"><span class="etiqueta {dg.CLASE_NIVEL.get(f["nivel"], "")}">{e(f["nivel"])}</span></a></td>{celdas}'
-                     f'<td><a href="{ancla}"><b>{f["cumple"]} de {f["total"]}</b><div class="barrita"><span class="w-{ancho}"></span></div></a></td></tr>')
+                     f'<td><a href="{ancla}"><b>{verificados}</b><div class="barrita"><span class="w-{ancho}"></span></div></a></td></tr>')
     matriz = (f'<div class="tarjeta"><div class="titulo-tarjeta"><h3>Nivel de protección por dato</h3><div class="leyenda">{leyenda}</div></div>'
-              '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
-              + "".join(f'<th class="centro">{e(n)}</th>' for _, n in controles) + '<th>Cumple</th></tr></thead><tbody>'
+              + '<p class="nota">Vista completa: incluye todas las categorías, incluso las que no fueron identificadas. '
+                'No identificado no equivale a ausente.</p>'
+              + '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
+              + "".join(f'<th class="centro">{e(n)}</th>' for _, n in controles) + '<th>Verificados</th></tr></thead><tbody>'
               + "".join(filas) + '</tbody></table></div></div>')
     recorridos = []
     for f in d["filas"]:
@@ -242,15 +249,15 @@ def _datos(modelo: dict) -> str:
                     for etapa, nodos in f["recorrido"]]
         camino = '<div class="paso-flecha" aria-hidden="true">→</div>'.join(columnas)
         recorridos.append(f'<div class="tarjeta sub-seccion" id="dato-{e(f["id"])}"><div class="titulo-tarjeta"><div><h3>Recorrido: {e(f["nombre"])}</h3>'
-                          f'<span class="nota">{e(f["ejemplo"])} · nivel {e(f["nivel"].lower())} · cumple {f["cumple"]} de {f["total"]}</span></div></div>'
+                          f'<span class="nota">{e(f["ejemplo"])} · nivel {e(f["nivel"].lower())} · {f["cumple"]} de {f["total"]} verificados</span></div></div>'
                           f'<p class="nota">Protección que necesita:</p><div class="req">{requisitos}</div>'
                           f'<div class="camino">{camino}</div><p class="nota">Abrí cada paso para ver la evidencia y cómo arreglarlo.</p></div>')
     sin_estructura = ("" if d.get("hay_estructura") else
                       '<p class="aviso">Este escaneo es anterior a 1.3.0: no tiene los datos de cada endpoint ni los controles '
                       'leídos del código. Volvé a escanear el repo para ver el recorrido completo.</p>')
-    leer = ('<div class="leer">' + vistas.icono("escudo") + '<div><b>Cómo leerlo.</b> Cada dato sensible necesita un nivel de protección '
-            'según lo delicado que es. La tabla los muestra todos juntos; debajo está el recorrido de cada uno, paso por paso. '
-            'El <b>?</b> marca lo que no se puede saber leyendo el código (depende de la infraestructura): hay que confirmarlo.</div></div>')
+    leer = ('<div class="leer">' + vistas.icono("escudo") + '<div><b>Cómo leerlo.</b> La tabla muestra las categorías definidas '
+            'y qué fuentes identificaron cada una. Sin hallazgos no demuestra protección; '
+            'el <b>?</b> significa no verificado, y el <b>!</b> evidencia indicativa o revisión pendiente.</div></div>')
     return leer + sin_estructura + matriz + "".join(recorridos)
 
 

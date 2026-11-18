@@ -17,12 +17,12 @@ VISTAS = [("partes", "1. Partes y servicios", "¿Qué tiene el repo y con quién
           ("actualizar", "2. Qué actualizo primero", "Dependencias, como lista de tareas"),
           ("datos", "3. Cómo viajan los datos", "Recorrido y nivel de protección"),
           ("endpoints", "4. Endpoints y sus datos", "Qué entra, qué sale, qué riesgo")]
-SIMBOLO = {"ok": ("✓", "s-ok", "protegido"), "mal": ("✗", "s-mal", "falta protección"), "aviso": ("!", "s-aviso", "revisar"),
-           "nose": ("?", "s-nose", "no se ve en el repo")}
+SIMBOLO = {"ok": ("✓", "s-ok", "verificado"), "mal": ("✗", "s-mal", "hallazgo de protección"), "aviso": ("!", "s-aviso", "revisar evidencia"),
+           "nose": ("?", "s-nose", "no verificado")}
 NOMBRE_CATEGORIA = {"credencial": "contraseña", "token": "token", "tarjeta": "tarjeta", "secreto": "secreto",
-                    "financiero": "dato financiero", "personal": "dato personal", "email": "email"}
+                    "financiero": "dato financiero", "personal": "dato personal", "email": "email", "sin_clasificar": "dato por clasificar"}
 CLASE_CATEGORIA = {"credencial": "e-critico", "token": "e-critico", "tarjeta": "e-critico", "secreto": "e-critico",
-                   "financiero": "e-alto", "personal": "e-alto", "email": "e-medio"}
+                   "financiero": "e-alto", "personal": "e-alto", "email": "e-medio", "sin_clasificar": ""}
 CLASE_NIVEL = {"Crítico": "e-critico", "Alto": "e-alto", "Medio": "e-medio"}
 MAX_HALLAZGOS_PAGINA = 60
 
@@ -180,6 +180,9 @@ def cargar_modelo(carpeta: Path) -> dict:
     if archivo.is_file():
         modelo = json.loads(archivo.read_text(encoding="utf-8"))
     else:
+        modelo = {}
+    # El modelo v1 daba por protegidos controles sin hallar exposiciones. No se reutiliza.
+    if not isinstance(modelo, dict) or modelo.get("version") != 2:
         from .analisis import construir
         from .carriles import SALIDAS
         from .endpoints import endpoint_desde_dict
@@ -370,29 +373,44 @@ def vista_actualizar(modelo: dict) -> str:
 # ------------------------------------------------------------------------------------------------- vista 3
 
 
-def vista_datos(rel: str, modelo: dict, dato: str, paso: str) -> str:
+def vista_datos(rel: str, modelo: dict, dato: str, paso: str, todos: bool = False) -> str:
     w = vistas
     d = modelo["datos"]
     filas_modelo = d["filas"]
+    identificadas = [f for f in filas_modelo if f.get("detectada", True)]
+    filas_visibles = filas_modelo if todos else identificadas
     if not filas_modelo:
-        return '<div class="tarjeta"><p class="vacio">No se encontraron datos sensibles en el código.</p></div>'
+        return '<div class="tarjeta"><p class="vacio">Sin categorías de datos configuradas.</p></div>'
     controles = d["controles"]
-    elegida = next((f for f in filas_modelo if f["id"] == dato), None) or min(
-        filas_modelo, key=lambda f: (f["cumple"] / max(f["total"], 1), -["Medio", "Alto", "Crítico"].index(f["nivel"])))
+    identificados_url = e(enlace(rel, v="datos"))
+    todos_url = e(enlace(rel, v="datos", todos="1"))
+    selector = ('<div class="leyenda"><span>Vista:</span>'
+                f'<a href="{identificados_url}" aria-current="{"false" if todos else "page"}">Solo identificados ({len(identificadas)})</a>'
+                f'<a href="{todos_url}" aria-current="{"page" if todos else "false"}">Todas las categorías ({len(filas_modelo)})</a></div>')
+    if not filas_visibles:
+        return ('<div class="tarjeta"><p>Este escaneo no identificó categorías con la cobertura disponible. '
+                'Eso no prueba que no existan datos sensibles.</p>' + selector + '</div>')
+    elegida = next((f for f in filas_visibles if f["id"] == dato), None) or min(
+        filas_visibles, key=lambda f: (f["cumple"] / max(f["total"], 1),
+                                    -{"Crítico": 3, "Alto": 2, "Medio": 1}.get(f["nivel"], 0)))
     leyenda = "".join(f'<span>{sello(k)} {SIMBOLO[k][2]}</span>' for k in SIMBOLO)
     filas = []
-    for f in filas_modelo:
-        url = e(enlace(rel, v="datos", dato=f["id"])) + "#recorrido"
+    for f in filas_visibles:
+        url = e(enlace(rel, v="datos", dato=f["id"], todos="1" if todos else "")) + "#recorrido"
         celdas = "".join(f'<td class="centro"><a href="{url}">{sello(f["estados"][c]) if c in f["estados"] else sello("na")}</a></td>'
                          for c, _ in controles)
         ancho = round(f["cumple"] / max(f["total"], 1) * 20) * 5
+        fuentes = ", ".join(f.get("fuentes") or [])
+        deteccion = "Identificado" if f.get("detectada", True) else "Sin evidencia de presencia"
+        sub = deteccion + (f" · {fuentes}" if fuentes else "")
+        verificados = f'{f["cumple"]} de {f["total"]} verificados' if f["total"] else "Por clasificar"
         filas.append(f'<tr class="fila-dato{" sel" if f is elegida else ""}"><td><a href="{url}"><b>{e(f["nombre"])}</b>'
-                     f'<span class="sub">{e(f["ejemplo"])}</span></a></td>'
+                     f'<span class="sub">{e(f["ejemplo"])}</span><span class="sub">{e(sub)}</span></a></td>'
                      f'<td><a href="{url}"><span class="etiqueta {CLASE_NIVEL.get(f["nivel"], "")}">{e(f["nivel"])}</span></a></td>{celdas}'
-                     f'<td><a href="{url}"><b>{f["cumple"]} de {f["total"]}</b><div class="barrita"><span class="w-{ancho}"></span></div></a></td></tr>')
+                     f'<td><a href="{url}"><b>{verificados}</b><div class="barrita"><span class="w-{ancho}"></span></div></a></td></tr>')
     matriz = (f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Nivel de protección por dato</h2><div class="leyenda">{leyenda}</div></div>'
-              '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
-              + "".join(f'<th class="centro">{e(n)}</th>' for _, n in controles) + '<th>Cumple</th></tr></thead><tbody>'
+              + selector + '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
+              + "".join(f'<th class="centro">{e(n)}</th>' for _, n in controles) + '<th>Verificados</th></tr></thead><tbody>'
               + "".join(filas) + '</tbody></table></div></div>')
 
     requisitos = "".join(f'<span class="r" title="{e(r["nota"])}">{sello(r["estado"])}{e(r["texto"])}</span>' for r in elegida["requisitos"])
@@ -426,10 +444,9 @@ def vista_datos(rel: str, modelo: dict, dato: str, paso: str) -> str:
                  f'<span class="nota">{e(elegida["ejemplo"])} · nivel {e(elegida["nivel"].lower())}</span></div></div>'
                  f'<p class="nota">Protección que necesita (pasá el mouse para ver por qué):</p><div class="req">{requisitos}</div>'
                  f'<div class="camino">{camino}</div><div class="formulario" id="detalle-paso">{detalle}</div></div>')
-    leer = ('<div class="leer">' + w.icono("escudo") + '<div><b>Cómo leerlo.</b> Cada dato sensible necesita un nivel de protección '
-            'según lo delicado que es. Arriba ves todos juntos; tocá una fila para seguir el recorrido de ese dato y ver en qué '
-            'punto le falta protección. El <b>?</b> marca lo que no se puede saber leyendo el código (depende de la '
-            'infraestructura): no es ni bueno ni malo, hay que confirmarlo.</div></div>')
+    leer = ('<div class="leer">' + w.icono("escudo") + '<div><b>Cómo leerlo.</b> Identificado no significa expuesto '
+            'y sin hallazgos no significa protegido. El <b>?</b> significa no verificado, '
+            'el <b>!</b> evidencia indicativa o revisión necesaria. Seleccioná una categoría para ver su evidencia.</div></div>')
     return leer + sin_estructura + matriz + recorrido
 
 
@@ -553,7 +570,7 @@ def pagina_diagramas(relativo: str, consulta: dict) -> str:
     elif vista == "actualizar":
         contenido = vista_actualizar(modelo)
     elif vista == "datos":
-        contenido = vista_datos(relativo, modelo, consulta.get("dato", ""), consulta.get("paso", ""))
+        contenido = vista_datos(relativo, modelo, consulta.get("dato", ""), consulta.get("paso", ""), bool(consulta.get("todos")))
     else:
         contenido = vista_endpoints(relativo, modelo, consulta.get("f", ""))
     rel = quote(relativo)

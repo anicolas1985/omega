@@ -32,6 +32,8 @@ CATEGORIAS = {
     "financiero": ("Datos financieros", "Alto", "cuentas, CBU, saldos"),
     "personal": ("Datos personales", "Alto", "nombre, documento, dirección, teléfono, usuario"),
     "email": ("Email", "Medio", "dirección de correo"),
+    # Privado OSS entrega flujos con identificadores saneados, no el tipo concreto de dato.
+    "sin_clasificar": ("Datos por clasificar", "Por clasificar", "flujos sin tipo de dato verificable"),
 }
 CONTROLES = ("viajar", "guardar", "codigo", "logs", "acceso", "terceros")
 NOMBRE_CONTROL = {"viajar": "Al viajar", "guardar": "Al guardar", "codigo": "En el código", "logs": "En logs",
@@ -56,9 +58,29 @@ REQUISITOS = {
                  ("logs", "No aparece en logs"), ("terceros", "Va a terceros solo si hace falta")],
     "email": [("viajar", "Viaja solo por HTTPS"), ("terceros", "No va a herramientas de terceros"),
               ("logs", "En logs, solo si el acceso a los logs está restringido")],
+    "sin_clasificar": [],  # Sin tipo concreto no se pueden asignar requisitos de protección.
 }
-# Controles del tipo "nunca X": si no se encontró ningún caso, se dan por cumplidos.
+# La ausencia de un hallazgo NO demuestra cumplimiento de un control.
+# Incluso un motor exitoso puede no cubrir todo el programa, la configuración o la infraestructura.
 NUNCA = {"logs", "terceros", "codigo"}
+
+CATEGORIA_PRESIDIO = {
+    "EMAIL_ADDRESS": "email", "PHONE_NUMBER": "personal",
+    "CREDIT_CARD": "tarjeta", "AR_CUIT": "personal",
+    "AR_CBU": "financiero", "AR_DNI": "personal",
+}
+
+def categoria_hallazgo_dato(h: Hallazgo) -> str | None:
+    """Clasificación por identificador del hallazgo sin extraer ni almacenar el valor detectado."""
+    if h.regla.startswith("PRESIDIO_"):
+        return CATEGORIA_PRESIDIO.get(h.regla.removeprefix("PRESIDIO_"))
+    if h.regla.startswith("PRIVADO_"):
+        return "sin_clasificar"  # El puente borra intencionalmente sourceId y dato original.
+    if h.tipo == "secreto":
+        return "secreto"
+    if h.tipo in ("datos", "privacidad"):
+        return _categoria_por_texto(f"{h.regla} {h.titulo}") or "sin_clasificar"
+    return None
 
 _CAMPO = [
     ("credencial", re.compile(r"(^|_)(pass(word|wd)?|pwd|contrase|clave|passphrase|pin)($|_)|password|contrasena", re.I)),
@@ -245,7 +267,7 @@ def _datos_por_archivo(dataflow: dict | None) -> dict[str, set[str]]:
     for tipo in dataflow.get("data_types") or []:
         if not isinstance(tipo, dict):
             continue
-        categoria = categoria_bearer(tipo) or "personal"
+        categoria = categoria_bearer(tipo) or "sin_clasificar"
         for det in tipo.get("detectors") or []:
             for l in (det or {}).get("locations") or []:
                 if isinstance(l, dict) and l.get("filename"):
@@ -482,7 +504,8 @@ def _clasificar_hallazgos(hallazgos: list[Hallazgo], datos_archivo: dict[str, se
             continue
         propia = h.regla.startswith("reglas.")
         texto = linea if propia else f"{h.regla} {h.titulo} {linea}"
-        categoria = e["categoria"] or _categoria_por_texto(texto)
+        # Para reglas propias, la línea específica prevalece sobre el título genérico.
+        categoria = e["categoria"] or _categoria_por_texto(texto) or categoria_hallazgo_dato(h)
         if not categoria:
             cats = datos_archivo.get(h.archivo)
             if not cats:
@@ -509,36 +532,61 @@ def vista_datos(hallazgos: list[Hallazgo], fichas: list[dict], evidencias: dict,
         presentes |= cats
     if any(h.tipo == "secreto" for h in hallazgos):
         presentes.add("secreto")
+    # Presidio reconoce entidades incluso sin una vulnerabilidad asociada.
+    # Privado aporta flujos, pero no su tipo concreto: se presentan como "por clasificar".
+    fuentes: dict[str, set[str]] = defaultdict(set)
+    for h in hallazgos:
+        cat = categoria_hallazgo_dato(h)
+        if cat:
+            presentes.add(cat)
+            fuentes[cat].update(h.herramientas)
+    for (cat, _control), hs in fallas.items():
+        fuentes[cat].update(t for h in hs for t in h.herramientas)
+    for cats in datos_archivo.values():
+        for cat in cats:
+            fuentes[cat].add("bearer-dataflow")
+    for ficha in fichas:
+        for cat in set(ficha["categorias_entra"]) | set(ficha["categorias_sale"]):
+            fuentes[cat].add("estructura-endpoints")
 
     http_plano = evidencias.get("http_plano", [])
     filas = []
-    for cat in [c for c in CATEGORIAS if c in presentes]:
+    # El modelo conserva TODAS las categorías; la interfaz elige si muestra solo identificadas.
+    for cat in CATEGORIAS:
         nombre, nivel, ejemplo = CATEGORIAS[cat]
+        detectada = cat in presentes
         estados, requisitos, detalle = {}, [], {}
         for control, texto in REQUISITOS[cat]:
-            hs = _ordenar(fallas.get((cat, control), []))
+            if not detectada:
+                estado, nota = "nose", "Categoría no identificada por las fuentes disponibles; no demuestra ausencia."
+                hs = []
+            else:
+                hs = _ordenar(fallas.get((cat, control), []))
             if hs:
                 estado = "mal" if hs[0].prioridad in GRAVES else "aviso"
                 nota = f"{len(hs)} caso(s); el más grave en {hs[0].archivo}:{hs[0].linea}"
+            elif not detectada:
+                pass  # Se conserva "nose" sin inferir controles de una categoría no identificada.
             elif control == "viajar" and http_plano:
                 estado, nota = "aviso", f"Hay direcciones http:// en el código ({http_plano[0]['archivo']}:{http_plano[0]['linea']})"
             elif control == "guardar" and cat == "credencial" and evidencias.get("hash_claves"):
                 e = evidencias["hash_claves"][0]
-                estado, nota = "ok", f"Se usa {e['texto']} ({e['archivo']}:{e['linea']})"
+                estado, nota = "aviso", f"Se observó {e['texto']} ({e['archivo']}:{e['linea']}); no prueba todas las claves."
             elif control == "guardar" and cat == "secreto" and evidencias.get("gestor_secretos"):
                 e = evidencias["gestor_secretos"][0]
-                estado, nota = "ok", f"Se lee de un gestor de secretos ({e['archivo']}:{e['linea']})"
+                estado, nota = "aviso", f"Hay una referencia a gestor de secretos ({e['archivo']}:{e['linea']}); verificar alcance."
             elif control == "guardar" and cat == "token" and evidencias.get("cookie_segura"):
                 e = evidencias["cookie_segura"][0]
-                estado, nota = "ok", f"Cookie con HttpOnly ({e['archivo']}:{e['linea']})"
+                estado, nota = "aviso", f"Hay una cookie HttpOnly ({e['archivo']}:{e['linea']}); verificar todos los tokens."
             elif control in NUNCA:
-                estado, nota = "ok", "No se encontraron casos"
+                estado, nota = "nose", "No se detectaron casos; ausencia de hallazgos no demuestra protección."
             elif control == "acceso" and cat == "credencial":
                 devuelve = [f for f in fichas if "credencial" in f["categorias_sale"]]
-                estado = "mal" if devuelve else "ok"
-                nota = (f"{devuelve[0]['metodo']} {devuelve[0]['ruta']} la devuelve" if devuelve else "Ninguna respuesta la incluye")
+                estado = "mal" if devuelve else "nose"
+                nota = (f"{devuelve[0]['metodo']} {devuelve[0]['ruta']} la devuelve" if devuelve
+                        else "Ninguna respuesta analizada la incluye; no se verificaron todas las respuestas.")
             elif control == "viajar" and evidencias.get("https"):
-                estado, nota = "ok", "Las direcciones del código usan https://"
+                estado, nota = "aviso", "Se encontraron URLs https://; no acredita cifrado en todos los flujos."
             else:
                 estado, nota = "nose", "No se puede comprobar leyendo el código (depende de la configuración o la infraestructura)"
             estados[control] = estado
@@ -562,8 +610,8 @@ def vista_datos(hallazgos: list[Hallazgo], fichas: list[dict], evidencias: dict,
                 procesa.append(_nodo(PurePosixPath(a).name, f"{a}:{h.linea}", NOMBRE_CONTROL.get(ex["control"] or "", "Control"),
                                      "mal" if h.prioridad in GRAVES else "aviso", ex["que"], ex["arreglo"], h, fragmentos))
             else:
-                procesa.append(_nodo(PurePosixPath(a).name, a, "Sin problemas detectados", "ok",
-                                     "Bearer encontró este dato acá y no hay hallazgos asociados."))
+                procesa.append(_nodo(PurePosixPath(a).name, a, "Sin exposición detectada", "nose",
+                                     "Bearer encontró este tipo de dato; no tener hallazgos no confirma protección."))
         for control in ("guardar", "logs", "codigo", "terceros", "acceso"):
             if control not in detalle:
                 continue
@@ -593,7 +641,11 @@ def vista_datos(hallazgos: list[Hallazgo], fichas: list[dict], evidencias: dict,
         cols = [c for c in (("Entra", entra), ("Se procesa", procesa), ("Termina en", termina)) if c[1]]
         cumple = sum(1 for r in requisitos if r["estado"] == "ok")
         filas.append({"id": cat, "nombre": nombre, "nivel": nivel, "ejemplo": ejemplo, "estados": estados,
-                      "requisitos": requisitos, "cumple": cumple, "total": len(requisitos), "recorrido": cols})
+                      "detectada": detectada, "fuentes": sorted(fuentes.get(cat, set())),
+                      "requisitos": requisitos, "cumple": cumple, "total": len(requisitos),
+                      "revisar": sum(r["estado"] == "aviso" for r in requisitos),
+                      "desconocidos": sum(r["estado"] == "nose" for r in requisitos),
+                      "recorrido": cols})
     return {"filas": filas, "controles": [[c, NOMBRE_CONTROL[c]] for c in CONTROLES], "hay_estructura": hay_estructura}
 
 
@@ -609,7 +661,7 @@ def construir(hallazgos: list[Hallazgo], endpoints: list[Endpoint], estructura: 
     datos_archivo = _datos_por_archivo(dataflow)
     endpoints_vista, fichas = vista_endpoints(endpoints, estructura.get("campos") or [], hallazgos, servicios, fragmentos)
     return {
-        "version": 1,
+        "version": 2,
         "hay_estructura": bool(estructura),
         "partes": vista_partes(partes, hallazgos, fichas, servicios, datos_archivo, fragmentos),
         "actualizar": vista_actualizar(hallazgos, sbom, partes),
