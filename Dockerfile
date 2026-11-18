@@ -87,10 +87,12 @@ LABEL org.opencontainers.image.title="omega" \
 
 COPY certs/ /tmp/certs/
 COPY docker/instalar_ca.sh /tmp/build/
+# apt-get upgrade: las correcciones de seguridad publicadas después de la imagen base (el autoescaneo marcaba zlib1g).
 RUN set -e; \
     sh /tmp/build/instalar_ca.sh; \
     rm -rf /tmp/certs /tmp/build; \
     apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
     apt-get install -y --no-install-recommends git util-linux util-linux-extra; \
     rm -rf /var/lib/apt/lists/*; \
     command -v prlimit >/dev/null; \
