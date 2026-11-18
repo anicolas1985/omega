@@ -25,8 +25,10 @@ class ReleaseRapido(unittest.TestCase):
     def test_publicacion_requiere_sha_y_digest_ya_aprobados(self):
         buscar = job("previo")
         publicar = job("publicar")
-        self.assertIn("head_sha=$GITHUB_SHA", buscar)
-        self.assertIn("status=success", buscar)
+        self.assertIn("--arg sha", buscar)
+        self.assertIn(".head_sha == $sha", buscar)
+        self.assertIn('.conclusion == "success"', buscar)
+        self.assertIn('.event == "push"', buscar)
         self.assertIn('if [ "$ES_TAG" = "true" ] &&', buscar)
         self.assertIn('exit 1', buscar)
         self.assertIn("needs.previo.outputs.reusar == 'true'", publicar)
