@@ -43,12 +43,33 @@ class ReleaseRapido(unittest.TestCase):
         self.assertNotIn("head_commit.message", job("publicar"))
         self.assertNotIn("head_commit.message", job("desplegar"))
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", job("publicar"))
-        self.assertIn("startsWith(github.ref, 'refs/tags/v')", job("desplegar"))
+        self.assertIn("needs.publicar.result == 'success'", job("desplegar"))
+
+    def test_main_publica_solo_una_version_nueva_y_ya_probada(self):
+        """Un push a main publica en el mismo run solo si VERSION no tiene tag y pasó todo; nunca un PR."""
+        publicar, version = job("publicar"), job("version")
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publicar)
+        self.assertIn("needs.version.outputs.publicar == 'true'", publicar)
+        self.assertIn("needs.humo-servicio.result == 'success'", publicar)
+        self.assertIn("needs.autoescaneo.result == 'success'", publicar)
+        self.assertIn("needs.construir.outputs.digest", publicar)
+        self.assertIn('git/ref/tags/v$VERSION_OMEGA', version)
+        self.assertIn('grep -q "HTTP 404"', version, "solo un 404 significa que la versión es nueva")
+        self.assertIn("digest=$digest", job("construir"))
+        self.assertNotIn("pull_request", publicar)
+        # humo: servicio solo corre si pasaron las otras dos pruebas de humo
+        self.assertIn("needs: humo-escaneo", job("humo-servicio"))
+        self.assertIn("needs: humo-herramientas", job("humo-escaneo"))
 
     def test_git_release_se_crea_solo_si_no_existe(self):
         publicar = job("publicar")
-        self.assertIn('gh release view "$GITHUB_REF_NAME"', publicar)
+        self.assertIn('gh release view "$etiqueta"', publicar)
         self.assertIn('gh release create "$GITHUB_REF_NAME" --verify-tag', publicar)
+        self.assertIn('gh release create "$etiqueta" --target "$GITHUB_SHA"', publicar)
+        self.assertEqual(publicar.count("--repo \"$GITHUB_REPOSITORY\""), 3, "sin checkout, gh necesita el repo explícito")
+
+    def test_main_no_cancela_un_despliegue_en_curso(self):
+        self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", WORKFLOW)
 
 
 if __name__ == "__main__":
