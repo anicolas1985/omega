@@ -267,7 +267,7 @@ def _datos_por_archivo(dataflow: dict | None) -> dict[str, set[str]]:
     for tipo in dataflow.get("data_types") or []:
         if not isinstance(tipo, dict):
             continue
-        categoria = categoria_bearer(tipo) or "personal"
+        categoria = categoria_bearer(tipo) or "sin_clasificar"
         for det in tipo.get("detectors") or []:
             for l in (det or {}).get("locations") or []:
                 if isinstance(l, dict) and l.get("filename"):
@@ -539,6 +539,8 @@ def vista_datos(hallazgos: list[Hallazgo], fichas: list[dict], evidencias: dict,
         if cat:
             presentes.add(cat)
             fuentes[cat].update(h.herramientas)
+    for (cat, _control), hs in fallas.items():
+        fuentes[cat].update(t for h in hs for t in h.herramientas)
     for cats in datos_archivo.values():
         for cat in cats:
             fuentes[cat].add("bearer-dataflow")

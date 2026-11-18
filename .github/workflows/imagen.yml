@@ -50,7 +50,7 @@ jobs:
             if [ -n "$run" ]; then
               echo "El commit ${GITHUB_SHA:0:7} ya pasó todo en main: $run"
               printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-              if digest="$(docker buildx imagetools inspect "$CANDIDATA" --format '{{json .Manifest}}' | jq -r '.digest // empty')" && [ -n "$digest" ]; then
+              if digest="$(docker buildx imagetools inspect "$CANDIDATA" | awk '$1 == "Digest:" {print $2; exit}')" && [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
                 reusar=true
                 echo "Candidata en el registro: $digest"
               else
