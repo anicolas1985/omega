@@ -1,0 +1,121 @@
+# La imagen solo se cambia por CI después de pasar pruebas. El digest de bootstrap no se despliega.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-v2-core
+  namespace: omega-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: omega-v2-core
+  template:
+    metadata:
+      labels:
+        app: omega-v2-core
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: omega-ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: core
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command: ["python3","-m","omega_v2.api"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: OMEGA_V2_DATA
+              value: /datos
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - name: datos
+              mountPath: /datos
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet: {path: /salud, port: http}
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /salud, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+      volumes:
+        - name: datos
+          persistentVolumeClaim: {claimName: omega-v2-state}
+        - name: tmp
+          emptyDir: {sizeLimit: 128Mi}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: omega-v2-worker
+  namespace: omega-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-v2-worker
+  namespace: omega-system
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app: omega-v2-worker
+  template:
+    metadata:
+      labels:
+        app: omega-v2-worker
+    spec:
+      serviceAccountName: omega-v2-worker
+      automountServiceAccountToken: true
+      imagePullSecrets:
+        - name: omega-ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command: ["python3","-m","omega_v2.worker"]
+          env:
+            - name: OMEGA_V2_DATA
+              value: /datos
+            - name: OMEGA_V2_IMAGE
+              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - name: datos
+              mountPath: /datos
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: datos
+          persistentVolumeClaim: {claimName: omega-v2-state}
+        - name: tmp
+          emptyDir: {sizeLimit: 128Mi}

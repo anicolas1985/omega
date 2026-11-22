@@ -1,0 +1,157 @@
+"""Worker independiente: Core no recibe permisos Kubernetes."""
+from __future__ import annotations
+
+import os
+import re
+import signal
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+
+from . import data
+from .kube import API, PVC, SECRET, Kubernetes, credential_name, job_spec, secret_spec, volume_name, volume_spec
+
+MOTOR_IMAGES = {
+    "cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
+    "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:11f450048faa0a609d6e0648b60fc4a2879b18aff2bba22546d4bd47a59120e4",
+}
+IMAGE = os.environ.get("OMEGA_V2_IMAGE", "")
+DIGEST_IMAGE = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}$")
+STOP = threading.Event()
+
+
+def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
+    eid = evaluation["id"]
+    pvc = volume_name(eid, motor)
+    created = []
+    pvc_created = False
+    outcome = "failed"
+    clean = True
+    cancel_requested = lambda: data.state(eid) == "cancelling" or STOP.is_set()
+    try:
+        if cancel_requested():
+            outcome = "cancelled"
+        else:
+            kube.create(PVC, volume_spec(eid, motor))
+            pvc_created = True
+            for stage in ("prepare", "scan", "collect"):
+                if cancel_requested():
+                    outcome = "cancelled"
+                    break
+                name = "omega-" + eid[3:] + "-" + motor + "-" + stage
+                job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE)
+                kube.create(API, job)
+                created.append(name)
+                outcome = kube.wait_job(name, cancelled=cancel_requested,
+                                        timeout=900 if stage == "scan" else 180)
+                if outcome != "succeeded":
+                    break
+    except Exception as exc:
+        print("OMEGA Worker: error en", motor, type(exc).__name__, flush=True)
+        outcome = "failed"
+    finally:
+        for name in reversed(created):
+            try:
+                kube.delete(API, name)
+                kube.wait_deleted(name, timeout=90)
+            except Exception as exc:
+                print("OMEGA Worker: no se confirmó limpieza de Job", name,
+                      type(exc).__name__, flush=True)
+                clean = False
+        if pvc_created and clean:
+            try:
+                kube.delete(PVC, pvc)
+            except Exception as exc:
+                print("OMEGA Worker: PVC pendiente de limpieza", pvc,
+                      type(exc).__name__, flush=True)
+                clean = False
+    return outcome if clean else "cleanup_failed"
+
+
+def evaluate(evaluation: dict) -> None:
+    eid = evaluation["id"]
+    kube = Kubernetes()
+    cred = credential_name(eid)
+    created = False
+    results = {}
+    try:
+        kube.create(SECRET, secret_spec(eid, evaluation["token"]))
+        created = True
+        # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = {m: pool.submit(process_engine, kube, evaluation, m) for m in MOTOR_IMAGES}
+            for motor, future in futures.items():
+                results[motor] = future.result()
+        failed_cleanup = any(status == "cleanup_failed" for status in results.values())
+        if data.state(eid) == "cancelling" or STOP.is_set():
+            if failed_cleanup:
+                data.set_state(eid, "failed",
+                               "Cancelación incompleta: revisar Jobs/PVC que no confirmaron eliminación")
+            else:
+                data.set_state(eid, "cancelled", "Cancelación confirmada tras retirar Jobs")
+        else:
+            succeeded = sum(1 for status in results.values() if status == "succeeded")
+            state = "succeeded" if succeeded == len(MOTOR_IMAGES) else (
+                "partial" if succeeded else "failed")
+            note = ", ".join(m + ": " + results[m] for m in results)
+            data.set_state(eid, state, note)
+    except Exception:
+        data.set_state(eid, "failed", "Fallo del controlador Kubernetes")
+    finally:
+        if created:
+            try:
+                kube.delete(SECRET, cred)
+            except Exception:
+                pass
+
+
+def recover_stale() -> None:
+    # Un único Worker durante la PoC. Un reinicio no debe dejar evaluaciones eternamente running.
+    with data.connect() as con:
+        con.execute("UPDATE evaluations SET state='failed',note=?,updated=? "
+                    "WHERE state IN ('running','cancelling')",
+                    ("Worker reiniciado: revisar Jobs huérfanos antes de repetir", data.now()))
+
+
+def cleanup_orphans(kube: Kubernetes) -> None:
+    # Un Worker durante la PoC; al reiniciar, no dejar Jobs o volúmenes olvidados.
+    selector = "app.kubernetes.io/part-of=omega-v2"
+    for item in kube.list(API, selector):
+        name = item.get("metadata", {}).get("name")
+        if name:
+            kube.delete(API, name)
+            kube.wait_deleted(name, timeout=90)
+    for collection in (PVC, SECRET):
+        for item in kube.list(collection, selector):
+            name = item.get("metadata", {}).get("name")
+            if name:
+                kube.delete(collection, name)
+
+
+def main() -> None:
+    if not DIGEST_IMAGE.fullmatch(IMAGE):
+        raise SystemExit("OMEGA_V2_IMAGE debe estar fijada por digest")
+    data.initialize()
+    recover_stale()
+    cleanup_orphans(Kubernetes())
+    signal.signal(signal.SIGTERM, lambda *_: STOP.set())
+    signal.signal(signal.SIGINT, lambda *_: STOP.set())
+    threads: dict[str, threading.Thread] = {}
+    print("OMEGA v2 Worker: aceptando evaluaciones", flush=True)
+    while not STOP.is_set():
+        threads = {eid: t for eid, t in threads.items() if t.is_alive()}
+        if len(threads) < 4:
+            row = data.claim()
+            if row:
+                t = threading.Thread(target=evaluate, args=(row,), name=row["id"], daemon=False)
+                threads[row["id"]] = t
+                t.start()
+                continue
+        STOP.wait(2)
+    for t in threads.values():
+        t.join(timeout=70)
+
+
+if __name__ == "__main__":
+    main()

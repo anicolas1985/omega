@@ -1,0 +1,161 @@
+name: OMEGA v2 clean break (PoC local)
+
+on:
+  pull_request:
+    paths:
+      - 'omega_v2/**'
+      - 'Dockerfile.v2'
+      - 'tests/test_omega_v2.py'
+      - 'infra/k8s/omega-system/**'
+      - 'infra/k8s/omega-exec/**'
+      - 'infra/k8s/omega-bases/**'
+      - 'ops/v2/bootstrap-cleanbreak.sh'
+      - 'ops/v2/activar-core-local.sh'
+      - 'ops/v2/smoke-cleanbreak.sh'
+      - 'ops/v2/retirar-legacy.sh'
+      - '.github/workflows/omega-v2-cleanbreak.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'omega_v2/**'
+      - 'Dockerfile.v2'
+      - 'tests/test_omega_v2.py'
+      - 'ops/v2/bootstrap-cleanbreak.sh'
+      - 'ops/v2/activar-core-local.sh'
+      - 'ops/v2/smoke-cleanbreak.sh'
+      - 'ops/v2/retirar-legacy.sh'
+      - '.github/workflows/omega-v2-cleanbreak.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-v2-cleanbreak-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probar contratos Python
+        run: |
+          python3 -m compileall -q omega_v2
+          python3 -m unittest tests.test_omega_v2 -v
+          if command -v kubectl >/dev/null; then
+            for ns in omega-system omega-exec omega-bases; do
+              kubectl kustomize "infra/k8s/$ns" >/dev/null
+            done
+          fi
+          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/retirar-legacy.sh; do bash -n "$f"; done
+      - name: Construcción local del Core
+        run: |
+          docker build --file Dockerfile.v2 --tag omega-v2-local .
+      - name: HTTP smoke sin Kubernetes
+        run: |
+          set -Eeuo pipefail
+          docker run -d --name omega-v2-http-smoke -p 127.0.0.1:18888:8080 \
+            --read-only --tmpfs /datos:rw,nosuid,nodev,mode=1777,size=128m \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --security-opt no-new-privileges --cap-drop ALL omega-v2-local
+          trap 'docker logs omega-v2-http-smoke || true; docker rm -f omega-v2-http-smoke >/dev/null || true' EXIT
+          for i in {1..25}; do
+            if curl -fsS http://127.0.0.1:18888/salud >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18888/v2 | grep -q 'Evaluaciones de seguridad'
+          curl -fsS -X POST http://127.0.0.1:18888/api/evaluations \
+            -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
+            -d '{"input_id":"demo","priority":"normal"}' | grep -q '"queued"'
+
+  publicar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: probar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Construir y publicar backend por digest
+        id: image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/anicolas1985/omega-v2-backend:candidate-${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --file Dockerfile.v2 --tag "$IMAGE" .
+          docker push "$IMAGE"
+          digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+      - name: Publicar digest inmutable en GitOps
+        env:
+          SHA256: ${{ steps.image.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$SHA256" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          git config user.name "omega-v2-gitops"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+          FILE=infra/k8s/omega-system/deployment.yaml
+          sed -i -E "s#ghcr.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}#ghcr.io/anicolas1985/omega-v2-backend@$SHA256#g" "$FILE"
+          git add "$FILE"
+          if ! git diff --cached --quiet; then
+            git commit -m "build(v2): fijar backend validado por digest [skip ci]"
+            git push origin main
+          fi
+
+  desplegar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: publicar
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Recuperar árbol GitOps actualizado y validar digest
+        env:
+          SHA256: ${{ needs.publicar.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          git fetch origin main
+          COMMIT="$(git rev-parse origin/main)"
+          mkdir -p "$RUNNER_TEMP/omega-v2-cleanbreak"
+          git archive "$COMMIT" ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh \
+            ops/v2/smoke-cleanbreak.sh ops/v2/argocd-applicationset-next.yaml \
+            infra/k8s/omega-system infra/k8s/omega-exec infra/k8s/omega-bases \
+            | tar -x -C "$RUNNER_TEMP/omega-v2-cleanbreak"
+          grep -q "$SHA256" "$RUNNER_TEMP/omega-v2-cleanbreak/infra/k8s/omega-system/deployment.yaml"
+          echo "Árbol GitOps $COMMIT y digest $SHA256 validados"
+      - name: Respaldar y desplegar entorno nuevo
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/bootstrap-cleanbreak.sh"
+      - name: Prueba E2E real con motores sin red
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/smoke-cleanbreak.sh"
+      - name: Cambiar acceso local a Core v2
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/activar-core-local.sh"
+      - name: Retirar runtime legacy sin borrar datos
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/retirar-legacy.sh"
+      - name: Resumen
+        run: |
+          echo "### OMEGA v2 clean break" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backup de datos legacy verificado; PVC omega-datos intacto." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Aplicaciones Argo CD: omega-system, omega-exec y omega-bases." >> "$GITHUB_STEP_SUMMARY"
+          echo "- E2E: fuente demo, motores offline, resultados en Core." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Acceso local: http://127.0.0.1:18081/v2 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,251 @@
+"""Persistencia local, transaccional y sin dependencias externas para la PoC."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import io
+import json
+import os
+import secrets
+import sqlite3
+import stat
+import uuid
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(os.getenv("OMEGA_V2_DATA", "/datos"))
+FIXTURE = Path("/opt/omega-v2/fixture")
+MOTORS = {"cdxgen": "sbom.cdx.json", "semgrep": "semgrep.sarif"}
+PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
+MAX_ZIP = 20 * 1024 * 1024
+MAX_UNZIPPED = 100 * 1024 * 1024
+MAX_RESULT = 10 * 1024 * 1024
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def connect() -> sqlite3.Connection:
+    con = sqlite3.connect(ROOT / "omega-v2.sqlite3", timeout=30, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA busy_timeout=30000")
+    con.execute("PRAGMA journal_mode=WAL")
+    return con
+
+
+def initialize() -> None:
+    ROOT.mkdir(parents=True, exist_ok=True)
+    for directory in ("inputs", "results"):
+        (ROOT / directory).mkdir(mode=0o700, exist_ok=True)
+    with connect() as con:
+        con.executescript("""
+        CREATE TABLE IF NOT EXISTS inputs(
+          id TEXT PRIMARY KEY, sha256 TEXT NOT NULL, filename TEXT NOT NULL,
+          created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS evaluations(
+          id TEXT PRIMARY KEY, input_id TEXT NOT NULL, priority TEXT NOT NULL,
+          state TEXT NOT NULL, token TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+          created TEXT NOT NULL, updated TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS artifacts(
+          evaluation_id TEXT NOT NULL, motor TEXT NOT NULL, sha256 TEXT NOT NULL,
+          filename TEXT NOT NULL, created TEXT NOT NULL,
+          PRIMARY KEY(evaluation_id,motor));
+        """)
+
+
+def validate_zip(blob: bytes) -> None:
+    if not blob or len(blob) > MAX_ZIP:
+        raise ValueError("ZIP vacío o superior al límite de 20 MiB")
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            members = z.infolist()
+            if not members or len(members) > 10000:
+                raise ValueError("ZIP vacío o con demasiados archivos")
+            total = 0
+            for member in members:
+                p = Path(member.filename.replace("\\", "/"))
+                parts = p.parts
+                if not parts or p.is_absolute() or ".." in parts or ":" in parts[0]:
+                    raise ValueError("Ruta no permitida en ZIP")
+                if (member.external_attr >> 16) & 0o170000 == stat.S_IFLNK:
+                    raise ValueError("ZIP con enlaces simbólicos")
+                total += member.file_size
+                if total > MAX_UNZIPPED:
+                    raise ValueError("Contenido descomprimido demasiado grande")
+    except (zipfile.BadZipFile, EOFError) as exc:
+        raise ValueError("Archivo ZIP inválido") from exc
+
+
+def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
+    validate_zip(blob)
+    input_id = "src-" + uuid.uuid4().hex[:20]
+    path = ROOT / "inputs" / (input_id + ".zip")
+    with path.open("xb") as f:
+        os.chmod(path, 0o600)
+        f.write(blob)
+    with connect() as con:
+        con.execute("INSERT INTO inputs VALUES(?,?,?,?)",
+                    (input_id, hashlib.sha256(blob).hexdigest(), filename[:120], now()))
+    return input_id
+
+
+def create(input_id: str, priority: str) -> str:
+    if priority not in PRIORITIES:
+        raise ValueError("Prioridad inválida")
+    if input_id != "demo":
+        with connect() as con:
+            if con.execute("SELECT 1 FROM inputs WHERE id=?", (input_id,)).fetchone() is None:
+                raise ValueError("Fuente no encontrada")
+    eid = "ev-" + uuid.uuid4().hex[:20]
+    with connect() as con:
+        con.execute("INSERT INTO evaluations VALUES(?,?,?,?,?,?,?,?)",
+                    (eid, input_id, priority, "queued", secrets.token_urlsafe(32),
+                     "", now(), now()))
+    return eid
+
+
+def public(row: sqlite3.Row) -> dict:
+    return {k: row[k] for k in ("id", "input_id", "priority", "state", "note", "created", "updated")}
+
+
+def get(eid: str) -> dict | None:
+    with connect() as con:
+        r = con.execute("SELECT * FROM evaluations WHERE id=?", (eid,)).fetchone()
+        if r is None:
+            return None
+        arts = con.execute("SELECT motor,sha256,created FROM artifacts WHERE evaluation_id=?",
+                           (eid,)).fetchall()
+        result = public(r)
+        result["artifacts"] = [dict(a) for a in arts]
+        return result
+
+
+def list_evaluations() -> list[dict]:
+    with connect() as con:
+        return [public(x) for x in con.execute(
+            "SELECT * FROM evaluations ORDER BY created DESC LIMIT 100").fetchall()]
+
+
+def claim() -> dict | None:
+    con = connect()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        r = con.execute(
+            "SELECT * FROM evaluations WHERE state='queued' "
+            "ORDER BY CASE priority WHEN 'critica' THEN 4 WHEN 'alta' THEN 3 "
+            "WHEN 'normal' THEN 2 ELSE 1 END DESC, created ASC LIMIT 1"
+        ).fetchone()
+        if r:
+            con.execute("UPDATE evaluations SET state='running',updated=? WHERE id=?",
+                        (now(), r["id"]))
+        con.commit()
+        return dict(r) if r else None
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def set_state(eid: str, state: str, note: str = "") -> None:
+    if state not in {"queued", "running", "cancelling", "cancelled",
+                     "succeeded", "partial", "failed", "blocked", "timed_out"}:
+        raise ValueError("Estado inválido")
+    with connect() as con:
+        con.execute("UPDATE evaluations SET state=?,note=?,updated=? WHERE id=? "
+                    "AND state NOT IN ('cancelled','succeeded','partial','failed','timed_out')",
+                    (state, note[:500], now(), eid))
+
+
+def cancel(eid: str) -> bool:
+    with connect() as con:
+        cur = con.execute(
+            "UPDATE evaluations SET state=CASE WHEN state='queued' THEN 'cancelled' "
+            "ELSE 'cancelling' END, updated=? WHERE id=? "
+            "AND state IN ('queued','running')", (now(), eid))
+        return bool(cur.rowcount)
+
+
+def state(eid: str) -> str:
+    with connect() as con:
+        r = con.execute("SELECT state FROM evaluations WHERE id=?", (eid,)).fetchone()
+        return r["state"] if r else "missing"
+
+
+def token(eid: str) -> str:
+    with connect() as con:
+        r = con.execute("SELECT token FROM evaluations WHERE id=?", (eid,)).fetchone()
+        if not r:
+            raise ValueError("Evaluación inexistente")
+        return str(r["token"])
+
+
+def authenticated(eid: str, supplied: str) -> bool:
+    # La credencial de transferencia deja de ser válida al finalizar la evaluación.
+    with connect() as con:
+        row = con.execute("SELECT token,state FROM evaluations WHERE id=?", (eid,)).fetchone()
+    return bool(row and row["state"] in ("running", "cancelling")
+                and hmac.compare_digest(str(row["token"]), supplied))
+
+
+def input_bytes(eid: str) -> bytes:
+    with connect() as con:
+        r = con.execute("SELECT input_id FROM evaluations WHERE id=?", (eid,)).fetchone()
+        if not r:
+            raise ValueError("Evaluación inexistente")
+        src = r["input_id"]
+    if src == "demo":
+        if not FIXTURE.is_dir():
+            raise ValueError("Fixture de demostración ausente")
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            for path in sorted(FIXTURE.rglob("*")):
+                if path.is_file() and not path.is_symlink():
+                    z.write(path, path.relative_to(FIXTURE).as_posix())
+        data = out.getvalue()
+    else:
+        data = (ROOT / "inputs" / (src + ".zip")).read_bytes()
+    validate_zip(data)
+    return data
+
+
+def store_result(eid: str, motor: str, raw: bytes) -> str:
+    if motor not in MOTORS:
+        raise ValueError("Motor desconocido")
+    if len(raw) > MAX_RESULT or not raw:
+        raise ValueError("Resultado demasiado grande o vacío")
+    obj = json.loads(raw)
+    if not isinstance(obj, dict):
+        raise ValueError("Resultado inválido")
+    if motor == "cdxgen" and (obj.get("bomFormat") != "CycloneDX"
+                               or not isinstance(obj.get("components"), list)):
+        raise ValueError("SBOM no válido")
+    if motor == "semgrep" and (obj.get("version") != "2.1.0"
+                                or not isinstance(obj.get("runs"), list)):
+        raise ValueError("SARIF no válido")
+    target = ROOT / "results" / eid
+    target.mkdir(mode=0o700, exist_ok=True)
+    path = target / MOTORS[motor]
+    tmp = target / (MOTORS[motor] + ".tmp")
+    with tmp.open("wb") as f:
+        os.chmod(tmp, 0o600)
+        f.write(raw)
+    tmp.replace(path)
+    sha = hashlib.sha256(raw).hexdigest()
+    with connect() as con:
+        con.execute("INSERT OR REPLACE INTO artifacts VALUES(?,?,?,?,?)",
+                    (eid, motor, sha, MOTORS[motor], now()))
+    return sha
+
+
+def artifact_bytes(eid: str, motor: str) -> bytes:
+    if motor not in MOTORS:
+        raise ValueError("Motor desconocido")
+    with connect() as con:
+        if not con.execute(
+            "SELECT 1 FROM artifacts WHERE evaluation_id=? AND motor=?", (eid, motor)
+        ).fetchone():
+            raise ValueError("Resultado no encontrado")
+    return (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
