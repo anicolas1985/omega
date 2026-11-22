@@ -1,0 +1,51 @@
+name: Restaurar OMEGA v2 en Argo CD (Ganimede)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/restaurar-omega-v2.yml'
+      - 'ops/v2/recrear-argocd.sh'
+      - 'ops/v2/argocd-aplicaciones.yaml'
+      - 'infra/k8s/omega-ux-preview/**'
+      - 'infra/k8s/omega-v2-runner/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restaurar-omega-v2-ganimede
+  cancel-in-progress: false
+
+jobs:
+  validar:
+    name: Validar código de recuperación y runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exacto del commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verificar shell
+        run: bash -n ops/v2/recrear-argocd.sh
+      - name: Probar DAG y contratos runner
+        run: |
+          python3 -m unittest tests.test_planificador_v2 tests.test_catalogo_v2 tests.test_runner_k8s_v2 -v
+
+  restaurar:
+    name: Reconstruir aplicaciones Argo CD en Ganimede
+    needs: validar
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preflight, registrar, sincronizar y probar aplicaciones v2
+        shell: bash
+        run: bash ops/v2/recrear-argocd.sh
