@@ -1,6 +1,6 @@
 # OMEGA v2 | Diseño funcional, arquitectura objetivo y backlog
 
-**Estado:** diseño en elaboración. Decisiones funcionales tomadas en entrevista con el responsable del SAE el 22/11/2026; esta especificación no acredita implementaciones, aprobaciones institucionales, cobertura efectiva ni despliegues nuevos.
+**Estado:** diseño en elaboración. Decisiones funcionales tomadas en entrevista con el responsable del SAE el 22/11/2026; esta especificación no acredita implementaciones, aprobaciones institucionales, cobertura efectiva ni despliegues nuevos. **Ejecución actual/primera etapa: Docker en la máquina del usuario. Destino futuro aspiracional: AWS EKS con Argo CD, sin fecha ni infraestructura confirmada.**
 
 ## 1. Propósito y límites
 
@@ -55,7 +55,19 @@ Principio de producto: **hallazgo técnico ≠ riesgo de negocio; no detectado �
 - Hay una base de herramientas Open Source integradas en código; la selección por capacidades y el contrato de plugins desacoplado requieren diseño/implementación.
 - No se verificó el servidor Ganimede ni la existencia de un clúster Kubernetes, Argo CD, Ingress o almacenamiento compatible.
 
-## 4. Arquitectura objetivo de despliegue con Argo CD
+## 4. Despliegue por horizontes: Docker local hoy, EKS + Argo CD después
+
+### Horizonte actual: Docker en la máquina del usuario (decisión confirmada)
+
+- **OMEGA v2 deberá seguir corriendo en Docker, sin exigir Kubernetes ni Argo CD en la máquina local.** Mantener una instalación operable con Docker Compose si continúa siendo el mecanismo vigente del proyecto.
+- Conservar el pipeline de tests, build y publicación de imágenes en GHCR; reutilizar una imagen versionada e idealmente fijada por digest.
+- Preservar la persistencia de `/datos`, `repos`, informes, configuraciones y evidencias mediante volúmenes/montajes; mantener backup, restauración comprobable y permisos adecuados.
+- Aislar configuración del entorno y secretos; evitar rutas host absolutas en el código y acoplamientos a un gestor de despliegue.
+- No introducir por obligación réplicas, workers distribuidos ni una base de datos nueva solo para preparar EKS. Diseñar interfaces y migraciones que permitan evolucionar cuando sea necesario.
+- **Argo CD no se instala ni se usa en esta etapa**, salvo nueva decisión. Docker y Argo CD no son mecanismos equivalentes.
+- La ubicación exacta de la instalación Docker referida por el usuario **no está verificada**; no asumir que se trata del antiguo entorno Ganimede sin corroboración.
+
+### Horizonte futuro: AWS EKS + Argo CD (objetivo, no compromiso de implementación)
 
 **Distinción:** Argo CD gestiona y reconcilia el estado deseado en Kubernetes; no ejecuta directamente procesos o archivos Docker Compose. OMEGA se ejecutará en Pods de Kubernetes. [Referencia oficial](https://argo-cd.readthedocs.io/en/stable/core_concepts/).
 
@@ -85,9 +97,11 @@ Para la primera migración, mantener **un único servicio/replica** por compatib
 
 **Fase 4. Arquitectura visual:** modelo estructurado de elementos, editor, procedencia y reconciliación. Esto tiene dependencias de identidad, datos y versionado.
 
-**Fase 5. Kubernetes/Argo CD:** manifiestos probados en entorno no productivo, imagen por digest, secretos, PVC, probes, red, backup/restauración, migración controlada y rollback. Puede avanzar en paralelo con fases 1–4 tras resolver las condiciones abiertas; **no sustituir Ganimede sin validar**.
+**Fase 5. Operación Docker local:** integrar y probar la versión rediseñada en Docker/Compose en la máquina del usuario, validando persistencia, permisos, identidad, secretos, respaldo/restauración y regresión. No exigir Kubernetes para completar las fases funcionales.
 
-**Fase 6. Aceptación:** pruebas funcionales, de integridad de evidencia, de migración, controles de acceso, reportes, DefectDojo, resiliencia ante fallas y validación operacional.
+**Fase futura, separada del alcance inmediato. AWS EKS + Argo CD:** preparar manifiestos, imagen por digest, secretos, PVC, probes, red, backup/restauración, migración controlada y rollback cuando exista infraestructura y decisión de despliegue. Puede diseñarse su portabilidad ahora, pero **no bloquear la evolución de OMEGA por ausencia de EKS**.
+
+**Fase 6. Aceptación en Docker:** pruebas funcionales, de integridad de evidencia, controles de acceso, reportes, DefectDojo, resiliencia ante fallas y validación operacional. Las pruebas de migración a EKS quedan para la fase futura.
 
 ## 6. Backlog de evolución fuera del alcance inicial
 
@@ -103,7 +117,7 @@ Para la primera migración, mantener **un único servicio/replica** por compatib
 - **OMEGA-004:** autenticación corporativa, RBAC y auditoría.
 - **OMEGA-005:** autenticación local de contingencia segura, sin credenciales universales.
 - **OMEGA-009:** catálogo modular de motores con alta/baja sencilla, contratos y validación.
-- **OMEGA-010:** despliegue GitOps de OMEGA en Kubernetes administrado por Argo CD.
+- **OMEGA-010 (futuro, diferido):** despliegue GitOps de OMEGA en AWS EKS administrado por Argo CD. No es requisito para el uso actual de Docker.
 
 ## 7. Riesgos principales y validación pendiente
 
@@ -113,8 +127,8 @@ Para la primera migración, mantener **un único servicio/replica** por compatib
 4. **Clasificación del riesgo:** no usar ausencia de hallazgos o cobertura parcial como conclusión de riesgo bajo.
 5. **Suministro de herramientas:** nuevos plugins no deben poder ejecutar binarios arbitrarios desde la UI sin un modelo de confianza, validación de procedencia y controles operativos.
 6. **Cambio de plataforma:** evitar dos orquestadores activos para el mismo entorno (workflow SSH/Compose y Argo CD); separar y habilitar rutas por entorno y con rollback documentado.
-7. **Migra datos antes de cortar:** verificar rutas, hashes, integridad, owner/permisos y restaurabilidad.
+7. **Si se migra a EKS en el futuro:** verificar rutas, hashes, integridad, owner/permisos y restaurabilidad antes de retirar Docker local.
 
 ## 8. Estado de trabajo
 
-Este archivo es el punto de partida para diseño y ejecución. Los puntos anteriores son decisiones de producto tomadas en la entrevista o propuestas técnicas identificadas como tales. **No afirma que la nueva arquitectura esté implementada o desplegada**. La elección del clúster y la infraestructura Argo CD es el bloqueo principal antes de generar manifiestos definitivos y ejecutar una migración.
+Este archivo es el punto de partida para diseño y ejecución. Los puntos anteriores son decisiones de producto tomadas en la entrevista o propuestas técnicas identificadas como tales. **No afirma que la nueva arquitectura esté implementada o desplegada**. La elección del clúster y la infraestructura Argo CD es una **dependencia futura**, no un impedimento para el rediseño integral ni para seguir operando OMEGA en Docker local.
