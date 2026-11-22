@@ -2,7 +2,7 @@
 
 **Estado:** diseño en elaboración. Decisiones funcionales tomadas en entrevista con el responsable del SAE el 22/11/2026; esta especificación no acredita implementaciones, aprobaciones institucionales, cobertura efectiva ni despliegues nuevos. **Ejecución actual/primera etapa: Docker en la máquina del usuario. Destino futuro aspiracional: AWS EKS con Argo CD, sin fecha ni infraestructura confirmada.**
 
-**Diseño de ejecución desatendida:** [OMEGA_V2_ORQUESTACION_MOTORES.md](OMEGA_V2_ORQUESTACION_MOTORES.md). Esta especificación define imágenes preconstruidas, ejecutor, dependencias de motores, trazabilidad y condiciones de seguridad; no implica implementación.\n\n## 1. Propósito y límites
+**Diseño de ejecución desatendida:** [OMEGA_V2_ORQUESTACION_MOTORES.md](OMEGA_V2_ORQUESTACION_MOTORES.md). **Contrato de dependencias:** [OMEGA_V2_PLANIFICADOR_DAG.md](OMEGA_V2_PLANIFICADOR_DAG.md). La máquina Docker es entorno PoC, no límite arquitectónico; cada evaluación es una fotografía fechada, no estado de seguridad permanente. No implica implementación.\n\n## 1. Propósito y límites
 
 OMEGA es una capacidad técnica del SAE para evaluar la seguridad de componentes de software y producir evidencia, prioridades e informes útiles para los desarrolladores y el CISO. SAE administra los catálogos, las ejecuciones y la publicación de informes. Las células corrigen los problemas detectados. OMEGA envía hallazgos a DefectDojo; la gestión del ciclo de vida, la correlación histórica, los tickets y los SLA corresponden a DefectDojo y a las herramientas/equipos que operan ese proceso. OMEGA no acepta riesgos en nombre del negocio.
 
@@ -28,7 +28,7 @@ Principio de producto: **hallazgo técnico ≠ riesgo de negocio; no detectado �
 ### 2.3 Informes y KRI
 - Tres entregables: **Informe Ejecutivo**, **Evaluación Técnica** y **Plan de Remediación**; disponibles en HTML interactivo y PDF, con exportaciones estructuradas de evidencia y formatos de importación compatibles con DefectDojo.
 - Informe Ejecutivo: primero **prioridades concretas de acción**; después exposición detectada, cobertura y evidencia/limitaciones. Navegación institucional → producto → componente → hallazgo.
-- KRI propios de OMEGA representan una **fotografía actual** de la última evaluación disponible, no la evolución de remediaciones ni el cumplimiento de SLA. Mostrar fecha/antigüedad y alcance; la trazabilidad de vulnerabilidades pertenece a DefectDojo.
+- KRI propios de OMEGA representan la **última fotografía disponible**, cuya vigencia es limitada por cambios de código, exposición e inteligencia (CVE, KEV, EPSS); no afirmar que refleja necesariamente el riesgo de hoy. Mostrar fecha/antigüedad, alcance y fuentes. OMEGA no reemplaza la gestión de remediaciones/SLAs de DefectDojo.
 - Los tres informes se generan como borrador; SAE revisa, agrega observaciones, aprueba y publica. Los informes aprobados son **inmutables** y referencian una evaluación concreta. Una evaluación posterior genera nuevos borradores.
 - La aprobación de informes es **independiente** de la transferencia de hallazgos a DefectDojo. El envío podrá configurarse por producto/componente como automático o supervisado.
 - A DefectDojo se envía la totalidad de los hallazgos, preservando incluso los informativos y la distinción entre indicio/confirmación; no se filtra silenciosamente por severidad o prioridad.
@@ -91,7 +91,7 @@ Para la primera migración, mantener **un único servicio/replica** por compatib
 
 **Fase 1. Fundaciones de identidad y datos:** jerarquía producto/componente/repositorio; modelo de evaluación y evidencia; autenticación, RBAC, auditoría y contingencia; estado borrador/aprobado inmutable. No exponer nueva UI sin control de acceso.
 
-**Fase 2. Motor y priorización:** catálogo de capacidades y selección automática, aplicabilidad, cobertura y brechas; construir y validar imágenes de motores previamente a la evaluación; Runner independiente, DAG de dependencias, ejecución desatendida de contenedores efímeros, trazabilidad persistente, aislamiento y nueva priorización con contexto mínimo.
+**Fase 2. Motor y priorización:** catálogo de capacidades y selección automática, aplicabilidad, cobertura y brechas; construir y validar imágenes antes de evaluar; Runner lógicamente desacoplado, DAG tipado (insumo, mutex, aplicabilidad, datos de inteligencia), ejecución desatendida de contenedores efímeros, evidencia por fotografía, aislamiento y priorización con contexto mínimo. No exigir un subsistema complejo de recuperación de tareas para PoC.
 
 **Fase 3. Experiencia y entregables:** panel de seguridad/admin; informes ejecutivo/técnico/remediación; PDF y exportaciones; revisión SAE y diferencias entre evaluaciones parciales/completas.
 
