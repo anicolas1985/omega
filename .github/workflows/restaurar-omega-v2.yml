@@ -45,7 +45,9 @@ jobs:
       - name: Checkout del repositorio
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          # La copia del runner es parcial (promisor remote); git archive necesita
+          # fetch autenticado. Checkout retira esta credencial en el post-job.
+          persist-credentials: true
       - name: Preflight, registrar, sincronizar y probar aplicaciones v2
         shell: bash
         run: |
