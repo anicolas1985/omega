@@ -55,7 +55,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           docker build --pull --file Dockerfile.ux-preview --tag "$IMAGE" .
-          docker run --rm --entrypoint python3 "$IMAGE" -m compileall -q /opt/secops/app/escaner/ux_v2.py
+          docker run --rm --entrypoint python3 "$IMAGE" -c 'import ast, pathlib; ast.parse(pathlib.Path("/opt/secops/app/escaner/ux_v2.py").read_text())'
       - name: Smoke test HTTP real dentro de contenedor
         env:
           IMAGE: ghcr.io/anicolas1985/omega-ux-preview:candidate-${{ github.sha }}
