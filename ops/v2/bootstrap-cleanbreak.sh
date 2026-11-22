@@ -11,31 +11,90 @@ k wait nodes --all --for=condition=Ready --timeout=40s
 k -n argocd rollout status deployment/argocd-repo-server --timeout=120s
 k get crd ciliumnetworkpolicies.cilium.io >/dev/null
 k get storageclass local-path >/dev/null
-# Sin borrados: se requiere PVC legacy o backup verificable de un despliegue anterior.
+# Sin borrados: siempre se exige un backup legacy verificado, aunque no queden Deployments.
 BACKUP_DIR="$HOME/.local/share/omega-backups"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-BACKUP_SOURCE=""
-if k -n omega-poc get deployment omega >/dev/null 2>&1; then
-  BACKUP_SOURCE=omega
-elif k -n omega-poc get deployment omega-ux-preview >/dev/null 2>&1; then
-  BACKUP_SOURCE=omega-ux-preview
-fi
-if [[ -n "$BACKUP_SOURCE" ]]; then
-  [[ "$(k -n omega-poc get pvc omega-datos -o jsonpath='{.status.phase}')" == "Bound" ]] || {
-    echo "PVC legacy no está Bound; detener para no perder datos" >&2; exit 2;
-  }
-  k -n omega-poc get secret omega-ghcr >/dev/null
-  echo "== Respaldo de datos legacy antes de cualquier sustitución =="
+k -n omega-poc get secret omega-ghcr >/dev/null
+[[ "$(k -n omega-poc get pvc omega-datos -o jsonpath='{.status.phase}')" == "Bound" ]] || {
+  echo "PVC histórico omega-datos no Bound: no continuar" >&2; exit 2;
+}
+FOUND=no
+for file in "$BACKUP_DIR"/omega-datos-pre-v2-*.tar.gz; do
+  [[ -f "$file" && -f "$file.sha256" ]] || continue
+  if sha256sum -c "$file.sha256" >/dev/null && gzip -t "$file"; then
+    FOUND=yes; echo "Backup existente verificado: $file"; break
+  fi
+done
+if [[ "$FOUND" != yes ]]; then
+  echo "== Respaldo de omega-datos: usando lector read-only =="
+  BACKUP_SOURCE=""
+  if k -n omega-poc get deployment omega >/dev/null 2>&1; then
+    BACKUP_SOURCE="deployment/omega"
+  elif k -n omega-poc get deployment omega-ux-preview >/dev/null 2>&1; then
+    BACKUP_SOURCE="deployment/omega-ux-preview"
+  else
+    # El runtime antiguo ya no tiene Deployments. Montar el PVC en un Pod temporal de SOLO LECTURA.
+    HELPER="omega-v2-backup-$(date -u +%s)"
+    cat <<YAML | k -n omega-poc apply -f -
+apiVersion: v1
+kind: Pod
+metadata:
+  name: $HELPER
+  namespace: omega-poc
+  labels:
+    app.kubernetes.io/name: omega-v2-backup
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: omega-ghcr
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: backup
+      image: ghcr.io/anicolas1985/omega-ux-preview@sha256:b51126ea59c62330e7ed4d2856c8910555bfda564708c251d629c041146056cb
+      imagePullPolicy: IfNotPresent
+      command: ["sleep","1800"]
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {cpu: "1", memory: 512Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      volumeMounts:
+        - name: datos
+          mountPath: /datos
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: datos
+      persistentVolumeClaim: {claimName: omega-datos, readOnly: true}
+    - name: tmp
+      emptyDir: {sizeLimit: 64Mi}
+YAML
+    trap 'k -n omega-poc delete pod "$HELPER" --ignore-not-found=true --wait=false >/dev/null 2>&1 || true' EXIT
+    k -n omega-poc wait --for=condition=Ready "pod/$HELPER" --timeout=240s || {
+      k -n omega-poc describe pod "$HELPER" | tail -50
+      exit 2
+    }
+    BACKUP_SOURCE="pod/$HELPER"
+  fi
   umask 077
   BACKUP="$BACKUP_DIR/omega-datos-pre-v2-$(date -u +%Y%m%d%H%M%S).tar.gz"
-  DATA_KB="$(k -n omega-poc exec deployment/"$BACKUP_SOURCE" -- du -sk /datos | awk 'NR==1 {print $1}')"
+  DATA_KB="$(k -n omega-poc exec "$BACKUP_SOURCE" -- du -sk /datos | awk 'NR==1 {print $1}')"
   FREE_KB="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
   [[ "$DATA_KB" =~ ^[0-9]+$ && "$FREE_KB" =~ ^[0-9]+$ ]] || exit 2
   (( FREE_KB > DATA_KB + 4 * 1024 * 1024 )) || {
     echo "Espacio insuficiente para respaldo sin comprometer Ganimede" >&2; exit 2;
   }
-  if ! k -n omega-poc exec deployment/"$BACKUP_SOURCE" -- tar -C /datos -cf - . | gzip -1 > "$BACKUP.tmp"; then
+  if ! k -n omega-poc exec "$BACKUP_SOURCE" -- tar -C /datos -cf - . | gzip -1 > "$BACKUP.tmp"; then
     rm -f "$BACKUP.tmp"
     echo "Respaldo falló: no continuar" >&2
     exit 2
@@ -46,21 +105,11 @@ if [[ -n "$BACKUP_SOURCE" ]]; then
   chmod 600 "$BACKUP"
   sha256sum "$BACKUP" > "$BACKUP.sha256"
   echo "Backup verificado desde $BACKUP_SOURCE: $BACKUP"
-else
-  # En despliegues posteriores el legacy puede haber sido retirado.
-  # Su PVC se conserva y debe existir al menos un respaldo íntegro previo.
-  k -n omega-poc get pvc omega-datos >/dev/null
-  FOUND=no
-  for file in "$BACKUP_DIR"/omega-datos-pre-v2-*.tar.gz; do
-    [[ -f "$file" && -f "$file.sha256" ]] || continue
-    if (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$file").sha256" >/dev/null) && gzip -t "$file"; then
-      FOUND=yes
-      break
-    fi
-  done
-  [[ "$FOUND" == yes ]] || { echo "Sin Deployment con PVC legible ni respaldo íntegro; despliegue abortado" >&2; exit 2; }
+  if [[ -n "${HELPER:-}" ]]; then
+    k -n omega-poc delete pod "$HELPER" --wait=true --timeout=120s
+    trap - EXIT
+  fi
 fi
-k -n omega-poc get secret omega-ghcr >/dev/null
 
 echo "== Validaciones de red y manifiestos =="
 for folder in omega-system omega-exec omega-bases; do
