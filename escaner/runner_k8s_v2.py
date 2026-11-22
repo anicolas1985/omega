@@ -136,7 +136,8 @@ def job_spec(tarea: Tarea, imagen: str, evaluacion: str, repo: str,
     valido(repo)
     if tarea.id not in MOTORES or tarea.motor != MOTORES[tarea.id][0]:
         raise ValueError("tarea no autorizada")
-    if imagen != MOTORES_REPO[tarea.motor] + "@" + imagen.split("@")[-1] or not DIGEST.fullmatch(imagen.split("@")[-1]):
+    base = MOTORES_REPO[tarea.motor] + "@"
+    if not imagen.startswith(base) or not DIGEST.fullmatch(imagen[len(base):]):
         raise ValueError("imagen no autorizada o sin digest")
     nombre = "omega-" + evaluacion[:24] + "-" + tarea.id
     salida = "/salida/" + MOTORES[tarea.id][2]
@@ -158,6 +159,8 @@ def job_spec(tarea: Tarea, imagen: str, evaluacion: str, repo: str,
     if tarea.id == "trivy-sca":
         mounts.append({"name": "datos", "mountPath": "/entradas",
                        "subPath": "evaluaciones/" + evaluacion + "/cdxgen", "readOnly": True})
+        mounts.append({"name": "datos", "mountPath": "/bases/trivy",
+                       "subPath": "bases/trivy", "readOnly": True})
     return {
         "apiVersion": "batch/v1", "kind": "Job",
         "metadata": {"namespace": namespace, "name": nombre,
@@ -179,7 +182,8 @@ def job_spec(tarea: Tarea, imagen: str, evaluacion: str, repo: str,
                         "command": comando,
                         "env": [{"name": "HOME", "value": "/tmp"},
                                 {"name": "TMPDIR", "value": "/tmp"},
-                                {"name": "SEMGREP_SEND_METRICS", "value": "off"}],
+                                {"name": "SEMGREP_SEND_METRICS", "value": "off"},
+                                {"name": "TRIVY_CACHE_DIR", "value": "/bases/trivy"}],
                         "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                             "capabilities": {"drop": ["ALL"]}},
                         "resources": {
@@ -208,7 +212,7 @@ class RunnerKubernetes:
         if self.imagenes != leer_manifest_dict(self.imagenes):
             raise ValueError("release de motores inconsistente")
 
-    def ejecutar(self, tarea: Tarea, _: Mapping[str, str], *, evaluacion: str, repo: str) -> Resultado:
+    def ejecutar(self, tarea: Tarea, insumos: Mapping[str, str], *, evaluacion: str, repo: str) -> Resultado:
         if tarea.id not in MOTORES:
             return Resultado("blocked", motivo="motor no habilitado en Kubernetes PoC")
         valido(evaluacion)
@@ -224,6 +228,10 @@ class RunnerKubernetes:
             origen = self.datos / "evaluaciones" / evaluacion / "cdxgen" / "sbom.cdx.json"
             try:
                 validar_salida("cdxgen", origen)
+                if insumos.get("sbom") != str(origen):
+                    return Resultado("blocked", motivo="referencia de SBOM no coincide con el DAG")
+                if not (self.datos / "bases" / "trivy" / "db").is_dir():
+                    return Resultado("blocked", motivo="base Trivy offline no disponible")
             except (OSError, ValueError, json.JSONDecodeError):
                 return Resultado("blocked", motivo="SBOM no válido")
         imagen = self.imagenes[tarea.motor]
@@ -244,17 +252,13 @@ class RunnerKubernetes:
                     break
                 time.sleep(3)
             pods = self.api.pods(self.namespace, nombre)
-            if pods:
-                nombre_pod = pods[0]["metadata"]["name"]
-                try:
-                    log = self.api.pod_log(self.namespace, nombre_pod)
-                    # Logs de herramientas pueden contener datos sensibles. No persistirlos crudos.
-                    (salida / "log-redactado.txt").write_text(
-                        "Motor " + tarea.motor + "; estado " + estado + ". "
-                        "Consultar logs restringidos de Kubernetes mientras exista el Job.\n",
-                        encoding="utf-8")
-                except (OSError, KeyError, urllib.error.URLError):
-                    pass
+            # Los logs crudos podrían contener datos sensibles: se guarda metadato, no contenido.
+            (salida / "estado-job.json").write_text(json.dumps({
+                "job": nombre, "motor": tarea.motor, "estado": estado,
+                "pods": [p.get("metadata", {}).get("name", "") for p in pods],
+                "instante_utc": utc(),
+                "logs": "Consultar Kubernetes durante ventana de retención; no se exportan logs crudos",
+            }, sort_keys=True, indent=2), encoding="utf-8")
             if estado != "succeeded":
                 return Resultado(estado, motivo="Job Kubernetes fallido o excedió el plazo")
             clave, nombre_archivo = MOTORES[tarea.id][1:]
@@ -270,9 +274,7 @@ class RunnerKubernetes:
             return Resultado("succeeded", {clave: str(archivo)})
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, KeyError):
             return Resultado("failed", motivo="error de Kubernetes API")
-        finally:
-            # No eliminar un Job en timeout sin permitir consultar por qué falló.
-            pass
+        # TTLAfterFinished elimina Jobs finalizados luego de la ventana diagnóstica.
 
 
 def leer_manifest_dict(d: Mapping[str, str]) -> dict[str, str]:
