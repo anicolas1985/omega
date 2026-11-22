@@ -83,8 +83,13 @@ def evaluate(evaluation: dict) -> None:
             futures = {m: pool.submit(process_engine, kube, evaluation, m) for m in MOTOR_IMAGES}
             for motor, future in futures.items():
                 results[motor] = future.result()
+        failed_cleanup = any(status == "cleanup_failed" for status in results.values())
         if data.state(eid) == "cancelling" or STOP.is_set():
-            data.set_state(eid, "cancelled", "Cancelación confirmada tras retirar Jobs")
+            if failed_cleanup:
+                data.set_state(eid, "failed",
+                               "Cancelación incompleta: revisar Jobs/PVC que no confirmaron eliminación")
+            else:
+                data.set_state(eid, "cancelled", "Cancelación confirmada tras retirar Jobs")
         else:
             succeeded = sum(1 for status in results.values() if status == "succeeded")
             state = "succeeded" if succeeded == len(MOTOR_IMAGES) else (
@@ -109,11 +114,27 @@ def recover_stale() -> None:
                     ("Worker reiniciado: revisar Jobs huérfanos antes de repetir", data.now()))
 
 
+def cleanup_orphans(kube: Kubernetes) -> None:
+    # Un Worker durante la PoC; al reiniciar, no dejar Jobs o volúmenes olvidados.
+    selector = "app.kubernetes.io/part-of=omega-v2"
+    for item in kube.list(API, selector):
+        name = item.get("metadata", {}).get("name")
+        if name:
+            kube.delete(API, name)
+            kube.wait_deleted(name, timeout=90)
+    for collection in (PVC, SECRET):
+        for item in kube.list(collection, selector):
+            name = item.get("metadata", {}).get("name")
+            if name:
+                kube.delete(collection, name)
+
+
 def main() -> None:
     if not DIGEST_IMAGE.fullmatch(IMAGE):
         raise SystemExit("OMEGA_V2_IMAGE debe estar fijada por digest")
     data.initialize()
     recover_stale()
+    cleanup_orphans(Kubernetes())
     signal.signal(signal.SIGTERM, lambda *_: STOP.set())
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
     threads: dict[str, threading.Thread] = {}
