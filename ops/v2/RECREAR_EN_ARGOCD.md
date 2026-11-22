@@ -17,7 +17,9 @@ La incorporación de este workflow a `main` lo ejecuta una vez. Para repetirlo, 
 
 El workflow falla y deja diagnóstico si algún requisito o despliegue falla. No borra volúmenes, no recrea k3d y no reinstala Argo CD.
 
-Acceder en Ganimede (en terminal local, mientras la conexión permanezca abierta):
+Una vez ejecutado el workflow de restauración, el runner instala `omega-v2-port-forward.service` como unidad `systemd --user` (loopback, sin exponer la red), habilita el reinicio automático y valida HTTP 200. El acceso local queda en **http://127.0.0.1:18081/v2**, sin mantener ninguna terminal abierta. Requiere systemd del usuario activo y `loginctl enable-linger`; si faltan permisos, el workflow informa el motivo y no expone servicios.
+
+Acceso manual de emergencia (solo si la unidad no puede arrancarse):
 
 ```bash
 kubectl --context k3d-security-lab -n omega-poc port-forward svc/omega-ux-preview 18081:8080
