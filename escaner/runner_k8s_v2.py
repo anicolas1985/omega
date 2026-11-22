@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping
 
 from .planificador_v2 import Resultado, Tarea
 
@@ -212,11 +212,45 @@ class RunnerKubernetes:
         if self.imagenes != leer_manifest_dict(self.imagenes):
             raise ValueError("release de motores inconsistente")
 
-    def ejecutar(self, tarea: Tarea, insumos: Mapping[str, str], *, evaluacion: str, repo: str) -> Resultado:
+    def _detener_job(self, nombre: str) -> bool:
+        """Cancelar el Job identificado y verificar que sus Pods fueron retirados.
+
+        Kubernetes DELETE aceptado no equivale a cancelación confirmada.
+        Si el API falla o la terminación no se verifica, informar fallo.
+        """
+        try:
+            self.api.delete_job(self.namespace, nombre)
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                return False
+        except (urllib.error.URLError, TimeoutError, OSError, KeyError):
+            return False
+        limite = time.monotonic() + 30
+        while time.monotonic() < limite:
+            try:
+                pods = self.api.pods(self.namespace, nombre)
+                try:
+                    self.api.get_job(self.namespace, nombre)
+                    existe = True
+                except urllib.error.HTTPError as error:
+                    if error.code != 404:
+                        return False
+                    existe = False
+                if not pods and not existe:
+                    return True
+            except (urllib.error.URLError, TimeoutError, OSError, KeyError):
+                return False
+            time.sleep(1)
+        return False
+
+    def ejecutar(self, tarea: Tarea, insumos: Mapping[str, str], *, evaluacion: str, repo: str,
+                cancelado: Callable[[], bool] | None = None) -> Resultado:
         if tarea.id not in MOTORES:
             return Resultado("blocked", motivo="motor no habilitado en Kubernetes PoC")
         valido(evaluacion)
         valido(repo)
+        if cancelado is not None and cancelado():
+            return Resultado("cancelled", motivo="cancelación solicitada antes de crear Job")
         repo_path = self.datos / "repos" / repo
         salida = self.datos / "evaluaciones" / evaluacion / tarea.id
         if not repo_path.is_dir() or repo_path.is_symlink():
@@ -241,7 +275,14 @@ class RunnerKubernetes:
             self.api.create_job(self.namespace, manifest)
             limite = time.monotonic() + self.timeout
             estado = "timeout"
+            motivo = "Job Kubernetes fallido o excedió el plazo"
             while time.monotonic() < limite:
+                if cancelado is not None and cancelado():
+                    confirmado = self._detener_job(nombre)
+                    estado = "cancelled" if confirmado else "failed"
+                    motivo = ("Job eliminado y cancelación confirmada" if confirmado
+                              else "cancelación solicitada, pero no se confirmó el retiro del Job")
+                    break
                 respuesta = self.api.get_job(self.namespace, nombre)
                 status = respuesta.get("status", {})
                 if status.get("succeeded", 0):
@@ -250,7 +291,14 @@ class RunnerKubernetes:
                 if status.get("failed", 0):
                     estado = "failed"
                     break
-                time.sleep(3)
+                time.sleep(1 if cancelado is not None else 3)
+            else:
+                # Sin esto, el Job seguía corriendo después del timeout del worker.
+                if not self._detener_job(nombre):
+                    estado = "failed"
+                    motivo = "timeout alcanzado; no se confirmó terminación del Job"
+                else:
+                    motivo = "Job terminado por timeout y recursos liberados"
             pods = self.api.pods(self.namespace, nombre)
             # Los logs crudos podrían contener datos sensibles: se guarda metadato, no contenido.
             (salida / "estado-job.json").write_text(json.dumps({
@@ -260,7 +308,7 @@ class RunnerKubernetes:
                 "logs": "Consultar Kubernetes durante ventana de retención; no se exportan logs crudos",
             }, sort_keys=True, indent=2), encoding="utf-8")
             if estado != "succeeded":
-                return Resultado(estado, motivo="Job Kubernetes fallido o excedió el plazo")
+                return Resultado(estado, motivo=motivo)
             clave, nombre_archivo = MOTORES[tarea.id][1:]
             archivo = salida / nombre_archivo
             try:
