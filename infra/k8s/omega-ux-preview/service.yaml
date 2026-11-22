@@ -1,0 +1,16 @@
+# Servicio solo ClusterIP. No expone el preview sin autenticacion fuera del cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: omega-ux-preview
+  namespace: omega-poc
+  labels:
+    app.kubernetes.io/name: omega-ux-preview
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: omega-ux-preview
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
