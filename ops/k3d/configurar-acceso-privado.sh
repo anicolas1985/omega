@@ -29,7 +29,10 @@ import sys
 if not sys.stdin.isatty() and not sys.stderr.isatty():
     # getpass lee /dev/tty aunque stdin sea heredoc.
     pass
-usuario = input("Usuario GitHub con acceso a anicolas1985/omega [anicolas1985]: ").strip() or "anicolas1985"
+with open("/dev/tty", "r+") as tty:
+    tty.write("Usuario GitHub con acceso a anicolas1985/omega [anicolas1985]: ")
+    tty.flush()
+    usuario = tty.readline().strip() or "anicolas1985"
 token = getpass.getpass("Token GitHub para Argo CD (lectura del repositorio privado): ")
 if not token.strip():
     raise SystemExit("El token es obligatorio.")
@@ -57,7 +60,10 @@ import base64
 import getpass
 import json
 
-usuario = input("Usuario GitHub para GHCR [anicolas1985]: ").strip() or "anicolas1985"
+with open("/dev/tty", "r+") as tty:
+    tty.write("Usuario GitHub para GHCR [anicolas1985]: ")
+    tty.flush()
+    usuario = tty.readline().strip() or "anicolas1985"
 token = getpass.getpass("Token GHCR (PAT classic con read:packages para paquete privado): ")
 if not token.strip():
     raise SystemExit("El token es obligatorio.")
