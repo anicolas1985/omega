@@ -11,35 +11,50 @@ k wait nodes --all --for=condition=Ready --timeout=40s
 k -n argocd rollout status deployment/argocd-repo-server --timeout=120s
 k get crd ciliumnetworkpolicies.cilium.io >/dev/null
 k get storageclass local-path >/dev/null
-[[ "$(k -n omega-poc get pvc omega-datos -o jsonpath='{.status.phase}')" == "Bound" ]] || {
-  echo "PVC legacy sin montar; detener para no perder datos" >&2; exit 2;
-}
-k -n omega-poc get deployment omega >/dev/null
-k -n omega-poc get secret omega-ghcr >/dev/null
-
-echo "== Respaldo de datos legacy antes de cualquier sustitución =="
-umask 077
+# Sin borrados: se requiere PVC legacy o backup verificable de un despliegue anterior.
 BACKUP_DIR="$HOME/.local/share/omega-backups"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-BACKUP="$BACKUP_DIR/omega-datos-pre-v2-$(date -u +%Y%m%d%H%M%S).tar.gz"
-DATA_KB="$(k -n omega-poc exec deployment/omega -- du -sk /datos | awk 'NR==1 {print $1}')"
-FREE_KB="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
-[[ "$DATA_KB" =~ ^[0-9]+$ && "$FREE_KB" =~ ^[0-9]+$ ]] || exit 2
-(( FREE_KB > DATA_KB + 4 * 1024 * 1024 )) || {
-  echo "Espacio insuficiente para respaldo sin comprometer Ganimede" >&2; exit 2;
-}
-if ! k -n omega-poc exec deployment/omega -- tar -C /datos -cf - . | gzip -1 > "$BACKUP.tmp"; then
-  rm -f "$BACKUP.tmp"
-  echo "Respaldo falló: no continuar" >&2
-  exit 2
+if k -n omega-poc get deployment omega >/dev/null 2>&1; then
+  [[ "$(k -n omega-poc get pvc omega-datos -o jsonpath='{.status.phase}')" == "Bound" ]] || {
+    echo "PVC legacy no está Bound; detener para no perder datos" >&2; exit 2;
+  }
+  k -n omega-poc get secret omega-ghcr >/dev/null
+  echo "== Respaldo de datos legacy antes de cualquier sustitución =="
+  umask 077
+  BACKUP="$BACKUP_DIR/omega-datos-pre-v2-$(date -u +%Y%m%d%H%M%S).tar.gz"
+  DATA_KB="$(k -n omega-poc exec deployment/omega -- du -sk /datos | awk 'NR==1 {print $1}')"
+  FREE_KB="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
+  [[ "$DATA_KB" =~ ^[0-9]+$ && "$FREE_KB" =~ ^[0-9]+$ ]] || exit 2
+  (( FREE_KB > DATA_KB + 4 * 1024 * 1024 )) || {
+    echo "Espacio insuficiente para respaldo sin comprometer Ganimede" >&2; exit 2;
+  }
+  if ! k -n omega-poc exec deployment/omega -- tar -C /datos -cf - . | gzip -1 > "$BACKUP.tmp"; then
+    rm -f "$BACKUP.tmp"
+    echo "Respaldo falló: no continuar" >&2
+    exit 2
+  fi
+  gzip -t "$BACKUP.tmp"
+  tar -tzf "$BACKUP.tmp" >/dev/null
+  mv "$BACKUP.tmp" "$BACKUP"
+  chmod 600 "$BACKUP"
+  sha256sum "$BACKUP" > "$BACKUP.sha256"
+  echo "Backup verificado: $BACKUP"
+else
+  # En despliegues posteriores el legacy puede haber sido retirado.
+  # Su PVC se conserva y debe existir al menos un respaldo íntegro previo.
+  k -n omega-poc get pvc omega-datos >/dev/null
+  FOUND=no
+  for file in "$BACKUP_DIR"/omega-datos-pre-v2-*.tar.gz; do
+    [[ -f "$file" && -f "$file.sha256" ]] || continue
+    if (cd "$BACKUP_DIR" && sha256sum -c "$(basename "$file").sha256" >/dev/null) && gzip -t "$file"; then
+      FOUND=yes
+      break
+    fi
+  done
+  [[ "$FOUND" == yes ]] || { echo "Falta respaldo legacy íntegro; despliegue abortado" >&2; exit 2; }
 fi
-gzip -t "$BACKUP.tmp"
-tar -tzf "$BACKUP.tmp" >/dev/null
-mv "$BACKUP.tmp" "$BACKUP"
-chmod 600 "$BACKUP"
-sha256sum "$BACKUP" > "$BACKUP.sha256"
-echo "Backup verificado: $BACKUP"
+k -n omega-poc get secret omega-ghcr >/dev/null
 
 echo "== Validaciones de red y manifiestos =="
 for folder in omega-system omega-exec omega-bases; do
