@@ -1,0 +1,108 @@
+name: QA visual OMEGA UX v2
+
+on:
+  push:
+    branches:
+      - feature/omega-v2-ux
+    paths:
+      - '.github/workflows/ux-visual.yml'
+      - 'escaner/ux_v2.py'
+      - 'escaner/ux_v2.css'
+      - 'escaner/web.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  captura:
+    name: Captura de la interfaz real en Chrome
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Autenticación GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Probar layout con datos sintéticos
+        env:
+          IMAGE: ghcr.io/anicolas1985/omega-ux-preview@sha256:b51126ea59c62330e7ed4d2856c8910555bfda564708c251d629c041146056cb
+        run: |
+          set -Eeuo pipefail
+          tmp="$(mktemp -d)"
+          trap 'docker logs omega-ux-visual >&2 || true; docker rm -f omega-ux-visual >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp"/config "$tmp"/informes "$tmp"/historial "$tmp"/repos
+          chmod 755 "$tmp" "$tmp"/config "$tmp"/informes "$tmp"/historial "$tmp"/repos
+          python3 - "$tmp" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          products = {}
+          events = []
+          data = [
+              ("api-pagos", "Pagos Digitales", 2, 4, "ok"),
+              ("frontend-pagos", "Pagos Digitales", 0, 2, "ok"),
+              ("core-clientes", "Gestión de Clientes", 1, 0, "fallo"),
+              ("servicio-notificaciones", "Gestión de Clientes", 0, 1, "ok"),
+              ("api-token", "Identidad Digital", 0, 0, "ok"),
+          ]
+          for ix, (repo, producto, p0, p1, estado) in enumerate(data):
+              products[repo] = {"producto":producto, "responsable":"QA visual"}
+              (root/"repos"/repo).mkdir()
+              scan = "20261122_150000_abcd" + str(ix)
+              carpeta = root/"informes"/repo/scan
+              carpeta.mkdir(parents=True)
+              findings = ([{"prioridad":"P0","titulo":"Hallazgo de alta prioridad (dato sintético)",
+                            "regla":"QA-P0","archivo":"src/demo.py"} for _ in range(p0)]
+                          + [{"prioridad":"P1","titulo":"Revisión requerida (dato sintético)",
+                              "regla":"QA-P1","archivo":"src/demo.py"} for _ in range(p1)])
+              conteo = {"P0":p0,"P1":p1,"P2":2,"P3":1,"P4":0}
+              (carpeta/"hallazgos.json").write_text(json.dumps({"hallazgos": findings}))
+              (carpeta/"metadata.json").write_text(json.dumps({"repo":repo,"commit":"abcd"+str(ix)}))
+              (carpeta/"resumen.json").write_text(json.dumps({"carriles":[
+                  {"nombre":"semgrep","estado":estado}, {"nombre":"trivy-sca","estado":"ok"}]}))
+              events.append({"repo":repo,"informe":repo+"/"+scan,"resultado":"ok",
+                             "motivo":"único","inicio":"2026-11-22T15:0"+str(ix)+":00+00:00"})
+          (root/"informes"/"productos.json").write_text(json.dumps(products))
+          (root/"historial"/"corridas.jsonl").write_text("\n".join(json.dumps(e) for e in events)+"\n")
+          PY
+          docker run -d --name omega-ux-visual -p 127.0.0.1:18088:8080 \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --mount "type=bind,source=$tmp,target=/datos,readonly" \
+            "$IMAGE" web
+          python3 - <<'PY'
+          import time, urllib.request
+          op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          for i in range(40):
+              try:
+                  with op.open("http://127.0.0.1:18088/v2",timeout=3) as response:
+                      assert response.status == 200
+                      assert "Pagos Digitales" in response.read().decode()
+                      break
+              except Exception:
+                  if i == 39: raise
+                  time.sleep(1)
+          PY
+          if command -v google-chrome >/dev/null 2>&1; then
+            BROWSER="$(command -v google-chrome)"
+          elif command -v chromium >/dev/null 2>&1; then
+            BROWSER="$(command -v chromium)"
+          else
+            echo "::error::Chrome/Chromium no disponible para QA visual"
+            exit 1
+          fi
+          "$BROWSER" --headless=new --no-sandbox --disable-gpu \
+            --disable-dev-shm-usage --hide-scrollbars --window-size=1600,1024 \
+            --screenshot="$GITHUB_WORKSPACE/omega-ux-v2-layout-qa.png" \
+            http://127.0.0.1:18088/v2
+          test -s "$GITHUB_WORKSPACE/omega-ux-v2-layout-qa.png"
+      - name: Guardar captura real del navegador
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-ux-v2-qa-visual
+          path: omega-ux-v2-layout-qa.png
+          retention-days: 30
