@@ -1,0 +1,51 @@
+# Bootstrap declarativo de OMEGA v2. No administra ni recrea OMEGA 1.5.6.
+# Las aplicaciones no tienen auto-prune ni finalizadores de borrado.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: omega-v2
+  namespace: argocd
+spec:
+  description: Componentes PoC v2 en Ganimede, sin recursos globales ni exposición externa
+  sourceRepos:
+    - https://github.com/anicolas1985/omega.git
+  destinations:
+    - namespace: omega-poc
+      server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: omega-ux-preview
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+spec:
+  project: omega-v2
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: main
+    path: infra/k8s/omega-ux-preview
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: omega-poc
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: omega-v2-runner
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+spec:
+  project: omega-v2
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: main
+    path: infra/k8s/omega-v2-runner
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: omega-poc
