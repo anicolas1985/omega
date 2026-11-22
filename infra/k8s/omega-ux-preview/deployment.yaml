@@ -1,0 +1,96 @@
+# Vista previa UX aislada, gestionada por OTRA Application de Argo CD.
+# No reemplaza omega, no ejecuta programador, no expone Service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-ux-preview
+  namespace: omega-poc
+  labels:
+    app.kubernetes.io/name: omega-ux-preview
+    app.kubernetes.io/part-of: omega
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: omega-ux-preview
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: omega-ux-preview
+        app.kubernetes.io/part-of: omega
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: omega-ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ux
+          image: ghcr.io/anicolas1985/omega-ux-preview@sha256:b51126ea59c62330e7ed4d2856c8910555bfda564708c251d629c041146056cb
+          imagePullPolicy: IfNotPresent
+          args: ["web"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: OMEGA_DATOS
+              value: /datos
+            - name: OMEGA_UX_V2_SOLO_LECTURA
+              value: "1"
+            - name: OMEGA_WEB_CONFIG
+              value: /datos/config
+            - name: OMEGA_WEB_HISTORIAL
+              value: /datos/historial
+            - name: OMEGA_WEB_INFORMES
+              value: /datos/informes
+            - name: OMEGA_WEB_REPOS
+              value: /datos/repos
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /salud
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /salud
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: omega-datos
+              mountPath: /datos
+              readOnly: true
+            - name: temporal
+              mountPath: /tmp
+      volumes:
+        - name: omega-datos
+          persistentVolumeClaim:
+            claimName: omega-datos
+            readOnly: true
+        - name: temporal
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
