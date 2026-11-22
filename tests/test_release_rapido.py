@@ -45,19 +45,14 @@ class ReleaseRapido(unittest.TestCase):
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", job("publicar"))
         self.assertIn("needs.publicar.result == 'success'", job("desplegar"))
 
-    def test_main_publica_solo_una_version_nueva_y_ya_probada(self):
-        """Un push a main publica en el mismo run solo si VERSION no tiene tag y pasó todo; nunca un PR."""
+    def test_main_solo_valida_y_no_publica_ni_despliega(self):
         publicar, version = job("publicar"), job("version")
-        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publicar)
-        self.assertIn("needs.version.outputs.publicar == 'true'", publicar)
-        self.assertIn("needs.humo-servicio.result == 'success'", publicar)
-        self.assertIn("needs.autoescaneo.result == 'success'", publicar)
-        self.assertIn("needs.construir.outputs.digest", publicar)
-        self.assertIn('git/ref/tags/v$VERSION_OMEGA', version)
-        self.assertIn('grep -q "HTTP 404"', version, "solo un 404 significa que la versión es nueva")
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", publicar)
+        self.assertNotIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publicar)
+        self.assertNotIn("needs.construir.outputs.digest", publicar)
+        self.assertNotIn("outputs.publicar", version)
+        self.assertIn("needs.publicar.result == 'success'", job("desplegar"))
         self.assertIn("digest=$digest", job("construir"))
-        self.assertNotIn("pull_request", publicar)
-        # humo: servicio solo corre si pasaron las otras dos pruebas de humo
         self.assertIn("needs: humo-escaneo", job("humo-servicio"))
         self.assertIn("needs: humo-herramientas", job("humo-escaneo"))
 
@@ -65,8 +60,7 @@ class ReleaseRapido(unittest.TestCase):
         publicar = job("publicar")
         self.assertIn('gh release view "$etiqueta"', publicar)
         self.assertIn('gh release create "$GITHUB_REF_NAME" --verify-tag', publicar)
-        self.assertIn('gh release create "$etiqueta" --target "$GITHUB_SHA"', publicar)
-        self.assertEqual(publicar.count("--repo \"$GITHUB_REPOSITORY\""), 3, "sin checkout, gh necesita el repo explícito")
+        self.assertEqual(publicar.count("--repo \"$GITHUB_REPOSITORY\""), 2, "sin checkout, gh necesita el repo explícito")
 
     def test_main_no_cancela_un_despliegue_en_curso(self):
         self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", WORKFLOW)

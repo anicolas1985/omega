@@ -1,7 +1,8 @@
 # Omega: push/PR = pruebas, imagen candidata, escaneos y pruebas de humo.
-# Release en un solo run: un push a main que sube VERSION (sin tag todavía), si pasa todo, publica esa misma
-# candidata, crea el tag y el GitHub Release sobre ese commit y despliega. No hay un segundo run ni se repite nada.
-# Un tag puesto a mano sigue funcionando: solo verifica SHA y digest de un run de main en verde, publica y despliega.
+# Push a main: solo valida y sube candidata, incluso cuando VERSION cambia.
+# Tag vX.Y.Z: reutiliza por digest la candidata del MISMO commit con run de main exitoso,
+# publica el release y despliega sin reconstruir, reescanear ni repetir pruebas.
+# El tag debe apuntar al commit ya validado en main y coincidir con VERSION.
 name: Imagen
 
 on:
@@ -98,7 +99,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.leer.outputs.version }}
-      publicar: ${{ steps.publicar.outputs.publicar }}
     steps:
       - name: Bajar el código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,24 +118,6 @@ jobs:
         run: |
           [ "v$VERSION_OMEGA" = "$GITHUB_REF_NAME" ] || { echo "::error::El tag $GITHUB_REF_NAME no coincide con VERSION ($VERSION_OMEGA)"; exit 1; }
           echo "El tag $GITHUB_REF_NAME coincide con VERSION"
-      - name: ¿Esta versión ya está publicada?
-        id: publicar
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION_OMEGA: ${{ steps.leer.outputs.version }}
-        run: |
-          if salida="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION_OMEGA" 2>&1)"; then
-            echo "v$VERSION_OMEGA ya existe: este push solo valida. Para publicar, subí VERSION."
-            echo "publicar=false" >> "$GITHUB_OUTPUT"
-          elif grep -q "HTTP 404" <<<"$salida"; then
-            echo "v$VERSION_OMEGA todavía no existe: si pasa todo, este mismo run la publica y la despliega."
-            echo "publicar=true" >> "$GITHUB_OUTPUT"
-            echo "Release: si pasa todo, este run publica y despliega v$VERSION_OMEGA." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::error::No se pudo consultar el tag v$VERSION_OMEGA: $salida"
-            exit 1
-          fi
 
   construir:
     name: construir
@@ -298,19 +280,9 @@ jobs:
   publicar:
     name: publicar
     needs: [previo, version, construir, humo-servicio, autoescaneo]
-    # Publica siempre una imagen ya probada, sin reconstruir:
-    # - push a main que sube VERSION: la candidata de este mismo run, solo si pasaron las pruebas de humo y el
-    #   autoescaneo (humo: servicio depende de las otras dos de humo). Nunca desde un pull request.
-    # - tag puesto a mano: el digest del run de main en verde para ese mismo commit.
-    if: >-
-      always() && needs.version.result == 'success' && (
-        (startsWith(github.ref, 'refs/tags/v') &&
-         needs.previo.result == 'success' &&
-         needs.previo.outputs.reusar == 'true') ||
-        (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-         needs.version.outputs.publicar == 'true' &&
-         needs.humo-servicio.result == 'success' &&
-         needs.autoescaneo.result == 'success'))
+    # Publicación explícita mediante tag: requiere run de main exitoso del mismo SHA
+    # y candidata disponible por digest. Push a main y pull_request nunca publican.
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.version.result == 'success' && needs.previo.result == 'success' && needs.previo.outputs.reusar == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -321,7 +293,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_OMEGA: ${{ needs.version.outputs.version }}
-          DIGEST: ${{ needs.previo.outputs.digest || needs.construir.outputs.digest }}
+          DIGEST: ${{ needs.previo.outputs.digest }}
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Digest inválido"; exit 1; }
           origen="$REGISTRO@$DIGEST"
@@ -329,7 +301,7 @@ jobs:
           docker buildx imagetools create -t "$REGISTRO:$VERSION_OMEGA" "$origen"
           docker logout ghcr.io
           echo "Publicada: $REGISTRO:$VERSION_OMEGA desde $origen" >> "$GITHUB_STEP_SUMMARY"
-      - name: Publicar GitHub Release (si no fue creado en la interfaz)
+      - name: Publicar GitHub Release si falta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION_OMEGA: ${{ needs.version.outputs.version }}
@@ -337,13 +309,9 @@ jobs:
           etiqueta="v$VERSION_OMEGA"
           if gh release view "$etiqueta" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "GitHub Release existente: $etiqueta"
-          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          else
             gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" --title "Omega v$VERSION_OMEGA" \
               --notes "Versión validada en main; publicada por digest sin reconstrucción ni reescaneo."
-          else
-            # Crea el tag sobre este mismo commit. Un tag creado con el token del workflow no dispara otro run.
-            gh release create "$etiqueta" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "Omega v$VERSION_OMEGA" \
-              --generate-notes
           fi
           echo "Release $etiqueta registrado." >> "$GITHUB_STEP_SUMMARY"
 
