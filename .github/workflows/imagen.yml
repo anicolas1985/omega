@@ -282,7 +282,7 @@ jobs:
     needs: [previo, version, construir, humo-servicio, autoescaneo]
     # Publicación explícita mediante tag: requiere run de main exitoso del mismo SHA
     # y candidata disponible por digest. Push a main y pull_request nunca publican.
-    if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.version.result == 'success' && needs.previo.result == 'success' && needs.previo.outputs.reusar == 'true' }}
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && needs.version.result == 'success' && needs.previo.result == 'success' && needs.previo.outputs.reusar == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
