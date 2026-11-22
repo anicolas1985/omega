@@ -48,4 +48,26 @@ jobs:
           persist-credentials: false
       - name: Preflight, registrar, sincronizar y probar aplicaciones v2
         shell: bash
-        run: bash ops/v2/recrear-argocd.sh
+        run: |
+          set -Eeuo pipefail
+          echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
+          echo "RUNNER_WORKSPACE=$RUNNER_WORKSPACE"
+          echo "SHA esperado: $GITHUB_SHA"
+          encontrado=""
+          # Este self-hosted runner usa un checkout anidado. Verificamos el commit
+          # antes de ejecutar; nunca usamos scripts de una rama anterior.
+          while IFS= read -r script; do
+            raiz="${script%/ops/v2/recrear-argocd.sh}"
+            sha_actual="$(git -C "$raiz" rev-parse HEAD 2>/dev/null || true)"
+            if [[ "$sha_actual" == "$GITHUB_SHA" ]]; then
+              encontrado="$script"
+              echo "Checkout verificado en $raiz"
+              break
+            fi
+          done < <(find "$GITHUB_WORKSPACE" "$RUNNER_WORKSPACE" -maxdepth 6 \
+                       -type f -path '*/ops/v2/recrear-argocd.sh' -print 2>/dev/null || true)
+          [[ -n "$encontrado" ]] || {
+            echo "::error::No se encontro checkout del commit exacto en Ganimede."
+            exit 1
+          }
+          bash "$encontrado"
