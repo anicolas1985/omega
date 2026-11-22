@@ -2,18 +2,6 @@ name: OMEGA v2 clean break (PoC local)
 
 on:
   pull_request:
-    paths:
-      - 'omega_v2/**'
-      - 'Dockerfile.v2'
-      - 'tests/test_omega_v2.py'
-      - 'infra/k8s/omega-system/**'
-      - 'infra/k8s/omega-exec/**'
-      - 'infra/k8s/omega-bases/**'
-      - 'ops/v2/bootstrap-cleanbreak.sh'
-      - 'ops/v2/activar-core-local.sh'
-      - 'ops/v2/smoke-cleanbreak.sh'
-      - 'ops/v2/retirar-legacy.sh'
-      - '.github/workflows/omega-v2-cleanbreak.yml'
   push:
     branches: [main]
     paths:
