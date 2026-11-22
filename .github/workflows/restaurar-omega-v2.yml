@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/restaurar-omega-v2.yml'
       - 'ops/v2/recrear-argocd.sh'
+      - 'ops/v2/instalar-acceso-local.sh'
       - 'ops/v2/argocd-aplicaciones.yaml'
       - 'infra/k8s/omega-ux-preview/**'
       - 'infra/k8s/omega-v2-runner/**'
@@ -29,7 +30,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Verificar shell
-        run: bash -n ops/v2/recrear-argocd.sh
+        run: |
+          bash -n ops/v2/recrear-argocd.sh
+          bash -n ops/v2/instalar-acceso-local.sh
       - name: Probar DAG y contratos runner
         run: |
           python3 -m unittest tests.test_planificador_v2 tests.test_catalogo_v2 tests.test_runner_k8s_v2 -v
@@ -64,6 +67,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/omega-v2-restauracion"
           git -C "$GITHUB_WORKSPACE" archive "$GITHUB_SHA" \
             ops/v2/recrear-argocd.sh \
+            ops/v2/instalar-acceso-local.sh \
             ops/v2/argocd-aplicaciones.yaml \
             infra/k8s/omega-v2-runner \
             infra/k8s/omega-ux-preview \
@@ -74,3 +78,4 @@ jobs:
           }
           bash -n "$RUNNER_TEMP/omega-v2-restauracion/ops/v2/recrear-argocd.sh"
           bash "$RUNNER_TEMP/omega-v2-restauracion/ops/v2/recrear-argocd.sh"
+          bash "$RUNNER_TEMP/omega-v2-restauracion/ops/v2/instalar-acceso-local.sh"
