@@ -161,12 +161,13 @@ def ejecutar_plan(
                 (t for t in plan.tareas if t.id not in finalizados and t.id not in iniciados),
                 key=lambda t: (-t.prioridad, t.id),
             )
-            if cancelado is not None and cancelado():
+            cancelacion_pedida = cancelado is not None and cancelado()
+            if cancelacion_pedida:
                 # No se programan tareas nuevas después de solicitar cancelar.
                 # Las tareas ya activas deben terminar de forma cooperativa con el runner.
                 for tarea in pendientes:
                     publicar(tarea, Resultado("cancelled", motivo="evaluación cancelada"))
-            for tarea in (() if cancelado is not None and cancelado() else pendientes):
+            for tarea in (() if cancelacion_pedida else pendientes):
                 if not plan.dependencias[tarea.id].issubset(finalizados):
                     continue
                 if not tarea.aplicable:
