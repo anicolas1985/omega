@@ -1,0 +1,61 @@
+# Arquitectura objetivo de OMEGA v2. No reemplaza la PoC ni OMEGA legacy.
+# La sincronizacion es MANUAL y sin prune hasta validar almacenamiento, Core y Worker.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: omega-v2-next
+  namespace: argocd
+spec:
+  description: OMEGA v2 por limite de confianza; sin permisos globales sobre workloads
+  sourceRepos:
+    - https://github.com/anicolas1985/omega.git
+  destinations:
+    - namespace: omega-system
+      server: https://kubernetes.default.svc
+    - namespace: omega-exec
+      server: https://kubernetes.default.svc
+    - namespace: omega-bases
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: omega-v2-next
+  namespace: argocd
+spec:
+  # Evitar borrado de recursos al cambiar o eliminar el ApplicationSet.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          - name: omega-system
+            namespace: omega-system
+            path: infra/k8s/omega-system
+          - name: omega-exec
+            namespace: omega-exec
+            path: infra/k8s/omega-exec
+          - name: omega-bases
+            namespace: omega-bases
+            path: infra/k8s/omega-bases
+  template:
+    metadata:
+      name: "{{name}}"
+      namespace: argocd
+      labels:
+        app.kubernetes.io/part-of: omega-v2-next
+    spec:
+      project: omega-v2-next
+      source:
+        repoURL: https://github.com/anicolas1985/omega.git
+        targetRevision: main
+        path: "{{path}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{namespace}}"
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true

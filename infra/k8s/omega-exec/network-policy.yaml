@@ -1,0 +1,11 @@
+# Etapa de preparacion: no desplegar workloads hasta declarar egress/ingress necesarios.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: omega-exec
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
