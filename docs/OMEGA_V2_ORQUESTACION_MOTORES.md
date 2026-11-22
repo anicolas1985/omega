@@ -37,6 +37,8 @@
 
 ## 3. Grafo de dependencias (orden correcto)
 
+**Contrato formal y casos de prueba:** [OMEGA_V2_PLANIFICADOR_DAG.md](OMEGA_V2_PLANIFICADOR_DAG.md). Distinción obligatoria: dependencia de artefacto válido vs secuencia/lock por recurso compartido vs aplicabilidad. El criterio actual de `peso` no reemplaza dependencias explícitas.
+
 No ejecutar todo estrictamente en serie: ejecutar tareas **en paralelo cuando no exista dependencia de datos**.
 
 ```text
@@ -84,7 +86,7 @@ POSTPROCESAMIENTO (cuando terminaron todas las ramas, exitosas o no)
 - `npm-lock` puede ser preparación condicional previa al análisis.
 - OpenAPI se genera con lógica propia a partir de endpoints; actualmente el contrato se usa para visualización y como insumo futuro para ARGUS/DAST, no como herramienta de escaneo independiente.
 
-## 4. Estados, autonomía y recuperación
+## 4. Estados, autonomía y fallos de ejecución
 
 ### Máquina de estados por evaluación
 `queued -> preparing -> running -> normalizing -> drafts_ready -> completed`, más `completed_partial`, `failed` y `cancelled`. **Publicación SAE** y **envío DD**: estados independientes ligados a la misma evaluación. Persistir transiciones.
@@ -93,7 +95,7 @@ POSTPROCESAMIENTO (cuando terminaron todas las ramas, exitosas o no)
 `pending -> ready -> running -> succeeded|partial|failed|timeout|skipped|blocked`. Registrar motivo específico de skip/block; una tarea dependiente puede quedar bloqueada sin impedir otras tareas.
 
 - Ante fallo del contenedor: retener logs/metadata, máximo de reintentos configurado solo en fallos transitorios; nunca bucle infinito. La caída de un motor independiente produce **cobertura parcial**, no una conclusión de seguridad.
-- Ante restart del Core/Runner: reconciliar tareas contra estado persistido y contenedores etiquetados con `evaluation_id`/`task_id`; recuperar tareas terminadas o reencolar solo trabajos idempotentes. Prohibido asumir que `--rm` conserva logs.
+- Ante reinicio de Docker/Core/Runner durante una corrida **PoC**: marcarla `interrupted/failed`, preservar los resultados y logs ya capturados, eliminar recursos huérfanos cuando sea posible y permitir una **nueva fotografía completa**. No exigir reanudación exacta ni gestión histórica de tareas para la primera versión. Prohibido asumir que `--rm` conserva logs.
 - Timeout/cancelación: solicitar detención, asegurar cleanup de contenedores y archivos temporales, preservar eventos y salida parcial utilizable.
 - Reintentos DD separados y con control de duplicados según identidad de evaluación, sin reimportar indiscriminadamente.
 - Fallo en preflight que hace imposible ejecutar la evaluación: terminar como fallo explícito; no iniciar un escaneo ciego ni solicitar interacción durante la corrida.
@@ -110,7 +112,7 @@ Antes de eliminar cada contenedor, el Runner captura y persiste:
 - Salida bruta si es necesario para reproducibilidad, salida normalizada, resumen de cobertura, alertas de interpretación.
 - Estados de DefectDojo y aprobación/publicación de informes vinculados a la evaluación, pero no confundidos con resultado de escaneo.
 
-Propuesta de persistencia: eventos estructurados JSONL y base ligera de trabajos/estado transaccional cuando corresponda, con backups; directorio de evidencias por `evaluation_id/task_id`; reportes aprobados inmutables con hash. No guardar tokens, passwords o datos sensibles detectados en logs.
+Persistencia mínima: manifiesto de fotografía por `evaluation_id`, logs/eventos JSONL por tarea, directorio de evidencias `evaluation_id/task_id`, versiones de bases, reglas e imágenes y reportes aprobados inmutables con hash. No se requiere base transaccional de histórico de trabajos ni recuperación automática fina en PoC; sí una escritura segura de los artefactos y un registro consistente del estado final o interrumpido. No guardar tokens, passwords o datos sensibles detectados en logs.
 
 ## 6. Seguridad de ejecución (diseño pendiente de validación en máquina local)
 
@@ -142,5 +144,8 @@ Propuesta de persistencia: eventos estructurados JSONL y base ligera de trabajos
 - `TRACE_COMPLETE`: cada ejecución tiene IDs, imagen/digest, timestamps, exit code, estado/razón, logs saneados y resultados correlacionados.
 - `ISOLATION`: los motores no tienen socket Docker, no root, montajes mínimos y ninguna credencial de clonación/DD.
 - `FAILURE_CONTAINMENT`: falla aislada no impide otras ramas; cobertura e informe reflejan exactamente lo ejecutado.
+- `DEPENDENCY_TYPES`: distinguir insumo validado (SBOM de cdxgen para Trivy), exclusividad de caché (Bearer/Dataflow), aplicabilidad y disponibilidad de bases. No activar un consumidor de artefacto faltante ni bloquear ramas independientes.
+- `SNAPSHOT_TIME`: evidencia, intelligence y fecha son parte inseparable de cada fotografía; un zero-day o cambio de fuente posterior requiere nueva evaluación y no reescritura de la anterior.
+- `INTERRUPT_SIMPLE`: una corrida interrumpida queda marcada y se puede repetir; reanudación automática exacta queda fuera del alcance inicial.
 - `VERSION_PRESERVED`: una evaluación usa un único manifiesto de motores fijado al comenzar; cambios posteriores no alteran resultados históricos.
 - `EQUIVALENCE_TEST`: comparar herramientas del diseño actual vs modular antes de reemplazar producción.
