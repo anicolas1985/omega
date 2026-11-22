@@ -318,7 +318,8 @@ jobs:
   desplegar:
     name: "desplegar"
     needs: [version, publicar]
-    if: always() && needs.publicar.result == 'success'
+    # Despliegue Compose retirado: el destino activo es Kubernetes/Argo CD.
+    if: ${{ false }}
     # Necesita un runner Linux: el job usa bash, rutas de Linux y permisos de Linux (usuario 10001 de Omega).
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 30
@@ -405,3 +406,42 @@ jobs:
       - name: Borrar el login temporal
         if: always()
         run: rm -rf "$RUNNER_TEMP/docker"
+
+  retirar-compose:
+    name: "Retirar Compose anterior (solo Ganimede)"
+    # Acción excepcional; únicamente en el commit con este mensaje.
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'ops: retirar Compose anterior en Ganimede') }}
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Confirmar OMEGA de Argo CD saludable
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$(hostname -s)" == "ganimede" ]] || { echo "::error::El runner no está en Ganimede"; exit 1; }
+          [[ "$(kubectl --context k3d-security-lab -n argocd get application omega-poc -o jsonpath='{.status.sync.status}')" == "Synced" ]] || {
+            echo "::error::Argo CD no está Synced"; exit 1;
+          }
+          kubectl --context k3d-security-lab -n omega-poc rollout status deployment/omega --timeout=60s
+          [[ "$(kubectl --context k3d-security-lab -n argocd get application omega-poc -o jsonpath='{.status.health.status}')" == "Healthy" ]] || {
+            echo "::error::OMEGA de Argo CD no está Healthy"; exit 1;
+          }
+      - name: Detener Compose conservando datos
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          destino="/home/andy/omega-servicio"
+          if [[ -f "$destino/compose.yml" ]]; then
+            docker compose --project-directory "$destino" --file "$destino/compose.yml" down --timeout 30
+          else
+            echo "No hay compose.yml en $destino; se verifica ausencia de contenedores Compose activos."
+          fi
+          activos="$(docker ps --filter label=com.docker.compose.project=omega --format '{{.Names}}')"
+          if [[ -n "$activos" ]]; then
+            echo "::error::Persisten contenedores Omega Compose: $activos"
+            exit 1
+          fi
+          echo "Compose Omega detenido. Volúmenes y clúster k3d preservados." >> "$GITHUB_STEP_SUMMARY"
+          kubectl --context k3d-security-lab -n omega-poc get deployment omega
