@@ -21,6 +21,7 @@ EID="$(curl --noproxy '*' -fsS -X POST "$BASE/api/evaluations" \
   -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
   -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 echo "Smoke OMEGA v2: evaluación $EID"
+PASSED=no
 for _ in $(seq 1 180); do
   DETAIL="$(curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID")"
   RESULT="$(printf '%s' "$DETAIL" | python3 -c 'import json,sys;v=json.load(sys.stdin);print(v["state"]+"|"+str(len(v["artifacts"])))')"
@@ -30,7 +31,8 @@ for _ in $(seq 1 180); do
       curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
     done
     echo "OMEGA v2: E2E aprobado, dos artefactos recuperados"
-    exit 0
+    PASSED=yes
+    break
   fi
   case "$RESULT" in failed\|*|cancelled\|*|timed_out\|*|partial\|*|blocked\|*)
     echo "E2E falló: $DETAIL" >&2
@@ -39,5 +41,70 @@ for _ in $(seq 1 180); do
   esac
   sleep 5
 done
-echo "E2E agotó espera; conservar legacy" >&2
-exit 2
+[[ "$PASSED" == yes ]] || { echo "E2E agotó espera sin los dos artefactos" >&2; exit 2; }
+
+echo "== Prueba de aislamiento real de egress en omega-exec =="
+CORE_IP="$(k -n omega-system get service omega-v2-core -o jsonpath='{.spec.clusterIP}')"
+IMAGE="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
+[[ "$CORE_IP" =~ ^[0-9.]+$ && "$IMAGE" == ghcr.io/anicolas1985/omega-v2-backend@sha256:* ]] || exit 2
+PROBE=omega-v2-network-deny-smoke
+k -n omega-exec delete job "$PROBE" --ignore-not-found=true --wait=true >/dev/null
+cat <<YAML | k -n omega-exec apply -f -
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: $PROBE
+  namespace: omega-exec
+  labels:
+    app.kubernetes.io/part-of: omega-v2-test
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 120
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: omega-v2-test
+        omega-role: scanner
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: omega-ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: probe
+          image: $IMAGE
+          command:
+            - python3
+            - -c
+            - |
+              import socket
+              for target, port in [("$CORE_IP", 8080), ("1.1.1.1", 443)]:
+                  try:
+                      socket.create_connection((target, port), timeout=3).close()
+                  except OSError:
+                      pass
+                  else:
+                      raise SystemExit("ERROR: scanner puede conectarse a " + target)
+              print("Scanner sin acceso a red interna ni externa: verificado")
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 30m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+YAML
+if ! k -n omega-exec wait --for=condition=complete "job/$PROBE" --timeout=150s; then
+  k -n omega-exec describe job "$PROBE" || true
+  k -n omega-exec logs "job/$PROBE" --tail=60 || true
+  exit 2
+fi
+k -n omega-exec logs "job/$PROBE" --tail=15
+k -n omega-exec delete job "$PROBE" --wait=true
+echo "OMEGA v2: E2E y denegación de red verificados"
