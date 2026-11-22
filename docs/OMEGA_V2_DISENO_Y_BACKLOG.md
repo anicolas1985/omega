@@ -1,6 +1,6 @@
 # OMEGA v2 | Diseño funcional, arquitectura objetivo y backlog
 
-**Estado:** diseño en elaboración. Decisiones funcionales tomadas en entrevista con el responsable del SAE el 22/11/2026; esta especificación no acredita implementaciones, aprobaciones institucionales, cobertura efectiva ni despliegues nuevos. **Ejecución actual/primera etapa: Docker en la máquina del usuario. Destino futuro aspiracional: AWS EKS con Argo CD, sin fecha ni infraestructura confirmada.**
+**Estado:** diseño en elaboración. Decisiones funcionales tomadas en entrevista con el responsable del SAE el 22/11/2026; esta especificación no acredita implementaciones, aprobaciones institucionales, cobertura efectiva ni despliegues nuevos. **Ejecución PoC: Docker y Kubernetes k3d-security-lab sobre la máquina del usuario; Argo CD local solicitado y preparado para instalar. Destino futuro aspiracional: AWS EKS con Argo CD, sin fecha ni infraestructura confirmada.**
 
 **Diseño de ejecución desatendida:** [OMEGA_V2_ORQUESTACION_MOTORES.md](OMEGA_V2_ORQUESTACION_MOTORES.md). **Contrato de dependencias:** [OMEGA_V2_PLANIFICADOR_DAG.md](OMEGA_V2_PLANIFICADOR_DAG.md). La máquina Docker es entorno PoC, no límite arquitectónico; cada evaluación es una fotografía fechada, no estado de seguridad permanente. No implica implementación.\n\n## 1. Propósito y límites
 
@@ -64,7 +64,7 @@ Principio de producto: **hallazgo técnico ≠ riesgo de negocio; no detectado �
 - Preservar la persistencia de `/datos`, `repos`, informes, configuraciones y evidencias mediante volúmenes/montajes; mantener backup, restauración comprobable y permisos adecuados.
 - Aislar configuración del entorno y secretos; evitar rutas host absolutas en el código y acoplamientos a un gestor de despliegue.
 - No introducir por obligación réplicas, workers distribuidos ni una base de datos nueva solo para preparar EKS. Diseñar interfaces y migraciones que permitan evolucionar cuando sea necesario.
-- **Argo CD no se instala ni se usa en esta etapa**, salvo nueva decisión. Docker y Argo CD no son mecanismos equivalentes.
+- **Decisión actualizada:** el usuario quiere Argo CD **ahora** sobre el clúster k3d ya existente para validar GitOps; instalación y prueba pendientes. Las imágenes de OMEGA v2 y su Runner modular siguen siendo desarrollo separado. Docker y Argo CD no son mecanismos equivalentes: Argo administra despliegues Kubernetes sobre k3d y no sustituye al daemon Docker.
 - La ubicación exacta de la instalación Docker referida por el usuario **no está verificada**; no asumir que se trata del antiguo entorno Ganimede sin corroboración.
 
 ### Horizonte futuro: AWS EKS + Argo CD (objetivo, no compromiso de implementación)
@@ -97,7 +97,7 @@ Para la primera migración, mantener **un único servicio/replica** por compatib
 
 **Fase 4. Arquitectura visual:** modelo estructurado de elementos, editor, procedencia y reconciliación. Esto tiene dependencias de identidad, datos y versionado.
 
-**Fase 5. Operación Docker local:** integrar y probar la versión rediseñada en Docker/Compose en la máquina del usuario, validando persistencia, permisos, identidad, secretos, respaldo/restauración y regresión. No exigir Kubernetes para completar las fases funcionales.
+**Fase 5. PoC local Kubernetes GitOps:** instalar y validar Argo CD en k3d-security-lab según [PR #11](https://github.com/anicolas1985/omega/pull/11) en paralelo con el rediseño del motor. Utilizar OMEGA 1.5.6 como baseline de despliegue aislado antes de promover v2. Conservar Docker/Compose como referencia y alternativa sin comprometer los datos existentes. No exigir EKS para completar las fases funcionales.
 
 **Fase futura, separada del alcance inmediato. AWS EKS + Argo CD:** preparar manifiestos, imagen por digest, secretos, PVC, probes, red, backup/restauración, migración controlada y rollback cuando exista infraestructura y decisión de despliegue. Puede diseñarse su portabilidad ahora, pero **no bloquear la evolución de OMEGA por ausencia de EKS**.
 
