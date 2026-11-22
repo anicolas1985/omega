@@ -52,6 +52,7 @@ LIMITE_FORMULARIO = 64 * 1024
 CORRIDAS_VISIBLES = 100
 TOKEN_FORMULARIOS = secrets.token_urlsafe(32)
 MODO_SERVICIO = os.environ.get("OMEGA_MODO") == "servicio"
+UX_V2_SOLO_LECTURA = os.environ.get("OMEGA_UX_V2_SOLO_LECTURA") == "1"
 PEDIDOS_VISIBLES = 8
 LINEAS_LOG = 3000
 SEGMENTO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
@@ -1559,9 +1560,9 @@ class Manejador(BaseHTTPRequestHandler):
             tipo = "text/plain"
         if tipo.startswith("text/") or tipo in ("application/json", "image/svg+xml"):
             tipo += "; charset=utf-8"
-        if base == INFORMES and archivo.suffix == ".zip" and (archivo.with_suffix("") / "informe.html").is_file():
+        if not UX_V2_SOLO_LECTURA and base == INFORMES and archivo.suffix == ".zip" and (archivo.with_suffix("") / "informe.html").is_file():
             informe_al_dia(archivo.with_suffix("") / "informe.html")  # el .zip se rearma junto con el informe
-        cuerpo = (informe_al_dia(archivo) if base == INFORMES else None) or archivo.read_bytes()
+        cuerpo = (informe_al_dia(archivo) if base == INFORMES and not UX_V2_SOLO_LECTURA else None) or archivo.read_bytes()
         cabeceras = dict(CABECERAS_INFORME)
         if descargar:
             # informe-<repo>-<fecha del escaneo>.html, para que no se pisen al bajar varios
@@ -1592,6 +1593,9 @@ class Manejador(BaseHTTPRequestHandler):
         return datos if secrets.compare_digest(datos.get("token", ""), TOKEN_FORMULARIOS) else None
 
     def do_POST(self):  # noqa: N802
+        if UX_V2_SOLO_LECTURA:
+            self.responder(b"Vista previa de solo lectura\n", "text/plain; charset=utf-8", CABECERAS_APP, HTTPStatus.FORBIDDEN)
+            return
         if urlsplit(self.path).path == "/repos/subir":
             self.recibir_zip()
             return
