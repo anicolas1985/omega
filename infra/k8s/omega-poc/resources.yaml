@@ -25,6 +25,8 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
+      imagePullSecrets:
+        - name: omega-ghcr
       containers:
         - name: omega
           image: ghcr.io/anicolas1985/omega:1.5.6
