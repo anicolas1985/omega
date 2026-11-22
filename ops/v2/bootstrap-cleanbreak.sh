@@ -67,6 +67,7 @@ k -n kube-system get pods -l k8s-app=kube-dns --no-headers | grep -q Running || 
 echo "== Namespaces y credenciales de lectura GHCR =="
 for ns in omega-system omega-exec omega-bases; do
   k create namespace "$ns" --dry-run=client -o yaml | k apply -f -
+  k label namespace "$ns" pod-security.kubernetes.io/enforce=restricted --overwrite >/dev/null
 done
 for ns in omega-system omega-exec; do
   k -n omega-poc get secret omega-ghcr -o json | python3 -c '
