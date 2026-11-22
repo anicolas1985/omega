@@ -1,5 +1,0 @@
-{
-  "cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
-  "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:11f450048faa0a609d6e0648b60fc4a2879b18aff2bba22546d4bd47a59120e4",
-  "trivy": "ghcr.io/anicolas1985/omega-v2-trivy@sha256:413c7505ca41966f107131c6982cf9228893be83cfb89a8dee36b613911aa09a"
-}
