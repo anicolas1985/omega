@@ -1,0 +1,30 @@
+# El Worker está en omega-system y solo administra Jobs, PVC y secretos efímeros de omega-exec.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: omega-v2-executor
+  namespace: omega-exec
+rules:
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, get, list, watch, delete]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims, secrets]
+    verbs: [create, get, list, delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: omega-v2-executor
+  namespace: omega-exec
+subjects:
+  - kind: ServiceAccount
+    name: omega-v2-worker
+    namespace: omega-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: omega-v2-executor

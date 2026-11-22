@@ -1,4 +1,3 @@
-# Etapa de preparacion: no desplegar workloads hasta declarar egress/ingress necesarios.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -6,6 +5,27 @@ metadata:
   namespace: omega-system
 spec:
   podSelector: {}
-  policyTypes:
-    - Ingress
-    - Egress
+  policyTypes: [Ingress, Egress]
+---
+# Solo los Pods confiables de transferencia pueden acceder al endpoint interno del Core.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-trusted-transfer-to-core
+  namespace: omega-system
+spec:
+  podSelector:
+    matchLabels:
+      app: omega-v2-core
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: omega-exec
+          podSelector:
+            matchLabels:
+              omega-role: transfer
+      ports:
+        - protocol: TCP
+          port: 8080

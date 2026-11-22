@@ -1,4 +1,3 @@
-# Etapa de preparacion: no desplegar workloads hasta declarar egress/ingress necesarios.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -6,6 +5,40 @@ metadata:
   namespace: omega-exec
 spec:
   podSelector: {}
-  policyTypes:
-    - Ingress
-    - Egress
+  policyTypes: [Ingress, Egress]
+---
+# Los motores tienen omega-role=scanner y no reciben ninguna excepción de red.
+# Solo preparadores/recolectores confiables acceden a Core y DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trusted-transfer-egress
+  namespace: omega-exec
+spec:
+  podSelector:
+    matchLabels:
+      omega-role: transfer
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: omega-system
+          podSelector:
+            matchLabels:
+              app: omega-v2-core
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
