@@ -49,7 +49,7 @@ if ! systemctl --user is-active --quiet "$UNIT"; then
     [[ "$PID" =~ ^[0-9]+$ ]] || fail "No se puede identificar al proceso de $PORT"
     DUEÑO="$(stat -c %u "/proc/$PID" 2>/dev/null || true)"
     [[ "$DUEÑO" == "$(id -u)" ]] || fail "Puerto $PORT ocupado por un proceso de otro usuario"
-    ARGS="$(tr '\\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
+    ARGS="$(ps -p "$PID" -o args= 2>/dev/null || true)"
     if [[ "$ARGS" == *kubectl* && "$ARGS" == *port-forward* &&
           "$ARGS" == *omega-ux-preview* && "$ARGS" == *"$PORT:8080"* ]]; then
       echo "Migrando port-forward manual de OMEGA v2 (PID=$PID) a systemd"
