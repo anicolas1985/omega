@@ -280,7 +280,7 @@ def _grafico_arquitectura(datos: dict) -> str:
     if not agrupados:
         return _vacio("Sin arquitectura registrada", "Todavía no hay repositorios evaluados para relacionar.")
     producto, fotos = sorted(agrupados.items(), key=lambda x: -len(x[1]))[0]
-    nodos = "".join(f'<a class="graph-node" href="{e(enlace_corrida(f["rel"],"&amp;"))}">{e(f["repo"])}</a>'
+    nodos = "".join(f'<a class="graph-node" href="{e(enlace_corrida(f["rel"]))}">{e(f["repo"])}</a>'
                     for f in fotos[:3])
     return ('<div class="graph">'
             f'<div class="graph-node">{e(producto)}</div>'
@@ -293,7 +293,7 @@ def vista_panel(datos: dict) -> str:
     conocidos = len(datos["conocidos"])
     evaluados = len(datos["fotos"])
     total = sum(datos["conteo"].values())
-    acciones = _boton("Últimos 30 días: sin filtro", "/v2/evaluaciones") + _boton("+ Nueva evaluación", "/unico", True)
+    acciones = _boton("Ver evaluaciones", "/v2/evaluaciones") + _boton("+ Nueva evaluación", "/unico", True)
     cab = _cabecera("Panel de Seguridad", "Últimas fotografías de seguridad disponibles para el portfolio de software.", acciones)
     kpis = [
         ("p0", "!", "Hallazgos P0", datos["conteo"]["P0"], "Último resultado conocido, no riesgo vigente."),
@@ -347,7 +347,7 @@ def vista_productos(datos: dict) -> str:
     return (_cabecera("Productos digitales", "Inventario vinculado a evaluaciones disponibles.",
                       _boton("Administrar repositorios", "/repos"))
             + _panel("Productos y repositorios", _tabla(("Producto", "Repositorios", "Prioridades", "Cobertura"), filas, vacio))
-            + '<div class="row" style="margin-top:16px"></div>' + note)
+            + note)
 
 
 def vista_evaluaciones(datos: dict, consulta: dict) -> str:
@@ -449,12 +449,7 @@ def vista_arquitectura(datos: dict) -> str:
 
 def vista_controles(datos: dict) -> str:
     filas = []
-    ultimas = datos["ultimas"]
     for categoria, nombres in GRUPOS.items():
-        usados = set()
-        for f in ultimas:
-            # Solo hay evidencia en la fotografía; el detalle está en la vista de corrida.
-            usados.update(str(x.get("nombre")) for x in f.get("carriles", []) if isinstance(x, dict))
         filas.append('<tr>' + f'<td><strong>{e(categoria)}</strong></td>'
                      f'<td>{e(", ".join(nombres))}</td><td>{_tag("Catálogo de referencia", "wait")}</td></tr>')
     return (_cabecera("Biblioteca de controles", "Capacidades de análisis previstas y evidencia disponible.")
