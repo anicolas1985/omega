@@ -1,0 +1,12 @@
+# Reglas offline mínimas para una PoC funcional. NO equivalen a los packs completos v1.
+rules:
+  - id: omega-poc-javascript-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Uso de eval: revisar fuente de entrada y exposición."
+    pattern: eval(...)
+  - id: omega-poc-python-eval
+    languages: [python]
+    severity: ERROR
+    message: "Uso de eval: revisar fuente de entrada y exposición."
+    pattern: eval(...)
