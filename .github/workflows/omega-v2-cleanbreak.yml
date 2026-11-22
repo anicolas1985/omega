@@ -46,6 +46,11 @@ jobs:
         run: |
           python3 -m compileall -q omega_v2
           python3 -m unittest tests.test_omega_v2 -v
+          if command -v kubectl >/dev/null; then
+            for ns in omega-system omega-exec omega-bases; do
+              kubectl kustomize "infra/k8s/$ns" >/dev/null
+            done
+          fi
           for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/retirar-legacy.sh; do bash -n "$f"; done
       - name: Construcción local del Core
         run: |
