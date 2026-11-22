@@ -1,0 +1,35 @@
+# Infraestructura del runner v2 PoC: NO ejecuta escaneos por sí sola.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: omega-v2-worker
+  namespace: omega-poc
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: omega-v2-worker
+  namespace: omega-poc
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: omega-v2-worker
+  namespace: omega-poc
+subjects:
+  - kind: ServiceAccount
+    name: omega-v2-worker
+    namespace: omega-poc
+roleRef:
+  kind: Role
+  name: omega-v2-worker
+  apiGroup: rbac.authorization.k8s.io
