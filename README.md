@@ -22,7 +22,9 @@ Admite evaluar el repositorio sintético de demostración o subir un ZIP (máxim
 
 ## CI/CD y recuperación
 
-El workflow `.github/workflows/omega-v2-cleanbreak.yml` ejecuta pruebas de Core, construye y publica `omega-v2-backend` fijado por digest, actualiza GitOps, y utiliza el runner de Ganimede para un respaldo verificado de `omega-datos`, sincronizar las tres Applications de Argo CD y probar el recorrido real. Solo después de la prueba E2E modifica el acceso local y retira los Deployments legacy. El PVC `omega-datos` **nunca se elimina**.
+El único workflow `.github/workflows/omega-v2-cleanbreak.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las tres Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
+
+Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
 Punto de recuperación del código anterior: rama `archive/omega-legacy-pre-v2-20261122` (commit `1e3fad42eac18fc81dce117ae7c7573f47790040`). Los backups se guardan en `~/.local/share/omega-backups` de Ganimede, con permisos privados y hash SHA-256.
 
