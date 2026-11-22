@@ -43,7 +43,7 @@ class ReleaseRapido(unittest.TestCase):
         self.assertNotIn("head_commit.message", job("publicar"))
         self.assertNotIn("head_commit.message", job("desplegar"))
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", job("publicar"))
-        self.assertIn("needs.publicar.result == 'success'", job("desplegar"))
+        self.assertIn("if: ${{ false }}", job("desplegar"), "Compose legado debe estar deshabilitado")
 
     def test_main_solo_valida_y_no_publica_ni_despliega(self):
         publicar, version = job("publicar"), job("version")
@@ -51,10 +51,19 @@ class ReleaseRapido(unittest.TestCase):
         self.assertNotIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", publicar)
         self.assertNotIn("needs.construir.outputs.digest", publicar)
         self.assertNotIn("outputs.publicar", version)
-        self.assertIn("needs.publicar.result == 'success'", job("desplegar"))
+        self.assertIn("if: ${{ false }}", job("desplegar"), "Compose legado debe estar deshabilitado")
         self.assertIn("digest=$digest", job("construir"))
         self.assertIn("needs: humo-escaneo", job("humo-servicio"))
         self.assertIn("needs: humo-herramientas", job("humo-escaneo"))
+
+    def test_retiro_compose_preserva_volumen_y_verifica_argo(self):
+        retiro = job("retirar-compose")
+        self.assertIn("refs/heads/main", retiro)
+        self.assertIn("omega-poc", retiro)
+        self.assertIn("docker compose --project-directory", retiro)
+        self.assertIn(" down --timeout 30", retiro)
+        self.assertNotIn(" down -v", retiro)
+        self.assertNotIn("volume rm", retiro)
 
     def test_git_release_se_crea_solo_si_no_existe(self):
         publicar = job("publicar")
