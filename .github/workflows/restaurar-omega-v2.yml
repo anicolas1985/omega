@@ -51,23 +51,24 @@ jobs:
         run: |
           set -Eeuo pipefail
           echo "GITHUB_WORKSPACE=$GITHUB_WORKSPACE"
-          echo "RUNNER_WORKSPACE=$RUNNER_WORKSPACE"
           echo "SHA esperado: $GITHUB_SHA"
-          encontrado=""
-          # Este self-hosted runner usa un checkout anidado. Verificamos el commit
-          # antes de ejecutar; nunca usamos scripts de una rama anterior.
-          while IFS= read -r script; do
-            raiz="${script%/ops/v2/recrear-argocd.sh}"
-            sha_actual="$(git -C "$raiz" rev-parse HEAD 2>/dev/null || true)"
-            if [[ "$sha_actual" == "$GITHUB_SHA" ]]; then
-              encontrado="$script"
-              echo "Checkout verificado en $raiz"
-              break
-            fi
-          done < <(find "$GITHUB_WORKSPACE" "$RUNNER_WORKSPACE" -maxdepth 6 \
-                       -type f -path '*/ops/v2/recrear-argocd.sh' -print 2>/dev/null || true)
-          [[ -n "$encontrado" ]] || {
-            echo "::error::No se encontro checkout del commit exacto en Ganimede."
+          # GitHub checkout en este runner hace fetch pero deja archivos sin materializar
+          # en el working tree. Extraer el árbol del commit exacto evita ejecutables viejos.
+          current="$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+          [[ "$current" == "$GITHUB_SHA" ]] || {
+            echo "::error::El checkout no corresponde al commit disparador"
             exit 1
           }
-          bash "$encontrado"
+          mkdir -p "$RUNNER_TEMP/omega-v2-restauracion"
+          git -C "$GITHUB_WORKSPACE" archive "$GITHUB_SHA" \
+            ops/v2/recrear-argocd.sh \
+            ops/v2/argocd-aplicaciones.yaml \
+            infra/k8s/omega-v2-runner \
+            infra/k8s/omega-ux-preview \
+            | tar -x -C "$RUNNER_TEMP/omega-v2-restauracion"
+          test -s "$RUNNER_TEMP/omega-v2-restauracion/ops/v2/recrear-argocd.sh" || {
+            echo "::error::El commit carece del script de recuperación"
+            exit 1
+          }
+          bash -n "$RUNNER_TEMP/omega-v2-restauracion/ops/v2/recrear-argocd.sh"
+          bash "$RUNNER_TEMP/omega-v2-restauracion/ops/v2/recrear-argocd.sh"
