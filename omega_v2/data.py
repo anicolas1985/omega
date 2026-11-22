@@ -183,10 +183,11 @@ def token(eid: str) -> str:
 
 
 def authenticated(eid: str, supplied: str) -> bool:
-    try:
-        return hmac.compare_digest(token(eid), supplied)
-    except ValueError:
-        return False
+    # La credencial de transferencia deja de ser válida al finalizar la evaluación.
+    with connect() as con:
+        row = con.execute("SELECT token,state FROM evaluations WHERE id=?", (eid,)).fetchone()
+    return bool(row and row["state"] in ("running", "cancelling")
+                and hmac.compare_digest(str(row["token"]), supplied))
 
 
 def input_bytes(eid: str) -> bytes:
