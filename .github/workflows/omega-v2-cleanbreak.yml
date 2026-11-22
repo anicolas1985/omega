@@ -12,6 +12,7 @@ on:
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
       - 'ops/v2/smoke-cleanbreak.sh'
+      - 'ops/v2/retirar-legacy.sh'
       - '.github/workflows/omega-v2-cleanbreak.yml'
   push:
     branches: [main]
@@ -22,6 +23,7 @@ on:
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
       - 'ops/v2/smoke-cleanbreak.sh'
+      - 'ops/v2/retirar-legacy.sh'
       - '.github/workflows/omega-v2-cleanbreak.yml'
   workflow_dispatch:
 
@@ -44,7 +46,7 @@ jobs:
         run: |
           python3 -m compileall -q omega_v2
           python3 -m unittest tests.test_omega_v2 -v
-          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh; do bash -n "$f"; done
+          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/retirar-legacy.sh; do bash -n "$f"; done
       - name: Construcción local del Core
         run: |
           docker build --file Dockerfile.v2 --tag omega-v2-local .
@@ -143,6 +145,8 @@ jobs:
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/smoke-cleanbreak.sh"
       - name: Cambiar acceso local a Core v2
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/activar-core-local.sh"
+      - name: Retirar runtime legacy sin borrar datos
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/retirar-legacy.sh"
       - name: Resumen
         run: |
           echo "### OMEGA v2 clean break" >> "$GITHUB_STEP_SUMMARY"
