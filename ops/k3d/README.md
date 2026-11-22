@@ -10,6 +10,17 @@
 - El repositorio `anicolas1985/omega` es **privado** y la imagen GHCR puede requerir autenticación. Argo CD necesita credenciales de **lectura Git**, y Kubernetes puede necesitar **imagePullSecret** distinto.
 - El despliegue Kubernetes usa **OMEGA v1.5.6** como línea base GitOps, **no el OMEGA v2 modular**, que sigue en desarrollo.
 
+## Recuperación de kubeconfig en Ganimede (corrección validada)
+
+Si k3d detecta `security-lab` pero `kubectl config get-contexts` está vacío, integrar el archivo de configuración con **ambas** opciones:
+
+```bash
+k3d kubeconfig merge security-lab --kubeconfig-merge-default --kubeconfig-switch-context
+kubectl --context k3d-security-lab get nodes -o wide
+```
+
+En Ganimede se comprobó que el nodo `k3d-security-lab-server-0` estaba `Ready` luego de este comando. No recrear el clúster. Si ese contexto ya funciona, instalar Argo CD directamente, sin ejecutar otra vez el bootstrap de dependencias.
+
 ## Paso 0. Verificar clúster y recursos, sin mutaciones
 
 ```bash
