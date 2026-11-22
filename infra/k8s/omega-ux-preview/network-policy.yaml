@@ -1,0 +1,12 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: omega-ux-preview-deny-ingress
+  namespace: omega-poc
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: omega-ux-preview
+  policyTypes:
+    - Ingress
+  ingress: []
