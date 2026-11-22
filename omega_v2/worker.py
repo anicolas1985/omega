@@ -25,38 +25,48 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
     eid = evaluation["id"]
     pvc = volume_name(eid, motor)
     created = []
+    pvc_created = False
+    outcome = "failed"
+    clean = True
     cancel_requested = lambda: data.state(eid) == "cancelling" or STOP.is_set()
     try:
         if cancel_requested():
-            return "cancelled"
-        kube.create(PVC, volume_spec(eid, motor))
-        for stage in ("prepare", "scan", "collect"):
-            if cancel_requested():
-                return "cancelled"
-            name = "omega-" + eid[3:] + "-" + motor + "-" + stage
-            job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE)
-            kube.create(API, job)
-            created.append(name)
-            outcome = kube.wait_job(name, cancelled=cancel_requested,
-                                    timeout=900 if stage == "scan" else 180)
-            if outcome != "succeeded":
-                return outcome
-        return "succeeded"
-    except Exception:
-        return "failed"
+            outcome = "cancelled"
+        else:
+            kube.create(PVC, volume_spec(eid, motor))
+            pvc_created = True
+            for stage in ("prepare", "scan", "collect"):
+                if cancel_requested():
+                    outcome = "cancelled"
+                    break
+                name = "omega-" + eid[3:] + "-" + motor + "-" + stage
+                job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE)
+                kube.create(API, job)
+                created.append(name)
+                outcome = kube.wait_job(name, cancelled=cancel_requested,
+                                        timeout=900 if stage == "scan" else 180)
+                if outcome != "succeeded":
+                    break
+    except Exception as exc:
+        print("OMEGA Worker: error en", motor, type(exc).__name__, flush=True)
+        outcome = "failed"
     finally:
-        # El Pod debe desaparecer antes de liberar el PVC.
         for name in reversed(created):
             try:
                 kube.delete(API, name)
                 kube.wait_deleted(name, timeout=90)
-            except Exception:
-                # Si el clúster rechaza la limpieza, no borrar el PVC por la fuerza.
-                return
-        try:
-            kube.delete(PVC, pvc)
-        except Exception:
-            pass
+            except Exception as exc:
+                print("OMEGA Worker: no se confirmó limpieza de Job", name,
+                      type(exc).__name__, flush=True)
+                clean = False
+        if pvc_created and clean:
+            try:
+                kube.delete(PVC, pvc)
+            except Exception as exc:
+                print("OMEGA Worker: PVC pendiente de limpieza", pvc,
+                      type(exc).__name__, flush=True)
+                clean = False
+    return outcome if clean else "cleanup_failed"
 
 
 def evaluate(evaluation: dict) -> None:
