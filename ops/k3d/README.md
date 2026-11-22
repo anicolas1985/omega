@@ -67,6 +67,9 @@ Cambiar la contraseña inicial, no compartirla por chat y retirar el Secret temp
 
 ## Paso 2. Habilitar Git privado y GHCR
 
+**Corrección del configurador (22/11/2026):** el primer script abría `/dev/tty` como `r+` y fallaba con `io.UnsupportedOperation: File or stream is not seekable`. El configurador ahora utiliza `emitir-secreto.py`, invocado como archivo Python separado, con prompts por terminal y salida JSON canalizada a `kubectl`. Para una instalación local que tenga el ZIP anterior, descargar el parche `OMEGA_PoC_Parche_Credenciales.zip`, ejecutar `unzip -o` desde `~/Downloads` y volver a ejecutar el configurador; **no reinstalar Argo CD ni regenerar tokens**. Probado con CLI Kubernetes simulada y terminal pseudo-TTY; no probado aún contra el clúster real Ganimede.
+
+
 Para sincronizar manifiestos de un repositorio **privado**, registrar un acceso read-only en Argo CD. Para descargar una imagen GHCR **privada**, registrar un `imagePullSecret` en `omega-poc`. No copiar PATs a los archivos del repositorio.
 
 Desde un checkout **autenticado** de `feature/omega-gitops-k3d`:
