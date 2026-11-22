@@ -168,4 +168,4 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
                                       "requests": {"cpu": "250m", "memory": "512Mi"},
                                       "limits": {"cpu": "2", "memory": "3Gi"}},
                                   "volumeMounts": mounts}],
-                              "volumes": volumes}}}
+                              "volumes": volumes}}}}
