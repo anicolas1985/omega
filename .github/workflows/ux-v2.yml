@@ -64,6 +64,8 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'echo "===== LOGS DEL CONTENEDOR PREVIEW ====="; docker logs omega-ux-smoke >&2 || true; docker rm -f omega-ux-smoke >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
           mkdir -p "$tmp"/config "$tmp"/informes "$tmp"/historial "$tmp"/repos
+          # El contenedor corre como UID 10001; mktemp crea el directorio raíz con modo 0700.
+          chmod 755 "$tmp" "$tmp"/config "$tmp"/informes "$tmp"/historial "$tmp"/repos
           docker run -d --name omega-ux-smoke -p 127.0.0.1:18088:8080 \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
             --security-opt no-new-privileges --cap-drop ALL \
