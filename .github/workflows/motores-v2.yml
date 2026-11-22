@@ -1,0 +1,92 @@
+name: Motores OMEGA v2 (PoC)
+
+on:
+  push:
+    branches:
+      - feature/omega-v2-e2e-k8s
+    paths:
+      - 'motores/**'
+      - 'escaner/runner_k8s_v2.py'
+      - 'escaner/cli_k8s_v2.py'
+      - 'escaner/planificador_v2.py'
+      - 'tests/test_runner_k8s_v2.py'
+      - '.github/workflows/motores-v2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motores-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probar DAG y contratos Kubernetes
+        run: |
+          python3 -m compileall -q escaner/planificador_v2.py escaner/runner_k8s_v2.py escaner/cli_k8s_v2.py
+          python3 -m unittest tests.test_planificador_v2 tests.test_catalogo_v2 tests.test_runner_k8s_v2 -v
+
+  publicar-candidatas:
+    needs: pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Liberar espacio de runner de GitHub
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Construir, probar y publicar 4 imágenes por commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          declare -A digests
+          for motor in cdxgen semgrep trivy worker; do
+            image="ghcr.io/anicolas1985/omega-v2-$motor:candidate-$SHA"
+            echo "::group::Construcción $motor"
+            docker build --pull -f "motores/$motor/Dockerfile" -t "$image" .
+            case "$motor" in
+              cdxgen) docker run --rm --entrypoint cdxgen "$image" --version ;;
+              semgrep) docker run --rm --entrypoint semgrep "$image" --version ;;
+              trivy) docker run --rm --entrypoint trivy "$image" --version ;;
+              worker) docker run --rm --entrypoint python3 "$image" -m escaner.cli_k8s_v2 --help ;;
+            esac
+            docker push "$image"
+            digest="$(docker buildx imagetools inspect "$image" | awk '$1 == "Digest:" {print $2; exit}')"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Digest faltante en $motor"; exit 1; }
+            digests[$motor]="ghcr.io/anicolas1985/omega-v2-$motor@$digest"
+            echo "::endgroup::"
+          done
+          python3 - "${digests[cdxgen]}" "${digests[semgrep]}" "${digests[trivy]}" "${digests[worker]}" <<'PY'
+          import json, sys
+          mot = dict(zip(("cdxgen", "semgrep", "trivy"), sys.argv[1:4]))
+          with open("imagenes-v2.json", "w") as f:
+              json.dump(mot, f, indent=2, sort_keys=True)
+          with open("worker-image.txt", "w") as f:
+              f.write(sys.argv[4] + "\n")
+          PY
+          docker logout ghcr.io
+          echo "Imágenes candidatas publicadas por digest. No se desplegó OMEGA v2." >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar los digests verificables
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: imagenes-v2-${{ github.sha }}
+          path: |
+            imagenes-v2.json
+            worker-image.txt
+          retention-days: 30
