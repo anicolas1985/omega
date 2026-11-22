@@ -28,7 +28,7 @@
 
 ## Limpieza de GitHub
 
-- Se retira `.github/workflows/ux-preview-aplicar.yml` **solo de main mediante esta propuesta**: activaba una preview desde la rama `feature/omega-v2-ux` y ya existe el camino actual de restauracion de v2 desde main. No modifica el contenido de esa rama.
+- Se retira `.github/workflows/ux-preview-aplicar.yml` y el bootstrap antiguo `ops/ux-preview/` **solo de main mediante esta propuesta**: activaba una preview desde la rama `feature/omega-v2-ux` y ya existe el camino actual de restauracion de v2 desde main. No modifica el contenido de esa rama.
 - Mantener `ux-v2.yml`, `ux-visual.yml` y `motores-v2.yml` hasta consolidar CI/QA de UX y motores en el pipeline upstream-first.
 - No borrar ejecuciones, artifacts, releases ni logs existentes sin clasificacion y retencion acordada. GitHub conserva historiales independientemente de retirar un workflow del repositorio.
 - No reescribir historia Git ni usar force-push para simular limpieza. Eso rompe referencias y no es un mecanismo adecuado de retencion.
