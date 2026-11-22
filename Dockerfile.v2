@@ -1,0 +1,9 @@
+FROM python:3.12-slim-trixie
+RUN useradd --uid 10001 --gid users --no-create-home --home-dir /tmp --shell /usr/sbin/nologin omega
+WORKDIR /opt/omega-v2
+COPY omega_v2/ /opt/omega-v2/omega_v2/
+COPY prueba/repo-demo/ /opt/omega-v2/fixture/
+ENV PYTHONPATH=/opt/omega-v2 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMEGA_V2_DATA=/datos HOME=/tmp
+USER 10001:100
+ENTRYPOINT ["python3","-m"]
+CMD ["omega_v2.api"]

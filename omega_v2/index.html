@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMEGA v2 | Seguridad de software</title><link rel="stylesheet" href="/v2/style.css"></head>
+<body><header><div class="brand"><span class="omega">Ω</span><div><b>OMEGA <small>v2</small></b><p>Plataforma de evaluación de seguridad</p></div></div>
+<div class="badge">PoC local · Acceso no publicado</div></header>
+<div class="layout"><nav><strong>SEGURIDAD</strong><a class="active" href="/v2">Evaluaciones</a>
+<p>Los resultados son fotografías técnicas. La ausencia de hallazgos no equivale a ausencia de riesgo.</p>
+<strong>ADMINISTRACIÓN</strong><span>Políticas de red: pendiente</span><span>Certificados: pendiente</span></nav>
+<main><div class="intro"><p class="eyebrow">OMEGA v2 · Kubernetes</p><h1>Evaluaciones de seguridad</h1>
+<p>Ejecutá motores aislados, sin conectividad de red, y consultá la evidencia que producen.</p></div>
+<section class="card"><h2>Nueva evaluación</h2><form id="new-evaluation">
+<div class="grid"><label>Fuente de código<select id="source"><option value="demo">Repositorio de demostración</option><option value="zip">Subir ZIP</option></select></label>
+<label>Prioridad<select id="priority"><option value="normal">Normal</option><option value="critica">Crítica</option><option value="alta">Alta</option><option value="baja">Baja</option></select></label></div>
+<label id="zip-wrap" class="hidden">Archivo ZIP<input type="file" id="zip" accept=".zip,application/zip"></label>
+<button type="submit">Iniciar evaluación</button><span id="new-status" aria-live="polite"></span></form></section>
+<section class="card"><div class="heading"><h2>Historial de ejecuciones</h2><button type="button" id="refresh" class="secondary">Actualizar</button></div>
+<div class="scroll"><table><thead><tr><th>Evaluación</th><th>Prioridad</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="evaluations">
+<tr><td colspan="5">Cargando evaluaciones…</td></tr></tbody></table></div></section>
+<section id="detail" class="card hidden"><h2>Detalle y evidencia</h2><div id="detail-body"></div></section>
+<footer>OMEGA v2 · PoC de ejecución controlada · Sin exposición pública</footer>
+</main></div><script src="/v2/client.js" defer></script></body></html>
