@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from .web_diagramas import ESTILO_DG, pagina_diagramas
-from . import vistas
+from . import vistas, ux_v2
 from .vistas import ESTILO_BASE, etiqueta, etiqueta_riesgo, fila, icono, metrica, tabla
 from . import __version__
 from . import programacion as prog
@@ -40,7 +40,7 @@ from .modelo import motivo_incompleta
 from . import informe_completo
 from .archivos import NOMBRE_ESCANEO, comprimir, escribir_texto
 from .estructura import tapar_titulo
-from .procesamiento import generar_consolidado
+from .procesamiento import generar_consolidado, cargar_productos
 from .clonado import PROVEEDORES, ErrorOrigen, interpretar_url, validar_ref, validar_subcarpeta
 
 CONFIG = Path(os.environ.get("OMEGA_WEB_CONFIG", "/config"))
@@ -52,6 +52,7 @@ LIMITE_FORMULARIO = 64 * 1024
 CORRIDAS_VISIBLES = 100
 TOKEN_FORMULARIOS = secrets.token_urlsafe(32)
 MODO_SERVICIO = os.environ.get("OMEGA_MODO") == "servicio"
+UX_V2_SOLO_LECTURA = os.environ.get("OMEGA_UX_V2_SOLO_LECTURA") == "1"
 PEDIDOS_VISIBLES = 8
 LINEAS_LOG = 3000
 SEGMENTO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
@@ -194,6 +195,14 @@ def pagina(titulo: str, cuerpo: str, activo: str = "", mensaje: str = "", es_err
             f'<div><div class="marca-nombre">OMEGA</div><div class="marca-sub">{e(__version__)}</div></div></div>{nav}'
             f'<div class="pie">{"".join(pie)}</div></nav>'
             f'<main><div class="contenido">{aviso}{cuerpo}</div></main></div></body></html>')
+
+
+def vista_ux_v2(seccion: str = "panel", consulta: dict | None = None) -> str:
+    """Interfaz v2 opt-in, solo consulta las fotografías del servicio existente."""
+    catalogo = cargar_productos(INFORMES)
+    repos = [r.nombre for r in repos_locales.listar(REPOS)]
+    datos = ux_v2.preparar_datos(leer_corridas(), repos, resumen_informe, catalogo)
+    return ux_v2.renderizar(datos, seccion, consulta, version=__version__)
 
 
 def cabecera(titulo: str, bajada: str = "", acciones: str = "", migas: str = "") -> str:
@@ -1509,10 +1518,23 @@ class Manejador(BaseHTTPRequestHandler):
             "/corrida/contrato": lambda: vista_contrato(consulta.get("i", ""), consulta.get("f", "")),
             "/log": lambda: vista_log(consulta.get("f", "")),
             "/ajustes": lambda: vista_ajustes(mensaje, es_error),
+            "/v2": lambda: vista_ux_v2("panel", consulta),
+            "/v2/productos": lambda: vista_ux_v2("productos", consulta),
+            "/v2/evaluaciones": lambda: vista_ux_v2("evaluaciones", consulta),
+            "/v2/hallazgos": lambda: vista_ux_v2("hallazgos", consulta),
+            "/v2/informes": lambda: vista_ux_v2("informes", consulta),
+            "/v2/arquitectura": lambda: vista_ux_v2("arquitectura", consulta),
+            "/v2/controles": lambda: vista_ux_v2("controles", consulta),
+            "/v2/aprobaciones": lambda: vista_ux_v2("aprobaciones", consulta),
+            "/v2/publicaciones": lambda: vista_ux_v2("publicaciones", consulta),
+            "/v2/administracion": lambda: vista_ux_v2("administracion", consulta),
         }
         try:
             if ruta in vistas:
                 self.html(vistas[ruta]())
+            elif ruta == "/v2/estilo.css":
+                self.responder(Path(__file__).with_name("ux_v2.css").read_bytes(),
+                               "text/css; charset=utf-8", CABECERAS_APP)
             elif ruta == "/estilo.css":
                 self.responder(ESTILO.encode(), "text/css; charset=utf-8", {"Cache-Control": "no-store"})
             elif ruta == "/salud":
@@ -1538,9 +1560,9 @@ class Manejador(BaseHTTPRequestHandler):
             tipo = "text/plain"
         if tipo.startswith("text/") or tipo in ("application/json", "image/svg+xml"):
             tipo += "; charset=utf-8"
-        if base == INFORMES and archivo.suffix == ".zip" and (archivo.with_suffix("") / "informe.html").is_file():
+        if not UX_V2_SOLO_LECTURA and base == INFORMES and archivo.suffix == ".zip" and (archivo.with_suffix("") / "informe.html").is_file():
             informe_al_dia(archivo.with_suffix("") / "informe.html")  # el .zip se rearma junto con el informe
-        cuerpo = (informe_al_dia(archivo) if base == INFORMES else None) or archivo.read_bytes()
+        cuerpo = (informe_al_dia(archivo) if base == INFORMES and not UX_V2_SOLO_LECTURA else None) or archivo.read_bytes()
         cabeceras = dict(CABECERAS_INFORME)
         if descargar:
             # informe-<repo>-<fecha del escaneo>.html, para que no se pisen al bajar varios
@@ -1571,6 +1593,9 @@ class Manejador(BaseHTTPRequestHandler):
         return datos if secrets.compare_digest(datos.get("token", ""), TOKEN_FORMULARIOS) else None
 
     def do_POST(self):  # noqa: N802
+        if UX_V2_SOLO_LECTURA:
+            self.responder(b"Vista previa de solo lectura\n", "text/plain; charset=utf-8", CABECERAS_APP, HTTPStatus.FORBIDDEN)
+            return
         if urlsplit(self.path).path == "/repos/subir":
             self.recibir_zip()
             return

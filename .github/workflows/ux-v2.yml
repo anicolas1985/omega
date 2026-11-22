@@ -1,0 +1,111 @@
+name: OMEGA v2 UX Preview
+
+on:
+  push:
+    branches:
+      - feature/omega-v2-ux
+    paths:
+      - 'escaner/ux_v2.py'
+      - 'escaner/ux_v2.css'
+      - 'escaner/web.py'
+      - 'tests/test_ux_v2.py'
+      - 'Dockerfile.ux-preview'
+      - '.github/workflows/ux-v2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ux-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compilar y ejecutar pruebas UX
+        run: |
+          set -Eeuo pipefail
+          python3 -m compileall -q escaner/ux_v2.py escaner/web.py
+          python3 -m unittest tests.test_ux_v2 -v
+
+  imagen-preview:
+    needs: pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Autenticación GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Construir imagen preview
+        env:
+          IMAGE: ghcr.io/anicolas1985/omega-ux-preview:candidate-${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          docker build --pull --file Dockerfile.ux-preview --tag "$IMAGE" .
+          docker run --rm --entrypoint python3 "$IMAGE" -c 'import ast, pathlib; ast.parse(pathlib.Path("/opt/secops/app/escaner/ux_v2.py").read_text())'
+      - name: Smoke test HTTP real dentro de contenedor
+        env:
+          IMAGE: ghcr.io/anicolas1985/omega-ux-preview:candidate-${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          tmp="$(mktemp -d)"
+          trap 'echo "===== LOGS DEL CONTENEDOR PREVIEW ====="; docker logs omega-ux-smoke >&2 || true; docker rm -f omega-ux-smoke >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp"/config "$tmp"/informes "$tmp"/historial "$tmp"/repos
+          # El contenedor corre como UID 10001; mktemp crea el directorio raíz con modo 0700.
+          chmod 755 "$tmp" "$tmp"/config "$tmp"/informes "$tmp"/historial "$tmp"/repos
+          docker run -d --name omega-ux-smoke -p 127.0.0.1:18088:8080 \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --security-opt no-new-privileges --cap-drop ALL \
+            --mount "type=bind,source=$tmp,target=/datos,readonly" \
+            "$IMAGE" web
+          python3 - <<'PY'
+          import time, urllib.request
+          open_local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          for i in range(35):
+              try:
+                  for path in ("/salud", "/v2", "/v2/productos", "/v2/evaluaciones",
+                               "/v2/hallazgos", "/v2/informes", "/v2/arquitectura",
+                               "/v2/administracion", "/v2/estilo.css"):
+                      with open_local.open("http://127.0.0.1:18088"+path,timeout=3) as response:
+                          assert response.status == 200, (path,response.status)
+                  break
+              except Exception:
+                  if i == 34: raise
+                  time.sleep(1)
+          req = urllib.request.Request("http://127.0.0.1:18088/ajustes",data=b"x=1",method="POST")
+          try:
+              open_local.open(req,timeout=3)
+              raise AssertionError("la preview aceptó POST")
+          except urllib.error.HTTPError as err:
+              assert err.code == 403, err.code
+          PY
+      - name: Publicar preview candidata por digest
+        env:
+          IMAGE: ghcr.io/anicolas1985/omega-ux-preview:candidate-${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          docker push "$IMAGE"
+          digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2; exit}')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::Digest inválido"; exit 1; }
+          echo "ghcr.io/anicolas1985/omega-ux-preview@$digest" > ux-preview-image.txt
+          echo "Imagen preview: ghcr.io/anicolas1985/omega-ux-preview@$digest" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
+      - name: Publicar referencia inmutable del contenedor
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-ux-preview-${{ github.sha }}
+          path: ux-preview-image.txt
+          retention-days: 30
