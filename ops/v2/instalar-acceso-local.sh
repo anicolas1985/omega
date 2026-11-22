@@ -39,10 +39,30 @@ if [[ "$LINGER" != "yes" ]]; then
 fi
 LINGER="$(loginctl show-user "$USUARIO" --property=Linger --value)"
 
-# No matar procesos ajenos que puedan estar ocupando el puerto.
+# Migrar un port-forward manual preexistente sin interferir con otros procesos.
+# Solo se puede reemplazar un kubectl propio, hacia omega-ux-preview:8080.
 if ! systemctl --user is-active --quiet "$UNIT"; then
-  if ss -lntH "( sport = :$PORT )" | grep -q .; then
-    fail "El puerto local $PORT ya esta ocupado; no se mata ningun proceso ajeno"
+  OCUPADO="$(ss -lntpH "( sport = :$PORT )" || true)"
+  if [[ -n "$OCUPADO" ]]; then
+    echo "Puerto ocupado: $OCUPADO"
+    PID="$(printf '%s' "$OCUPADO" | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2 || true)"
+    [[ "$PID" =~ ^[0-9]+$ ]] || fail "No se puede identificar al proceso de $PORT"
+    DUEÑO="$(stat -c %u "/proc/$PID" 2>/dev/null || true)"
+    [[ "$DUEÑO" == "$(id -u)" ]] || fail "Puerto $PORT ocupado por un proceso de otro usuario"
+    ARGS="$(tr '\\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null || true)"
+    if [[ "$ARGS" == *kubectl* && "$ARGS" == *port-forward* &&
+          "$ARGS" == *omega-ux-preview* && "$ARGS" == *"$PORT:8080"* ]]; then
+      echo "Migrando port-forward manual de OMEGA v2 (PID=$PID) a systemd"
+      kill -TERM "$PID"
+      for _ in $(seq 1 15); do
+        ss -lntH "( sport = :$PORT )" | grep -q . || break
+        sleep 1
+      done
+      ss -lntH "( sport = :$PORT )" | grep -q . &&
+        fail "El puerto $PORT siguio ocupado tras detener el antiguo kubectl"
+    else
+      fail "El puerto $PORT no pertenece a un port-forward manual reconocido de OMEGA v2"
+    fi
   fi
 fi
 
