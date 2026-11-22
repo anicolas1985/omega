@@ -48,6 +48,10 @@ def main(argv: list[str] | None = None) -> int:
         evaluaciones.mkdir(parents=True, exist_ok=True)
         dest = evaluaciones / evaluacion
         dest.mkdir(mode=0o700, exist_ok=False)
+        # El archivo de cancelación lo creará exclusivamente el controlador
+        # autorizado; la UX de solo lectura no puede modificar el PVC.
+        def cancelado() -> bool:
+            return (dest / "cancelacion.solicitada").is_file()
 
         imagenes = leer_manifest(args.release)
         runner = RunnerKubernetes(KubeAPI(), datos, imagenes)
@@ -67,8 +71,9 @@ def main(argv: list[str] | None = None) -> int:
 
             resultado = ejecutar_plan(
                 plan, lambda tarea, insumos: runner.ejecutar(
-                    tarea, insumos, evaluacion=evaluacion, repo=repo),
+                    tarea, insumos, evaluacion=evaluacion, repo=repo, cancelado=cancelado),
                 paralelo=args.paralelo, bases_disponibles=bases, evento=evento,
+                cancelado=cancelado,
             )
 
         resumen = {
