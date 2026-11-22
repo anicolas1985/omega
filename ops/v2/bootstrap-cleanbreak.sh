@@ -15,7 +15,13 @@ k get storageclass local-path >/dev/null
 BACKUP_DIR="$HOME/.local/share/omega-backups"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
+BACKUP_SOURCE=""
 if k -n omega-poc get deployment omega >/dev/null 2>&1; then
+  BACKUP_SOURCE=omega
+elif k -n omega-poc get deployment omega-ux-preview >/dev/null 2>&1; then
+  BACKUP_SOURCE=omega-ux-preview
+fi
+if [[ -n "$BACKUP_SOURCE" ]]; then
   [[ "$(k -n omega-poc get pvc omega-datos -o jsonpath='{.status.phase}')" == "Bound" ]] || {
     echo "PVC legacy no está Bound; detener para no perder datos" >&2; exit 2;
   }
@@ -23,13 +29,13 @@ if k -n omega-poc get deployment omega >/dev/null 2>&1; then
   echo "== Respaldo de datos legacy antes de cualquier sustitución =="
   umask 077
   BACKUP="$BACKUP_DIR/omega-datos-pre-v2-$(date -u +%Y%m%d%H%M%S).tar.gz"
-  DATA_KB="$(k -n omega-poc exec deployment/omega -- du -sk /datos | awk 'NR==1 {print $1}')"
+  DATA_KB="$(k -n omega-poc exec deployment/"$BACKUP_SOURCE" -- du -sk /datos | awk 'NR==1 {print $1}')"
   FREE_KB="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
   [[ "$DATA_KB" =~ ^[0-9]+$ && "$FREE_KB" =~ ^[0-9]+$ ]] || exit 2
   (( FREE_KB > DATA_KB + 4 * 1024 * 1024 )) || {
     echo "Espacio insuficiente para respaldo sin comprometer Ganimede" >&2; exit 2;
   }
-  if ! k -n omega-poc exec deployment/omega -- tar -C /datos -cf - . | gzip -1 > "$BACKUP.tmp"; then
+  if ! k -n omega-poc exec deployment/"$BACKUP_SOURCE" -- tar -C /datos -cf - . | gzip -1 > "$BACKUP.tmp"; then
     rm -f "$BACKUP.tmp"
     echo "Respaldo falló: no continuar" >&2
     exit 2
@@ -39,7 +45,7 @@ if k -n omega-poc get deployment omega >/dev/null 2>&1; then
   mv "$BACKUP.tmp" "$BACKUP"
   chmod 600 "$BACKUP"
   sha256sum "$BACKUP" > "$BACKUP.sha256"
-  echo "Backup verificado: $BACKUP"
+  echo "Backup verificado desde $BACKUP_SOURCE: $BACKUP"
 else
   # En despliegues posteriores el legacy puede haber sido retirado.
   # Su PVC se conserva y debe existir al menos un respaldo íntegro previo.
@@ -52,7 +58,7 @@ else
       break
     fi
   done
-  [[ "$FOUND" == yes ]] || { echo "Falta respaldo legacy íntegro; despliegue abortado" >&2; exit 2; }
+  [[ "$FOUND" == yes ]] || { echo "Sin Deployment con PVC legible ni respaldo íntegro; despliegue abortado" >&2; exit 2; }
 fi
 k -n omega-poc get secret omega-ghcr >/dev/null
 
