@@ -2,18 +2,6 @@ name: OMEGA v2 clean break (PoC local)
 
 on:
   pull_request:
-    paths:
-      - 'omega_v2/**'
-      - 'Dockerfile.v2'
-      - 'tests/test_omega_v2.py'
-      - 'infra/k8s/omega-system/**'
-      - 'infra/k8s/omega-exec/**'
-      - 'infra/k8s/omega-bases/**'
-      - 'ops/v2/bootstrap-cleanbreak.sh'
-      - 'ops/v2/activar-core-local.sh'
-      - 'ops/v2/smoke-cleanbreak.sh'
-      - 'ops/v2/retirar-legacy.sh'
-      - '.github/workflows/omega-v2-cleanbreak.yml'
   push:
     branches: [main]
     paths:
@@ -23,7 +11,6 @@ on:
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
       - 'ops/v2/smoke-cleanbreak.sh'
-      - 'ops/v2/retirar-legacy.sh'
       - '.github/workflows/omega-v2-cleanbreak.yml'
   workflow_dispatch:
 
@@ -51,7 +38,7 @@ jobs:
               kubectl kustomize "infra/k8s/$ns" >/dev/null
             done
           fi
-          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/retirar-legacy.sh; do bash -n "$f"; done
+          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh; do bash -n "$f"; done
       - name: Construcción local del Core
         run: |
           docker build --file Dockerfile.v2 --tag omega-v2-local .
@@ -144,18 +131,16 @@ jobs:
             | tar -x -C "$RUNNER_TEMP/omega-v2-cleanbreak"
           grep -q "$SHA256" "$RUNNER_TEMP/omega-v2-cleanbreak/infra/k8s/omega-system/deployment.yaml"
           echo "Árbol GitOps $COMMIT y digest $SHA256 validados"
-      - name: Respaldar y desplegar entorno nuevo
+      - name: Sincronizar arquitectura OMEGA v2
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/bootstrap-cleanbreak.sh"
       - name: Prueba E2E real con motores sin red
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/smoke-cleanbreak.sh"
       - name: Cambiar acceso local a Core v2
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/activar-core-local.sh"
-      - name: Retirar runtime legacy sin borrar datos
-        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/retirar-legacy.sh"
       - name: Resumen
         run: |
           echo "### OMEGA v2 clean break" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Backup de datos legacy verificado; PVC omega-datos intacto." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Reconciliación limpia sin dependencia del runtime legacy." >> "$GITHUB_STEP_SUMMARY"
           echo "- Aplicaciones Argo CD: omega-system, omega-exec y omega-bases." >> "$GITHUB_STEP_SUMMARY"
           echo "- E2E: fuente demo, motores offline, resultados en Core." >> "$GITHUB_STEP_SUMMARY"
           echo "- Acceso local: http://127.0.0.1:18081/v2 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"

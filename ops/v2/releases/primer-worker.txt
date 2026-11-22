@@ -1,1 +1,0 @@
-ghcr.io/anicolas1985/omega-v2-worker@sha256:9d879d40a8adff2cf742d32455a204b0f66335f1dce8d2d114332ba0016eb0ce
