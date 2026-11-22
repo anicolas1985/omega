@@ -410,7 +410,8 @@ jobs:
   retirar-compose:
     name: "Retirar Compose anterior (solo Ganimede)"
     # Acción excepcional; únicamente en el commit con este mensaje.
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'ops: retirar Compose anterior en Ganimede') }}
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'ops: retirar Compose anterior en Ganimede') }}
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 10
     permissions:
