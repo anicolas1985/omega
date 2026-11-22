@@ -47,8 +47,8 @@ if ! systemctl --user is-active --quiet "$UNIT"; then
     echo "Puerto ocupado: $OCUPADO"
     PID="$(printf '%s' "$OCUPADO" | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2 || true)"
     [[ "$PID" =~ ^[0-9]+$ ]] || fail "No se puede identificar al proceso de $PORT"
-    DUEÑO="$(stat -c %u "/proc/$PID" 2>/dev/null || true)"
-    [[ "$DUEÑO" == "$(id -u)" ]] || fail "Puerto $PORT ocupado por un proceso de otro usuario"
+    DUENO="$(stat -c %u "/proc/$PID" 2>/dev/null || true)"
+    [[ "$DUENO" == "$(id -u)" ]] || fail "Puerto $PORT ocupado por un proceso de otro usuario"
     ARGS="$(ps -p "$PID" -o args= 2>/dev/null || true)"
     if [[ "$ARGS" == *kubectl* && "$ARGS" == *port-forward* &&
           "$ARGS" == *omega-ux-preview* && "$ARGS" == *"$PORT:8080"* ]]; then
