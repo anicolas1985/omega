@@ -66,7 +66,7 @@ jobs:
             -d '{"input_id":"demo","priority":"normal"}' | grep -q '"queued"'
 
   publicar:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: probar
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -113,7 +113,7 @@ jobs:
           fi
 
   desplegar:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: publicar
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 75
