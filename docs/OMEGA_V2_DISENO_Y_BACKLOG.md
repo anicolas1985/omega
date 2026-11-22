@@ -2,7 +2,7 @@
 
 **Estado:** diseño en elaboración. Decisiones funcionales tomadas en entrevista con el responsable del SAE el 22/11/2026; esta especificación no acredita implementaciones, aprobaciones institucionales, cobertura efectiva ni despliegues nuevos. **Ejecución actual/primera etapa: Docker en la máquina del usuario. Destino futuro aspiracional: AWS EKS con Argo CD, sin fecha ni infraestructura confirmada.**
 
-## 1. Propósito y límites
+**Diseño de ejecución desatendida:** [OMEGA_V2_ORQUESTACION_MOTORES.md](OMEGA_V2_ORQUESTACION_MOTORES.md). Esta especificación define imágenes preconstruidas, ejecutor, dependencias de motores, trazabilidad y condiciones de seguridad; no implica implementación.\n\n## 1. Propósito y límites
 
 OMEGA es una capacidad técnica del SAE para evaluar la seguridad de componentes de software y producir evidencia, prioridades e informes útiles para los desarrolladores y el CISO. SAE administra los catálogos, las ejecuciones y la publicación de informes. Las células corrigen los problemas detectados. OMEGA envía hallazgos a DefectDojo; la gestión del ciclo de vida, la correlación histórica, los tickets y los SLA corresponden a DefectDojo y a las herramientas/equipos que operan ese proceso. OMEGA no acepta riesgos en nombre del negocio.
 
@@ -91,7 +91,7 @@ Para la primera migración, mantener **un único servicio/replica** por compatib
 
 **Fase 1. Fundaciones de identidad y datos:** jerarquía producto/componente/repositorio; modelo de evaluación y evidencia; autenticación, RBAC, auditoría y contingencia; estado borrador/aprobado inmutable. No exponer nueva UI sin control de acceso.
 
-**Fase 2. Motor y priorización:** catálogo de capacidades y selección automática, aplicabilidad, cobertura y brechas; abstracción de motores; evidencia y nueva priorización con contexto mínimo.
+**Fase 2. Motor y priorización:** catálogo de capacidades y selección automática, aplicabilidad, cobertura y brechas; construir y validar imágenes de motores previamente a la evaluación; Runner independiente, DAG de dependencias, ejecución desatendida de contenedores efímeros, trazabilidad persistente, aislamiento y nueva priorización con contexto mínimo.
 
 **Fase 3. Experiencia y entregables:** panel de seguridad/admin; informes ejecutivo/técnico/remediación; PDF y exportaciones; revisión SAE y diferencias entre evaluaciones parciales/completas.
 
