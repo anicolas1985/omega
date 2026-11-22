@@ -1,0 +1,33 @@
+# PoC: aplicación MANUAL, sin autosync ni pod público.
+# El namespace omega-poc debe crearse explícitamente antes de sincronizar.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: omega-poc
+  namespace: argocd
+spec:
+  description: OMEGA sobre k3d local; limitado al namespace omega-poc
+  sourceRepos:
+    - https://github.com/anicolas1985/omega.git
+  destinations:
+    - namespace: omega-poc
+      server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: omega-poc
+  namespace: argocd
+spec:
+  project: omega-poc
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: feature/omega-gitops-k3d
+    path: infra/k8s/omega-poc
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: omega-poc
+  # Intencionalmente sin syncPolicy. La primera sincronización es manual.
