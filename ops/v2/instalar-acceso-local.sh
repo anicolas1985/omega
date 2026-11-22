@@ -28,13 +28,16 @@ systemctl --user show-environment >/dev/null ||
 USUARIO="$(id -un)"
 LINGER="$(loginctl show-user "$USUARIO" --property=Linger --value)"
 if [[ "$LINGER" != "yes" ]]; then
-  echo "El usuario $USUARIO no tenia linger habilitado"
-  if command -v sudo >/dev/null && sudo -n loginctl enable-linger "$USUARIO"; then
-    echo "Linger habilitado para $USUARIO"
+  echo "El usuario $USUARIO no tiene linger habilitado"
+  if timeout 10 loginctl enable-linger "$USUARIO" >/dev/null 2>&1; then
+    echo "Linger habilitado directamente por loginctl"
+  elif command -v sudo >/dev/null && sudo -n loginctl enable-linger "$USUARIO" >/dev/null 2>&1; then
+    echo "Linger habilitado con sudo no interactivo"
   else
-    fail "Para persistir sin sesiones falta: sudo loginctl enable-linger $USUARIO"
+    echo "::warning::Sin linger: el servicio funcionara ahora, pero para reiniciarlo antes de iniciar sesion debe ejecutarse una vez: sudo loginctl enable-linger $USUARIO"
   fi
 fi
+LINGER="$(loginctl show-user "$USUARIO" --property=Linger --value)"
 
 # No matar procesos ajenos que puedan estar ocupando el puerto.
 if ! systemctl --user is-active --quiet "$UNIT"; then
@@ -93,10 +96,14 @@ systemctl --user is-active --quiet "$UNIT" || fail "La unidad no esta activa"
 systemctl --user is-enabled --quiet "$UNIT" || fail "La unidad no esta habilitada"
 echo "OMEGA v2 responde HTTP 200 en http://127.0.0.1:$PORT/v2"
 echo "Unidad $UNIT activa, habilitada y con reinicio automatico"
+if [[ "$LINGER" != "yes" ]]; then
+  echo "::warning::Persistencia despues de logout/reboot pendiente: sudo loginctl enable-linger $USUARIO"
+fi
 if [[ -n "$(printenv GITHUB_STEP_SUMMARY || true)" ]]; then
   {
     echo "### Acceso persistente OMEGA v2"
-    echo "- systemd --user: $UNIT activo y habilitado; linger activo."
+    echo "- systemd --user: $UNIT activo y habilitado; linger=$LINGER."
+    if [[ "$LINGER" != "yes" ]]; then echo "- Para persistencia sin login: sudo loginctl enable-linger $USUARIO"; fi
     echo "- HTTP 200: http://127.0.0.1:$PORT/v2 en Ganimede."
     echo "- Bind exclusivo loopback; no se expone a la red."
   } >> "$GITHUB_STEP_SUMMARY"
