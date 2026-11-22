@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Callable, Mapping
 
 _ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$")
-_ESTADOS = frozenset({"succeeded", "partial", "failed", "timeout", "blocked", "not_applicable"})
+_ESTADOS = frozenset({"succeeded", "partial", "failed", "timeout", "blocked", "not_applicable", "cancelled"})
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class Resultado:
             raise ValueError("artefactos deben ser un mapping")
         if any(not isinstance(k, str) or not isinstance(v, str) or not v for k, v in self.artefactos.items()):
             raise ValueError("identificador o referencia de artefacto inválida")
-        if self.estado in {"failed", "timeout", "blocked", "not_applicable"} and self.artefactos:
+        if self.estado in {"failed", "timeout", "blocked", "not_applicable", "cancelled"} and self.artefactos:
             raise ValueError("un resultado no utilizable no puede publicar artefactos")
 
 
@@ -127,6 +127,7 @@ def ejecutar_plan(
     bases_disponibles: frozenset[str] = frozenset(),
     entradas: Mapping[str, str] | None = None,
     evento: Callable[[Evento], None] | None = None,
+    cancelado: Callable[[], bool] | None = None,
 ) -> dict[str, Resultado]:
     """Ejecuta DAG con concurrencia y exclusión; las fallas no bloquean otras ramas.
 
@@ -160,7 +161,12 @@ def ejecutar_plan(
                 (t for t in plan.tareas if t.id not in finalizados and t.id not in iniciados),
                 key=lambda t: (-t.prioridad, t.id),
             )
-            for tarea in pendientes:
+            if cancelado is not None and cancelado():
+                # No se programan tareas nuevas después de solicitar cancelar.
+                # Las tareas ya activas deben terminar de forma cooperativa con el runner.
+                for tarea in pendientes:
+                    publicar(tarea, Resultado("cancelled", motivo="evaluación cancelada"))
+            for tarea in (() if cancelado is not None and cancelado() else pendientes):
                 if not plan.dependencias[tarea.id].issubset(finalizados):
                     continue
                 if not tarea.aplicable:
@@ -177,7 +183,8 @@ def ejecutar_plan(
                     if evento:
                         evento(Evento(datetime.now(timezone.utc).isoformat(), tarea.id, "running"))
             if activos:
-                completados, _ = wait(tuple(activos), return_when=FIRST_COMPLETED)
+                completados, _ = wait(tuple(activos), timeout=1 if cancelado else None,
+                                      return_when=FIRST_COMPLETED)
                 for futuro in completados:
                     tarea = activos.pop(futuro)
                     recursos.difference_update(tarea.exclusivo)
