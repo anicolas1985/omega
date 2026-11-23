@@ -14,9 +14,13 @@ OMEGA analiza repositorios de software mediante motores aislados. El objetivo de
 - El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker mantiene un límite de seguridad de hasta cuatro orquestaciones simultáneas.
 - Cancelación cooperativa, con separación de estado entre solicitud y confirmación. Se conservan resultados ya recibidos.
 
+## Identidad y aprobación de informes
+
+Todo dato y toda acción requieren sesión. Hay cuatro roles (lector, analista, revisor SAE y admin) y auditoría de solo agregado. Los informes siguen el circuito borrador → revisión → aprobación → publicación, con control de cuatro ojos, versiones inmutables con huella SHA-256 y salida en HTML y PDF. Detalle y recuperación de acceso: `docs/IDENTIDAD_Y_APROBACIONES.md`.
+
 ## Acceso inicial
 
-`http://127.0.0.1:18081/v2` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. **No hay autenticación de usuarios implementada en esta PoC, por lo que está prohibido publicarla en Internet.**
+`http://127.0.0.1:18081/v2` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. **Hay identidad local con roles, pero sin TLS ni SSO: está prohibido publicarla en la LAN o en Internet.** La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.
 
 Admite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 20 MiB comprimidos, 100 MiB descomprimidos). No clona todavía repositorios privados ni usa credenciales Git. Los motores no tienen red ni acceso a credenciales.
 
@@ -34,4 +38,4 @@ El workflow `.github/workflows/omega-v2-bases.yml` refresca la imagen Trivy offl
 
 ## Límites pendientes
 
-Actualización independiente de bases, Trivy/Grype/OSV y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, controles de admisión de Jobs, firma y aprobación de informes, PDF oficial, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
+Actualización independiente de bases, Trivy/Grype/OSV y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, controles de admisión de Jobs, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
