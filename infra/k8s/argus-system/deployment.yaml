@@ -84,3 +84,71 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 32Mi
+---
+# Ejecutor: separado del Core. Único componente ARGUS con token, acotado a Jobs/Secrets en argus-exec.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argus-executor
+  namespace: argus-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argus-executor
+  namespace: argus-system
+  labels:
+    app.kubernetes.io/part-of: argus
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: argus-executor
+  template:
+    metadata:
+      labels:
+        app: argus-executor
+        app.kubernetes.io/part-of: argus
+        argus.io/requires-api-token: "true"
+    spec:
+      serviceAccountName: argus-executor
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12002
+        runAsGroup: 12002
+        fsGroup: 12002
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: executor
+          image: ghcr.io/anicolas1985/argus:digest-e6269e49140929a137d52f2bf2b6906cbb81fad3808da6f3d2f443cf4bac26b0
+          imagePullPolicy: Never
+          command: ["python3", "/app/executor.py"]
+          env:
+            - name: ARGUS_DB
+              value: /data/argus.sqlite
+            - name: ARGUS_IMAGE
+              value: ghcr.io/anicolas1985/argus:digest-e6269e49140929a137d52f2bf2b6906cbb81fad3808da6f3d2f443cf4bac26b0
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: argus-state
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
