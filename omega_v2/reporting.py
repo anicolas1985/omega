@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import re
 from datetime import datetime, timezone
 
 from . import catalog, data, engines
@@ -14,7 +15,7 @@ SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
 
 
-def analyze(eid: str) -> dict | None:
+def analyze(eid: str, enrich: bool = True) -> dict | None:
     evaluation = data.get(eid)
     if not evaluation:
         return None
@@ -34,6 +35,11 @@ def analyze(eid: str) -> dict | None:
             for run in artifact.get("runs", []):
                 if not isinstance(run, dict):
                     continue
+                rules_help = {}
+                for r in ((run.get("tool") or {}).get("driver") or {}).get("rules") or []:
+                    if isinstance(r, dict) and r.get("id"):
+                        h = r.get("help") or r.get("fullDescription") or {}
+                        rules_help[r["id"]] = str(h.get("text", "") if isinstance(h, dict) else h)[:800]
                 for item in run.get("results", []):
                     if not isinstance(item, dict):
                         continue
@@ -55,6 +61,7 @@ def analyze(eid: str) -> dict | None:
                         continue
                     seen.add(fid)
                     findings.append({"id": fid, "engine": motor, "capability": "SAST", "rule": rule,
+                                     "remediation": rules_help.get(rule, ""),
                                      "severity": SEVERITIES.get(level, "indeterminada"),
                                      "priority": "pendiente_contexto",
                                      "path": path, "line": line, "message": message})
@@ -78,10 +85,18 @@ def analyze(eid: str) -> dict | None:
                     severity = {"CRITICAL": "critica", "HIGH": "alta",
                                 "MEDIUM": "media", "LOW": "baja",
                                 "UNKNOWN": "indeterminada"}.get(raw, "indeterminada")
+                    fixed = str(vuln.get("FixedVersion") or "")[:120]
+                    refs = [str(vuln.get("PrimaryURL") or "")] + [str(r) for r in (vuln.get("References") or [])[:3]]
                     findings.append({
                         "id": fid, "engine": motor, "capability": "SCA", "rule": rule,
                         "severity": severity, "priority": "pendiente_contexto",
                         "path": target, "line": None,
+                        "cve": rule if CVE_RE.fullmatch(rule) else "",
+                        "package": package, "installed": version, "fixed": fixed,
+                        "description": str(vuln.get("Description") or "")[:1200],
+                        "remediation": ("Actualizar " + package + " de " + version + " a " + fixed + " o posterior."
+                                        if fixed else "Sin versión corregida publicada: evaluar mitigación, aislamiento o reemplazo."),
+                        "references": [r[:300] for r in refs if r.startswith("https://")][:4],
                         "message": (package + " " + version + " · " +
                                     str(vuln.get("Title") or ""))[:500]})
         elif motor == "trivy-fs":
@@ -96,7 +111,9 @@ def analyze(eid: str) -> dict | None:
                     rule = str(secret.get("RuleID") or "secreto")[:160]
                     line = secret.get("StartLine") if isinstance(secret.get("StartLine"), int) else None
                     add_finding(findings, seen, motor, "Secretos", rule, secret.get("Severity"),
-                                target, line, str(secret.get("Title") or "Posible secreto expuesto")[:300])
+                                target, line, str(secret.get("Title") or "Posible secreto expuesto")[:300],
+                                remediation="Revocar y rotar la credencial, quitarla del código y del historial de Git, "
+                                            "y leerla desde un gestor de secretos.")
                 for misconf in block.get("Misconfigurations") or []:
                     if not isinstance(misconf, dict) or misconf.get("Status") != "FAIL":
                         continue
@@ -104,8 +121,12 @@ def analyze(eid: str) -> dict | None:
                     line = cause.get("StartLine") if isinstance(cause.get("StartLine"), int) else None
                     rule = str(misconf.get("AVDID") or misconf.get("ID") or "IaC")[:160]
                     message = str(misconf.get("Title") or "") + " · " + str(misconf.get("Message") or "")
+                    refs = [str(misconf.get("PrimaryURL") or "")] + [str(r) for r in (misconf.get("References") or [])[:2]]
                     add_finding(findings, seen, motor, "IaC", rule, misconf.get("Severity"),
-                                target, line, message[:500])
+                                target, line, message[:500],
+                                description=str(misconf.get("Description") or "")[:1200],
+                                remediation=str(misconf.get("Resolution") or "")[:600],
+                                references=[r[:300] for r in refs if r.startswith("https://")][:3])
         elif motor == "cdxgen":
             for component in artifact.get("components", []):
                 if not isinstance(component, dict):
@@ -113,6 +134,10 @@ def analyze(eid: str) -> dict | None:
                 components.add((str(component.get("name") or "")[:180],
                                 str(component.get("version") or "")[:100],
                                 str(component.get("type") or "")[:40]))
+    intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
+    previous = previous_ids(evaluation) if enrich else None
+    for f in findings:
+        f["nuevo"] = previous is not None and f["id"] not in previous
     coverage = {}
     for capability, motors in engines.coverage_plan().items():
         with_evidence = [m for m in motors if m in available]
@@ -124,16 +149,100 @@ def analyze(eid: str) -> dict | None:
     return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
             "status": status, "context": context, "engines": available,
             "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
-            "findings": sorted(findings, key=lambda x:(x["severity"],x["rule"],x["path"])),
+            "findings": sorted(findings, key=lambda x: (PRIORITIES.index(x["priority"]) if x["priority"] in PRIORITIES else 9,
+                                                        SEV_ORDER.get(x["severity"], 9), x["rule"], x["path"])),
+            "priority_counts": {p: sum(f["priority"] == p for f in findings) for p in PRIORITIES},
+            "risk_level": risk_level(findings), "risk_reason": risk_reason(findings),
+            "intelligence": intel, "previous_evaluation": previous is not None,
+            "new_findings": sum(f["nuevo"] for f in findings),
             "findings_count": len(findings), "components_count": len(components),
             "limitations": [
                 "Contenido generado automáticamente desde la evidencia de los motores; el estado editorial SAE figura en el encabezado.",
                 "La severidad técnica no equivale a prioridad de remediación ni riesgo de negocio.",
-                "No hay enriquecimiento KEV/EPSS ni evaluación de explotabilidad en este informe.",
+                ("Prioridad con KEV (CISA) y EPSS (FIRST) consultados en línea: KEV " + str((intel.get("kev") or {}).get("fetched") or "sin dato")
+                 + ", EPSS " + str((intel.get("epss") or {}).get("fetched") or "sin dato") + ".") if intel.get("enabled")
+                else "Sin enriquecimiento KEV/EPSS (consulta desactivada o sin dato): la prioridad usa solo severidad y tipo.",
                 "Una evaluación es una fotografía fechada: su vigencia cambia con el código y las amenazas.",
                 "Sin hallazgos no significa ausencia de vulnerabilidades.",
             ] + ["Capacidad sin cobertura en esta evaluación: " + cap
                  for cap, info in coverage.items() if info["estado"] != "cubierta"] + issues}
+
+
+CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
+PRIORITIES = ("P0", "P1", "P2", "P3", "P4")
+PRIORITY_NAMES = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
+SEV_ORDER = {"critica": 0, "alta": 1, "media": 2, "baja": 3, "informativa": 4, "indeterminada": 5}
+PRIORITY_RULES = [("P0", "CVE en el catálogo KEV de CISA: se explota activamente, sea cual sea su severidad"),
+                  ("P1", "Secreto expuesto, o EPSS de 10 % o más"),
+                  ("P2", "Severidad crítica o alta"),
+                  ("P3", "Severidad media"),
+                  ("P4", "Severidad baja, informativa o indeterminada")]
+RISK_RULES = [("Crítico", "Hay al menos un P0"), ("Alto", "Hay P1 o severidad crítica"),
+              ("Medio", "Hay severidad alta o media"), ("Bajo", "Solo baja o informativa; no implica ausencia de riesgo")]
+
+
+def prioritize(findings: list) -> dict:
+    from . import inteligencia
+    cves = {f["cve"] for f in findings if f.get("cve")}
+    try:
+        kev, epss = inteligencia.lookup(cves)
+        status = inteligencia.status()
+    except Exception:
+        kev, epss, status = set(), {}, {"enabled": False, "kev": None, "epss": None}
+    for f in findings:
+        f["en_kev"] = bool(f.get("cve")) and f["cve"] in kev
+        f["epss"] = epss.get(f.get("cve", ""))
+        if f["en_kev"]:
+            f["priority"] = "P0"
+        elif f["capability"] == "Secretos" or (f["epss"] is not None and f["epss"] >= inteligencia.UMBRAL_EPSS):
+            f["priority"] = "P1"
+        elif f["severity"] in ("critica", "alta"):
+            f["priority"] = "P2"
+        elif f["severity"] == "media":
+            f["priority"] = "P3"
+        else:
+            f["priority"] = "P4"
+    return status
+
+
+def risk_level(findings: list) -> str:
+    if any(f["priority"] == "P0" for f in findings):
+        return "Crítico"
+    if any(f["priority"] == "P1" or f["severity"] == "critica" for f in findings):
+        return "Alto"
+    if any(f["severity"] in ("alta", "media") for f in findings):
+        return "Medio"
+    return "Bajo"
+
+
+def risk_reason(findings: list) -> str:
+    kev = sum(f["priority"] == "P0" for f in findings)
+    secrets = sum(f["capability"] == "Secretos" for f in findings)
+    epss = sum(f["priority"] == "P1" and f["capability"] != "Secretos" for f in findings)
+    critical = sum(f["severity"] == "critica" for f in findings)
+    parts = [p for p in (f"{kev} explotada(s) activamente (KEV)" if kev else "",
+                         f"{secrets} secreto(s) expuesto(s)" if secrets else "",
+                         f"{epss} con EPSS ≥ 10 %" if epss else "",
+                         f"{critical} de severidad crítica" if critical else "") if p]
+    if parts:
+        return "; ".join(parts)
+    other = sum(f["severity"] in ("alta", "media") for f in findings)
+    return f"{other} de severidad alta o media" if other else "Sin hallazgos relevantes en lo evaluado"
+
+
+def previous_ids(evaluation: dict) -> set | None:
+    """Huellas de la evaluación terminada anterior del mismo repositorio (para marcar nuevos)."""
+    repo = evaluation.get("repository_id")
+    if not repo:
+        return None
+    with data.connect() as con:
+        row = con.execute("SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
+                          "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
+                          "ORDER BY e.created DESC LIMIT 1", (repo, evaluation["created"])).fetchone()
+    if not row:
+        return None
+    before = analyze(row["id"], enrich=False)
+    return {f["id"] for f in (before or {}).get("findings", [])}
 
 
 TRIVY_SEVERITY = {"CRITICAL": "critica", "HIGH": "alta", "MEDIUM": "media", "LOW": "baja",
@@ -141,7 +250,7 @@ TRIVY_SEVERITY = {"CRITICAL": "critica", "HIGH": "alta", "MEDIUM": "media", "LOW
 
 
 def add_finding(findings: list, seen: set, motor: str, capability: str, rule: str, severity: object,
-                path: str, line: int | None, message: str) -> None:
+                path: str, line: int | None, message: str, **extra) -> None:
     identity = "\x00".join((motor, capability, rule, path, str(line or "")))
     fid = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
     if fid in seen:
@@ -149,7 +258,7 @@ def add_finding(findings: list, seen: set, motor: str, capability: str, rule: st
     seen.add(fid)
     findings.append({"id": fid, "engine": motor, "capability": capability, "rule": rule,
                      "severity": TRIVY_SEVERITY.get(str(severity or "UNKNOWN").upper(), "indeterminada"),
-                     "priority": "pendiente_contexto", "path": path, "line": line, "message": message})
+                     "priority": "pendiente_contexto", "path": path, "line": line, "message": message, **extra})
 
 
 def report(eid: str, kind: str) -> dict | None:
