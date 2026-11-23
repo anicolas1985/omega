@@ -3,6 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 ARGUS_DB=/data/argus.sqlite ARG
 WORKDIR /app
 COPY app.py /app/app.py
 COPY catalog/ /app/catalog/
+COPY web/ /app/web/
 RUN groupadd --system --gid 12002 argus && useradd --system --uid 12002 --gid 12002 --home /nonexistent --shell /usr/sbin/nologin argus && mkdir /data && chown 12002:12002 /data
 USER 12002:12002
 EXPOSE 18082
