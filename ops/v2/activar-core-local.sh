@@ -46,20 +46,24 @@ if [[ "$ok" != yes ]]; then
 fi
 # Verificar que el puerto del host entregue la UX integrada, no solamente una respuesta /salud.
 HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:18081/v2)"
-[[ "$HTML" == *"Panel de Seguridad"* && "$HTML" == *"SECURITY WORKSPACE"* ]] || {
+[[ "$HTML" == *"Panel de Seguridad"* && "$HTML" == *"SECURITY WORKSPACE"* && "$HTML" == *"login-form"* ]] || {
   echo "ERROR: el puerto 18081 responde, pero no entrega la UX integrada" >&2
   exit 2
 }
 # La cantidad de motores sale del Core (lock de imágenes), no de un número fijo en el script.
 python3 - <<'PY'
-import json, urllib.request
+import json, urllib.error, urllib.request
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def get(path):
     return json.load(opener.open("http://127.0.0.1:18081" + path, timeout=10))
-version, dash = get("/api/version"), get("/api/dashboard")
-assert "total" in dash, "dashboard sin total"
-assert dash["engine_count"] == len(version["engines"]) >= 2, (dash["engine_count"], version["engines"])
-print("Motores habilitados:", ", ".join(version["engines"]))
+version = get("/api/version")
+assert len(version["engines"]) >= 2, version["engines"]
+try:
+    get("/api/dashboard")
+    raise SystemExit("ERROR: el tablero responde sin sesión")
+except urllib.error.HTTPError as exc:
+    assert exc.code == 401, exc.code
+print("Motores habilitados:", ", ".join(version["engines"]), "· datos protegidos por sesión")
 PY
 echo "UX integrada verificada vía HTTP del host: Panel de Seguridad, Security Workspace y API de métricas."
 echo "OMEGA v2 Core disponible en http://127.0.0.1:18081/v2, no público."
