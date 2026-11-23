@@ -170,6 +170,14 @@ MANIFESTS = {"package.json": "Aplicación Node.js", "requirements.txt": "Aplicac
              "Gemfile": "Aplicación Ruby", "Cargo.toml": "Aplicación Rust", "pyproject.toml": "Aplicación Python"}
 
 
+def _bounded_evidence(values, current_evaluation: str | None = None) -> list[str]:
+    """Conservar la evaluación actual al limitar hallazgos; evitar perder procedencia."""
+    ids = sorted(set(values))
+    if current_evaluation and current_evaluation in ids:
+        return sorted(ids[:19] + [current_evaluation]) if current_evaluation not in ids[:19] else ids[:20]
+    return ids[:20]
+
+
 def _node_id(key: str) -> str:
     return "n-" + hashlib.sha256(("detectado:" + key).encode()).hexdigest()[:16]
 
@@ -183,7 +191,7 @@ def discover(eid: str) -> list[dict]:
         nid = _node_id(key)
         item = found.setdefault(nid, {"id": nid, "name": name[:120], "kind": kind, "estado": "detectado",
                                       "origin": "motor", "zone": "", "evidence": [eid], "note": note[:300]})
-        item["evidence"] = sorted(set(item["evidence"]) | set(evidence))[:20]
+        item["evidence"] = _bounded_evidence(set(item["evidence"]) | set(evidence), eid)
     analysis = reporting.analyze(eid, enrich=False)
     if analysis is None:
         raise ValueError("Evaluación inexistente")
@@ -213,7 +221,7 @@ def discover(eid: str) -> list[dict]:
                     add("app:" + value, MANIFESTS[base], "service", [], "Dependencias declaradas en " + value)
     except (ValueError, OSError):
         pass
-    return sorted(found.values(), key=lambda n: n["id"])[:60]
+    return sorted(found.values(), key=lambda n: n["id"])
 
 
 def reconcile(repo_id: str, eid: str, actor: str) -> dict:
@@ -241,12 +249,12 @@ def reconcile(repo_id: str, eid: str, actor: str) -> dict:
         if d["id"] in nodes:
             node = nodes[d["id"]]
             before = (set(node.get("evidence") or []), node.get("vigente", True))
-            node["evidence"] = sorted(set(node.get("evidence") or []) | set(d["evidence"]))[:20]
+            node["evidence"] = _bounded_evidence(set(node.get("evidence") or []) | set(d["evidence"]), eid)
             node["vigente"] = True
             updated += before != (set(node["evidence"]), True)
         else:
             if len(nodes) >= 100:
-                break
+                continue
             x, y = free.pop(0) if free else (480, 280)
             nodes[d["id"]] = {**d, "x": x, "y": y, "vigente": True}
             added += 1
