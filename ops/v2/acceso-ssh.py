@@ -85,8 +85,8 @@ class Handler(BaseHTTPRequestHandler):
                 if credentials == {"username":"admin","password":"admin"}:
                     if app=="argus":
                         return self.send_body(200,json.dumps({"token":issue()}).encode(),[("Content-Type","application/json"),("Cache-Control","no-store")])
-                    secret=(Path.home()/".local/share/omega-auth/admin-password").read_text().strip()
-                    body=json.dumps({"username":"admin","password":secret}).encode()
+                    secret=(ROOT/"omega-password").read_text().strip()
+                    body=json.dumps({"username":"ssh.local","password":secret}).encode()
                 elif app=="argus":
                     return self.send_error(401)
             if app=="argus" and path=="/ssh/login.js" and self.command=="GET":

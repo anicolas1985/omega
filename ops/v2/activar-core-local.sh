@@ -79,6 +79,11 @@ echo "OMEGA v3 verificada en 8085"
 # El túnel abre estos sockets con los permisos del usuario SSH (sin listener TCP adicional).
 ACCESS_DIR="$HOME/.local/share/omega-acceso"
 install -d -m 0700 "$ACCESS_DIR"
+if [[ ! -s "$ACCESS_DIR/omega-password" ]]; then
+  (umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(40))' > "$ACCESS_DIR/omega-password.tmp")
+  mv "$ACCESS_DIR/omega-password.tmp" "$ACCESS_DIR/omega-password"
+fi
+kubectl --context "$CTX" -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega_v2.auth asegurar ssh.local admin < "$ACCESS_DIR/omega-password"
 install -m 0600 "$(dirname "$0")/acceso-ssh.py" "$ACCESS_DIR/acceso-ssh.py"
 cat > "$HOME/.config/systemd/user/omega-acceso@.service" <<EOF
 [Unit]
@@ -102,7 +107,7 @@ for app in omega2 omega3 argus; do
   [[ "$(stat -c %a "$sock")" == 700 ]]
   base="http://127.0.0.1:$port"
   if [[ "$app" == argus ]]; then
-    curl -fsS --unix-socket "$sock" "$base/" | grep -q 'id="usuario"'
+    curl -fsS --unix-socket "$sock" "$base/" | grep 'id="usuario"' >/dev/null
     tok="$(curl -fsS --unix-socket "$sock" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/ssh/session" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
     printf 'Authorization: Bearer %s\n' "$tok" | curl -fsS --unix-socket "$sock" -H @- "$base/api/v1/session" | python3 -c 'import json,sys; assert json.load(sys.stdin)["role"]=="admin"'
   else
