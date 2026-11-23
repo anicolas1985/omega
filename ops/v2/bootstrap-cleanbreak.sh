@@ -26,6 +26,18 @@ for ns in omega-system omega-exec; do
   }
 done
 
+# Identidad local: contraseña inicial de admin generada una sola vez, nunca impresa ni subida a Git.
+AUTH_DIR="$HOME/.local/share/omega-auth"
+if ! k -n omega-system get secret omega-auth >/dev/null 2>&1; then
+  ( umask 077
+    mkdir -p "$AUTH_DIR"
+    [[ -s "$AUTH_DIR/admin-password" ]] || python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$AUTH_DIR/admin-password" )
+  k -n omega-system create secret generic omega-auth \
+    --from-file=admin-password="$AUTH_DIR/admin-password" >/dev/null
+  echo "Secret omega-auth creado; contraseña inicial en $AUTH_DIR/admin-password (solo lectura del usuario)"
+fi
+[[ -s "$AUTH_DIR/admin-password" ]] || { echo "Falta $AUTH_DIR/admin-password para los smokes autenticados" >&2; exit 2; }
+
 k apply -f "$ROOT/ops/v2/argocd-applicationset-next.yaml"
 for app in omega-exec omega-bases omega-system; do
   ok=no
