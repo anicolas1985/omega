@@ -11,6 +11,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .engines import CONTRACTS
+
 NS = "omega-exec"
 API = "/apis/batch/v1/namespaces/" + NS + "/jobs"
 PVC = "/api/v1/namespaces/" + NS + "/persistentvolumeclaims"
@@ -118,6 +120,7 @@ class Kubernetes:
         raise RuntimeError("El Job no confirmó su eliminación: " + name)
 
 
+
 def tags(eid: str, kind: str) -> dict:
     return {"app.kubernetes.io/part-of": "omega-v2",
             "omega-evaluation": eid, "omega-role": kind}
@@ -148,29 +151,12 @@ def secret_spec(eid: str, token: str) -> dict:
             "data": {"token": base64.b64encode(token.encode()).decode()}}
 
 
-TRIVY_DB_DIR = "/opt/trivy-cache"
-
-
 def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -> dict:
-    if motor not in ("cdxgen", "semgrep", "trivy") or stage not in ("prepare", "scan", "collect"):
+    if motor not in CONTRACTS or stage not in ("prepare", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
     name = "omega-" + eid[3:] + "-" + motor + "-" + stage
     if stage == "scan":
-        if motor == "cdxgen":
-            cmd = ["cdxgen", "-r", "--no-install-deps", "-o", "/salida/sbom.cdx.json", "/repo"]
-        elif motor == "semgrep":
-            cmd = ["semgrep", "scan", "--config", "/reglas/omega.yml",
-                   "--sarif", "--output", "/salida/semgrep.sarif",
-                   "--metrics", "off", "--disable-version-check", "--quiet", "/repo"]
-        else:
-            # Las bases viajan dentro de la imagen y se leen en solo lectura:
-            # Trivy abre trivy.db con bbolt ReadOnly y la base Java con SQLite.
-            # El caché de artefactos queda en memoria, sin escribir en disco.
-            cmd = ["trivy", "sbom", "--offline-scan", "--skip-db-update",
-                   "--skip-java-db-update", "--skip-version-check", "--disable-telemetry",
-                   "--cache-dir", TRIVY_DB_DIR, "--cache-backend", "memory",
-                   "--format", "json",
-                   "--output", "/salida/trivy.json", "/repo/omega-generated-sbom.cdx.json"]
+        cmd = list(CONTRACTS[motor]["command"])
         labels = tags(eid, "scanner")
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/salida", "subPath": "out"},
