@@ -71,7 +71,8 @@
       <div class="page-head"><div><p class="eyebrow">SEGURIDAD / EVIDENCIA TÉCNICA</p><h1>Hallazgos</h1><p>Datos extraídos de SARIF por evaluación, sin normalización ni aprobación SAE.</p></div></div>
       <article class="card"><div class="card-head"><h2>Seleccionar evaluación</h2><span class="chip">SEMgrep · SAST</span></div>
       <label class="short-label">Evaluación con evidencia disponible<select id="finding-evaluation"><option value="">Seleccionar...</option></select></label>
-      <p class="helper" id="finding-summary">Solo se muestran hallazgos provenientes del motor Semgrep. Sin resultado no significa sin hallazgos.</p>
+      <p class="helper" id="finding-summary">Seleccioná una evaluación para explorar sus hallazgos.</p>
+      <form id="finding-filters" hidden><label>Buscar <input name="query" type="search" placeholder="Regla, archivo o descripción"></label> <label>Prioridad <select name="priority"></select></label> <label>Severidad <select name="severity"></select></label> <label>Motor <select name="engine"></select></label> <button type="button" name="prev">Anterior</button> <button type="button" name="next">Siguiente</button> <output aria-live="polite"></output></form>
       <div class="table-scroll"><table><thead><tr><th>Regla</th><th>Severidad técnica</th><th>Ubicación</th><th>Descripción</th></tr></thead><tbody id="findings-body"><tr><td colspan="4">Seleccioná una evaluación</td></tr></tbody></table></div></article>
     </section>
 
@@ -222,4 +223,4 @@
     <footer>OMEGA v2 · Build <span id="release-footer">verificando</span> · Fuente: Core local / GitOps · Evidencia técnica ≠ aceptación del riesgo</footer>
   </main>
 </div>
-<script src="/v2/client.js" defer></script></body></html>
+<script src="/v2/findings-filter.js" defer></script><script src="/v2/client.js" defer></script></body></html>

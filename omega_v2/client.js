@@ -350,6 +350,7 @@ el("new-evaluation").addEventListener("submit",async event=>{
 });
 async function evidence(eid,mode) {
   const target= mode==="findings" ? el("findings-body") : el("reports-body");
+  if(mode==="findings") el("finding-filters").hidden=true;
   if(!eid){
     if(mode==="findings")emptyRow(target,4,"Seleccioná una evaluación.");
     else target.textContent="Seleccioná una evaluación para consultar artefactos.";
@@ -392,6 +393,7 @@ async function evidence(eid,mode) {
       target.append(node("p","Documentos de trabajo: sin firma SAE. Para aprobarlos, creá un borrador versionado. El informe parcial no cierra hallazgos previos.","helper"));
       return;
     }
+    if(el("finding-evaluation").value!==eid)return;
     const sum=el("finding-summary");
     target.replaceChildren();
     const uncovered=Object.entries(normalized.coverage||{}).filter(([,v])=>v.estado!=="cubierta").map(([k,v])=>k+" ("+v.estado.replace("_"," ")+")");
@@ -401,7 +403,13 @@ async function evidence(eid,mode) {
       " · Prioridad de negocio: pendiente de contexto SAE. Motores sin evidencia: "+
       (normalized.not_evaluated.join(", ")||"ninguno")+".";
     if(!normalized.findings.length){emptyRow(target,4,"Sin hallazgos únicos en los artefactos disponibles. No prueba ausencia de riesgo.");return;}
-    for(const finding of normalized.findings.slice(0,300)){
+    const form=el("finding-filters");
+    form.hidden=false;
+    const records=normalized.findings.map(f=>({...f,text:[f.rule,f.path,f.message,f.remediation].filter(Boolean).join(" ")}));
+    bindFindingsFilter(form,records,page=>{
+      target.replaceChildren();
+      if(!page.length)emptyRow(target,4,"Sin coincidencias.");
+      for(const finding of page){
       const tr=node("tr");
       addField(tr,"td","["+(finding.capability||finding.engine)+"] "+finding.rule+" · "+finding.id.slice(0,8));
       addField(tr,"td",(finding.priority||"")+" · severidad "+finding.severity+
@@ -409,7 +417,8 @@ async function evidence(eid,mode) {
       addField(tr,"td",finding.path+(finding.line?":"+finding.line:""));
       addField(tr,"td",finding.message);
       target.append(tr);
-    }
+      }
+    });
   }catch(e){if(mode==="findings")emptyRow(target,4,"Error al recuperar evidencia: "+e.message);else target.textContent="Error: "+e.message;}
 }
 el("finding-evaluation").addEventListener("change",e=>evidence(e.target.value,"findings"));

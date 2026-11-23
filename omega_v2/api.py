@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
-                         f"default-src 'none'; style-src 'self' 'sha256-{reporting.REPORT_STYLE_HASH}'; script-src 'self'; "
+                         f"default-src 'none'; style-src 'self' 'sha256-{reporting.REPORT_STYLE_HASH}'; script-src 'self' 'sha256-{reporting.FILTER_HASH}'; "
                          "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(content)
@@ -144,8 +144,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/v2")
                 self.end_headers()
                 return
-            if path in ("/v2", "/v2/client.js", "/v2/style.css", "/v2/report.css"):
-                name = {"/v2": "index.html", "/v2/client.js": "client.js",
+            if path in ("/v2", "/v2/client.js", "/v2/findings-filter.js", "/v2/style.css", "/v2/report.css"):
+                name = {"/v2": "index.html", "/v2/client.js": "client.js", "/v2/findings-filter.js": "findings-filter.js",
                         "/v2/style.css": "style.css", "/v2/report.css": "report.css"}[path]
                 mime = "text/html; charset=utf-8" if name.endswith(".html") else (
                     "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8")

@@ -10,8 +10,10 @@ import json
 import re
 from datetime import datetime, timezone
 
-from . import catalog, data, engines
+from . import catalog, data, engines, source_map
 
+FILTER_SCRIPT = Path(__file__).with_name("findings-filter.js").read_text(encoding="utf-8")
+FILTER_HASH = base64.b64encode(hashlib.sha256(FILTER_SCRIPT.encode()).digest()).decode()
 REPORT_STYLE = Path(__file__).with_name("report.css").read_text(encoding="utf-8")
 REPORT_STYLE_HASH = base64.b64encode(hashlib.sha256(REPORT_STYLE.encode()).digest()).decode()
 
@@ -294,6 +296,11 @@ def report(eid: str, kind: str) -> dict | None:
         return None
     result = {"report_type": kind, "approval": "borrador_no_aprobado",
               "generated_at": datetime.now(timezone.utc).isoformat(), **base}
+    if kind == "tecnico":
+        try:
+            result["source_inventory"] = source_map.inventory(eid)
+        except (OSError, ValueError):
+            result["source_inventory"] = None
     if kind == "ejecutivo":
         result["summary"] = {
             "evaluaciones": 1, "hallazgos_observados": base["findings_count"],
@@ -365,11 +372,13 @@ def as_html(item: dict) -> bytes:
         parts.append("</ul>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<h2>Hallazgos por prioridad</h2>")
+        parts.append('<form id="report-filters"><label>Buscar <input name="query" type="search" placeholder="Regla, archivo o descripción"></label> <label>Prioridad <select name="priority"></select></label> <label>Severidad <select name="severity"></select></label> <label>Motor <select name="engine"></select></label> <button type="button" name="prev">Anterior</button> <button type="button" name="next">Siguiente</button> <output aria-live="polite"></output></form>')
         for priority in dict.fromkeys(f.get("priority","") for f in rows):
             group = [f for f in rows if f.get("priority","") == priority]
-            parts.append("<details><summary>"+esc(priority)+" · "+str(len(group))+" hallazgos</summary><ul>")
+            parts.append("<details class='finding-group'><summary>"+esc(priority)+" · "+str(len(group))+" hallazgos</summary><ul>")
             for f in group:
-                parts.append("<li><strong>"+esc(f.get("rule",""))+"</strong> · "+esc(f.get("severity",""))+
+                attrs=" ".join("data-"+key+"='"+esc(f.get(key,""))+"'" for key in ("priority","severity","engine"))
+                parts.append("<li "+attrs+"><strong>"+esc(f.get("rule",""))+"</strong> · "+esc(f.get("severity",""))+
                              " · "+esc(f.get("engine",""))+"<br>"+esc(f.get("path",""))+
                              (":"+esc(f["line"]) if f.get("line") else "")+"<p>"+esc(f.get("message",""))+"</p>")
                 if f.get("remediation"):
@@ -385,6 +394,30 @@ def as_html(item: dict) -> bytes:
                          esc(f.get("line") or "")+"</td><td>"+
                          esc(f.get("message",f.get("treatment","Validación pendiente")))+"</td></tr>")
         parts.append("</tbody></table>")
+    if "source_inventory" in item:
+        inventory = item["source_inventory"]
+        parts.append("<h2>Partes del repositorio y endpoints</h2>")
+        if inventory is None:
+            parts.append("<p>Fuente de esta evaluación no disponible.</p>")
+        else:
+            parts.append("<p>Clasificación inferida de manifiestos y rutas del código. El despliegue efectivo requiere validación.</p><ul>")
+            for part in inventory["parts"]:
+                scope = "Producción inferida" if part["produccion"] else "Desarrollo y pruebas inferidos"
+                parts.append("<li>"+esc(part["nombre"])+" · "+esc(part["carpeta"] or "/")+" · "+scope+"</li>")
+            parts.append("</ul>")
+            endpoints = inventory["endpoints"]
+            parts.append("<h3>Contrato OpenAPI y rutas detectadas</h3>")
+            if endpoints:
+                parts.append("<table><thead><tr><th>Método</th><th>Ruta</th><th>Origen</th><th>Ubicación</th></tr></thead><tbody>")
+                for ep in endpoints:
+                    location = ep["archivo"] + (":"+str(ep["linea"]) if ep["linea"] else "")
+                    parts.append("<tr>"+"".join("<td>"+esc(val)+"</td>" for val in
+                                 (ep["metodo"],ep["ruta"],ep["origen"],location))+"</tr>")
+                parts.append("</tbody></table>")
+            else:
+                parts.append("<p>Sin rutas reconocidas por los patrones analizados.</p>")
+            if inventory["skipped"]:
+                parts.append("<p>Lectura parcial: "+esc(inventory["skipped"])+" archivos omitidos o incompletos.</p>")
     if item.get("tools"):
         parts.append("<h2>Herramientas y versiones</h2><table><thead><tr><th>Motor</th><th>Capacidades</th>"
                      "<th>Imagen (digest)</th><th>Estado</th><th>Bases</th></tr></thead><tbody>")
@@ -404,6 +437,8 @@ def as_html(item: dict) -> bytes:
         parts.append("</tbody></table>")
     else:
         parts.append("<p>Documento de trabajo. No equivale a un informe aprobado o publicado por SAE.</p>")
+    if rows and item["report_type"] == "tecnico":
+        parts.append("<script>"+FILTER_SCRIPT+"</script>")
     parts.append("</body></html>")
     return "".join(parts).encode("utf-8")
 
