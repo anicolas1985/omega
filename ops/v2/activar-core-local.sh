@@ -50,6 +50,16 @@ HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:18081/v2)"
   echo "ERROR: el puerto 18081 responde, pero no entrega la UX integrada" >&2
   exit 2
 }
-python3 -c 'import json,urllib.request; d=json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:18081/api/dashboard", timeout=10)); assert d["engine_count"] == 3 and "total" in d'
+# La cantidad de motores sale del Core (lock de imágenes), no de un número fijo en el script.
+python3 - <<'PY'
+import json, urllib.request
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def get(path):
+    return json.load(opener.open("http://127.0.0.1:18081" + path, timeout=10))
+version, dash = get("/api/version"), get("/api/dashboard")
+assert "total" in dash, "dashboard sin total"
+assert dash["engine_count"] == len(version["engines"]) >= 2, (dash["engine_count"], version["engines"])
+print("Motores habilitados:", ", ".join(version["engines"]))
+PY
 echo "UX integrada verificada vía HTTP del host: Panel de Seguridad, Security Workspace y API de métricas."
 echo "OMEGA v2 Core disponible en http://127.0.0.1:18081/v2, no público."

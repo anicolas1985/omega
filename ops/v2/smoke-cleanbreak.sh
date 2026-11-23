@@ -24,17 +24,20 @@ EID="$(curl --noproxy '*' -fsS -X POST "$BASE/api/evaluations" \
   -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
   -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 echo "Smoke OMEGA v2: evaluación $EID"
-EXPECTED="$(curl --noproxy '*' -fsS "$BASE/api/dashboard" | python3 -c 'import json,sys;print(json.load(sys.stdin)["engine_count"])')"
+ENGINES="$(curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)["engines"]))')"
+EXPECTED="$(wc -w <<< "$ENGINES" | tr -d ' ')"
+[[ "$EXPECTED" -ge 2 ]] || { echo "El Core no publica motores habilitados" >&2; exit 2; }
+echo "Motores esperados ($EXPECTED): $ENGINES"
 PASSED=no
 for _ in $(seq 1 180); do
   DETAIL="$(curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID")"
   RESULT="$(printf '%s' "$DETAIL" | python3 -c 'import json,sys;v=json.load(sys.stdin);print(v["state"]+"|"+str(len(v["artifacts"])))')"
   echo "Estado: $RESULT"
   if [[ "$RESULT" == "succeeded|$EXPECTED" ]]; then
-    for engine in cdxgen semgrep $(if [[ "$EXPECTED" == 3 ]]; then echo trivy; fi); do
+    for engine in $ENGINES; do
       curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
     done
-    echo "OMEGA v2: E2E aprobado, $EXPECTED artefactos recuperados"
+    echo "OMEGA v2: E2E aprobado, $EXPECTED artefactos recuperados ($ENGINES)"
     PASSED=yes
     break
   fi
