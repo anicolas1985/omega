@@ -41,8 +41,21 @@ def inspect(payload, mime):
             with archive.open(path) as stream:
                 headers[path] = stream.read(deteccion.BYTES_CABECERA).decode("utf-8", "replace")
     result = deteccion.detectar(paths, headers)
-    return {"input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
-            "scans": scan_choices(result, paths)}
+    scans = scan_choices(result, paths)
+    available = {scan["motor"]:scan["reason"] for scan in scans}
+    if "semgrep" in engines.enabled_names():
+        available["data-rules"] = "Ocho reglas genéricas de v1.5.6"
+    checks = []
+    for key, (label,motor) in engines.CHECKS.items():
+        source = "data-rules" if key == "data-rules" else motor
+        if source not in available:
+            continue
+        reason = {"cbom":"cdxgen con inventario criptográfico habilitado",
+                  "secrets":"Detección de secretos en archivos del repositorio",
+                  "iac":"Configuraciones reconocidas por Trivy"}.get(key,available[source])
+        checks.append({"id":key,"label":label,"motor":motor,"reason":reason})
+    return {"checks":checks, "input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
+            "scans": scans}
 
 def scan_choices(profile, paths):
     names = {PurePosixPath(p).name.lower() for p in paths}

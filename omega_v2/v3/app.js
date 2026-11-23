@@ -59,6 +59,8 @@ async function loadCatalog(){
 }
 async function overview(){
   const scope=el("view-scope").value;
+  el("latest-scan").hidden=Boolean(scope);
+  if(!scope)latestScan().catch(err=>{el("latest-scan").textContent="No se pudo cargar el último análisis: "+err.message;});
   el("run-picker").hidden=scope!=="evaluation";
   el("dash-panels").hidden=scope==="evaluation";
   el("findings-scope").textContent=el("view-scope").selectedOptions[0]?.text||"";
@@ -117,6 +119,19 @@ async function refresh(){
   if([...el("reference").options].some(o=>o.value===selected))el("reference").value=selected;
   await overview();
 }
+let latestRequest=0;
+async function latestScan(){
+  const seq=++latestRequest,box=el("latest-scan"),run=runs.find(r=>["succeeded","partial"].includes(r.state));
+  box.replaceChildren(node("h2","Último análisis finalizado"));
+  if(!run){box.append(node("p",runs.length?"Última ejecución: "+label(runs[0])+" · "+(states[runs[0].state]||runs[0].state):"Todavía no se registraron evaluaciones."),link("Ver evaluaciones","#historial"));return;}
+  const d=await api("/api/evaluations/"+run.id+"/normalized");
+  if(seq!==latestRequest)return;
+  const header=node("div","");header.className="card-head";
+  header.append(node("h2","Último análisis finalizado"),link("Abrir informe técnico →",report(run.id)));
+  box.replaceChildren(header,node("strong",label(run)),node("p",[states[run.state],d.engines.length+" motores con evidencia",d.findings_count+" hallazgos"].join(" · ")));
+  const top=d.findings[0];if(top)box.append(node("p","Primero a atender: "+top.priority+" · "+top.rule+" · "+top.path));
+  if(!run.repository_id)box.append(node("small","Escaneo único sin asociación al catálogo. La cobertura productiva se calcula por separado."));
+}
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
 let canScan=false,canConfigure=false,settingsReady=false,verifyTls=true;
@@ -129,7 +144,7 @@ function setProviders(allowed){
 }
 async function loadSettings(){
   settingsReady=false;el("settings-result").textContent="";
-  for(const control of el("ajustes").querySelectorAll("input,select,button"))control.disabled=true;
+  for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=true;
   const [intel,dojo,version,git]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers")]);
   el("intel-enabled").checked=intel.enabled;
   el("dojo-url").value=dojo.url||"";el("dojo-type").value=dojo.product_type;el("dojo-mode").value=dojo.mode;
@@ -137,17 +152,17 @@ async function loadSettings(){
   verifyTls=Boolean(dojo.verify_tls);
   el("service-status").textContent="Motores habilitados: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
   setProviders(git.providers);settingsReady=true;
-  for(const control of el("ajustes").querySelectorAll("input,select,button"))control.disabled=false;
+  for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["resumen","catalogo","historial","hallazgos","informes","arquitectura","controles","aprobaciones","publicaciones","live",...(canScan?["nuevo"]:[]),...(canConfigure?["ajustes"]:[])];
-  const requested=location.hash.slice(1);
+  const valid=["resumen","historial","hallazgos","informes","arquitectura","controles","aprobaciones","publicaciones","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const requested=location.hash==="#catalogo"?"ajustes":location.hash.slice(1);
   const view=valid.includes(requested)?requested:"resumen";
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+view?"page":"false");
   if(catalogData)loadArea(view).catch(error);
-  if(view==="ajustes")loadSettings().catch(error);
+  if(view==="ajustes" && canConfigure)loadSettings().catch(error);
 }
 window.addEventListener("hashchange",showView);
 function settingsForm(id,save){
@@ -167,13 +182,15 @@ settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-u
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  el("scan-nav").hidden=!canScan;el("settings-nav").hidden=!canConfigure;
+  el("scan-nav").hidden=!canScan;el("settings-nav").hidden=false;
   el("identity").textContent=user.display_name||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("admin-head").hidden=!canConfigure;el("new-cta").hidden=!canScan;
   showView();
   setProviders((await api("/api/v3/git-providers")).providers);
+  for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   el("catalog-edit").hidden=!user.permissions.includes("catalogo");
   await loadCatalog();
   await refresh();showView();
+  if(location.hash==="#live" && sessionStorage.getItem("omega-live"))monitor(sessionStorage.getItem("omega-live"),false);
 }
 
 el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();await start(user);}catch(err){error(err);}};
@@ -201,26 +218,59 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
     el("profile").textContent=[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].join(" · ");
-    el("motors").replaceChildren();for(const scan of d.scans){
+    el("motors").replaceChildren();for(const scan of d.checks){
       const field=node("label",scan.label),box=document.createElement("input");
-      box.type="checkbox";box.value=scan.motor;box.checked=true;
+      box.type="checkbox";box.value=scan.id;box.checked=true;
       field.prepend(box);field.append(node("small",scan.reason));el("motors").append(field);
     }
-    el("run").disabled=!d.scans.length;
+    el("run").disabled=!d.checks.length;
     el("plan").hidden=false;
   }catch(err){error(err);}finally{button.disabled=false;}
 };
 el("run").onclick=async()=>{el("run").disabled=true;try{
-  const motors=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!motors.length)throw Error("Elegí al menos un análisis.");
-  const ev=await post("/api/evaluations",{input_id:input,priority:"normal",motors,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null});
+  const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");
+  const ev=await post("/api/evaluations",{input_id:input,priority:"normal",checks,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null});
   el("plan").hidden=true;monitor(ev.id,true);
 }catch(err){error(err);}finally{el("run").disabled=false;}};
+const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
+const motorNames={cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
+function drawWorkflow(e){
+  const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
+  const active=tasks.filter(t=>t.state==="running");
+  out.replaceChildren(node("h3",states[e.state]||e.state),node("p",active.length?active.length+" carril(es) en ejecución":"Evaluación "+e.id));
+  const graph=node("div","");graph.className="workflow";
+  const independent=node("div",""),dependent=node("div","");
+  independent.className=dependent.className="workflow-column";
+  independent.append(node("h3","Carriles independientes"));
+  dependent.append(node("h3","Después de sus dependencias"));
+  graph.append(independent);
+  if(motors.some(m=>e.dependencies[m]?.length))graph.append(dependent);
+  for(const motor of motors){
+    const lane=node("article","");lane.className="workflow-lane";
+    const deps=e.dependencies[motor]||[];
+    lane.append(node("h3",motorNames[motor]||motor),node("small",deps.length?"Depende de "+deps.map(d=>motorNames[d]||d).join(", "):"Carril independiente"));
+    const track=node("ol","");track.className="workflow-track";
+    const failed=tasks.some(t=>t.motor===motor && ["failed","timed_out","blocked","cancelled","interrupted"].includes(t.state));
+    for(const [key,label] of phases){
+      const t=tasks.find(t=>t.motor===motor&&t.stage===key);
+      const state=t?.state||((failed||!["queued","running","cancelling"].includes(e.state))?"omitted":"pending");
+      const step=node("li","");step.className="step "+state;
+      const icon={succeeded:"✓",running:"●",failed:"×",blocked:"!",timed_out:"!",omitted:"–"}[state]||"○";
+      step.append(node("b",icon+" "+label),node("small",states[state]||({pending:"En espera",omitted:"Sin ejecutar",interrupted:"Interrumpida",cleanup_failed:"Limpieza fallida"}[state])||state));
+      if(t?.duration_s!=null)step.append(node("small",t.duration_s+" s"));
+      if(t?.heartbeat && state==="running")step.append(node("small","Señal "+new Date(t.heartbeat).toLocaleTimeString("es-AR")));
+      if(t?.detail){const details=node("details","");details.append(node("summary","Detalle"),node("small",t.detail));step.append(details);}
+      track.append(step);
+    }
+    lane.append(track);(deps.length?dependent:independent).append(lane);
+  }
+  out.append(graph);
+}
 let watching=0;
 function monitor(id,openReport){
-  clearTimeout(timer);const watch=++watching;location.hash="live";showView();
+  clearTimeout(timer);sessionStorage.setItem("omega-live",id);const watch=++watching;location.hash="live";showView();
   async function poll(){try{const e=await api("/api/evaluations/"+id);if(watch!==watching)return;
-    el("progress").replaceChildren(node("strong",states[e.state]||e.state));
-    for(const t of e.tasks||[])el("progress").append(node("p",[t.motor,t.stage,states[t.state]||t.state,t.duration_s!=null?t.duration_s+" s":"",t.heartbeat?"Última señal "+new Date(t.heartbeat).toLocaleTimeString("es-AR"):""].filter(Boolean).join(" · ")));
+    drawWorkflow(e);
     if(!["running","queued","cancelling"].includes(e.state)){if(["succeeded","partial"].includes(e.state)&&openReport){location.assign(report(id));return;}await refresh();return;}
   }catch(err){error(err);if(!el("login").hidden)return;}if(watch===watching)timer=setTimeout(poll,3000);}
   poll();

@@ -473,7 +473,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(400, "Identificador de repositorio inválido")
                 eid = data.create(str(obj.get("input_id", "")), str(obj.get("priority", "")),
                                   repository_id=repository_id, source_name=obj.get("source_name", ""),
-                                  branch=obj.get("branch", ""), motors=obj.get("motors"))
+                                  branch=obj.get("branch", ""), motors=obj.get("motors"), checks=obj.get("checks"))
                 auth.audit(user["username"], "evaluacion.alta", eid,
                            "fuente=" + str(obj.get("input_id", "")) + " prioridad=" + str(obj.get("priority", "")))
                 return self.json(201, {"id": eid, "state": "queued"})

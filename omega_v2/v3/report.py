@@ -25,7 +25,7 @@ def rows(headers, values):
     return tabla(headers, [fila(*(e(str(cell)) for cell in row)) for row in values], "Sin evidencia disponible.")
 
 def finding(f):
-    kind = {"Secretos": "secreto", "SCA": "sca", "IaC": "iac"}.get(f["capability"], "sast")
+    kind = {"Datos sensibles":"datos", "Secretos": "secreto", "SCA": "sca", "IaC": "iac"}.get(f["capability"], "sast")
     return Hallazgo(kind, f["rule"], tapar_titulo(f["message"], kind, f["rule"]),
                     {"informativa":"info"}.get(f["severity"], f["severity"]), (f["engine"],),
                     f["path"], f.get("line") or 0, f.get("package",""), f.get("installed",""),

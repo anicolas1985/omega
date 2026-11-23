@@ -51,7 +51,7 @@ as_user smoke.analista "$BASE/api/session" | python3 -c 'import json,sys; assert
 as_user smoke.analista "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
 curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
 POD_RV="$(k -n omega-exec get pods -o jsonpath='{.metadata.resourceVersion}')"
-EID="$(post_as smoke.analista /api/evaluations '{"input_id":"demo","priority":"normal"}' \
+EID="$(post_as smoke.analista /api/evaluations '{"input_id":"demo","priority":"normal","checks":["sbom","cbom","sca","sast","data-rules","secrets","iac"]}' \
   | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 echo "Smoke OMEGA v2: evaluación $EID"
 python3 "$(dirname "$0")/check-ephemeral-pods.py" "$EID" "$POD_RV" &

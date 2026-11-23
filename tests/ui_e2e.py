@@ -218,6 +218,7 @@ def run(base, eid, datadir):
         page.goto(base + "/v3")
         expect(page.locator("#metrics")).to_contain_text("Hallazgos")
         expect(page.get_by_role("heading", name="Panel de Seguridad")).to_be_visible()
+        expect(page.locator("#latest-scan")).to_contain_text("Abrir informe técnico")
         expect(page.locator("#trend-chart")).to_be_visible()
         expect(page.locator("#coverage-percent")).to_be_visible()
         page.locator("#period").select_option("7")
@@ -240,7 +241,7 @@ def run(base, eid, datadir):
         page.locator("#allow-gitlab").check()
         page.get_by_role("button",name="Guardar proveedores").click()
         expect(page.locator("#settings-result")).to_have_text("Cambios guardados.")
-        page.get_by_role("link",name="Productos y colecciones").click()
+        page.get_by_role("link",name="Ajustes",exact=True).click()
         page.locator("#catalog-edit summary").click()
         page.locator("#branch-repo").select_option(repo_value)
         page.locator("#production").fill("release/pagos")
@@ -273,10 +274,13 @@ def run(base, eid, datadir):
         page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
 
         expect(page.locator("#profile")).to_contain_text("python")
+        expect(page.locator("#motors input")).to_have_count(7)
         for box in page.locator("#motors input").all():
-            box.set_checked(box.get_attribute("value") == "semgrep")
+            box.set_checked(box.get_attribute("value") == "sast")
         page.get_by_role("button", name="Iniciar escaneo").click()
         expect(page.locator("#progress")).to_contain_text("En cola")
+        expect(page.locator(".workflow-lane")).to_have_count(1)
+        expect(page.locator(".workflow-track .step")).to_have_count(4)
         with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
             assert con.execute("SELECT motors FROM run_selection ORDER BY rowid DESC LIMIT 1").fetchone()[0] == '["semgrep"]'
         shot(page, "06-v3-ejecucion")

@@ -602,7 +602,7 @@ def fragmentos(raiz: Path, hallazgos: list) -> dict[str, dict]:
     # de código podrían exhibirlos. Se tapan TODAS las líneas que contienen PII.
     lineas_pii: dict[str, set[int]] = defaultdict(set)
     for h in hallazgos:
-        if h.regla.startswith("PRESIDIO_") and h.archivo and h.linea > 0:
+        if (h.regla.startswith("PRESIDIO_") or h.tipo == "datos") and h.archivo and h.linea > 0:
             lineas_pii[h.archivo].add(h.linea)
     # Los valores encontrados como secretos se tapan también donde aparezcan en otras líneas u otros archivos.
     valores: set[str] = set()

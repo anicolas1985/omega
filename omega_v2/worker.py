@@ -42,7 +42,7 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 current_stage = stage
                 data.start_task(eid, motor, stage)
                 name = "omega-" + eid[3:] + "-" + motor + "-" + stage
-                job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE)
+                job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE, evaluation.get("checks"))
                 kube.create(API, job)
                 created.append(name)
                 data.heartbeat(eid, motor, stage, name)
@@ -152,7 +152,7 @@ def evaluate(evaluation: dict) -> None:
                 data.set_state(eid, "cancelled", "Cancelación confirmada tras retirar Jobs")
         else:
             succeeded = sum(1 for status in results.values() if status == "succeeded")
-            state = "succeeded" if succeeded == len(MOTOR_IMAGES) else (
+            state = "succeeded" if results and succeeded == len(evaluation.get("motors", MOTOR_IMAGES)) else (
                 "partial" if succeeded else "failed")
             note = ", ".join(m + ": " + results[m] for m in results)
             data.set_state(eid, state, note)

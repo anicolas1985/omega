@@ -69,7 +69,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     if fid in seen:
                         continue
                     seen.add(fid)
-                    findings.append({"id": fid, "engine": motor, "capability": "SAST", "rule": rule,
+                    findings.append({"id": fid, "engine": motor, "capability": "Datos sensibles" if "banco." in rule else "SAST", "rule": rule,
                                      "remediation": rules_help.get(rule, ""),
                                      "severity": SEVERITIES.get(level, "indeterminada"),
                                      "priority": "pendiente_contexto",
@@ -151,7 +151,9 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     missing = sorted(set(data.enabled_motors()) - validated)
     coverage = {}
     for capability, motors in engines.coverage_plan().items():
-        with_evidence = [m for m in motors if m in validated]
+        if capability == "Datos sensibles" and "data-rules" in (evaluation.get("checks") or []):
+            motors = ["semgrep"]
+        with_evidence = [m for m in motors if m in validated and capability in engines.capabilities_for(m,evaluation.get("checks"))]
         coverage[capability] = {
             "motores": motors,
             "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
@@ -202,7 +204,7 @@ def tool_versions(evaluation: dict) -> list[dict]:
     for task in evaluation.get("tasks", []):
         if task["stage"] == "scan":
             states[task["motor"]] = task["state"]
-    return [{"motor": m, "label": engines.CONTRACTS[m]["label"], "capabilities": engines.CONTRACTS[m]["capabilities"],
+    return [{"motor": m, "label": engines.CONTRACTS[m]["label"], "capabilities": engines.capabilities_for(m,evaluation.get("checks")),
              "image": images.get(m, "no habilitado"), "estado": states.get(m, "sin ejecución registrada"),
              "bases": (lock.get("created") or "") if m in ("trivy", "trivy-fs") else ""}
             for m in engines.CONTRACTS]

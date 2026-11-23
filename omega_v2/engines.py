@@ -108,3 +108,41 @@ def release_manifest() -> dict:
 
 if __name__ == "__main__":
     print(json.dumps(release_manifest(), indent=2, ensure_ascii=False))
+
+# Identificadores funcionales estables; el worker solo acepta recetas locales.
+CHECKS = {
+    "sbom": ("Inventario de dependencias (SBOM)", "cdxgen"),
+    "cbom": ("Inventario criptográfico (CBOM)", "cdxgen"),
+    "sca": ("Vulnerabilidades en dependencias (SCA)", "trivy"),
+    "sast": ("Análisis de código (SAST)", "semgrep"),
+    "data-rules": ("Datos sensibles y prácticas de seguridad · reglas v1.5.6", "semgrep"),
+    "secrets": ("Secretos expuestos", "trivy-fs"),
+    "iac": ("Configuraciones inseguras (IaC)", "trivy-fs"),
+}
+
+def scan_command(motor, checks=None):
+    command = list(CONTRACTS[motor]["command"])
+    if checks is not None:
+        if motor == "cdxgen" and "cbom" in checks:
+            command.insert(1, "--include-crypto")
+        if motor == "semgrep" and "data-rules" in checks:
+            if "sast" in checks:
+                command[2:2] = ["--config", "/salida/reglas_datos.yaml"]
+            else:
+                command[command.index("--config")+1] = "/salida/reglas_datos.yaml"
+        if motor == "trivy-fs":
+            selected = [scanner for check, scanner in (("secrets","secret"),("iac","misconfig")) if check in checks]
+            if not selected:
+                raise ValueError("Trivy FS requiere secretos o IaC")
+            command[command.index("--scanners")+1] = ",".join(selected)
+    return command
+
+def capabilities_for(motor, checks):
+    caps = list(CONTRACTS[motor]["capabilities"])
+    if checks is None:
+        return caps
+    if motor == "semgrep":
+        return [cap for check, cap in (("sast","SAST"),("data-rules","Datos sensibles")) if check in checks]
+    if motor == "trivy-fs":
+        return [cap for check,cap in (("secrets","Secretos"),("iac","IaC")) if check in checks]
+    return caps + (["CBOM"] if motor == "cdxgen" and "cbom" in checks else [])

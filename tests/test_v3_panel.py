@@ -32,3 +32,18 @@ class Panel(unittest.TestCase):
             self.assertEqual(d["series"][-1]["counts"],{})
             self.assertEqual(d["series"][0]["lanes"],0)
             self.assertEqual(d["series"][-1]["lanes"],1)
+
+    def test_seleccion_por_capacidad_se_conserva_hasta_el_worker(self):
+        from omega_v2.engines import scan_command
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
+            data.initialize()
+            eid = data.create("demo","normal",checks=["cbom","sca","data-rules","iac"])
+            plan = data.get(eid)
+            self.assertEqual(plan["dependencies"]["trivy"],["cdxgen"])
+            claimed = data.claim()
+            self.assertEqual(set(claimed["checks"]),set(plan["checks"]))
+            self.assertIn("--include-crypto",scan_command("cdxgen",claimed["checks"]))
+            self.assertIn("misconfig",scan_command("trivy-fs",claimed["checks"]))
+            self.assertNotIn("secret,misconfig",scan_command("trivy-fs",claimed["checks"]))
+            self.assertNotIn("/reglas/omega.yml",scan_command("semgrep",claimed["checks"]))
+            self.assertIn("/salida/reglas_datos.yaml",scan_command("semgrep",claimed["checks"]))

@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(os.getenv("OMEGA_V2_DATA", "/datos"))
 FIXTURE = Path("/opt/omega-v2/fixture")
-from .engines import CONTRACTS, coverage_plan
+from .engines import CHECKS, CONTRACTS, coverage_plan
 MOTORS = {name: contract["output"] for name, contract in CONTRACTS.items()}
 
 
@@ -64,6 +64,7 @@ def initialize() -> None:
           name TEXT NOT NULL, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS evaluation_context(
           evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS run_checks(evaluation_id TEXT PRIMARY KEY, checks TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_selection(evaluation_id TEXT PRIMARY KEY, motors TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_labels(
           evaluation_id TEXT PRIMARY KEY, source_name TEXT NOT NULL, branch TEXT NOT NULL);
@@ -131,7 +132,12 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     return input_id
 
 
-def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None) -> str:
+def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None) -> str:
+    if checks is not None:
+        if motors is not None or not isinstance(checks,list) or not checks or any(not isinstance(c,str) or c not in CHECKS for c in checks):
+            raise ValueError("Selección de capacidades inválida")
+        checks = sorted(set(checks))
+        motors = [CHECKS[c][1] for c in checks]
     if motors is not None:
         available = enabled_motors()
         if not isinstance(motors, list) or not motors or any(not isinstance(m, str) or m not in available for m in motors):
@@ -166,6 +172,8 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         con.execute("INSERT INTO evaluations VALUES(?,?,?,?,?,?,?,?)",
                     (eid, input_id, priority, "queued", secrets.token_urlsafe(32),
                      "", now(), now()))
+        if checks is not None:
+            con.execute("INSERT INTO run_checks VALUES(?,?)", (eid,json.dumps(checks)))
         if motors is not None:
             con.execute("INSERT INTO run_selection VALUES(?,?)", (eid, json.dumps(motors)))
         con.execute("INSERT INTO run_labels VALUES(?,?,?)", (eid, source_name.strip(), branch.strip()))
@@ -192,6 +200,11 @@ def get(eid: str) -> dict | None:
         tasks = con.execute("SELECT motor,stage,state,started,finished,detail,exit_code,heartbeat,job "
                             "FROM engine_tasks WHERE evaluation_id=? "
                             "ORDER BY motor,started", (eid,)).fetchall()
+        selected = con.execute("SELECT motors FROM run_selection WHERE evaluation_id=?", (eid,)).fetchone()
+        result["motors"] = json.loads(selected[0]) if selected else enabled_motors()
+        row = con.execute("SELECT checks FROM run_checks WHERE evaluation_id=?", (eid,)).fetchone()
+        result["checks"] = json.loads(row[0]) if row else None
+        result["dependencies"] = {m: CONTRACTS[m]["depends"] for m in result["motors"]}
         result["tasks"] = []
         for task in tasks:
             item = dict(task)
@@ -232,6 +245,9 @@ def claim() -> dict | None:
         selection = con.execute("SELECT motors FROM run_selection WHERE evaluation_id=?", (r["id"],)).fetchone()
         if selection:
             evaluation["motors"] = json.loads(selection["motors"])
+        row = con.execute("SELECT checks FROM run_checks WHERE evaluation_id=?", (r["id"],)).fetchone()
+        if row:
+            evaluation["checks"] = json.loads(row[0])
         return evaluation
     except Exception:
         con.rollback()

@@ -1,6 +1,7 @@
 """Última evidencia válida por repositorio y motor sobre su rama productiva declarada."""
+import json
 from datetime import datetime, timedelta, timezone
-from .. import catalog, data, reporting
+from .. import engines, catalog, data, reporting
 
 def overview(scope, days=30):
     if days not in (7, 30, 90):
@@ -26,10 +27,12 @@ def overview(scope, days=30):
         repositories[repo["id"]] = {"id": repo["id"], "name": repo["name"], "product": product["name"],
             "component": component["name"], "component_id": component["id"], "branch": branches.get(repo["id"], ""), "evidence": {}}
     findings = []
+    latest_lanes = set()
     with data.connect() as con:
-        rows = con.execute("""SELECT e.id,e.created,e.repository_id,a.motor,a.created AS collected FROM evaluation_display e
+        rows = con.execute("""SELECT e.id,e.created,e.repository_id,a.motor,c.checks,a.created AS collected FROM evaluation_display e
             JOIN production_branches b ON b.repo_id=e.repository_id AND b.branch=e.branch AND b.branch!=''
             JOIN artifacts a ON a.evaluation_id=e.id
+            LEFT JOIN run_checks c ON c.evaluation_id=e.id
             WHERE e.state IN ('partial','succeeded') ORDER BY a.created DESC,e.id DESC,a.motor""")
         current = doc = None
         for row in rows:
@@ -37,31 +40,30 @@ def overview(scope, days=30):
             motor = row["motor"]
             if not repo:
                 continue
-            lane = (row["repository_id"],motor)
+            checks = json.loads(row["checks"]) if row["checks"] else None
             collected = datetime.fromisoformat(row["collected"])
-            eligible = [i for i, date in enumerate(dates) if collected <= date and lane not in snapshots[i]]
-            latest = motor not in repo["evidence"]
-            if not latest and not eligible:
-                continue
-            if current != row["id"]:
-                current = row["id"]
-                doc = reporting.analyze(current, enrich=False)
-            if not doc or motor not in doc["engines"]:
-                continue
-            motor_findings = [f for f in doc["findings"] if f["engine"] == motor]
-            for i in eligible:
-                snapshots[i].add(lane)
-                point = series[i]
-                point["lanes"] += 1
-                for f in motor_findings:
-                    sev = f["severity"]
-                    point["counts"][sev] = point["counts"].get(sev,0) + 1
-            if not latest:
-                continue
-            repo["evidence"][motor] = {"date": row["created"], "run": current}
-            for finding in doc["findings"]:
-                if finding["engine"] == motor:
-                    findings.append({**finding,"repo":repo["id"],"run":current,"date":row["created"]})
+            for capability in engines.capabilities_for(motor, checks):
+                lane = (repo["id"],motor,capability)
+                eligible = [i for i,date in enumerate(dates) if collected <= date and lane not in snapshots[i]]
+                if lane in latest_lanes and not eligible:
+                    continue
+                if current != row["id"]:
+                    current = row["id"]
+                    doc = reporting.analyze(current, enrich=False)
+                if not doc or motor not in doc["engines"]:
+                    continue
+                subset = [f for f in doc["findings"] if f["engine"] == motor and f["capability"] == capability]
+                for i in eligible:
+                    snapshots[i].add(lane)
+                    point = series[i]
+                    point["lanes"] += 1
+                    for f in subset:
+                        sev = f["severity"]
+                        point["counts"][sev] = point["counts"].get(sev,0) + 1
+                if lane not in latest_lanes:
+                    latest_lanes.add(lane)
+                    repo["evidence"].setdefault(motor, {"date":row["created"], "run":current})
+                    findings.extend({**f,"repo":repo["id"],"run":current,"date":row["created"]} for f in subset)
     reporting.prioritize(findings)
     findings.sort(key=lambda f:(f["priority"], reporting.SEV_ORDER.get(f["severity"],9), f["rule"], f["path"]))
     components = {r["component_id"] for r in repositories.values()} if group else {

@@ -33,6 +33,8 @@ def prepare(eid: str, motor: str) -> None:
     repo = WORK / "repo"
     repo.mkdir(parents=True, exist_ok=False)
     (WORK / "out").mkdir(parents=True, exist_ok=False)
+    if motor == "semgrep":
+        (WORK / "out" / "reglas_datos.yaml").write_bytes(Path(__file__).with_name("reglas_datos.yaml").read_bytes())
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for member in z.infolist():
             path = repo / member.filename.replace("\\", "/")

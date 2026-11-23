@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .engines import CONTRACTS
+from .engines import CONTRACTS, scan_command
 
 NS = "omega-exec"
 API = "/apis/batch/v1/namespaces/" + NS + "/jobs"
@@ -166,12 +166,12 @@ def secret_spec(eid: str, token: str) -> dict:
             "data": {"token": base64.b64encode(token.encode()).decode()}}
 
 
-def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -> dict:
+def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, checks=None) -> dict:
     if motor not in CONTRACTS or stage not in ("prepare", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
     name = "omega-" + eid[3:] + "-" + motor + "-" + stage
     if stage == "scan":
-        cmd = list(CONTRACTS[motor]["command"])
+        cmd = scan_command(motor, checks)
         labels = tags(eid, "scanner")
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/salida", "subPath": "out"},
