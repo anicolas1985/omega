@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:7401c65d3ff85c32286244213f037c8adb0ae39aa7803f7871d657cf7708b6bb
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:dfd75b6ed50b3b68ce0dfceeceb272d3b5a962279a88c79c277fe917b17ca9bc
           command: ["python3","-m","omega_v2.api"]
           ports:
             - name: http
@@ -105,13 +105,13 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:7401c65d3ff85c32286244213f037c8adb0ae39aa7803f7871d657cf7708b6bb
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:dfd75b6ed50b3b68ce0dfceeceb272d3b5a962279a88c79c277fe917b17ca9bc
           command: ["python3","-m","omega_v2.worker"]
           env:
             - name: OMEGA_V2_DATA
               value: /datos
             - name: OMEGA_V2_IMAGE
-              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:7401c65d3ff85c32286244213f037c8adb0ae39aa7803f7871d657cf7708b6bb
+              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:dfd75b6ed50b3b68ce0dfceeceb272d3b5a962279a88c79c277fe917b17ca9bc
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: "1", memory: 512Mi}
