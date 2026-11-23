@@ -10,19 +10,48 @@ k -n omega-system rollout status deployment/omega-v2-worker --timeout=120s
 LOCAL_PORT=18182
 k -n omega-system port-forward --address 127.0.0.1 svc/omega-v2-core "$LOCAL_PORT:8080" > /tmp/omega-v2-smoke-forward.log 2>&1 &
 PFPID=$!
-trap 'kill "$PFPID" 2>/dev/null || true' EXIT
 for _ in $(seq 1 20); do
   if curl --noproxy '*' -fsS "http://127.0.0.1:$LOCAL_PORT/salud" >/dev/null 2>&1; then break; fi
   sleep 2
 done
 BASE="http://127.0.0.1:$LOCAL_PORT"
+WORK="$(mktemp -d)"
+trap 'kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+
+# Usuarios descartables del smoke: contraseña aleatoria por stdin, desactivados al terminar.
+ensure_user() {
+  python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$WORK/$1.pw"
+  k -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega_v2.auth asegurar "$1" "$2" < "$WORK/$1.pw" >/dev/null
+  python3 - "$1" "$WORK/$1.pw" > "$WORK/$1.login" <<'PY'
+import json, sys
+print(json.dumps({"username": sys.argv[1], "password": open(sys.argv[2]).read().strip()}))
+PY
+  curl --noproxy '*' -fsS -c "$WORK/$1.jar" -X POST "$BASE/api/session" \
+    -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$WORK/$1.login" >/dev/null
+  rm -f "$WORK/$1.login"
+}
+disable_smoke_users() {
+  for u in smoke.analista smoke.revisor; do
+    k -n omega-system exec deploy/omega-v2-core -- python3 -m omega_v2.auth desactivar "$u" >/dev/null 2>&1 || true
+  done
+}
+trap 'disable_smoke_users; kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+as_user() { local who="$1"; shift; curl --noproxy '*' -fsS -b "$WORK/$who.jar" "$@"; }
+post_as() { local who="$1" path="$2" body="${3:-}"; [[ -n "$body" ]] || body='{}'; as_user "$who" -X POST "$BASE$path" \
+  -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d "$body"; }
+
 curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'catalog-form'
 curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'architecture-canvas'
-curl --noproxy '*' -fsS "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
+curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'login-form'
+[[ "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "$BASE/api/dashboard")" == 401 ]] || {
+  echo "ERROR: el Core entrega datos sin sesión" >&2; exit 2; }
+ensure_user smoke.analista analista
+ensure_user smoke.revisor revisor
+as_user smoke.analista "$BASE/api/session" | python3 -c 'import json,sys; assert json.load(sys.stdin)["role"] == "analista"'
+as_user smoke.analista "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
 curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
-EID="$(curl --noproxy '*' -fsS -X POST "$BASE/api/evaluations" \
-  -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
-  -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+EID="$(post_as smoke.analista /api/evaluations '{"input_id":"demo","priority":"normal"}' \
+  | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 echo "Smoke OMEGA v2: evaluación $EID"
 ENGINES="$(curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)["engines"]))')"
 EXPECTED="$(wc -w <<< "$ENGINES" | tr -d ' ')"
@@ -30,12 +59,12 @@ EXPECTED="$(wc -w <<< "$ENGINES" | tr -d ' ')"
 echo "Motores esperados ($EXPECTED): $ENGINES"
 PASSED=no
 for _ in $(seq 1 180); do
-  DETAIL="$(curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID")"
+  DETAIL="$(as_user smoke.analista "$BASE/api/evaluations/$EID")"
   RESULT="$(printf '%s' "$DETAIL" | python3 -c 'import json,sys;v=json.load(sys.stdin);print(v["state"]+"|"+str(len(v["artifacts"])))')"
   echo "Estado: $RESULT"
   if [[ "$RESULT" == "succeeded|$EXPECTED" ]]; then
     for engine in $ENGINES; do
-      curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
+      as_user smoke.analista "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
     done
     echo "OMEGA v2: E2E aprobado, $EXPECTED artefactos recuperados ($ENGINES)"
     PASSED=yes
@@ -114,8 +143,22 @@ if ! k -n omega-exec wait --for=condition=complete "job/$PROBE" --timeout=150s; 
 fi
 k -n omega-exec logs "job/$PROBE" --tail=15
 k -n omega-exec delete job "$PROBE" --wait=true
-curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa"'
+as_user smoke.analista "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa"'
 for report in ejecutivo tecnico remediacion; do
-  curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/reports/$report" | grep -q 'BORRADOR NO APROBADO'
+  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep -q 'BORRADOR NO APROBADO'
 done
-echo "OMEGA v2: E2E, catálogo, informes y denegación de red verificados"
+
+echo "== Circuito editorial: borrador → revisión → aprobación (cuatro ojos) → publicación =="
+RID="$(post_as smoke.analista "/api/evaluations/$EID/reports/ejecutivo/drafts" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+post_as smoke.analista "/api/reports/$RID/submit" | python3 -c 'import json,sys; assert json.load(sys.stdin)["state"] == "en_revision"'
+[[ "$(as_user smoke.analista -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/reports/$RID/review" \
+  -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"decision":"aprobar"}')" == 403 ]] || {
+  echo "ERROR: un analista pudo decidir un informe" >&2; exit 2; }
+post_as smoke.revisor "/api/reports/$RID/review" '{"decision":"aprobar","justification":"Smoke de despliegue sobre fixture sintético"}' \
+  | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["state"] == "aprobado" and v["reviewed_by"] == "smoke.revisor"'
+post_as smoke.revisor "/api/reports/$RID/publish" | python3 -c 'import json,sys; assert json.load(sys.stdin)["state"] == "publicado"'
+as_user smoke.revisor "$BASE/api/reports/$RID/html" | grep -q 'APROBADO Y PUBLICADO POR SAE'
+as_user smoke.revisor -o "$WORK/informe.pdf" "$BASE/api/reports/$RID/pdf"
+[[ "$(head -c 8 "$WORK/informe.pdf")" == "%PDF-1.4" ]] || { echo "ERROR: PDF inválido" >&2; exit 2; }
+echo "Informe $RID publicado con huella inmutable; PDF y HTML entregados"
+echo "OMEGA v2: E2E, catálogo, informes, aprobación SAE y denegación de red verificados"
