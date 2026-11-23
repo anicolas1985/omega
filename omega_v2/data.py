@@ -64,6 +64,7 @@ def initialize() -> None:
           name TEXT NOT NULL, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS evaluation_context(
           evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS run_selection(evaluation_id TEXT PRIMARY KEY, motors TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_labels(
           evaluation_id TEXT PRIMARY KEY, source_name TEXT NOT NULL, branch TEXT NOT NULL);
         CREATE VIEW IF NOT EXISTS evaluation_display AS
@@ -130,7 +131,22 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     return input_id
 
 
-def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "") -> str:
+def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None) -> str:
+    if motors is not None:
+        available = enabled_motors()
+        if not isinstance(motors, list) or not motors or any(not isinstance(m, str) or m not in available for m in motors):
+            raise ValueError("Selección de análisis inválida")
+        pending = list(motors)
+        selected = set()
+        while pending:
+            motor = pending.pop()
+            if motor in selected:
+                continue
+            if motor not in available:
+                raise ValueError("Dependencia de motor no disponible")
+            selected.add(motor)
+            pending.extend(CONTRACTS[motor]["depends"])
+        motors = sorted(selected)
     for value in (source_name, branch):
         if not isinstance(value, str) or len(value) > 160 or not all(ch.isprintable() for ch in value):
             raise ValueError("Nombre de fuente o rama inválido")
@@ -150,6 +166,8 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         con.execute("INSERT INTO evaluations VALUES(?,?,?,?,?,?,?,?)",
                     (eid, input_id, priority, "queued", secrets.token_urlsafe(32),
                      "", now(), now()))
+        if motors is not None:
+            con.execute("INSERT INTO run_selection VALUES(?,?)", (eid, json.dumps(motors)))
         con.execute("INSERT INTO run_labels VALUES(?,?,?)", (eid, source_name.strip(), branch.strip()))
         if repository_id:
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
@@ -208,7 +226,13 @@ def claim() -> dict | None:
             con.execute("UPDATE evaluations SET state='running',updated=? WHERE id=?",
                         (now(), r["id"]))
         con.commit()
-        return dict(r) if r else None
+        if not r:
+            return None
+        evaluation = dict(r)
+        selection = con.execute("SELECT motors FROM run_selection WHERE evaluation_id=?", (r["id"],)).fetchone()
+        if selection:
+            evaluation["motors"] = json.loads(selection["motors"])
+        return evaluation
     except Exception:
         con.rollback()
         raise

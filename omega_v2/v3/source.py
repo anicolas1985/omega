@@ -1,0 +1,44 @@
+"""Inspección de paquetes con el detector de OMEGA v1, sin extracción en disco."""
+import io
+import tarfile
+import zipfile
+from pathlib import PurePosixPath
+from .. import data
+from . import deteccion
+
+def tar_to_zip(payload):
+    output = io.BytesIO()
+    total = 0
+    names = set()
+    try:
+        with tarfile.open(fileobj=io.BytesIO(payload), mode="r|gz") as source, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as dest:
+            for index, item in enumerate(source):
+                path = PurePosixPath(item.name.replace("\\", "/"))
+                if index >= 10000 or path.is_absolute() or ".." in path.parts:
+                    raise ValueError("Contenido TAR no permitido")
+                if item.isdir():
+                    continue
+                total += item.size
+                if not item.isfile() or item.size < 0 or total > data.MAX_UNZIPPED or path in names:
+                    raise ValueError("Entrada TAR duplicada, especial o demasiado grande")
+                names.add(path)
+                dest.writestr(str(path), source.extractfile(item).read())
+    except (tarfile.TarError, EOFError, OSError) as exc:
+        raise ValueError("Archivo tar.gz inválido") from exc
+    return output.getvalue()
+
+def inspect(payload, mime):
+    if mime == "application/gzip":
+        payload = tar_to_zip(payload)
+    elif mime != "application/zip":
+        raise ValueError("Elegí un ZIP o tar.gz")
+    data.validate_zip(payload)
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        paths = [entry.filename for entry in archive.infolist() if not entry.is_dir()
+                 and not deteccion.DIRS_IGNORADOS.intersection(PurePosixPath(entry.filename).parts)]
+        headers = {}
+        for path in deteccion.candidatos_cabecera(paths):
+            with archive.open(path) as stream:
+                headers[path] = stream.read(deteccion.BYTES_CABECERA).decode("utf-8", "replace")
+    result = deteccion.detectar(paths, headers)
+    return {"input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result)}

@@ -209,6 +209,23 @@ def run(base, eid, datadir):
         expect(page.locator("#users-body")).to_contain_text("rev.sae")
         expect(page.locator("#audit-body")).to_contain_text("informe.publicado")
         shot(page, "05-admin-auditoria")
+        # La interfaz v3 debe preparar una fuente real y persistir la selección del usuario.
+        import io, zipfile
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("app.py", "print('demo')")
+        page.goto(base + "/v3")
+        expect(page.locator("#metrics")).to_contain_text("Hallazgos")
+        page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
+        page.get_by_role("button", name="Analizar contenido").click()
+        expect(page.locator("#profile")).to_contain_text("python")
+        for box in page.locator("#motors input").all():
+            box.set_checked(box.get_attribute("value") == "semgrep")
+        page.get_by_role("button", name="Iniciar escaneo").click()
+        expect(page.locator("#progress")).to_contain_text("En cola")
+        with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
+            assert con.execute("SELECT motors FROM run_selection ORDER BY rowid DESC LIMIT 1").fetchone()[0] == '["semgrep"]'
+        shot(page, "06-v3-ejecucion")
         if errors:
             raise SystemExit("Errores de consola: " + json.dumps(errors[:5], ensure_ascii=False))
         browser.close()

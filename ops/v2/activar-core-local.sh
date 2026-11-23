@@ -68,47 +68,13 @@ PY
 echo "UX integrada verificada vía HTTP del host: Panel de Seguridad, Security Workspace y API de métricas."
 echo "OMEGA v2 Core disponible en http://127.0.0.1:8082/v2, no público."
 
-# Portal de versiones en un puerto propio, sin acceso a datos ni credenciales.
-PORTAL="$HOME/.local/share/omega-versiones"
-install -d -m 0700 "$PORTAL"
-cat > "$PORTAL/index.html" <<'HTML'
-<!doctype html>
-<html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OMEGA · Versiones y novedades</title>
-<style>
-:root{color-scheme:dark;font:17px/1.55 system-ui;background:#101b29;color:#ecf3fa}
-body{max-width:54rem;margin:auto;padding:clamp(1.2rem,5vw,4rem)}
-header{border-bottom:1px solid #476078;padding-bottom:1rem}h1,h2,p{margin:0 0 .65rem}
-h1{font-size:clamp(2rem,5vw,3.2rem)}section{padding:1.5rem 0;border-bottom:1px solid #364b62}
-a{color:#8ed9ff}a:focus-visible{outline:3px solid white;outline-offset:4px}
-.new{border-left:4px solid #66dbad;background:#1a3040;padding:1.35rem;margin-top:1.4rem}
-small{color:#adc1d3}
-</style><main><header><small>OMEGA · Ganimede · 8085</small><h1>Versiones y novedades</h1></header>
-<section class="new"><small>ÚLTIMA ENTREGA EN V2</small><h2>Monitor de ejecución e informe técnico</h2>
-<p>En una evaluación en curso, elegí <b>Seguir en vivo</b> para ver el avance por motor, la duración y la última señal. En una finalizada, elegí <b>Ver resultado</b> para abrir o descargar el informe técnico en HTML o PDF.</p>
-<a href="http://127.0.0.1:8082/v2#evaluaciones">Probar en Evaluaciones →</a></section>
-<section><small>VERSIÓN ACTIVA · 8082</small><h2>OMEGA v2</h2><a href="http://127.0.0.1:8082/v2#panel">Abrir el panel de seguridad →</a></section>
-<section><small>VERSIÓN HISTÓRICA · ARCHIVADA</small><h2>OMEGA v1</h2><p>La versión 1.5.6 quedó como referencia histórica. Su código se conserva en GitHub.</p>
-<a href="https://github.com/anicolas1985/omega/tree/archive/omega-legacy-pre-v2-20261122">Consultar el código archivado →</a></section>
-<section><small>EN DISEÑO</small><h2>OMEGA v3</h2><p>Portada ejecutiva de la rama productiva y carga guiada con selección de análisis por componente. Pendientes de despliegue.</p></section>
-</main></html>
-HTML
-cat > "$HOME/.config/systemd/user/omega-versiones.service" <<EOF
-[Unit]
-Description=OMEGA portal de versiones en loopback
-[Service]
-WorkingDirectory=$PORTAL
-ExecStart=$(command -v python3) -m http.server 8085 --bind 127.0.0.1
-Restart=on-failure
-RestartSec=5
-[Install]
-WantedBy=default.target
-EOF
+# El puerto 8085 abre la interfaz v3 en el mismo Core autenticado.
+sed 's/8082:8080/8085:8080/;s/OMEGA v2 Core UI/OMEGA v3 UI/' "$UNIT" > "$HOME/.config/systemd/user/omega-versiones.service"
 systemctl --user daemon-reload
 systemctl --user enable omega-versiones.service
 systemctl --user restart omega-versiones.service
-curl --noproxy '*' --retry 8 --retry-connrefused --retry-delay 1 -fsS --max-time 5 http://127.0.0.1:8085/ | cmp - "$PORTAL/index.html"
-echo "Portal de versiones verificado en http://127.0.0.1:8085/"
+curl --noproxy '*' -fLsS --retry 12 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:8085/ | grep 'id="omega-v3"'
+echo "OMEGA v3 verificada en 8085"
 
 # Acceso local de Argo CD con el mismo contexto de Kubernetes.
 ARGO_UNIT="$HOME/.config/systemd/user/argocd-port-forward.service"

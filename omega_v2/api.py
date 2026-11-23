@@ -141,9 +141,12 @@ class Handler(BaseHTTPRequestHandler):
                                        "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
             if path == "/":
                 self.send_response(302)
-                self.send_header("Location", "/v2")
+                self.send_header("Location", "/v3" if self.headers.get("Host", "").endswith(":8085") else "/v2")
                 self.end_headers()
                 return
+            if path in ("/v3", "/v3/app.js", "/v3/style.css"):
+                name, mime = {"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
+                return self.reply(200, (HERE / "v3" / name).read_bytes(), mime + "; charset=utf-8")
             if path in ("/v2", "/v2/client.js", "/v2/findings-filter.js", "/v2/style.css", "/v2/report.css"):
                 name = {"/v2": "index.html", "/v2/client.js": "client.js", "/v2/findings-filter.js": "findings-filter.js",
                         "/v2/style.css": "style.css", "/v2/report.css": "report.css"}[path]
@@ -367,6 +370,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(400, "Valor inválido")
                 inteligencia.set_enabled(user["username"], obj["enabled"])
                 return self.json(200, inteligencia.status())
+            if path == "/api/v3/inspect":
+                if not self.require("evaluar"):
+                    return
+                from .v3 import source
+                return self.json(201, source.inspect(self.read_body(data.MAX_ZIP), self.headers.get("Content-Type", "")))
             if path == "/api/upload":
                 user = self.require("evaluar")
                 if not user:
@@ -425,7 +433,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(400, "Identificador de repositorio inválido")
                 eid = data.create(str(obj.get("input_id", "")), str(obj.get("priority", "")),
                                   repository_id=repository_id, source_name=obj.get("source_name", ""),
-                                  branch=obj.get("branch", ""))
+                                  branch=obj.get("branch", ""), motors=obj.get("motors"))
                 auth.audit(user["username"], "evaluacion.alta", eid,
                            "fuente=" + str(obj.get("input_id", "")) + " prioridad=" + str(obj.get("priority", "")))
                 return self.json(201, {"id": eid, "state": "queued"})

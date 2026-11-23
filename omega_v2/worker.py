@@ -97,7 +97,7 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
     """
     eid = evaluation["id"]
     runner = runner or process_engine
-    pending = [m for m in CONTRACTS if m in MOTOR_IMAGES]
+    pending = [m for m in CONTRACTS if m in MOTOR_IMAGES and m in evaluation.get("motors", MOTOR_IMAGES)]
     results: dict[str, str] = {}
     running = {}
     # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
