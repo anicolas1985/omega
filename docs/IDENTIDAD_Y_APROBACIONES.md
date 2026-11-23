@@ -69,3 +69,25 @@ El **nivel de riesgo** de una evaluación es Crítico si hay un P0; Alto si hay 
 
 - **Consulta en línea:** KEV y EPSS los consulta solo el Core, cada 24 horas, con salida limitada por Cilium a `www.cisa.gov` y `api.first.org`. Se desactiva desde Administración. Si no hay red, se usa el último dato guardado y el informe dice de qué fecha es.
 - **Hallazgos nuevos:** cada hallazgo se marca como nuevo si no estaba en la evaluación terminada anterior del mismo repositorio.
+
+## DefectDojo
+
+OMEGA envía **todos** los hallazgos normalizados de una evaluación, incluidos los informativos, a la API v2 de DefectDojo (`import-scan`, formato *Generic Findings Import*). El envío es independiente de la aprobación editorial.
+
+- **Mapeo:** tipo de producto configurable → producto «Producto / Componente» del catálogo → engagement «Repo <repositorio>» → un test por evaluación.
+- **Datos de cada hallazgo:** id único estable, severidad, prioridad OMEGA, capacidad, motor, archivo y línea, CVE, paquete y versión, remediación y referencias.
+- **Modos:**
+  - **supervisado:** lo envía un revisor o admin desde el detalle de la evaluación;
+  - **automático:** envía las evaluaciones que terminan después de activar el modo, con hasta 3 intentos;
+  - **desactivado.**
+- **Activación en Ganimede:**
+  1. Crear el token en DefectDojo con el permiso mínimo para importar.
+  2. Cargarlo desde la terminal, sin que quede en el historial:
+
+     ```bash
+     read -rs DD && kubectl --context k3d-security-lab -n omega-system create secret generic omega-defectdojo --from-literal=token="$DD"; unset DD
+     ```
+
+  3. Agregar el nombre del host de DefectDojo a `infra/k8s/omega-system/core-inteligencia-egress.yaml`, en las reglas DNS y `toFQDNs`.
+  4. Reiniciar el Core y cargar la URL y el modo en **Administración → DefectDojo**.
+- **Seguimiento:** cada envío queda en el historial de la evaluación y en la auditoría. OMEGA no duplica el seguimiento de remediación, tickets ni SLA: eso queda en DefectDojo.
