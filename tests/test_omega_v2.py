@@ -56,11 +56,11 @@ class DataTest(unittest.TestCase):
         overview = data.dashboard()
         self.assertEqual(overview["total"], 1)
         self.assertEqual(overview["active"], 1)
-        self.assertEqual(overview["engine_count"], 2)
+        self.assertEqual(overview["engine_count"], len(data.enabled_motors()))
         self.assertEqual(overview["complete_two_engines"], 0)
         self.assertIsNone(data.insights("ev-" + "0" * 20))
         self.assertEqual(data.insights(eid)["not_evaluated"],
-                         ["cdxgen", "semgrep"])
+                         data.enabled_motors())
 
     def test_insights_read_actual_sarif_and_sbom(self):
         import json
@@ -81,7 +81,8 @@ class DataTest(unittest.TestCase):
         self.assertEqual(details["sbom"]["count"], 1)
         self.assertEqual(details["semgrep"]["count"], 1)
         self.assertEqual(details["semgrep"]["findings"][0]["path"], "src/example.py")
-        self.assertEqual(details["not_evaluated"], [])
+        self.assertEqual(details["not_evaluated"],
+                         [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
 
     def test_task_lifecycle_and_recovery(self):
         eid = data.create("demo", "normal")
@@ -158,13 +159,68 @@ class CatalogAndReportsTest(unittest.TestCase):
         self.assertEqual(result["components_count"], 1)
         self.assertEqual(result["findings"][0]["severity"], "alta")
         self.assertEqual(result["findings"][0]["priority"], "pendiente_contexto")
-        self.assertEqual(result["not_evaluated"], [])
+        self.assertEqual(result["not_evaluated"],
+                         [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
         html = reporting.as_html(reporting.report(eid, "tecnico")).decode()
         self.assertIn("&lt;script&gt;", html)
         self.assertNotIn("<script>", html)
         self.assertIn("BORRADOR NO APROBADO", html)
         self.assertNotIn("findings", reporting.report(eid, "ejecutivo"))
         self.assertEqual(len(reporting.report(eid, "remediacion")["actions"]), 1)
+
+class OfflineTrivyTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.original = data.ROOT
+        data.ROOT = Path(self.temp.name)
+        data.initialize()
+
+    def tearDown(self):
+        data.ROOT = self.original
+        self.temp.cleanup()
+
+    def test_engine_lock_requires_digest(self):
+        from omega_v2 import engines
+        original = engines.LOCK
+        try:
+            lock = Path(self.temp.name) / "engine_lock.json"
+            engines.LOCK = lock
+            lock.write_text('{"schema":1,"trivy":{"image":"aquasec/trivy:latest"}}')
+            self.assertNotIn("trivy", engines.enabled_images())
+            lock.write_text('{"schema":1,"trivy":{"image":'
+                            '"ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:' +
+                            'a'*64 + '"}}')
+            self.assertIn("trivy", engines.enabled_images())
+        finally:
+            engines.LOCK = original
+
+    def test_trivy_result_normalization_and_scanner_isolation(self):
+        from omega_v2 import reporting
+        import json
+        eid = data.create("demo","normal")
+        data.store_result(eid,"trivy",json.dumps({
+            "SchemaVersion":2,
+            "Results":[{"Target":"pom.xml",
+                        "Vulnerabilities":[
+                           {"VulnerabilityID":"CVE-2099-0001","PkgName":"sample",
+                            "InstalledVersion":"1.0","Severity":"HIGH","Title":"test"},
+                           {"VulnerabilityID":"CVE-2099-0001","PkgName":"sample",
+                            "InstalledVersion":"1.0","Severity":"HIGH","Title":"test"}]}]
+        }).encode())
+        result=reporting.analyze(eid)
+        self.assertEqual(result["findings_count"],1)
+        self.assertEqual(result["findings"][0]["severity"],"alta")
+        self.assertEqual(result["findings"][0]["engine"],"trivy")
+        eid="ev-"+"a"*20
+        spec=job_spec(eid,"trivy","scan",
+            "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:"+"b"*64,
+            "ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"c"*64)
+        pod=spec["spec"]["template"]["spec"]
+        self.assertFalse(pod["automountServiceAccountToken"])
+        self.assertNotIn("credential",[x["name"] for x in pod["volumes"]])
+        self.assertEqual(len(pod["initContainers"]),1)
+        self.assertIn("--skip-db-update",pod["containers"][0]["command"])
+        self.assertIn("--offline-scan",pod["containers"][0]["command"])
 
 class JobTest(unittest.TestCase):
     def test_scanner_has_no_secret_or_token_or_network_exception(self):

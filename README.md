@@ -2,7 +2,7 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Actualmente se ejecutan cdxgen (SBOM) y Semgrep (SAST) desde imágenes inmutables. Trivy y los demás motores vuelven progresivamente al catálogo después de validar el contrato de ejecución. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
+**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Actualmente se ejecutan cdxgen (SBOM) y Semgrep (SAST) desde imágenes inmutables. Trivy SCA se habilita tras refrescar la imagen offline y su lock mediante un workflow independiente. Los demás motores siguen pendientes. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
 
 ## Diseño
 
@@ -27,6 +27,10 @@ El único workflow `.github/workflows/omega-v2-cleanbreak.yml` prueba el backend
 Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
 Punto de recuperación del código anterior: rama `archive/omega-legacy-pre-v2-20261122` (commit `1e3fad42eac18fc81dce117ae7c7573f47790040`). Los backups se guardan en `~/.local/share/omega-backups` de Ganimede, con permisos privados y hash SHA-256.
+
+## Actualización de bases independiente
+
+El workflow `.github/workflows/omega-v2-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega_v2/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación; puede lanzarse manualmente desde Actions o dispararse mediante el archivo `ops/v2/base-update-request.txt`. La UX administrativa enlaza a ese workflow; el Core local sin autenticación no tiene un token de escritura para GitHub.
 
 ## Límites pendientes
 

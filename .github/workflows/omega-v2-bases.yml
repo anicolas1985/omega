@@ -1,0 +1,88 @@
+name: OMEGA v2 - Actualización independiente de bases Trivy
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/v2/base-update-request.txt'
+      - '.github/workflows/omega-v2-bases.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-v2-bases
+  cancel-in-progress: false
+
+jobs:
+  refrescar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Validar receta de proveedor antes del download
+        env:
+          SOURCE: ghcr.io/aquasecurity/trivy:0.76.2
+        run: |
+          set -Eeuo pipefail
+          [[ "$SOURCE" == "ghcr.io/aquasecurity/trivy:0.76.2" ]] || exit 2
+          SOURCE_DIGEST="$(docker buildx imagetools inspect "$SOURCE" | awk '$1=="Digest:" {print $2;exit}')"
+          [[ "$SOURCE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          echo "TRIVY_SOURCE=ghcr.io/aquasecurity/trivy@$SOURCE_DIGEST" >> "$GITHUB_ENV"
+          echo "Imagen comunitaria resuelta por digest: $SOURCE_DIGEST"
+      - name: Construir snapshot de bases fuera del escaneo
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUTPUT: ghcr.io/anicolas1985/omega-v2-trivy-offline:bases-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --pull=false --file motores/trivy/Dockerfile.offline \
+            --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" .
+          docker run --rm "$OUTPUT" --version
+          docker run --rm --entrypoint /bin/sh "$OUTPUT" -ec \
+            'test -s /opt/trivy-cache/db/trivy.db && test -s /opt/trivy-cache/db/metadata.json'
+          docker push "$OUTPUT"
+          digest="$(docker buildx imagetools inspect "$OUTPUT" | awk '$1=="Digest:" {print $2;exit}')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          echo "OFFLINE_IMAGE=ghcr.io/anicolas1985/omega-v2-trivy-offline@$digest" >> "$GITHUB_ENV"
+          docker logout ghcr.io
+      - name: Fijar digest y procedencia del snapshot
+        env:
+          SOURCE: ${{ env.TRIVY_SOURCE }}
+          IMAGE: ${{ env.OFFLINE_IMAGE }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$IMAGE" =~ ^ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
+          git config user.name "omega-v2-bases"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+          python3 - <<'PY'
+          import json,os
+          from datetime import datetime,timezone
+          from pathlib import Path
+          path=Path("omega_v2/engine_lock.json")
+          lock=json.loads(path.read_text())
+          lock["schema"]=1
+          lock["trivy"]={
+              "image":os.environ["IMAGE"],
+              "source":os.environ["SOURCE"],
+              "created":datetime.now(timezone.utc).isoformat(),
+              "update_run":os.environ.get("GITHUB_RUN_ID","")
+          }
+          path.write_text(json.dumps(lock,indent=2,ensure_ascii=False)+"\n")
+          PY
+          git add omega_v2/engine_lock.json
+          git commit -m "bases(v2): fijar DB Trivy offline por digest" || exit 2
+          git push origin main
+          echo "Trivy offline con DB actualizado y publicado en lock. El workflow Core se activa automáticamente."

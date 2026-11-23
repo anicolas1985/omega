@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "trivy": null,
+  "note": "El workflow independiente de bases incorpora Trivy solo tras publicar imagen offline con DB verificada."
+}

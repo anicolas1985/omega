@@ -1,0 +1,3 @@
+# La actualización de bases es independiente del build/deploy de OMEGA.
+# Una modificación de este archivo dispara el workflow de bases; no modificar en deploy normal.
+initial-20261122

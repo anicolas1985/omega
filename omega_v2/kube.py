@@ -114,16 +114,21 @@ def secret_spec(eid: str, token: str) -> dict:
 
 
 def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -> dict:
-    if motor not in ("cdxgen", "semgrep") or stage not in ("prepare", "scan", "collect"):
+    if motor not in ("cdxgen", "semgrep", "trivy") or stage not in ("prepare", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
     name = "omega-" + eid[3:] + "-" + motor + "-" + stage
     if stage == "scan":
         if motor == "cdxgen":
             cmd = ["cdxgen", "-r", "--no-install-deps", "-o", "/salida/sbom.cdx.json", "/repo"]
-        else:
+        elif motor == "semgrep":
             cmd = ["semgrep", "scan", "--config", "/reglas/omega.yml",
                    "--sarif", "--output", "/salida/semgrep.sarif",
                    "--metrics", "off", "--disable-version-check", "--quiet", "/repo"]
+        else:
+            cmd = ["trivy", "sbom", "--offline-scan", "--skip-db-update",
+                   "--skip-java-db-update", "--skip-check-update", "--disable-telemetry",
+                   "--cache-dir", "/cache", "--format", "json",
+                   "--output", "/salida/trivy.json", "/repo/omega-generated-sbom.cdx.json"]
         labels = tags(eid, "scanner")
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/salida", "subPath": "out"},
@@ -132,8 +137,10 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
         env = [{"name": "HOME", "value": "/tmp"},
                {"name": "TMPDIR", "value": "/tmp"},
                {"name": "SEMGREP_SEND_METRICS", "value": "off"}]
+        if motor == "trivy":
+            mounts.append({"name": "cache", "mountPath": "/cache"})
     else:
-        cmd = ["python3", "-m", "omega_v2.transfer", stage, eid] + ([motor] if stage == "collect" else [])
+        cmd = ["python3", "-m", "omega_v2.transfer", stage, eid, motor]
         labels = tags(eid, "transfer")
         mounts = [{"name": "data", "mountPath": "/work"},
                   {"name": "credential", "mountPath": "/run/omega", "readOnly": True},
@@ -144,6 +151,19 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
                {"name": "tmp", "emptyDir": {"sizeLimit": "512Mi"}}]
     if stage != "scan":
         volumes.append({"name": "credential", "secret": {"secretName": credential_name(eid)}})
+    if motor == "trivy" and stage == "scan":
+        volumes.append({"name": "cache", "emptyDir": {"sizeLimit": "1Gi"}})
+    init = ([{"name": "prepare-offline-db", "image": source_image,
+              "imagePullPolicy": "IfNotPresent",
+              "command": ["/bin/sh", "-ec",
+                          "cp -a /opt/trivy-cache/. /cache/ && test -f /cache/db/trivy.db"],
+              "securityContext": {"allowPrivilegeEscalation": False,
+                                  "readOnlyRootFilesystem": True,
+                                  "capabilities": {"drop": ["ALL"]}},
+              "resources": {"requests": {"cpu": "100m", "memory": "128Mi"},
+                            "limits": {"cpu": "1", "memory": "512Mi"}},
+              "volumeMounts": [{"name": "cache", "mountPath": "/cache"}]}]
+            if motor == "trivy" and stage == "scan" else [])
     return {
         "apiVersion": "batch/v1", "kind": "Job",
         "metadata": {"name": name, "namespace": NS, "labels": labels},
@@ -157,6 +177,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
                                                   "runAsUser": 10001, "runAsGroup": 10001,
                                                   "fsGroup": 10001,
                                                   "seccompProfile": {"type": "RuntimeDefault"}},
+                              "initContainers": init,
                               "containers": [{
                                   "name": stage, "image": source_image,
                                   "imagePullPolicy": "IfNotPresent",

@@ -9,16 +9,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import catalog, data, reporting
+from . import catalog, data, engines, reporting
 
 HERE = Path(__file__).parent
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
 PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
 PATH_INSIGHTS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/insights$")
-PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/(cdxgen|semgrep)$")
+PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/(cdxgen|semgrep|trivy)$")
+PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/cdxgen$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
-PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/(cdxgen|semgrep)$")
+PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/(cdxgen|semgrep|trivy)$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
 
@@ -87,7 +88,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/version":
                 return self.json(200, {"product": "OMEGA", "major": 2,
                                        "release": os.getenv("OMEGA_RELEASE", "development"),
-                                       "ui": "security-workspace-v2"})
+                                       "ui": "security-workspace-v2",
+                                       "engines": engines.enabled_names(),
+                                       "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
             if path == "/api/catalog":
                 return self.json(200, {"nodes": catalog.nodes()})
             if path == "/":
@@ -131,6 +134,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.authorized(m[1]):
                     return
                 return self.reply(200, data.input_bytes(m[1]), "application/zip")
+            if m := PATH_INTERNAL_ART.fullmatch(path):
+                if not self.authorized(m[1]):
+                    return
+                try:
+                    raw = data.artifact_bytes(m[1], "cdxgen")
+                except ValueError:
+                    return self.fail(409, "SBOM requerido no disponible")
+                return self.reply(200, raw)
             return self.fail(404, "Ruta inexistente")
         except (OSError, ValueError, json.JSONDecodeError):
             return self.fail(500, "No se pudo recuperar el recurso")

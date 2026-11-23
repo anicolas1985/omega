@@ -8,6 +8,7 @@ on:
       - 'omega_v2/**'
       - 'Dockerfile.v2'
       - 'tests/test_omega_v2.py'
+      - 'motores/trivy/**'
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
       - 'ops/v2/smoke-cleanbreak.sh'
@@ -61,7 +62,7 @@ jobs:
           grep -q 'Panel de Seguridad' "$RUNNER_TEMP/omega-v2.html"
           curl -fsS -o "$RUNNER_TEMP/omega-v2-client.js" http://127.0.0.1:18888/v2/client.js
           grep -q 'renderDashboard' "$RUNNER_TEMP/omega-v2-client.js"
-          curl -fsS http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] == 2'
+          curl -fsS http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] >= 2'
           curl -fsS http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; assert json.load(sys.stdin)["major"] == 2'
           ORG="$(curl -fsS -X POST http://127.0.0.1:18888/api/catalog \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \

@@ -1,0 +1,13 @@
+# Construye exclusivamente el paquete de DB offline. No se recompila Trivy.
+# TRIVY_BASE se resuelve a digest de la imagen oficial en CI.
+ARG TRIVY_BASE
+FROM ${TRIVY_BASE}
+USER 0
+RUN mkdir -p /opt/trivy-cache \
+    && trivy image --download-db-only --cache-dir /opt/trivy-cache --no-progress \
+    && trivy image --download-java-db-only --cache-dir /opt/trivy-cache --no-progress \
+    && chmod -R a+rX /opt/trivy-cache
+ENV TRIVY_CACHE_DIR=/opt/trivy-cache
+USER 10001:10001
+ENTRYPOINT ["trivy"]
+CMD ["--version"]
