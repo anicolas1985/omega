@@ -101,6 +101,25 @@ class Kubernetes:
         return "; ".join(notes)[:180] or "no_pod_status"
 
 
+    def diagnostic_logs(self, name: str, container: str = "scan") -> str:
+        """Solo fixture sintético en CI: logs breves para depurar motores, no código de terceros."""
+        try:
+            pods = self.list(PODS, "batch.kubernetes.io/job-name=" + name)
+            if not pods:
+                return "no_pod"
+            pod = pods[0].get("metadata", {}).get("name", "")
+            if not isinstance(pod, str) or not pod.startswith("omega-"):
+                return "invalid_pod"
+            path = PODS + "/" + urllib.parse.quote(pod, safe="") + "/log?container=" + urllib.parse.quote(container, safe="") + "&tailLines=20&limitBytes=2000"
+            req = urllib.request.Request(self.root + path, headers={
+                "Authorization": "Bearer " + self.token})
+            with urllib.request.urlopen(req, context=self.ctx, timeout=10) as response:
+                raw = response.read(2000).decode("utf-8", errors="replace")
+            return " ".join(raw.split())[:1800]
+        except Exception as exc:
+            return "log_unavailable:" + type(exc).__name__
+
+
     def wait_deleted(self, name: str, timeout: int = 60) -> None:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
