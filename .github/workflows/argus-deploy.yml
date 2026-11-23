@@ -34,6 +34,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 -m unittest discover -s argus/tests -v
+          node --check argus/web/app.js
           python3 -m venv "$RUNNER_TEMP/argus-validate"
           "$RUNNER_TEMP/argus-validate/bin/pip" install 'PyYAML==6.0.2'
           "$RUNNER_TEMP/argus-validate/bin/python" ops/argus/validate_manifests.py
@@ -62,6 +63,13 @@ jobs:
           curl --noproxy '*' -fsS -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
             http://127.0.0.1:18983/api/v1/cases \
             | python3 -c 'import json,sys;assert len(json.load(sys.stdin)["cases"])==5'
+          curl --noproxy '*' -fsS http://127.0.0.1:18983/ \
+            | python3 -c 'import sys; html=sys.stdin.read(); assert "Panel de supervisión y control" in html and "/ui/app.js" in html'
+          curl --noproxy '*' -fsS http://127.0.0.1:18983/ui/app.js \
+            | python3 -c 'import sys; js=sys.stdin.read(); assert "api/v1/session" in js and "saveObservation" in js'
+          curl --noproxy '*' -fsS -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
+            http://127.0.0.1:18983/api/v1/session \
+            | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["role"]=="viewer" and not x["can_create_observations"]'
           test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
             -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
             http://127.0.0.1:18983/api/v1/audit)" = 403

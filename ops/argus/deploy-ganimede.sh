@@ -115,8 +115,16 @@ for _ in $(seq 1 25); do
   sleep 2
 done
 [[ "$UP" == yes ]] || { echo "ARGUS sin healthz en port-forward"; cat "$LOG" >&2; exit 2; }
+curl --noproxy '*' -fsS "$BASE/" \
+  | python3 -c 'import sys; h=sys.stdin.read(); assert "Panel de supervisión y control" in h'
+curl --noproxy '*' -fsS "$BASE/ui/app.js" \
+  | python3 -c 'import sys; h=sys.stdin.read(); assert "saveObservation" in h and "/api/v1/session" in h'
+curl --noproxy '*' -fsS "$BASE/ui/styles.css" \
+  | python3 -c 'import sys; h=sys.stdin.read(); assert ".app-shell" in h'
 VIEW="$(k -n argus-system get secret argus-auth -o jsonpath='{.data.viewer-token}' | base64 --decode)"
 ADMIN="$(k -n argus-system get secret argus-auth -o jsonpath='{.data.admin-token}' | base64 --decode)"
+curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/session" \
+  | python3 -c 'import json,sys; v=json.load(sys.stdin);assert v["role"]=="viewer" and not v["can_create_observations"]'
 test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/cases")" = 401
 test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $VIEW" "$BASE/api/v1/audit")" = 403
 curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/cases" \
@@ -154,7 +162,7 @@ EOF
   curl --noproxy '*' -fsS --max-time 4 http://127.0.0.1:18082/healthz >/dev/null || {
     echo "Core Ready, pero port-forward persistente no disponible" >&2; exit 2;
   }
-  echo "ARGUS: Argo Synced/Healthy, Core Ready, API validada en 127.0.0.1:18082."
+  echo "ARGUS: Argo Synced/Healthy, Core Ready, Panel HTML/JS y API validados en 127.0.0.1:18082."
 else
   echo "ARGUS: Argo Synced/Healthy y API validada, sin systemd --user; acceso por port-forward manual."
 fi
