@@ -176,6 +176,7 @@ async function refresh() {
     el("release-footer").textContent=release;
     renderCatalogSelectors();
     renderCatalog();
+    populateArchitectureRepositories();
     cached=r.evaluations;
     table(cached);
     renderDashboard(stats);
@@ -312,3 +313,176 @@ el("finding-evaluation").addEventListener("change",e=>evidence(e.target.value,"f
 el("reports-evaluation").addEventListener("change",e=>evidence(e.target.value,"reports"));
 refresh();
 setInterval(()=>{if(!document.hidden)refresh();},12000);
+
+/* Arquitectura: editor visual declarativo con control de revisión. No marca aprobaciones. */
+const SVG_NS="http://www.w3.org/2000/svg";
+let architectureDoc=null;
+let architectureDirty=false;
+let architectureDrag=null;
+
+function uniqueDiagramId(prefix) {
+  const values=new Uint8Array(8);
+  window.crypto.getRandomValues(values);
+  return prefix+"-"+Array.from(values,x=>x.toString(16).padStart(2,"0")).join("");
+}
+function populateArchitectureRepositories() {
+  const select=el("architecture-repository");
+  const previous=select.value;
+  select.replaceChildren(node("option","Seleccionar un repositorio"));
+  select.options[0].value="";
+  for(const item of catalogNodes.filter(x=>x.kind==="repository")) {
+    const opt=node("option",item.name+" · "+item.id.slice(0,10));
+    opt.value=item.id;select.append(opt);
+  }
+  select.value=catalogNodes.some(x=>x.id===previous)?previous:"";
+}
+function svg(tag,attributes={}) {
+  const elSvg=document.createElementNS(SVG_NS,tag);
+  for(const [k,v] of Object.entries(attributes))elSvg.setAttribute(k,String(v));
+  return elSvg;
+}
+function diagramStatus(message) {
+  el("architecture-status").textContent=message;
+}
+function diagramChanged() {
+  architectureDirty=true;
+  diagramStatus("Cambios sin guardar");
+}
+function diagramSelects() {
+  if(!architectureDoc)return;
+  for(const id of ["architecture-edge-source","architecture-edge-target"]) {
+    const item=el(id),old=item.value;
+    item.replaceChildren();
+    for(const n of architectureDoc.nodes){
+      const opt=node("option",n.name);opt.value=n.id;item.append(opt);
+    }
+    item.value=architectureDoc.nodes.some(n=>n.id===old)?old:(architectureDoc.nodes[0]?.id||"");
+  }
+}
+function diagramRender() {
+  if(!architectureDoc)return;
+  const canvas=el("architecture-canvas");
+  canvas.replaceChildren();
+  const defs=svg("defs");
+  const arrow=svg("marker",{id:"arch-arrow",markerWidth:10,markerHeight:10,refX:9,refY:4,
+    orient:"auto",markerUnits:"strokeWidth"});
+  arrow.append(svg("path",{d:"M 0 0 L 9 4 L 0 8 z",fill:"#778cd3"}));
+  defs.append(arrow);canvas.append(defs);
+  const map=new Map(architectureDoc.nodes.map(n=>[n.id,n]));
+  for(const edge of architectureDoc.edges) {
+    const a=map.get(edge.source),b=map.get(edge.target);
+    if(!a||!b)continue;
+    canvas.append(svg("line",{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:"#778cd3",
+      "stroke-width":2,"marker-end":"url(#arch-arrow)"}));
+    const label=svg("text",{x:(a.x+b.x)/2,y:(a.y+b.y)/2-8,
+      fill:"#b7c4ea","text-anchor":"middle","font-size":12});
+    label.textContent=edge.kind;canvas.append(label);
+  }
+  for(const n of architectureDoc.nodes) {
+    const group=svg("g",{"data-id":n.id,class:"arch-node"});
+    const rect=svg("rect",{x:n.x-70,y:n.y-28,width:140,height:56,rx:9,
+      fill:n.kind==="control"?"#2c4555":"#2a2b64",stroke:"#a69cff","stroke-width":1.5});
+    const title=svg("text",{x:n.x,y:n.y-1,"text-anchor":"middle",fill:"#fafbff",
+      "font-size":13,"font-weight":"600"});
+    title.textContent=n.name.length>21?n.name.slice(0,19)+"…":n.name;
+    const caption=svg("text",{x:n.x,y:n.y+17,"text-anchor":"middle",fill:"#b4bed8","font-size":10});
+    caption.textContent=n.kind+" · sin validar";
+    group.append(rect,title,caption);
+    group.addEventListener("pointerdown",e=>{
+      if(e.button!==0)return;
+      const p=diagramPointer(e);
+      architectureDrag={id:n.id,dx:p.x-n.x,dy:p.y-n.y};
+      canvas.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    canvas.append(group);
+  }
+  el("architecture-count").textContent=architectureDoc.nodes.length+" nodos · "+
+    architectureDoc.edges.length+" relaciones";
+  const target=el("architecture-node-list");target.replaceChildren();
+  for(const n of architectureDoc.nodes) {
+    const row=node("div","","arch-list-item");
+    row.append(node("span",n.name+" ("+n.kind+", manual, sin validar)"));
+    const remove=node("button","Eliminar","mini danger");remove.type="button";
+    remove.addEventListener("click",()=>{
+      architectureDoc.nodes=architectureDoc.nodes.filter(x=>x.id!==n.id);
+      architectureDoc.edges=architectureDoc.edges.filter(x=>x.source!==n.id&&x.target!==n.id);
+      diagramChanged();diagramRender();
+    });
+    row.append(remove);target.append(row);
+  }
+  diagramSelects();
+  el("architecture-version").textContent="Revisión "+architectureDoc.revision+
+    (architectureDoc.sha256?" · SHA-256 "+architectureDoc.sha256.slice(0,12):" · nueva");
+}
+function diagramPointer(event) {
+  const canvas=el("architecture-canvas"),point=canvas.createSVGPoint();
+  point.x=event.clientX;point.y=event.clientY;
+  const inverse=canvas.getScreenCTM()?.inverse();
+  return inverse?point.matrixTransform(inverse):{x:point.x,y:point.y};
+}
+el("architecture-canvas").addEventListener("pointermove",e=>{
+  if(!architectureDrag||!architectureDoc)return;
+  const p=diagramPointer(e);
+  const current=architectureDoc.nodes.find(x=>x.id===architectureDrag.id);
+  if(!current)return;
+  current.x=Math.max(70,Math.min(890,Math.round(p.x-architectureDrag.dx)));
+  current.y=Math.max(35,Math.min(525,Math.round(p.y-architectureDrag.dy)));
+  diagramChanged();diagramRender();
+});
+function endArchitectureDrag(){architectureDrag=null;}
+el("architecture-canvas").addEventListener("pointerup",endArchitectureDrag);
+el("architecture-canvas").addEventListener("pointercancel",endArchitectureDrag);
+async function openArchitecture() {
+  const repo=el("architecture-repository").value;
+  if(!repo){diagramStatus("Seleccioná un repositorio registrado");return;}
+  if(architectureDirty&&!window.confirm("Hay cambios sin guardar. ¿Descartarlos?"))return;
+  try{
+    architectureDoc=await api("/api/architectures/"+repo);
+    architectureDirty=false;
+    el("architecture-workspace").classList.remove("hidden");
+    diagramStatus("Versión guardada; sin validación SAE");
+    diagramRender();
+  }catch(error){diagramStatus("Error: "+error.message);}
+}
+el("architecture-load").addEventListener("click",openArchitecture);
+el("architecture-reload").addEventListener("click",openArchitecture);
+el("architecture-node-form").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(!architectureDoc)return;
+  const name=el("architecture-node-name").value.trim();
+  if(name.length<2)return;
+  const n=architectureDoc.nodes.length;
+  architectureDoc.nodes.push({id:uniqueDiagramId("n"),name,kind:el("architecture-node-kind").value,
+    x:110+180*(n%4),y:95+115*(Math.floor(n/4)%4),provenance:"manual",validation:"sin_validar"});
+  el("architecture-node-name").value="";
+  diagramChanged();diagramRender();
+});
+el("architecture-edge-form").addEventListener("submit",e=>{
+  e.preventDefault();if(!architectureDoc)return;
+  const source=el("architecture-edge-source").value,target=el("architecture-edge-target").value;
+  if(!source||!target||source===target){diagramStatus("Elegí dos nodos distintos");return;}
+  const kind=el("architecture-edge-kind").value;
+  if(architectureDoc.edges.some(x=>x.source===source&&x.target===target&&x.kind===kind)){
+    diagramStatus("Esa relación ya existe");return;
+  }
+  architectureDoc.edges.push({id:uniqueDiagramId("e"),source,target,kind,
+    provenance:"manual",validation:"sin_validar"});
+  diagramChanged();diagramRender();
+});
+el("architecture-save").addEventListener("click",async()=>{
+  if(!architectureDoc)return;
+  const button=el("architecture-save");button.disabled=true;
+  diagramStatus("Guardando revisión…");
+  try{
+    const saved=await api("/api/architectures/"+architectureDoc.repository_id,{
+      method:"POST",headers:{"Content-Type":"application/json","X-OMEGA-CSRF":"1"},
+      body:JSON.stringify({revision:architectureDoc.revision,
+        nodes:architectureDoc.nodes,edges:architectureDoc.edges})
+    });
+    architectureDoc=saved;architectureDirty=false;
+    diagramStatus("Revisión "+saved.revision+" guardada, sin aprobación SAE");
+    diagramRender();
+  }catch(error){diagramStatus("No se guardó: "+error.message);}
+  finally{button.disabled=false;}
+});
