@@ -1,52 +1,38 @@
-# ARGUS | Argo CD de Ganimede
+# Despliegue ARGUS | Ganimede
 
-ARGUS usa **la misma instancia Argo CD y el clúster k3d-security-lab de OMEGA**, pero es otra Application, otro AppProject y otro namespace. No se modifica ningún recurso de OMEGA.
+ARGUS es una **Application de Argo CD separada** de OMEGA dentro del clúster `k3d-security-lab`. OMEGA mantiene sus namespaces, PVC, ServiceAccounts y CI/CD. **No utilizar `security-platform`.**
 
-**Importante: NO sincronizar este manifiesto hasta preparar las credenciales y publicar la imagen.** `infra/k8s/argus-system/deployment.yaml` contiene intencionalmente un digest todo ceros para que el despliegue falle cerrado antes de publicar una versión verificada. No hay ejecución automática desde GitHub.
+## Ciclo de entrega
 
-## Preflight no destructivo (Ganimede)
+La workflow [`.github/workflows/argus-deploy.yml`](../../.github/workflows/argus-deploy.yml), cuando se fusionan cambios ARGUS a `main`:
+
+1. Ejecuta pruebas unitarias, valida manifiestos y construye una imagen local para smoke HTTP.
+2. Publica la imagen propia `ghcr.io/anicolas1985/argus` en GHCR con tag derivado del commit y obtiene su digest.
+3. Actualiza **solo** `infra/k8s/argus-system/deployment.yaml` con el digest real y realiza un commit GitOps sin reactivar workflows.
+4. En el runner Linux de Ganimede comprueba el clúster, Argo CD y OMEGA; no modifica OMEGA.
+5. Autentica temporalmente contra GHCR, descarga e importa la imagen en los nodos de K3d. Kubernetes utiliza `imagePullPolicy: Never`; **no guarda tokens GHCR caducos como imagePullSecret**. Se deberá reimportar la imagen si se reconstruyen nodos.
+6. Crea `argus-system`, con política PodSecurity restricted y Secret independiente de laboratorio `argus-auth`. Los dos tokens se generan aleatoriamente y quedan guardados con permisos de usuario en `~/.local/share/argus-auth` de Ganimede. Nunca se imprimen en el log ni se suben a GitHub.
+7. Registra AppProject `argus-blue` y Application `argus`, sincroniza sin prune y exige estado `Synced/Healthy` y un Core `Ready`.
+8. Ejecuta pruebas HTTP: salud, catálogo de cinco casos, autenticación separada y rechazo a lectura de auditoría desde Viewer.
+9. Si existe systemd de usuario, habilita `argus-core-port-forward.service` en `127.0.0.1:18082` de Ganimede.
+
+## Verificación manual desde Ganimede
+
 ```bash
-test "$(hostname -s)" = ganimede
-kubectl --context k3d-security-lab get nodes
-kubectl --context k3d-security-lab -n argocd get deploy argocd-repo-server
-kubectl --context k3d-security-lab get storageclass local-path
-kubectl --context k3d-security-lab kustomize infra/k8s/argus-system > /dev/null
-kubectl --context k3d-security-lab -n omega-system get deploy
-```
-
-## Preparación antes del despliegue
-1. Publicar `argus/Dockerfile` en GHCR y obtener digest inmutable verificado.
-2. Sustituir la referencia todo ceros de `deployment.yaml` por ese digest y revisar el cambio en Git.
-3. Preparar un Secret `argus-ghcr` de lectura de GHCR en `argus-system`, **sin reutilizar el de OMEGA**. Permisos de pull sobre paquete ARGUS solamente.
-4. Generar dos tokens **distintos**, aleatorios y de mínimo 20 caracteres, con permisos de archivos restringidos. Crear Secret `argus-auth` con claves `admin-token` y `viewer-token` exclusivamente en `argus-system`.
-5. Asegurar que `argus-system` tenga PodSecurity restricted y que Cilium aplique default deny; no desplegar en ausencia de aislamiento comprobable.
-
-Ejemplo de Secret desde archivos locales fuera de Git (el administrador prepara previamente `admin-token` y `viewer-token`):
-```bash
-kubectl --context k3d-security-lab -n argus-system create secret generic argus-auth \
-  --from-file=admin-token=/ruta-segura/admin-token \
-  --from-file=viewer-token=/ruta-segura/viewer-token
-```
-No copiar tokens al repositorio ni a logs. La autenticación con tokens estáticos solo es adecuada para laboratorio; no equivale a SSO/OIDC y RBAC productivo.
-
-## Registro y sincronización, solo después del preflight
-```bash
-kubectl --context k3d-security-lab apply -f ops/argus/argocd-app.yaml
 kubectl --context k3d-security-lab -n argocd get application argus
-# La sincronización se inicia explícitamente con el mecanismo administrativo del clúster.
-kubectl --context k3d-security-lab -n argocd get application argus -o jsonpath='{.status.sync.status}'
-kubectl --context k3d-security-lab -n argus-system rollout status deployment/argus-core --timeout=180s
-kubectl --context k3d-security-lab -n argus-system port-forward --address 127.0.0.1 svc/argus-core 18082:18082
-```
-Desde otra sesión de Ganimede:
-```bash
-curl --noproxy '*' --fail http://127.0.0.1:18082/healthz
+kubectl --context k3d-security-lab -n argus-system get deploy,svc,pvc,networkpolicy
+curl --noproxy '*' http://127.0.0.1:18082/healthz
 ```
 
-## Límites
-- El MVP solo registra observaciones **declaradas manualmente**; no confundirlas con verificaciones efectivas.
-- No ejecutar OpenSCAP, Kubescape, Docker Bench ni emisión de certificados desde esta versión.
-- No exponer API fuera de loopback; no está lista para Blue productivo.
-- No contiene ingress público, credenciales de Kubernetes para el Core ni acceso al socket Docker.
-- No modificar el despliegue OMEGA durante pruebas de ARGUS.
-- Antes de operaciones productivas: SSO/OIDC, roles y alcances, secret manager, auditoría, backup/restore probados, imagen por digest, aislamiento de egress y pruebas E2E.
+La API requiere Bearer Token independiente de OMEGA; quien tenga acceso autorizado a Ganimede puede consultar su token local de laboratorio bajo `~/.local/share/argus-auth/`. No copiarlo a repositorios ni registros.
+
+## Controles y límites
+
+- El namespace `argus-system` está aislado con `NetworkPolicy` de denegación por defecto, PodSecurity restricted, cuota y PVC propio.
+- El Core no tiene token de ServiceAccount, socket Docker, acceso a credenciales de OMEGA ni conectores de escaneo.
+- El esquema de autorización inicial es **de laboratorio** (admin/viewer por token), no SSO/RBAC corporativo.
+- Los otros cuatro casos de uso del catálogo son planes, no motores activos. No se afirma ejecución de OpenSCAP, Kubescape, Docker Bench ni emisión por AD CS.
+- El puerto local permite inspección mediante port-forward desde el host; **no publicar fuera de loopback** mientras no exista SSO/OIDC, HTTPS y controles de acceso apropiados.
+- No existe alta disponibilidad; SQLite permanece en PVC local. La recuperación desde backup debe verificarse antes de productivizar.
+- La imagen se precarga al clúster mediante K3d y requiere recreación/importación explícita tras reconstruir nodos. Una futura solución de imágenes privadas de lectura prolongada requiere credencial específica o repositorio privado interno.
+- Si faltan permisos sobre el clúster, token GHCR de lectura, Cilium o el runner Linux adecuado, el job falla. Un workflow aprobado no acredita despliegue real si el job finalizó con error.
