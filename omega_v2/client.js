@@ -299,7 +299,7 @@ function drawMonitor(root,ev) {
     progress.max=motors.size;
     progress.value=finished.length;
     progress.setAttribute("aria-label","Motores que terminaron la limpieza");
-    root.append(progress,node("p",finished.length+" de "+motors.size+" motores terminaron la limpieza.","meta"));
+    root.append(progress,node("p",finished.length+" de "+motors.size+" motores terminaron la limpieza.","helper"));
   }
   for(const motor of motors) {
     const group=node("section","","engine-track");
