@@ -34,6 +34,8 @@ spec:
           env:
             - name: OMEGA_V2_DATA
               value: /datos
+            - name: OMEGA_BOOTSTRAP_ADMIN_FILE
+              value: /run/omega-auth/admin-password
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: "1", memory: 768Mi}
@@ -46,6 +48,9 @@ spec:
               mountPath: /datos
             - name: tmp
               mountPath: /tmp
+            - name: auth
+              mountPath: /run/omega-auth
+              readOnly: true
           readinessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 3
@@ -59,6 +64,11 @@ spec:
           persistentVolumeClaim: {claimName: omega-v2-state}
         - name: tmp
           emptyDir: {sizeLimit: 128Mi}
+        # Alta inicial del administrador. El Secret lo crea el bootstrap en Ganimede; no vive en Git.
+        - name: auth
+          secret:
+            secretName: omega-auth
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: ServiceAccount
