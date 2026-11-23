@@ -17,3 +17,14 @@ label{display:block;font-size:12px;color:#d8e1f4;font-weight:700;margin-bottom:1
 .catalog-row.depth-3{margin-left:72px;border-left:3px solid #50dca7}
 @media(max-width:710px){.catalog-row{flex-direction:column;align-items:flex-start}
 .catalog-row.depth-1{margin-left:10px}.catalog-row.depth-2{margin-left:20px}.catalog-row.depth-3{margin-left:30px}}
+
+.arch-head{display:flex;justify-content:space-between;gap:12px;margin-top:20px;padding:12px 0;font-size:12px;color:#c9d5f2}
+#architecture-canvas{display:block;width:100%;height:auto;min-height:340px;border:1px solid #39476b;
+  border-radius:10px;background:#0b1830;touch-action:none;cursor:default}
+.arch-node{cursor:grab}.arch-node:active{cursor:grabbing}
+.arch-forms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:22px 0}
+.arch-form{border:1px solid #324365;padding:18px;border-radius:10px;background:#14213a}
+.arch-form h3{margin:0 0 15px;font-size:15px;color:#e1e5fa}
+.arch-list-item{padding:10px 0;border-bottom:1px solid #273852;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.arch-list-item span{overflow-wrap:anywhere}
+@media(max-width:710px){.arch-forms{grid-template-columns:1fr}.arch-head{flex-direction:column}}
