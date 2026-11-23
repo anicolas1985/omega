@@ -124,7 +124,7 @@
         <div><b>NetworkPolicy default-deny</b><span>omega-exec, omega-system y omega-bases</span><strong class="green-text">GitOps</strong></div>
         <div><b>Prueba negativa de red</b><span>Scanner → Core e IP externa</span><strong class="green-text">Probada en CI</strong></div>
         <div><b>Credenciales de motores</b><span>Jobs sin secretos y sin token ServiceAccount</span><strong class="green-text">Declarado en Jobs</strong></div>
-        <div><b>Políticas de admisión Kubernetes</b><span>Evitar Jobs arbitrarios del Worker</span><strong class="muted-text">Pendiente</strong></div>
+        <div><b>Políticas de admisión Kubernetes</b><span>ValidatingAdmissionPolicy restringe imágenes y templates creados por Worker</span><strong class="muted-text">Validación en CI</strong></div>
         <div><b>Auditoría de seguridad de red</b><span>Comprobación continua y matriz aplicada</span><strong class="muted-text">Pendiente</strong></div></div>
       <p class="helper">Los resultados de CI son históricos, no un monitoreo en vivo de Cilium.</p></article>
     </section>

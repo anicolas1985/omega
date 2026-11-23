@@ -1,0 +1,35 @@
+name: OMEGA v2 - Prueba controlada de restauración
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ops/v2/restore-request.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-v2-restore-test
+  cancel-in-progress: false
+
+jobs:
+  restaurar:
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verificar que OMEGA v2 está desplegado
+        run: |
+          set -Eeuo pipefail
+          [[ "$(hostname -s)" == ganimede ]]
+          kubectl --context k3d-security-lab -n omega-system rollout status deployment/omega-v2-core --timeout=120s
+      - name: Restaurar backup legacy en ubicación aislada y validar
+        run: bash ops/v2/probar-restauracion.sh
+      - name: Auditoría de resultado
+        run: |
+          echo "Restauración no destructiva y checks de integridad ejecutados." >> "$GITHUB_STEP_SUMMARY"
+          echo "Datos históricos, PVC y backup original intactos." >> "$GITHUB_STEP_SUMMARY"
