@@ -95,14 +95,14 @@
     </section>
 
     <section class="view hidden" id="arquitectura" data-view="arquitectura">
-      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / DISEÑO</p><h1>Arquitectura de OMEGA</h1><p>Topología declarada en GitOps, no inventario dinámico del clúster.</p></div></div>
-      <article class="card"><div class="card-head"><h2>Diagrama de arquitectura por repositorio</h2><span class="chip">DECLARADO · SIN VALIDACIÓN SAE</span></div>
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / DISEÑO</p><h1>Arquitectura de OMEGA</h1><p>Arquitectura de seguridad por repositorio: declarada por SAE y reconciliada con la evidencia de los motores.</p></div></div>
+      <article class="card"><div class="card-head"><h2>Diagrama de arquitectura por repositorio</h2><span class="chip" id="architecture-chip">PROCEDENCIA POR ELEMENTO</span></div>
       <label class="short-label">Repositorio declarado<select id="architecture-repository"><option value="">Seleccionar…</option></select></label>
       <button type="button" class="ghost bordered" id="architecture-load">Abrir diagrama</button>
       <div id="architecture-workspace" class="hidden">
         <div class="arch-head"><span id="architecture-version">Revisión 0</span><span id="architecture-status" role="status">Sin cambios</span></div>
         <svg id="architecture-canvas" viewBox="0 0 960 560" role="img" aria-label="Diagrama editable de arquitectura. Usá los controles para agregar nodos y relaciones, y arrastrá los nodos con el puntero."></svg>
-        <p class="helper">Arrastrá nodos en el plano. Los diagramas representan declaraciones manuales; no descubren infraestructura ni acreditan controles.</p>
+        <p class="helper">Arrastrá nodos en el plano. Borde punteado: detectado o inferido; verde: validado por SAE; atenuado: ya no redetectado. Lo detectado proviene de evidencia de motores y no acredita por sí solo controles efectivos.</p>
         <div class="arch-forms">
           <form id="architecture-node-form" class="arch-form">
             <h3>Agregar nodo</h3>
@@ -110,6 +110,7 @@
             <label>Tipo<select id="architecture-node-kind">
               <option value="service">Servicio</option><option value="api">API</option><option value="database">Base de datos</option>
               <option value="external">Externo</option><option value="network">Red</option><option value="control">Control de seguridad</option>
+              <option value="identity">Identidad</option><option value="data">Dato sensible</option><option value="boundary">Límite de confianza</option>
             </select></label><button type="submit" class="action">Agregar nodo</button>
           </form>
           <form id="architecture-edge-form" class="arch-form">
@@ -122,12 +123,17 @@
             <button type="submit" class="action">Agregar relación</button>
           </form>
         </div>
+        <div class="arch-forms"><div class="arch-form"><h3>Reconciliar con una evaluación</h3>
+          <label>Evaluación finalizada del repositorio<select id="architecture-evaluation"></select></label>
+          <button id="architecture-reconcile" class="action" type="button">Detectar y reconciliar</button>
+          <p class="helper">Agrega lo que detectan los motores como «detectado», suma evidencia a lo existente y marca como no vigente lo que ya no aparece. Nunca borra ni pisa lo editado por SAE.</p></div>
+          <div class="arch-form"><h3>Estados</h3><p class="helper">Detectado: evidencia de motores. Inferido: deducido por SAE sin evidencia directa. Validado: confirmado por un revisor SAE. No determinado: sin confirmar.</p></div></div>
         <div class="card-head"><h3>Nodos declarados</h3><span id="architecture-count">0</span></div>
         <div id="architecture-node-list"></div>
         <div class="form-row"><button id="architecture-save" class="action" type="button">Guardar nueva revisión</button>
           <button id="architecture-reload" class="ghost bordered" type="button">Descartar cambios y recargar</button></div>
       </div>
-      <p class="callout">Las revisiones se conservan en el Core con huella SHA-256 y control de concurrencia. No hay aprobación, reconciliación automática ni diagramas inferidos habilitados. Un cambio manual no equivale a validación técnica.</p></article>
+      <p class="callout">Cada guardado es una revisión inmutable con huella SHA-256 y control de concurrencia. La procedencia de cada elemento la decide el servidor: «detectado» solo surge de la reconciliación con evidencia, y «validado» solo lo marca un revisor SAE.</p></article>
     </section>
 
     <section class="view hidden" id="controles" data-view="controles">
