@@ -15,22 +15,6 @@ async function api(path,options={}){
 }
 const post=(url,body)=>api(url,{method:"POST",headers:{"Content-Type":"application/json","X-OMEGA-CSRF":"1"},body:JSON.stringify(body)});
 const report=id=>"/api/evaluations/"+encodeURIComponent(id)+"/reports/tecnico?format=v3";
-async function selectReport(){
-  const seq=++generation;
-  const id=el("reference").value;
-  summary="";el("metrics").replaceChildren();el("findings").replaceChildren();el("copy").disabled=true;
-  if(!id){el("scope").textContent="Todavía no hay evaluaciones con resultados. Cargá un componente para empezar.";return;}
-  const ev=runs.find(e=>e.id===id);
-  el("scope").textContent=label(ev)+" · "+states[ev.state]+" · Despliegue productivo sin confirmar";
-  const d=await api("/api/evaluations/"+id+"/normalized");
-  if(seq!==generation)return;
-  const counts=[["Hallazgos",d.findings_count],["Críticos",d.findings.filter(f=>f.severity==="critica").length],["Altos",d.findings.filter(f=>f.severity==="alta").length]];
-  for(const [name,value] of counts){const box=node("div","");box.className="tarjeta compacta";box.append(node("span",name),node("h2",value));el("metrics").append(box);}
-  summary=[el("scope").textContent,counts.map(([k,v])=>k+" "+v).join(" · "),d.risk_reason].join("\n");
-  for(const f of d.findings.slice(0,5)){const detail=node("details","");const title=f.priority+" · "+f.rule;detail.append(node("summary",title),node("p",f.message),node("p",[f.engine,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.remediation||"La herramienta no informó una solución específica."));el("findings").append(detail);summary+="\n"+title+" · "+f.path;}
-  if(!d.findings.length)el("findings").append(node("p","Sin hallazgos en la evidencia disponible."));
-  el("findings").append(link("Abrir informe técnico",report(id)));el("copy").disabled=false;
-}
 let catalogData;
 function fullName(id){
   const names=[];
@@ -55,38 +39,54 @@ async function loadCatalog(){
   setOptions("branch-repo",options("repository"));setOptions("member-component",options("component"));parents();branchValue();
   const groups=catalogData.collections;
   el("group-names").replaceChildren(...groups.map(g=>new Option(g.name,g.name)));
-  setOptions("view-scope",[["Todos los productos",""],...options("product").map(([name,id])=>["Producto · "+name,id]),...groups.map(g=>["Colección · "+g.name,g.id]),["Una evaluación","evaluation"]]);
+  setOptions("view-scope",[["Todas las evaluaciones",""],["Elegir evaluaciones","selected"],["Ramas productivas declaradas","production"],...options("product").map(([name,id])=>["Producto · "+name,id]),...groups.map(g=>["Colección · "+g.name,g.id])]);
+}
+function filterDates(){
+  const period=el("period").value;
+  if(period==="custom")return {from:el("from-date").value,to:el("to-date").value};
+  if(period==="all")return {};
+  const today=new Date(Date.now()-3*3600000).toISOString().slice(0,10);
+  return {to:today,from:new Date(Date.parse(today)-(Number(period)-1)*86400000).toISOString().slice(0,10)};
 }
 async function overview(){
-  const scope=el("view-scope").value;
-  el("latest-scan").hidden=Boolean(scope);
-  if(!scope)latestScan().catch(err=>{el("latest-scan").textContent="No se pudo cargar el último análisis: "+err.message;});
-  el("run-picker").hidden=scope!=="evaluation";
-  el("dash-panels").hidden=scope==="evaluation";
-  el("findings-scope").textContent=el("view-scope").selectedOptions[0]?.text||"";
-  if(scope==="evaluation"){el("portfolio-inventory").textContent="Elegí un producto o colección para consultar su cobertura.";return selectReport();}
-  const seq=++generation;
-  summary="";el("copy").disabled=true;el("metrics").replaceChildren();el("findings").replaceChildren();el("portfolio-inventory").replaceChildren();
+  const scope=el("view-scope").value,seq=++generation,dates=filterDates();
+  el("run-picker").hidden=scope!=="selected";
+  el("from-label").hidden=el("to-label").hidden=el("period").value!=="custom";
+  el("copy").disabled=true;
+  const selected=[...el("reference").querySelectorAll(":checked")].map(x=>x.value);
+  const title=el("view-scope").selectedOptions[0]?.text||"Todas las evaluaciones";
+  const note=title+" · "+(dates.from||dates.to?[(dates.from||"Inicio"),(dates.to||"Hoy")].join(" a "):"Todo el historial");
   el("scope").textContent="Consultando evidencia…";
-  const d=await api("/api/v3/overview?scope="+encodeURIComponent(scope)+"&days="+el("period").value);
+  let d;
+  try{d=await post("/api/v3/dashboard",{scope,ids:selected,...dates});}
+  catch(err){if(seq!==generation)return;el("scope").textContent=err.message;el("metrics").replaceChildren();el("latest-scan").hidden=true;el("dash-panels").hidden=true;el("findings").replaceChildren();return;}
   if(seq!==generation)return;
-  const repos=d.repositories,covered=repos.filter(r=>Object.keys(r.evidence).length);
-  const scopeName=el("view-scope").selectedOptions[0].text;
-  const note="Última evidencia por motor en la rama productiva declarada. El despliegue efectivo está sin confirmar.";
-  el("scope").textContent=note;
-  paintPortfolio(d,scope);
-  const componentCount=new Set(covered.map(r=>r.component_id)).size;
-  const stats=[["Hallazgos críticos",covered.length?d.critical:"—"],["Hallazgos altos",covered.length?d.high:"—"],["Componentes evaluados",componentCount+" / "+d.components_total],["Repositorios cubiertos",covered.length+" / "+repos.length]];
+  el("dash-panels").hidden=false;
+  el("scope").textContent=note+". Los hallazgos se cuentan por evaluación. Un hallazgo recurrente puede aparecer en varias.";
+  el("findings-scope").textContent=note;
+  el("metrics").replaceChildren();el("findings").replaceChildren();
+  const stats=[["Evaluaciones",d.runs],["Con evidencia",d.with_evidence],["Hallazgos críticos",d.with_evidence?d.counts.critica||0:"—"],["Hallazgos altos",d.with_evidence?d.counts.alta||0:"—"]];
+  summary=[note,...stats.map(([k,v])=>k+" · "+v)].join("\n");
   for(const [k,v] of stats){const box=node("div","");box.className="tarjeta compacta";box.append(node("span",k),node("h2",v));el("metrics").append(box);}
-  summary=[scopeName,note,...stats.map(([k,v])=>k+" · "+v)].join("\n");el("copy").disabled=false;
-  const byId=new Map(repos.map(r=>[r.id,r]));
-  for(const f of d.top){
-    const r=byId.get(f.repo),title=[f.priority,r.product,r.component,f.rule].join(" · "),box=node("details","");
-    const signal=f.en_kev?"Explotación conocida (KEV)":f.epss!=null?"EPSS "+(100*f.epss).toFixed(1)+" %":"Sin dato de explotabilidad";
-    box.append(node("summary",title),node("p",f.message),node("p",[r.name,r.branch,f.path,f.line,f.engine,f.date].filter(Boolean).join(" · ")),node("p",signal),node("p",f.remediation||"La herramienta no informó una remediación."),link("Abrir evidencia e informe técnico",report(f.run)));
-    el("findings").append(box);summary+="\n"+title+" · "+signal;
-  }
-  if(!d.top.length)el("findings").append(node("p",covered.length?"Sin hallazgos en la evidencia recuperada.":"Todavía no hay evidencia para este alcance. Configurá la rama productiva y analizá el repositorio."));
+  el("copy").disabled=!d.runs;
+  drawTrend(d.series);drawCoverage(d.with_evidence,d.runs);
+  el("cover-label").textContent=d.runs?d.with_evidence+" con evidencia de "+d.runs+" evaluaciones":"Sin evaluaciones en el alcance";
+  const latest=d.latest||d.recent[0],latestBox=el("latest-scan");latestBox.hidden=!latest;
+  if(latest){latestBox.replaceChildren(node("h2",d.latest?"Última evaluación con evidencia":"Última evaluación del alcance"),node("strong",label(latest)),node("p",states[latest.state]||latest.state));
+    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#historial"));}
+  el("alerts").replaceChildren();
+  for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
+    detail.append(node("summary",title),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Abrir informe",report(f.run)));
+    el("findings").append(detail);
+    if(el("alerts").childElementCount<3){const row=node("div","");row.className="event";row.append(node("b",f.priority),link(f.rule,report(f.run)),node("small",f.source+" · "+dateLabel(f.date)));el("alerts").append(row);summary+="\n"+title+" · "+f.source;}}
+  if(!d.top.length){const msg=d.with_evidence?"Sin hallazgos en la evidencia del alcance.":d.runs?"Las evaluaciones seleccionadas todavía no tienen evidencia finalizada.":"No hay evaluaciones para esta selección.";
+    el("alerts").textContent=el("findings").textContent=msg;}
+  el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[["succeeded","partial"].includes(e.state)?link(e.repository||e.source_name,report(e.id)):link(e.repository||e.source_name,"#historial"),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
+}
+async function loadInventory(){
+  const d=await api("/api/v3/overview?days=7");
+  const repos=d.repositories;
+  el("portfolio-inventory").replaceChildren();
   for(const r of repos){
     const box=node("details",""),engines=Object.entries(r.evidence);
     box.dataset.component=r.component_id;box.dataset.repo=r.id;
@@ -102,35 +102,24 @@ el("node-kind").onchange=parents;el("branch-repo").onchange=branchValue;
 el("repo").onchange=()=>{resetPlan();el("branch").value=catalogData.production_branches[el("repo").value]||"";};
 function saveForm(id,save){
   el(id).onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;
-    try{await save(new FormData(e.target));await loadCatalog();await overview();el("catalog-status").textContent="Cambios guardados.";}
+    try{await save(new FormData(e.target));await loadCatalog();await loadInventory();await overview();el("catalog-status").textContent="Cambios guardados.";}
     catch(err){el("catalog-status").textContent=err.message;}finally{btn.disabled=false;}};
 }
 saveForm("node-form",d=>post("/api/catalog",{kind:el("node-kind").value,name:d.get("name"),parent_id:el("node-kind").value==="institution"?null:el("node-parent").value}));
 saveForm("collection-form",d=>post("/api/catalog/collections",{name:d.get("name"),component:el("member-component").value,repositories:d.get("repos").split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}));
 saveForm("branch-form",()=>post("/api/v3/production-branch",{repo:el("branch-repo").value,branch:el("production").value.trim()}));
 async function refresh(){
-  runs=(await api("/api/evaluations")).evaluations;
-  const selected=el("reference").value;el("reference").replaceChildren();el("history").replaceChildren();
-  for(const e of runs){const row=node("p",label(e)+" · "+(states[e.state]||e.state)+" · ");
-    if(["succeeded","partial"].includes(e.state)){el("reference").add(new Option(label(e),e.id));const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";row.append(link("Informe técnico",report(e.id)),document.createTextNode(" · "),html,document.createTextNode(" · "),link("PDF",report(e.id).replace("format=v3","format=pdf")));}
+  runs=(await api("/api/v3/evaluations")).evaluations;
+  const selected=new Set([...el("reference").querySelectorAll(":checked")].map(x=>x.value));el("reference").replaceChildren();el("history").replaceChildren();
+  for(const e of runs){
+    const field=node("label",label(e)),box=document.createElement("input");box.type="checkbox";box.value=e.id;box.checked=selected.has(e.id);field.prepend(box);el("reference").append(field);
+    const row=node("p",label(e)+" · "+(states[e.state]||e.state)+" · ");
+    if(["succeeded","partial"].includes(e.state)){const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";row.append(link("Informe técnico",report(e.id)),document.createTextNode(" · "),html,document.createTextNode(" · "),link("PDF",report(e.id).replace("format=v3","format=pdf")));}
     else if(["running","queued","cancelling"].includes(e.state)){const b=node("button","Seguir en vivo");b.onclick=()=>monitor(e.id,false);row.append(b);}
     el("history").append(row);}
   if(!runs.length)el("history").textContent="Sin ejecuciones registradas.";
-  if([...el("reference").options].some(o=>o.value===selected))el("reference").value=selected;
+
   await overview();
-}
-let latestRequest=0;
-async function latestScan(){
-  const seq=++latestRequest,box=el("latest-scan"),run=runs.find(r=>["succeeded","partial"].includes(r.state));
-  box.replaceChildren(node("h2","Último análisis finalizado"));
-  if(!run){box.append(node("p",runs.length?"Última ejecución: "+label(runs[0])+" · "+(states[runs[0].state]||runs[0].state):"Todavía no se registraron evaluaciones."),link("Ver evaluaciones","#historial"));return;}
-  const d=await api("/api/evaluations/"+run.id+"/normalized");
-  if(seq!==latestRequest)return;
-  const header=node("div","");header.className="card-head";
-  header.append(node("h2","Último análisis finalizado"),link("Abrir informe técnico →",report(run.id)));
-  box.replaceChildren(header,node("strong",label(run)),node("p",[states[run.state],d.engines.length+" motores con evidencia",d.findings_count+" hallazgos"].join(" · ")));
-  const top=d.findings[0];if(top)box.append(node("p","Primero a atender: "+top.priority+" · "+top.rule+" · "+top.path));
-  if(!run.repository_id)box.append(node("small","Escaneo único sin asociación al catálogo. La cobertura productiva se calcula por separado."));
 }
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
@@ -156,13 +145,14 @@ async function loadSettings(){
 }
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["resumen","historial","hallazgos","informes","arquitectura","controles","aprobaciones","publicaciones","live",...(canScan?["nuevo"]:[]),"ajustes"];
-  const requested=location.hash==="#catalogo"?"ajustes":location.hash.slice(1);
+  const valid=["resumen","historial","hallazgos","aprobaciones","publicaciones","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const hash=location.hash.slice(1);
+  const requested=({catalogo:"ajustes",controles:"ajustes",informes:"historial"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+view?"page":"false");
   if(catalogData)loadArea(view).catch(error);
-  if(view==="ajustes" && canConfigure)loadSettings().catch(error);
+  if(view==="ajustes"){loadInventory().catch(error);loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
 }
 window.addEventListener("hashchange",showView);
 function settingsForm(id,save){
@@ -195,7 +185,7 @@ async function start(user){
 
 el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();await start(user);}catch(err){error(err);}};
 el("logout").onclick=async()=>{try{await post("/api/session/logout",{});location.reload();}catch(e){error(e);}};
-el("reference").onchange=()=>selectReport().catch(error);
+for(const id of ["reference","from-date","to-date"])el(id).onchange=()=>overview().catch(error);
 el("copy").onclick=()=>navigator.clipboard.writeText(summary).then(()=>el("copy").textContent="Resumen copiado").catch(error);
 function resetPlan(){inspectSequence++;input=null;el("plan").hidden=true;}
 function changeOrigin(){
@@ -218,9 +208,11 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
     el("profile").textContent=[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].join(" · ");
+    const controls=await api("/api/v3/controls");if(seq!==inspectSequence)return;
+    const defaults=new Set(controls.controls.filter(c=>c.default).map(c=>c.id));
     el("motors").replaceChildren();for(const scan of d.checks){
       const field=node("label",scan.label),box=document.createElement("input");
-      box.type="checkbox";box.value=scan.id;box.checked=true;
+      box.type="checkbox";box.value=scan.id;box.checked=defaults.has(scan.id);
       field.prepend(box);field.append(node("small",scan.reason));el("motors").append(field);
     }
     el("run").disabled=!d.checks.length;
@@ -287,7 +279,7 @@ function drawTrend(points){
   const canvas=el("trend-chart"),ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
   ctx.clearRect(0,0,w,h);ctx.font="17px system-ui";const left=40,right=w-43,top=18,bottom=h-34;
   const max=Math.max(1,...points.flatMap(p=>severities.map(([s])=>p.counts[s]||0)));
-  const x=i=>left+(right-left)*i/(points.length-1),y=v=>bottom-v*(bottom-top)/max;
+  const x=i=>points.length===1?(left+right)/2:left+(right-left)*i/(points.length-1),y=v=>bottom-v*(bottom-top)/max;
   for(const v of new Set([0,Math.round(max/2),max])){
     ctx.strokeStyle="#303d53";ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(right,y(v));ctx.stroke();
     ctx.fillStyle="#a4b3ca";ctx.fillText(String(v),2,y(v)+5);
@@ -300,7 +292,7 @@ function drawTrend(points){
       ctx.beginPath();ctx.arc(...pt,4,0,2*Math.PI);ctx.fill();prior=pt;});
   }
   el("trend-key").replaceChildren(...severities.map(([k,name])=>{const s=node("span",name);s.className=k;return s;}));
-  if(!points.some(p=>p.lanes))el("trend-key").append(node("p","Sin evidencia productiva en este período."));
+  if(!points.some(p=>p.lanes))el("trend-key").append(node("p","Sin evidencia en este período."));
   el("trend-data").replaceChildren(table(["Fecha",...severities.map(x=>x[1])],points.map(p=>[dateLabel(p.date),...severities.map(([k])=>p.lanes?p.counts[k]||0:"—")])));
 }
 function drawCoverage(covered,total){
@@ -310,36 +302,23 @@ function drawCoverage(covered,total){
   el("coverage-percent").textContent=total?Math.round(100*covered/total)+"%":"—";
   el("cover-label").textContent=total?covered+" con evidencia · "+(total-covered)+" pendientes":"Sin repositorios registrados";
 }
-function paintPortfolio(d,scope){
-  const repos=d.repositories,covered=repos.filter(r=>Object.keys(r.evidence).length);
-  drawTrend(d.series);drawCoverage(covered.length,repos.length);
-  const alerts=d.top.slice(0,3).map(f=>{const div=node("div","");div.className="event";
-    const sev=node("b",f.priority);sev.className="severity "+f.severity;
-    div.append(sev,link(f.rule,report(f.run)),node("small",repos.find(r=>r.id===f.repo).name+" · "+dateLabel(f.date)));return div;});
-  el("alerts").replaceChildren(...(alerts.length?alerts:[node("p",covered.length?"Sin hallazgos prioritarios.":"Sin evidencia para priorizar alertas.")]));
-  const ids=new Set(repos.map(r=>r.id)),recent=runs.filter(e=>!scope||ids.has(e.repository_id)).slice(0,5);
-  el("recent").replaceChildren(recent.length?table(["Repositorio","Estado","Fecha"],recent.map(e=>[
-    ["succeeded","partial"].includes(e.state)?link(e.repository||e.source_name,report(e.id)):link(e.repository||e.source_name,"#historial"),
-    states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones para este alcance."));
-  const products=new Map();for(const r of repos){if(!products.has(r.product))products.set(r.product,new Set());products.get(r.product).add(r.component);}
-  const items=[...products].slice(0,3).map(([name,components])=>{const div=node("div","");div.className="arch-row";const list=node("ul","");for(const component of components)list.append(node("li",component));
-    div.append(node("b",name),list);return div;});
-  el("context").replaceChildren(...(items.length?items:[link("Registrar productos y componentes","#catalogo")]));
+async function loadControls(){
+  const d=await api("/api/v3/controls"),list=el("control-list");list.replaceChildren();
+  for(const group of new Set(d.controls.map(c=>c.group))){
+    const section=node("details","");section.append(node("summary",group));
+    for(const c of d.controls.filter(c=>c.group===group)){
+      const field=node("label",c.label),box=document.createElement("input");
+      box.type="checkbox";box.value=c.id;box.checked=c.default;box.disabled=!canConfigure;field.prepend(box);
+      section.append(field,node("p",c.description+" Motor: "+c.motor+"."));
+    }list.append(section);
+  }el("save-controls").hidden=!canConfigure;
 }
-async function loadArch(){
-  const id=el("arch-repo").value;
-  if(!id){el("arch-data").textContent="Todavía no hay repositorios en el catálogo.";return;}
-  const d=await api("/api/architectures/"+id);
-  if(id!==el("arch-repo").value)return;
-  const names=new Map(d.nodes.map(n=>[n.id,n.name]));
-  el("arch-data").replaceChildren(d.nodes.length?table(["Nodo","Tipo","Estado"],d.nodes.map(n=>[n.name,n.kind,n.estado])):node("p","Este repositorio todavía no tiene arquitectura registrada."));
-  if(d.edges.length)el("arch-data").append(table(["Origen","Relación","Destino"],d.edges.map(edge=>[names.get(edge.source),edge.kind,names.get(edge.target)])));
-}
-el("arch-repo").onchange=()=>loadArch().catch(error);
+el("controls-form").onsubmit=async e=>{
+  e.preventDefault();const b=e.submitter;b.disabled=true;
+  try{await post("/api/v3/controls",{defaults:[...el("control-list").querySelectorAll(":checked")].map(x=>x.value)});el("control-result").textContent="Selección guardada para nuevos escaneos.";}
+  catch(err){el("control-result").textContent=err.message;}finally{b.disabled=false;}
+};
 async function loadArea(view){
-  if(view==="arquitectura"){setOptions("arch-repo",catalogData.nodes.filter(n=>n.kind==="repository").map(n=>[fullName(n.id),n.id]));return loadArch();}
-  if(view==="controles"){const d=await api("/api/dashboard");el("control-list").replaceChildren(table(["Capacidad","Motores habilitados"],d.capabilities.map(c=>[c.name,c.engines.join(", ")||"Sin motor habilitado"])));}
-  if(view==="informes"){const done=runs.filter(e=>["succeeded","partial"].includes(e.state));el("report-list").replaceChildren(done.length?table(["Evaluación","Fecha","Descarga"],done.map(e=>[link(e.repository||e.source_name,report(e.id)),dateLabel(e.created),link("Descargar HTML",report(e.id)+"&download=1")])):node("p","Todavía no hay evaluaciones finalizadas."));}
   if(["aprobaciones","publicaciones"].includes(view)){const published=view==="publicaciones",d=await api("/api/reports?state="+(published?"publicado":"en_revision"));
     el(published?"published-list":"review-list").replaceChildren(d.reports.length?table(["Documento","Versión","Evaluación"],d.reports.map(r=>[link(r.title,"/api/reports/"+r.id+"/html"),r.version,r.evaluation_id])):node("p",published?"Todavía no hay informes publicados.":"Sin informes pendientes de revisión."));}
 }
@@ -349,10 +328,10 @@ function search(){
   box.replaceChildren();box.hidden=!q;if(!q||!catalogData)return;
   for(const n of catalogData.nodes.filter(n=>n.kind!=="institution" && fullName(n.id).toLowerCase().includes(q)).slice(0,7)){
     const btn=node("button",fullName(n.id));btn.onclick=()=>{if(n.kind==="product"){el("view-scope").value=n.id;location.hash="resumen";overview().catch(error);}
-      else if(n.kind==="repository"){location.hash="arquitectura";showView();el("arch-repo").value=n.id;loadArch().catch(error);}
+      else if(n.kind==="repository"){el("view-scope").value="selected";for(const box of el("reference").querySelectorAll("input"))box.checked=runs.some(r=>r.id===box.value&&r.repository_id===n.id);location.hash="resumen";overview().catch(error);}
       else{
         el("view-scope").value=n.parent_id;location.hash="catalogo";
-        overview().then(()=>{for(const box of el("portfolio-inventory").children)box.open=box.dataset.component===n.id;}).catch(error);
+        loadInventory().then(()=>{for(const box of el("portfolio-inventory").children)box.open=box.dataset.component===n.id;}).catch(error);
       }closeSearch();};box.append(btn);}
   for(const e of runs.filter(e=>(label(e)+" "+e.id).toLowerCase().includes(q)).slice(0,5)){
     const a=link(label(e),["succeeded","partial"].includes(e.state)?report(e.id):"#historial");a.onclick=closeSearch;box.append(a);}

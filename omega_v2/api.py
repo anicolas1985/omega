@@ -235,6 +235,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v3/git-providers":
                 from .v3.git_source import allowed_providers
                 return self.json(200, {"providers": allowed_providers()})
+            if path == "/api/v3/controls":
+                from .v3.control_library import controls
+                return self.json(200, {"controls":controls()})
+            if path == "/api/v3/evaluations":
+                with data.connect() as con:
+                    rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")
+                    return self.json(200, {"evaluations":[data.public(row) for row in rows]})
             if path == "/api/v3/overview":
                 from .v3.portfolio import overview
                 period = query.get("days", ["30"])[0]
@@ -394,6 +401,20 @@ class Handler(BaseHTTPRequestHandler):
                 result = set_providers(self.json_body(1024).get("providers"))
                 auth.audit(user["username"], "ajustes.git", ", ".join(result["providers"]))
                 return self.json(200, result)
+            if path == "/api/v3/dashboard":
+                if not self.require("leer"):
+                    return
+                from .v3.dashboard import dashboard
+                return self.json(200, dashboard(self.json_body(1024*1024)))
+            if path == "/api/v3/controls":
+                user = self.require("ajustes")
+                if not user:
+                    return
+                from .v3.control_library import controls
+                selected = self.json_body(4096).get("defaults",False)
+                result = controls(selected)
+                auth.audit(user["username"], "ajustes.controles", ",".join(selected))
+                return self.json(200, {"controls":result})
             if path == "/api/v3/inspect-git":
                 if not self.require("evaluar"):
                     return

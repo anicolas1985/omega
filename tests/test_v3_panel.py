@@ -47,3 +47,24 @@ class Panel(unittest.TestCase):
             self.assertNotIn("secret,misconfig",scan_command("trivy-fs",claimed["checks"]))
             self.assertNotIn("/reglas/omega.yml",scan_command("semgrep",claimed["checks"]))
             self.assertIn("/salida/reglas_datos.yaml",scan_command("semgrep",claimed["checks"]))
+
+    def test_todas_seleccion_y_periodo_incluyen_fuente_sin_catalogo(self):
+        from omega_v2.v3.dashboard import dashboard
+        from omega_v2.v3.control_library import controls
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data,"ROOT",Path(tmp)):
+            data.initialize()
+            a=data.create("demo","normal",source_name="repo-a")
+            b=data.create("demo","normal",source_name="repo-b")
+            for eid,day in [(a,"2026-10-02"),(b,"2026-11-04")]:
+                data.store_result(eid,"trivy",trivy(("RULE-test","demo","HIGH","2")))
+                data.set_state(eid,"succeeded","")
+                with data.connect() as con:
+                    con.execute("UPDATE evaluations SET created=? WHERE id=?",(day+"T10:00:00+00:00",eid))
+            self.assertEqual(dashboard({})["counts"]["alta"],2)
+            self.assertEqual(dashboard({"scope":"selected","ids":[a]})["latest"]["id"],a)
+            self.assertEqual(dashboard({"scope":"selected","ids":[]})["runs"],0)
+            filtered=dashboard({"from":"2026-11-04","to":"2026-11-04"})
+            self.assertEqual((filtered["with_evidence"],filtered["total"],len(filtered["series"])),(1,1,1))
+            self.assertEqual(filtered["top"][0]["source"],"repo-b")
+            controls(["sca","cbom"])
+            self.assertEqual([c["id"] for c in controls() if c["default"]],["sca","cbom"])

@@ -4,29 +4,26 @@
 <span id="identity"></span><button id="logout" hidden>Salir</button></header>
 <div class="app"><aside class="lateral" id="sidebar" hidden><nav aria-label="Navegación principal">
 <a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Panel de Seguridad</a>
-<a class="nav" id="scan-nav" href="#nuevo"><i aria-hidden="true">▷</i>Escaneos únicos</a>
 <a class="nav" href="#historial"><i aria-hidden="true">◷</i>Evaluaciones</a>
 <a class="nav" href="#hallazgos"><i aria-hidden="true">◎</i>Hallazgos</a>
-<a class="nav" href="#informes"><i aria-hidden="true">▤</i>Informes</a>
-<a class="nav" href="#arquitectura"><i aria-hidden="true">◇</i>Arquitectura</a>
-<a class="nav" href="#controles"><i aria-hidden="true">⬡</i>Biblioteca de controles</a>
+<a class="nav" id="scan-nav" href="#nuevo"><i aria-hidden="true">▷</i>Escaneos únicos</a>
 <hr><a class="nav" href="#aprobaciones"><i aria-hidden="true">✓</i>Aprobaciones SAE</a>
 <a class="nav" href="#publicaciones"><i aria-hidden="true">▣</i>Publicaciones</a>
 <a class="nav" id="settings-nav" href="#ajustes" hidden><i aria-hidden="true">⚙</i>Ajustes</a></nav></aside><main><div class="contenido"><p id="error" role="alert"></p><form id="login" class="tarjeta stack" hidden><h1>Ingresar a OMEGA</h1><div id="ssh-help" hidden><p>Para usar admin/admin, reemplazá el túnel anterior de 8085 por este comando en el equipo donde abrís el navegador. Después recargá esta página.</p><code>ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8085:/home/andy/.local/share/omega-acceso/omega3.sock andy@ganimede</code></div><label>Usuario<input name="username" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Ingresar</button></form><div id="workspace" class="stack" hidden>
 <section id="resumen" class="stack">
-<div class="hero"><div><h1>Panel de Seguridad</h1><p>Salud de seguridad de los desarrollos en su rama productiva declarada.</p></div><a href="#nuevo" class="primary action" id="new-cta">+ Nueva evaluación</a></div>
-<div class="scopebar"><label>Alcance<select id="view-scope"></select></label><label id="run-picker" hidden>Evaluación<select id="reference"></select></label><button id="copy">Copiar resumen para comité</button></div>
+<div class="hero"><div><h1>Panel de Seguridad</h1><p>Resultados de las evaluaciones de seguridad de tus desarrollos.</p></div><a href="#nuevo" class="primary action" id="new-cta">+ Nueva evaluación</a></div>
+<div class="scopebar"><label>Alcance<select id="view-scope"></select></label>
+<label>Período<select id="period"><option value="all">Todo el historial</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="custom">Elegir fechas</option></select></label>
+<label id="from-label" hidden>Desde<input id="from-date" type="date"></label><label id="to-label" hidden>Hasta<input id="to-date" type="date"></label>
+<button id="copy">Copiar resumen para comité</button></div><details id="run-picker" hidden><summary>Elegir evaluaciones</summary><div id="reference" class="run-checks"></div></details>
 <article id="latest-scan" class="panel" hidden></article><div class="metrics" id="metrics"></div><p class="helper" id="scope"></p>
 <div class="dash-grid" id="dash-panels">
-<article class="panel trend"><div class="card-head"><h2>Evolución de hallazgos</h2><select aria-label="Período de evolución" id="period"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option></select></div><canvas id="trend-chart" width="700" height="225" aria-label="Evolución de hallazgos por severidad"></canvas><div id="trend-key" class="legend"></div><details><summary>Ver datos por fecha</summary><div id="trend-data"></div></details></article>
-<article class="panel coverage"><h2>Cobertura de repositorios</h2><div class="ring-wrap"><canvas id="cover-chart" width="160" height="160" aria-hidden="true"></canvas><strong id="coverage-percent"></strong></div><p id="cover-label"></p></article>
+<article class="panel trend"><div class="card-head"><h2>Hallazgos por período</h2></div><canvas id="trend-chart" width="700" height="225" aria-label="Hallazgos por período por severidad"></canvas><div id="trend-key" class="legend"></div><details><summary>Ver datos por fecha</summary><div id="trend-data"></div></details></article>
+<article class="panel coverage"><h2>Evaluaciones con evidencia</h2><div class="ring-wrap"><canvas id="cover-chart" width="160" height="160" aria-hidden="true"></canvas><strong id="coverage-percent"></strong></div><p id="cover-label"></p></article>
 <article class="panel alerts"><div class="card-head"><h2>Alertas prioritarias</h2><a href="#hallazgos">Ver hallazgos →</a></div><div id="alerts"></div></article>
 <article class="panel recent"><div class="card-head"><h2>Evaluaciones recientes</h2><a href="#historial">Ver historial →</a></div><div id="recent"></div></article>
-<article class="panel context"><div class="card-head"><h2>Contexto de arquitectura</h2><a href="#arquitectura">Abrir →</a></div><div id="context"></div></article></div>
+</div>
 </section><section id="hallazgos" class="panel stack" hidden><h1>Hallazgos prioritarios</h1><p id="findings-scope"></p><div id="findings"></div></section>
-<section id="arquitectura" class="panel stack" hidden><h1>Arquitectura</h1><label>Repositorio<select id="arch-repo"></select></label><div id="arch-data"></div><a href="/v2#arquitectura">Abrir editor de arquitectura</a></section>
-<section id="controles" class="panel stack" hidden><h1>Biblioteca de controles</h1><div id="control-list"></div></section>
-<section id="informes" class="panel stack" hidden><h1>Informes técnicos</h1><div id="report-list"></div></section>
 <section id="aprobaciones" class="panel stack" hidden><h1>Aprobaciones SAE</h1><div id="review-list"></div><a href="/v2#aprobaciones">Gestionar revisiones</a></section>
 <section id="publicaciones" class="panel stack" hidden><h1>Publicaciones</h1><div id="published-list"></div></section>
 <section id="nuevo" class="tarjeta stack"><h1>Escaneos únicos</h1><form id="prepare" class="stack">
@@ -47,8 +44,10 @@
 <form id="collection-form" class="row"><label>Colección nueva o existente<input name="name" list="group-names" required minlength="2"><datalist id="group-names"></datalist></label><label>Producto y componente<select id="member-component" required></select></label><label>Repositorios, uno por línea<textarea name="repos" rows="2" required></textarea></label><button>Sumar a colección</button></form>
 <form id="branch-form" class="row"><label>Repositorio<select id="branch-repo" required></select></label><label>Rama productiva declarada<input id="production" maxlength="160"></label><button>Guardar rama</button></form><output id="catalog-status" role="status"></output></div></details></div>
 
+<details id="controls-library" class="panel"><summary>Biblioteca de controles</summary>
+<p>Consultá cada control y elegí cuáles aparecen marcados al iniciar un escaneo compatible.</p><form id="controls-form"><div id="control-list"></div><button id="save-controls" hidden>Guardar selección predeterminada</button><output id="control-result" role="status"></output></form></details>
 <form id="intel-settings" class="tarjeta stack"><h2>Priorización</h2><label><input id="intel-enabled" type="checkbox"> Consultar KEV y EPSS al priorizar hallazgos</label><button>Guardar priorización</button></form>
 <form id="git-settings" class="tarjeta stack"><h2>Servidores Git permitidos</h2><label><input id="allow-github" type="checkbox"> github.com</label><label><input id="allow-gitlab" type="checkbox"> gitlab.com</label><button>Guardar proveedores</button></form>
 <form id="dojo-settings" class="tarjeta stack"><h2>DefectDojo</h2><label>URL de DefectDojo<input type="url" id="dojo-url"></label><label>Tipo de producto<input id="dojo-type"></label><label>Envío de resultados<select id="dojo-mode"><option value="desactivado">Desactivado</option><option value="supervisado">Supervisado</option><option value="automatico">Automático</option></select></label><p id="dojo-token"></p><button>Guardar DefectDojo</button></form>
 <div class="tarjeta stack"><h2>Estado del servicio</h2><p id="service-status"></p></div><output id="settings-result" role="status"></output></section>
-<section id="historial" class="tarjeta stack"><h2>Historial e informes</h2><div id="history"></div></section></div></div></main></div></body></html>
+<section id="historial" class="tarjeta stack"><h1>Evaluaciones e informes</h1><div id="history"></div></section></div></div></main></div></body></html>
