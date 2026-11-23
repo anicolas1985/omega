@@ -1,0 +1,144 @@
+"""Ejecutor ARGUS: separado del Core, crea Jobs acotados en argus-exec para ejecuciones en cola.
+
+El Core no tiene token de Kubernetes. Este proceso sí, pero su Role solo permite Jobs, Secrets y
+lectura de Pods dentro de argus-exec. El Job del colector usa otra ServiceAccount, de solo lectura.
+"""
+import base64
+import json
+import os
+import re
+import signal
+import ssl
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import app
+
+NS = "argus-exec"
+SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
+IMAGE = os.environ.get("ARGUS_IMAGE", "")
+IMAGE_RE = re.compile(r"^ghcr\.io/anicolas1985/argus(:digest-|@sha256:)[0-9a-f]{64}$")
+TIMEOUT = int(os.environ.get("ARGUS_EXECUTION_TIMEOUT", "600"))
+STOP = threading.Event()
+TOOLS = {"k8s-control-health": {"script": "/app/collector.py", "service_account": "argus-collector"}}
+
+
+class Kube:
+    def __init__(self):
+        self.base = "https://%s:%s" % (os.environ["KUBERNETES_SERVICE_HOST"],
+                                       os.environ.get("KUBERNETES_SERVICE_PORT", "443"))
+        self.ctx = ssl.create_default_context(cafile=str(SA_DIR / "ca.crt"))
+
+    def call(self, method, path, body=None):
+        token = (SA_DIR / "token").read_text().strip()
+        req = urllib.request.Request(self.base + path, method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": "Bearer " + token,
+                                              "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, context=self.ctx, timeout=30) as resp:
+                return json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return {"_missing": True}
+            raise
+
+
+def job_spec(execution_id, tool, scope, image):
+    spec = TOOLS[tool]
+    labels = {"app.kubernetes.io/part-of": "argus", "argus-role": "collector",
+              "argus-execution": execution_id}
+    return {
+        "apiVersion": "batch/v1", "kind": "Job",
+        "metadata": {"name": "argus-" + execution_id, "namespace": NS, "labels": labels},
+        "spec": {"backoffLimit": 0, "activeDeadlineSeconds": TIMEOUT, "ttlSecondsAfterFinished": 3600,
+                 "template": {"metadata": {"labels": labels}, "spec": {
+                     "restartPolicy": "Never",
+                     "serviceAccountName": spec["service_account"],
+                     "automountServiceAccountToken": True,
+                     "securityContext": {"runAsNonRoot": True, "runAsUser": 12002, "runAsGroup": 12002,
+                                         "seccompProfile": {"type": "RuntimeDefault"}},
+                     "containers": [{
+                         "name": "collector", "image": image, "imagePullPolicy": "Never",
+                         "command": ["python3", spec["script"], execution_id],
+                         "env": [{"name": "ARGUS_SCOPE", "value": ",".join(scope)}],
+                         "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
+                                             "capabilities": {"drop": ["ALL"]}},
+                         "resources": {"requests": {"cpu": "50m", "memory": "64Mi"},
+                                       "limits": {"cpu": "500m", "memory": "256Mi"}},
+                         "volumeMounts": [{"name": "credential", "mountPath": "/run/argus-execution",
+                                           "readOnly": True},
+                                          {"name": "tmp", "mountPath": "/tmp"}]}],
+                     "volumes": [{"name": "credential",
+                                  "secret": {"secretName": "argus-" + execution_id, "defaultMode": 0o440}},
+                                 {"name": "tmp", "emptyDir": {"sizeLimit": "32Mi"}}]}}}}
+
+
+def secret_spec(execution_id, token):
+    return {"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
+            "metadata": {"name": "argus-" + execution_id, "namespace": NS,
+                         "labels": {"app.kubernetes.io/part-of": "argus", "argus-execution": execution_id}},
+            "data": {"token": base64.b64encode(token.encode()).decode()}}
+
+
+def run(kube, execution):
+    eid, name = execution["id"], "argus-" + execution["id"]
+    try:
+        kube.call("POST", f"/api/v1/namespaces/{NS}/secrets", secret_spec(eid, execution["token"]))
+        kube.call("POST", f"/apis/batch/v1/namespaces/{NS}/jobs",
+                  job_spec(eid, execution["tool"], json.loads(execution["scope"]), IMAGE))
+        deadline = time.monotonic() + TIMEOUT + 60
+        outcome = "timed_out"
+        while time.monotonic() < deadline and not STOP.is_set():
+            if app.execution_state(eid) in ("succeeded", "partial", "failed"):
+                outcome = "reported"
+                break
+            status = kube.call("GET", f"/apis/batch/v1/namespaces/{NS}/jobs/{name}").get("status", {})
+            if status.get("failed"):
+                outcome = "failed"
+                break
+            time.sleep(3)
+        if outcome != "reported":
+            # Si el Job terminó sin entregar resultado, la ejecución no se da por buena.
+            app.finish_execution(eid, "timed_out" if outcome == "timed_out" else "failed",
+                                 "El colector no entregó resultado (" + outcome + ")")
+    except Exception as exc:
+        app.finish_execution(eid, "failed", "Fallo del ejecutor: " + type(exc).__name__)
+    finally:
+        for path in (f"/apis/batch/v1/namespaces/{NS}/jobs/{name}?propagationPolicy=Background",
+                     f"/api/v1/namespaces/{NS}/secrets/{name}"):
+            try:
+                kube.call("DELETE", path)
+            except Exception as exc:
+                print("ARGUS ejecutor: limpieza pendiente", name, type(exc).__name__, flush=True)
+
+
+def main():
+    if not IMAGE_RE.fullmatch(IMAGE):
+        raise SystemExit("ARGUS_IMAGE debe ser la imagen ARGUS fijada por digest")
+    with app.database():
+        pass
+    app.recover_executions()
+    kube = Kube()
+    signal.signal(signal.SIGTERM, lambda *_: STOP.set())
+    print("ARGUS ejecutor: atendiendo ejecuciones en", NS, flush=True)
+    threads = {}
+    while not STOP.is_set():
+        threads = {k: t for k, t in threads.items() if t.is_alive()}
+        if len(threads) < 2:
+            execution = app.claim_execution()
+            if execution:
+                t = threading.Thread(target=run, args=(kube, execution), daemon=True)
+                threads[execution["id"]] = t
+                t.start()
+                continue
+        STOP.wait(2)
+    for t in threads.values():
+        t.join(timeout=30)
+
+
+if __name__ == "__main__":
+    main()
