@@ -167,6 +167,17 @@ class Handler(BaseHTTPRequestHandler):
                 payload = self.read_body(data.MAX_ZIP)
                 src = data.store_input(payload)
                 return self.json(201, {"input_id": src})
+            if m := PATH_ARCH.fullmatch(path):
+                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                    return self.fail(415, "Se espera JSON")
+                obj=json.loads(self.read_body(256*1024))
+                if not isinstance(obj,dict):
+                    return self.fail(400, "Solicitud inválida")
+                try:
+                    saved=architecture.save(m[1],obj.get("revision"),obj)
+                except architecture.RevisionConflict as exc:
+                    return self.fail(409,str(exc))
+                return self.json(200,saved)
             if path == "/api/catalog":
                 if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                     return self.fail(415, "Se espera JSON")
