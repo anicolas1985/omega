@@ -57,6 +57,11 @@ def initialize() -> None:
           name TEXT NOT NULL, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS evaluation_context(
           evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS engine_tasks(
+          evaluation_id TEXT NOT NULL, motor TEXT NOT NULL, stage TEXT NOT NULL,
+          state TEXT NOT NULL, started TEXT NOT NULL, finished TEXT,
+          detail TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY(evaluation_id,motor,stage));
         CREATE INDEX IF NOT EXISTS ix_catalog_parent ON catalog_nodes(parent_id);
         """)
 
@@ -135,6 +140,10 @@ def get(eid: str) -> dict | None:
                               (eid,)).fetchone()
         result["repository_id"] = context["repository_id"] if context else None
         result["artifacts"] = [dict(a) for a in arts]
+        tasks = con.execute("SELECT motor,stage,state,started,finished,detail "
+                            "FROM engine_tasks WHERE evaluation_id=? "
+                            "ORDER BY motor,started", (eid,)).fetchall()
+        result["tasks"] = [dict(task) for task in tasks]
         return result
 
 
@@ -265,6 +274,39 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
         ).fetchone():
             raise ValueError("Resultado no encontrado")
     return (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
+
+
+STAGES = {"prepare", "scan", "collect"}
+TASK_STATES = {"running", "succeeded", "failed", "cancelled", "timed_out",
+               "missing", "cleanup_failed", "interrupted"}
+
+
+def start_task(eid: str, motor: str, stage: str) -> None:
+    if motor not in MOTORS or stage not in STAGES:
+        raise ValueError("Motor o etapa desconocidos")
+    with connect() as con:
+        con.execute("INSERT INTO engine_tasks(evaluation_id,motor,stage,state,started) "
+                    "VALUES(?,?,?,'running',?) "
+                    "ON CONFLICT(evaluation_id,motor,stage) DO UPDATE SET "
+                    "state='running',started=excluded.started,finished=NULL,detail=''",
+                    (eid, motor, stage, now()))
+
+
+def finish_task(eid: str, motor: str, stage: str, state: str,
+                detail: str = "") -> None:
+    if state not in TASK_STATES - {"running"}:
+        raise ValueError("Estado de tarea inválido")
+    with connect() as con:
+        con.execute("UPDATE engine_tasks SET state=?,finished=?,detail=? "
+                    "WHERE evaluation_id=? AND motor=? AND stage=?",
+                    (state, now(), detail[:200], eid, motor, stage))
+
+
+def interrupt_tasks() -> None:
+    with connect() as con:
+        con.execute("UPDATE engine_tasks SET state='interrupted',finished=?,detail=? "
+                    "WHERE state='running'",
+                    (now(), "Worker reiniciado; se requiere nueva evaluación"))
 
 
 def dashboard() -> dict:
