@@ -1,0 +1,37 @@
+name: OMEGA v2 - Respaldo del estado y prueba de restauración
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'omega_v2/respaldo.py'
+      - 'ops/v2/respaldar-estado.sh'
+      - '.github/workflows/omega-v2-respaldo.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-v2-respaldo
+  cancel-in-progress: false
+
+jobs:
+  respaldar:
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Respaldar y verificar restauración
+        run: |
+          set -Eeuo pipefail
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          SNAP="$RUNNER_TEMP/omega-respaldo"
+          rm -rf "$SNAP" && mkdir -p "$SNAP"
+          git archive "$GITHUB_SHA" omega_v2 ops/v2/respaldar-estado.sh | tar -x -C "$SNAP"
+          bash "$SNAP/ops/v2/respaldar-estado.sh" "$SNAP" | tee "$RUNNER_TEMP/respaldo.log"
+          { echo "### Respaldo OMEGA v2"; sed 's/^/- /' "$RUNNER_TEMP/respaldo.log"; } >> "$GITHUB_STEP_SUMMARY"
