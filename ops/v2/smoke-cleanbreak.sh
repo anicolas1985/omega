@@ -34,7 +34,7 @@ for _ in $(seq 1 180); do
     for engine in cdxgen semgrep $(if [[ "$EXPECTED" == 3 ]]; then echo trivy; fi); do
       curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
     done
-    echo "OMEGA v2: E2E aprobado, dos artefactos recuperados"
+    echo "OMEGA v2: E2E aprobado, $EXPECTED artefactos recuperados"
     PASSED=yes
     break
   fi
@@ -45,7 +45,7 @@ for _ in $(seq 1 180); do
   esac
   sleep 5
 done
-[[ "$PASSED" == yes ]] || { echo "E2E agotó espera sin los dos artefactos" >&2; exit 2; }
+[[ "$PASSED" == yes ]] || { echo "E2E agotó espera sin los $EXPECTED artefactos" >&2; exit 2; }
 
 echo "== Prueba de aislamiento real de egress en omega-exec =="
 CORE_IP="$(k -n omega-system get service omega-v2-core -o jsonpath='{.spec.clusterIP}')"
