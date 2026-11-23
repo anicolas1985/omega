@@ -2,7 +2,7 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** Actualmente se ejecutan cdxgen (SBOM) y Semgrep (SAST) desde imágenes inmutables. Trivy y los demás motores vuelven progresivamente al catálogo después de validar el contrato de ejecución. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
+**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Actualmente se ejecutan cdxgen (SBOM) y Semgrep (SAST) desde imágenes inmutables. Trivy y los demás motores vuelven progresivamente al catálogo después de validar el contrato de ejecución. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
 
 ## Diseño
 
@@ -30,4 +30,4 @@ Punto de recuperación del código anterior: rama `archive/omega-legacy-pre-v2-2
 
 ## Límites pendientes
 
-Actualización independiente de bases, Trivy/Grype/OSV y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, controles de admisión de Jobs, historial y reportes equivalentes a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
+Actualización independiente de bases, Trivy/Grype/OSV y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, controles de admisión de Jobs, firma y aprobación de informes, PDF oficial, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
