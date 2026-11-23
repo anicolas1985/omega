@@ -146,6 +146,7 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
                 raise ValueError("Fuente no encontrada")
     eid = "ev-" + uuid.uuid4().hex[:20]
     with connect() as con:
+        con.execute("BEGIN IMMEDIATE")
         con.execute("INSERT INTO evaluations VALUES(?,?,?,?,?,?,?,?)",
                     (eid, input_id, priority, "queued", secrets.token_urlsafe(32),
                      "", now(), now()))

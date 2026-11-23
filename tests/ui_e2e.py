@@ -73,7 +73,7 @@ def main():
                     break
                 except OSError:
                     time.sleep(0.2)
-            run(base, eid)
+            run(base, eid, tmp / "datos")
         finally:
             server.terminate()
             server.wait(10)
@@ -101,7 +101,7 @@ def logout(page):
     expect(page.locator("#login-screen")).to_be_visible()
 
 
-def run(base, eid):
+def run(base, eid, datadir):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True,
                                     args=["--no-proxy-server"])
@@ -131,15 +131,12 @@ def run(base, eid):
         expect(page.locator("#detail-body")).to_contain_text("test/seguimiento")
         expect(page.locator("#detail-body")).to_contain_text("Esperando la primera etapa")
         runtime_path = page.locator("#detail-body .meta").inner_text().split(" · ")[2]
-        state = {"tasks": [{"motor":"semgrep","stage":"scan","state":"running"}]}
-        def transition(route):
-            response = route.fetch()
-            observed = response.json()
-            observed.update(state)
-            route.fulfill(response=response, json=observed)
-        page.route("**/api/evaluations/" + runtime_path, transition)
-        expect(page.locator("#detail-body .run-stages")).to_contain_text("Analizar",timeout=12000)
-        page.unroute("**/api/evaluations/" + runtime_path, transition)
+        import sqlite3
+        with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
+            con.execute("UPDATE evaluations SET state='running' WHERE id=?", (runtime_path,))
+            con.execute("INSERT INTO engine_tasks(evaluation_id,motor,stage,state,started) VALUES(?,?,?,?,?)",
+                        (runtime_path,"semgrep","scan","running","2026-01-01T12:00:00+00:00"))
+        expect(page.locator("#detail-body .run-stage", has_text="Analizar").filter(has_text="En ejecución")).to_be_visible(timeout=12000)
         shot(page, "02-seguimiento")
         page.goto(base + "/v2#informes")
         page.select_option("#reports-evaluation", eid)

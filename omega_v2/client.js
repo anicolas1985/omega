@@ -1,7 +1,7 @@
 "use strict";
 // Toda la interfaz se alimenta del Core v2. No se inyecta HTML procedente de repositorios.
 const el = id => document.getElementById(id);
-const safeState = {queued:"En cola",running:"En ejecución",cancelling:"Cancelando",cancelled:"Cancelada",
+const safeState = {missing:"Sin evidencia",cleanup_failed:"Falló la limpieza",interrupted:"Interrumpida",queued:"En cola",running:"En ejecución",cancelling:"Cancelando",cancelled:"Cancelada",
   succeeded:"Finalizada",partial:"Parcial",blocked:"Bloqueada",failed:"Fallida",timed_out:"Tiempo agotado"};
 const priorities = {critica:"Crítica",alta:"Alta",normal:"Normal",baja:"Baja"};
 const pages = ["panel","evaluaciones","hallazgos","productos","informes","arquitectura","controles","aprobaciones","administracion"];
@@ -244,7 +244,7 @@ function drawMonitor(root,ev) {
   const tasks=ev.tasks||[];
   const ongoing=["queued","running","cancelling"].includes(ev.state);
   if(!tasks.length) root.append(node("p",ongoing?"Esperando la primera etapa del worker.":"Sin etapas registradas."));
-  for(const motor of new Set(tasks.map(t=>t.motor))) {
+  for(const motor of new Set([...tasks.map(t=>t.motor),...(ongoing?(latestDashboard?.engines || []):[])])) {
     const group=node("section","","engine-track");
     group.append(node("strong",motor));
     const stages=node("div","","run-stages");
@@ -299,6 +299,7 @@ async function detail(eid, focus=true) {
       const link=node("a","Abrir informe técnico HTML","mini");
       link.href="/api/evaluations/"+eid+"/reports/tecnico";
       link.target="_blank";link.rel="noopener";box.append(link);
+      const save=node("a","Descargar HTML","mini");save.href=link.href;save.download="informe-"+eid+".html";box.append(save);
     }
     const ins=await api("/api/evaluations/"+eid+"/insights");
     if(activeRun!==eid || !region.isConnected)return;

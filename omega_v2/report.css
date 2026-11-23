@@ -6,3 +6,8 @@ td,th{text-align:left;border:1px solid #ccd4dd;padding:9px;overflow-wrap:anywher
 th{background:#f3f5f9}
 .warning{background:#fff4e3;border-left:4px solid #c97900;padding:14px}
 @media print{body{margin:0}h1,h2{break-after:avoid}tr{break-inside:avoid}}
+
+summary{cursor:pointer;font-weight:650;padding:.65rem;background:#edf2f7}
+details{margin:.5rem 0}
+details li{padding:.6rem;border-bottom:1px solid #dbe0e7;overflow-wrap:anywhere}
+details p{margin:.3rem 0}

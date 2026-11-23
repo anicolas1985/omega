@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from collections import Counter
+import base64
+from pathlib import Path
 import hashlib
 import html
 import json
@@ -9,6 +11,9 @@ import re
 from datetime import datetime, timezone
 
 from . import catalog, data, engines
+
+REPORT_STYLE = Path(__file__).with_name("report.css").read_text(encoding="utf-8")
+REPORT_STYLE_HASH = base64.b64encode(hashlib.sha256(REPORT_STYLE.encode()).digest()).decode()
 
 TITLES = {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
           "remediacion": "Plan de Remediación"}
@@ -318,7 +323,7 @@ def as_html(item: dict) -> bytes:
         "<!doctype html><html lang='es-AR'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>OMEGA v2 - " + esc(typ) + "</title>",
-        "<link rel='stylesheet' href='/v2/report.css'></head><body>",
+        "<style>" + REPORT_STYLE + "</style></head><body>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
         "<p class='status'><strong>" + esc(approval_banner(item)) + "</strong> · " + esc(item["id"]) + "</p>",
         "<p>" + esc(context_str if context else item.get("source_name") or "Fuente sin identificar") + "</p>",
@@ -350,7 +355,7 @@ def as_html(item: dict) -> bytes:
             parts.append("</tbody></table>")
         if findings:
             parts.append("<h2>Lo primero a atender</h2><ol>")
-            for f in findings[:10]:
+            for f in findings[:25]:
                 parts.append("<li><strong>"+esc(f["priority"])+" · "+esc(f["rule"])+"</strong> · "+
                              esc(f["path"])+" · "+esc(f["engine"])+"</li>")
             parts.append("</ol>")
@@ -358,7 +363,20 @@ def as_html(item: dict) -> bytes:
         for cap, details in item.get("coverage", {}).items():
             parts.append("<li>"+esc(cap)+" · "+esc(details["estado"].replace("_"," "))+"</li>")
         parts.append("</ul>")
-    if rows:
+    if rows and item["report_type"] == "tecnico":
+        parts.append("<h2>Hallazgos por prioridad</h2>")
+        for priority in dict.fromkeys(f.get("priority","") for f in rows):
+            group = [f for f in rows if f.get("priority","") == priority]
+            parts.append("<details><summary>"+esc(priority)+" · "+str(len(group))+" hallazgos</summary><ul>")
+            for f in group:
+                parts.append("<li><strong>"+esc(f.get("rule",""))+"</strong> · "+esc(f.get("severity",""))+
+                             " · "+esc(f.get("engine",""))+"<br>"+esc(f.get("path",""))+
+                             (":"+esc(f["line"]) if f.get("line") else "")+"<p>"+esc(f.get("message",""))+"</p>")
+                if f.get("remediation"):
+                    parts.append("<p>Remediación: "+esc(f["remediation"])+"</p>")
+                parts.append("</li>")
+            parts.append("</ul></details>")
+    elif rows:
         parts.append("<h2>Hallazgos y acciones</h2><table><thead><tr>"
                      "<th>Regla</th><th>Severidad</th><th>Ubicación</th><th>Acción</th></tr></thead><tbody>")
         for f in rows:
