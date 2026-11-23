@@ -76,6 +76,44 @@ systemctl --user restart omega-versiones.service
 curl --noproxy '*' -fLsS --retry 12 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:8085/ | grep 'id="omega-v3"'
 echo "OMEGA v3 verificada en 8085"
 
+# El túnel abre estos sockets con los permisos del usuario SSH (sin listener TCP adicional).
+ACCESS_DIR="$HOME/.local/share/omega-acceso"
+install -d -m 0700 "$ACCESS_DIR"
+install -m 0600 "$(dirname "$0")/acceso-ssh.py" "$ACCESS_DIR/acceso-ssh.py"
+cat > "$HOME/.config/systemd/user/omega-acceso@.service" <<EOF
+[Unit]
+Description=Acceso SSH privado a %i
+[Service]
+ExecStart=$(command -v python3) "$ACCESS_DIR/acceso-ssh.py" %i
+UMask=0077
+Restart=on-failure
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+for app in omega2 omega3 argus; do
+  systemctl --user enable "omega-acceso@$app.service"
+  systemctl --user restart "omega-acceso@$app.service"
+done
+for app in omega2 omega3 argus; do
+  case "$app" in omega2) port=18082;; omega3) port=18085;; argus) port=18083;; esac
+  sock="$ACCESS_DIR/$app.sock"
+  for _ in $(seq 1 15); do [[ -S "$sock" ]] && break; sleep 1; done
+  [[ "$(stat -c %a "$sock")" == 700 ]]
+  base="http://127.0.0.1:$port"
+  if [[ "$app" == argus ]]; then
+    curl -fsS --unix-socket "$sock" "$base/" | grep -q 'id="usuario"'
+    tok="$(curl -fsS --unix-socket "$sock" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/ssh/session" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
+    printf 'Authorization: Bearer %s\n' "$tok" | curl -fsS --unix-socket "$sock" -H @- "$base/api/v1/session" | python3 -c 'import json,sys; assert json.load(sys.stdin)["role"]=="admin"'
+  else
+    jar="$(mktemp)"
+    curl -fsS --unix-socket "$sock" -c "$jar" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/api/session" | python3 -c 'import json,sys; assert json.load(sys.stdin)["role"]=="admin"'
+    curl -fsS --unix-socket "$sock" -b "$jar" -H 'X-OMEGA-CSRF: 1' -X POST "$base/api/session/logout" >/dev/null
+    rm -f "$jar"
+  fi
+  echo "Ingreso de administrador por socket privado verificado en $app"
+done
+
 # Acceso local de Argo CD con el mismo contexto de Kubernetes.
 ARGO_UNIT="$HOME/.config/systemd/user/argocd-port-forward.service"
 cat > "$ARGO_UNIT" <<EOF

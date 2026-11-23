@@ -235,7 +235,7 @@ jobs:
           git fetch origin main
           COMMIT="$(git rev-parse origin/main)"
           mkdir -p "$RUNNER_TEMP/omega-v2-cleanbreak"
-          git archive "$COMMIT" ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh \
+          git archive "$COMMIT" ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/acceso-ssh.py \
             ops/v2/smoke-cleanbreak.sh ops/v2/check-ephemeral-pods.py argus/collector.py argus/catalog/k8s_controls.json ops/v2/test-admission.sh ops/v2/auditar-y-limpiar-legacy.sh ops/v2/argocd-applicationset-next.yaml \
             infra/k8s/omega-system infra/k8s/omega-exec infra/k8s/omega-bases \
             | tar -x -C "$RUNNER_TEMP/omega-v2-cleanbreak"

@@ -1,0 +1,132 @@
+"""Acceso de laboratorio a través de sockets privados del usuario SSH de Ganimede."""
+import hashlib
+import hmac
+import http.client
+import json
+import os
+import secrets
+import socket
+import socketserver
+import sys
+import time
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+
+ROOT = Path.home() / ".local/share/omega-acceso"
+KEY = secrets.token_bytes(32)
+TARGETS = {"omega2": (18082, 8082), "omega3": (18085, 8085), "argus": (18083, 8083)}
+HOP = {"connection","keep-alive","transfer-encoding","content-length","host","upgrade","proxy-authorization","accept-encoding"}
+ARGUS_JS = b"""const form = document.getElementById("login-form");
+form.addEventListener("submit", async function(event) {
+  if (form.dataset.listo) { delete form.dataset.listo; return; }
+  event.preventDefault(); event.stopImmediatePropagation();
+  const password = document.getElementById("access-token");
+  try {
+    const response = await fetch("/ssh/session", {method:"POST",headers:{"Content-Type":"application/json","X-OMEGA-CSRF":"1"},
+      body:JSON.stringify({username:form.elements.usuario.value,password:password.value})});
+    if (!response.ok) throw Error();
+    password.value=(await response.json()).token;
+    form.dataset.listo="1"; form.requestSubmit();
+  } catch (_) {
+    const error=document.getElementById("login-error");
+    error.textContent="No se pudo iniciar la sesi\\u00f3n."; error.classList.remove("hidden");
+  }
+}, true);
+"""
+
+def issue():
+    value = str(int(time.time()) + 3600) + "." + secrets.token_hex(16)
+    return value + "." + hmac.new(KEY, value.encode(), hashlib.sha256).hexdigest()
+
+def valid(value):
+    try:
+        expires, nonce, mac = value.split(".")
+        expected = hmac.new(KEY, (expires+"."+nonce).encode(), hashlib.sha256).hexdigest()
+        return int(expires) > time.time() and hmac.compare_digest(mac, expected)
+    except (TypeError, ValueError, UnicodeError):
+        return False
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def send_body(self, code, body, headers):
+        self.send_response(code)
+        for k,v in headers:
+            if k.lower() not in HOP:
+                self.send_header(k,v)
+        self.send_header("Content-Length",str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def forward(self):
+        app = self.server.app
+        local, upstream = TARGETS[app]
+        host = self.headers.get("Host","")
+        origin = self.headers.get("Origin")
+        if host not in {f"127.0.0.1:{local}", f"localhost:{local}"} or (origin and origin != "http://"+host) or self.headers.get("Sec-Fetch-Site")=="cross-site":
+            return self.send_error(403)
+        if not self.path.startswith("/") or self.path.startswith("//") or self.headers.get("Transfer-Encoding"):
+            return self.send_error(400)
+        try:
+            length = int(self.headers.get("Content-Length","0"))
+            if not 0 <= length <= 20*1024*1024:
+                return self.send_error(413)
+            body = self.rfile.read(length) if length else None
+            headers = {k:v for k,v in self.headers.items() if k.lower() not in HOP}
+            headers["Host"] = f"127.0.0.1:{upstream}"
+            if origin:
+                headers["Origin"] = "http://"+headers["Host"]
+            path = self.path
+            if self.command=="POST" and path in ("/api/session","/ssh/session") and (app=="argus") == (path=="/ssh/session"):
+                if self.headers.get("X-OMEGA-CSRF")!="1" or length>2048:
+                    return self.send_error(403)
+                credentials = json.loads(body or b"{}")
+                if credentials == {"username":"admin","password":"admin"}:
+                    if app=="argus":
+                        return self.send_body(200,json.dumps({"token":issue()}).encode(),[("Content-Type","application/json"),("Cache-Control","no-store")])
+                    secret=(Path.home()/".local/share/omega-auth/admin-password").read_text().strip()
+                    body=json.dumps({"username":"admin","password":secret}).encode()
+                elif app=="argus":
+                    return self.send_error(401)
+            if app=="argus" and path=="/ssh/login.js" and self.command=="GET":
+                return self.send_body(200,ARGUS_JS,[("Content-Type","text/javascript"),("Cache-Control","no-store")])
+            if app=="argus" and path.startswith("/api/"):
+                token=self.headers.get("Authorization","").removeprefix("Bearer ")
+                if not valid(token):
+                    return self.send_error(401)
+                headers["Authorization"]="Bearer "+(Path.home()/".local/share/argus-auth/admin-token").read_text().strip()
+            conn=http.client.HTTPConnection("127.0.0.1",upstream,timeout=90)
+            try:
+                conn.request(self.command,path,body=body,headers=headers)
+                resp=conn.getresponse()
+                result=resp.read()
+                if app=="argus" and self.command=="GET" and path=="/" and resp.status==200:
+                    html=result.decode()
+                    begin=html.index('<label for="access-token">')
+                    end=html.index("<button",begin)
+                    html=html[:begin]+'<label for="usuario">Usuario</label><input id="usuario" name="usuario" autocomplete="username" required><label for="access-token">Contraseña</label><input id="access-token" type="password" autocomplete="current-password" required>'+html[end:]
+                    html=html.replace("Ingresá con el token de laboratorio de ARGUS. La credencial se mantiene únicamente en memoria mientras esta pestaña permanezca abierta.","Acceso local por SSH a Ganimede.")
+                    result=html.replace('</body>','<script src="/ssh/login.js" defer></script></body>').encode()
+                self.send_body(resp.status,result,resp.getheaders())
+            finally:
+                conn.close()
+        except (OSError,ValueError,http.client.HTTPException):
+            self.send_error(502)
+
+    do_GET=forward
+    do_POST=forward
+
+class Server(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
+    daemon_threads=True
+
+if __name__=="__main__":
+    app=sys.argv[1]
+    if app not in TARGETS:
+        sys.exit(2)
+    os.umask(0o077)
+    path=ROOT/(app+".sock")
+    path.unlink(missing_ok=True)
+    with Server(str(path),Handler) as server:
+        server.app=app
+        server.serve_forever()
