@@ -2,7 +2,7 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Actualmente se ejecutan cdxgen (SBOM) y Semgrep (SAST) desde imágenes inmutables. Trivy SCA se habilita tras refrescar la imagen offline y su lock mediante un workflow independiente. Los demás motores siguen pendientes. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
+**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, editor visual de arquitectura con revisiones no aprobadas, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Actualmente se ejecutan cdxgen (SBOM) y Semgrep (SAST) desde imágenes inmutables. Trivy SCA se habilita tras refrescar la imagen offline y su lock mediante un workflow independiente. Los demás motores siguen pendientes. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
 
 ## Diseño
 
