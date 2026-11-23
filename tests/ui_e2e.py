@@ -44,7 +44,10 @@ data.store_result(eid, "semgrep", json.dumps({{"version": "2.1.0", "runs": [{{"r
   {{"ruleId": "omega.secreto", "level": "error", "message": {{"text": "Clave embebida"}},
    "locations": [{{"physicalLocation": {{"artifactLocation": {{"uri": "app/config.py"}},
                                         "region": {{"startLine": 3}}}}}}]}}]}}]}}).encode())
-data.set_state(eid, "partial", "semgrep: succeeded, cdxgen: failed")
+data.store_result(eid, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results": [{{"Target": "infra/main.tf",
+  "Misconfigurations": [{{"AVDID": "AVD-AWS-0086", "Title": "S3 público", "Message": "acl public-read", "Severity": "HIGH",
+  "Status": "FAIL", "CauseMetadata": {{"StartLine": 3, "Resource": "aws_s3_bucket.comprobantes"}}}}]}}]}}).encode())
+data.set_state(eid, "partial", "semgrep: succeeded, trivy-fs: succeeded, cdxgen: failed")
 print(eid)
 """
     env = dict(os.environ, OMEGA_V2_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
@@ -130,6 +133,16 @@ def run(base, eid):
         expect(version_row).to_contain_text("Cuatro ojos")
         expect(version_row.get_by_role("button", name="Aprobar")).to_have_count(0)
         shot(page, "02-analista-en-revision")
+        # Arquitectura: reconciliar con la evaluación agrega lo detectado sin tocar lo manual.
+        page.goto(base + "/v2#arquitectura")
+        repo_value = page.locator("#architecture-repository option", has_text="pagos-api").get_attribute("value")
+        page.select_option("#architecture-repository", repo_value)
+        page.click("#architecture-load")
+        page.select_option("#architecture-evaluation", eid)
+        page.click("#architecture-reconcile")
+        expect(page.locator("#architecture-node-list")).to_contain_text("aws_s3_bucket.comprobantes")
+        expect(page.locator("#architecture-status")).to_contain_text("Reconciliado: 1 agregados")
+        shot(page, "02b-arquitectura-reconciliada")
         logout(page)
         # Revisor: parcial sin justificación falla; con justificación aprueba y publica.
         login(page, base, "rev.sae", USERS["rev.sae"][1])
