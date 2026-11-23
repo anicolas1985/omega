@@ -134,11 +134,20 @@ jobs:
         run: |
           set -Eeuo pipefail
           git fetch origin main
-          git checkout --detach origin/main
+          # Snapshot limpio y exacto de Git: evita diferencias de CWD/sparse/worktree en runner persistente.
+          SNAPSHOT="$RUNNER_TEMP/argus-git-snapshot"
+          mkdir -p "$SNAPSHOT"
+          git archive --format=tar origin/main | tar -xf - -C "$SNAPSHOT"
+          test -s "$SNAPSHOT/ops/argus/deploy-ganimede.sh" || {
+            echo "No se recuperó el script ARGUS del commit de main" >&2
+            exit 2
+          }
+          grep -Fq "image: $IMAGE" "$SNAPSHOT/infra/k8s/argus-system/deployment.yaml"
+          cd "$SNAPSHOT"
           export DOCKER_CONFIG="$RUNNER_TEMP/argus-docker-auth"
           mkdir -p "$DOCKER_CONFIG"
           chmod 700 "$DOCKER_CONFIG"
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          bash ops/argus/deploy-ganimede.sh "$IMAGE"
+          bash "$SNAPSHOT/ops/argus/deploy-ganimede.sh" "$IMAGE"
           echo "ARGUS desplegado en Ganimede. Argo CD Synced/Healthy, API en loopback." >> "$GITHUB_STEP_SUMMARY"
