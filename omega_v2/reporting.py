@@ -400,13 +400,14 @@ def as_html(item: dict) -> bytes:
         if inventory is None:
             parts.append("<p>Fuente de esta evaluación no disponible.</p>")
         else:
-            parts.append("<p>Clasificación inferida de manifiestos y rutas del código. El despliegue efectivo requiere validación.</p><ul>")
+            parts.append("<nav aria-label='Vistas del repositorio'><a href='#partes'>Partes</a> · <a href='#actualizar'>Actualizaciones</a> · <a href='#flujos'>Flujos de datos</a> · <a href='#contrato'>Endpoints</a></nav><h3 id='partes'>Partes y servicios</h3>")
+            parts.append("<p>Clasificación inferida de manifiestos y rutas del código. El despliegue efectivo requiere validación.</p><ul class='part-map'>")
             for part in inventory["parts"]:
                 scope = "Producción inferida" if part["produccion"] else "Desarrollo y pruebas inferidos"
                 parts.append("<li>"+esc(part["nombre"])+" · "+esc(part["carpeta"] or "/")+" · "+scope+"</li>")
             parts.append("</ul>")
             endpoints = inventory["endpoints"]
-            parts.append("<h3>Contrato OpenAPI y rutas detectadas</h3>")
+            parts.append("<h3 id='contrato'>Contrato OpenAPI y rutas detectadas</h3>")
             if endpoints:
                 parts.append("<table><thead><tr><th>Método</th><th>Ruta</th><th>Origen</th><th>Ubicación</th></tr></thead><tbody>")
                 for ep in endpoints:
@@ -416,12 +417,12 @@ def as_html(item: dict) -> bytes:
                 parts.append("</tbody></table>")
             else:
                 parts.append("<p>Sin rutas reconocidas por los patrones analizados.</p>")
-            parts.append("<h3>Cómo viajan los datos</h3><p>Destinos HTTP literales reconocidos en llamadas Python a requests y httpx. Los campos provienen de claves explícitas de la llamada.</p>")
+            parts.append("<h3 id='flujos'>Cómo viajan los datos</h3><p>Destinos HTTP literales reconocidos en llamadas a requests, httpx y fetch. Los campos provienen de claves explícitas de la llamada.</p>")
             flows = inventory.get("destinations", [])
             if not flows:
                 parts.append("<p>Sin destinos identificados en las llamadas compatibles.</p>")
             for flow in flows:
-                parts.append("<p><strong>"+esc(flow["file"])+":"+esc(flow["line"])+"</strong> → "+
+                parts.append("<p class='data-flow'><strong>"+esc(flow["file"])+":"+esc(flow["line"])+"</strong> → "+
                              esc(", ".join(flow["fields"]) or "Campos sin identificar")+" → <strong>"+
                              esc(flow["method"])+" "+esc(flow["host"])+"</strong></p>")
             sensitive_types = {"pan-hardcodeado":"Tarjeta","cbu-hardcodeado":"CBU",
@@ -447,8 +448,11 @@ def as_html(item: dict) -> bytes:
                 parts.append("<li>Sin archivos con extensiones reconocidas.</li>")
             parts.append("</ul>")
             sca = [f for f in item.get("findings",[]) if f.get("package")]
+            parts.append("<h3 id='actualizar'>Qué actualizar primero</h3>")
+            if not sca:
+                parts.append("<p>Sin hallazgos de dependencias en la evidencia disponible.</p>")
             if sca:
-                parts.append("<h3>Qué actualizar primero</h3><table><thead><tr><th>Prioridad</th><th>Dependencia</th><th>Instalada</th><th>Corrección informada</th></tr></thead><tbody>")
+                parts.append("<table><thead><tr><th>Prioridad</th><th>Dependencia</th><th>Instalada</th><th>Corrección informada</th></tr></thead><tbody>")
                 for f in sca:
                     parts.append("<tr>"+"".join("<td>"+esc(v)+"</td>" for v in
                                  (f["priority"],f["package"],f["installed"],f["fixed"] or "Sin versión informada"))+"</tr>")

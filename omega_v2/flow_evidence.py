@@ -41,3 +41,20 @@ def destinations(source, path):
         rows.append({"host":host[:253],"method":call.func.attr.upper(),"file":path,"line":call.lineno,
                      "fields":sorted(keys),"library":libraries[obj.id]})
     return rows
+
+
+def browser_destinations(source, path):
+    """Reconoce fetch con URL literal; no recupera cuerpos ni parámetros."""
+    import re
+    pattern = r"""\bfetch\s*\(\s*(["'])(https?://[^"'\s]+)\1"""
+    rows = []
+    for number, line in enumerate(source.splitlines(), 1):
+        for match in re.finditer(pattern, line):
+            try:
+                host = urlsplit(match.group(2)).hostname
+            except ValueError:
+                continue
+            if host:
+                rows.append({"host":host[:253],"method":"fetch","file":path,"line":number,
+                             "fields":[],"library":"Fetch API"})
+    return rows

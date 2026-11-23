@@ -214,12 +214,14 @@ def inventory(eid: str) -> dict:
                 continue
             spec = path.suffix.lower() in (".json",".yml",".yaml") and any(
                 w in path.name.lower() for w in ("openapi","swagger"))
-            if not spec and path.suffix.lower() not in _EXT_CODIGO:
+            if not spec and path.suffix.lower() not in _EXT_CODIGO | {".jsx",".tsx"}:
                 continue
             if f.file_size > LIMITE_BYTES_ARCHIVO or len(endpoints) >= LIMITE_ENDPOINTS:
                 skipped += 1
                 continue
             text = source.read(f).decode("utf-8", errors="replace")
+            if path.suffix.lower() in (".js",".mjs",".ts",".jsx",".tsx") and len(destinations) < LIMITE_ENDPOINTS:
+                destinations.extend(flow_evidence.browser_destinations(text, f.filename)[:LIMITE_ENDPOINTS-len(destinations)])
             if path.suffix.lower() == ".py" and len(destinations) < LIMITE_ENDPOINTS:
                 destinations.extend(flow_evidence.destinations(text, f.filename)[:LIMITE_ENDPOINTS-len(destinations)])
             if spec and path.suffix.lower() == ".json":
