@@ -254,7 +254,7 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
 def dashboard() -> dict:
     """Datos reales del Core; cobertura de dos motores, sin inferir riesgo."""
     with connect() as con:
-        rows = con.execute("SELECT id,input_id,priority,state,created,updated "
+        rows = con.execute("SELECT id,input_id,priority,state,note,created,updated "
                            "FROM evaluations ORDER BY created DESC LIMIT 100").fetchall()
         artifacts = con.execute("SELECT evaluation_id,motor FROM artifacts "
                                 "WHERE evaluation_id IN "
