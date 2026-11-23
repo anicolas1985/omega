@@ -293,5 +293,27 @@ class JobTest(unittest.TestCase):
         self.assertNotEqual(volume_name(eid, "semgrep"), volume_name(eid, "cdxgen"))
 
 
+class KubernetesJobDiagnosticsTest(unittest.TestCase):
+    def test_preserves_failure_reason_and_last_terminated_state_without_logs(self):
+        from omega_v2.kube import Kubernetes
+        kube = object.__new__(Kubernetes)
+        kube.get = lambda *_: {"status": {"conditions": [
+            {"type": "Failed", "status": "True", "reason": "BackoffLimitExceeded"}]}}
+        kube.list = lambda *_: [{"status": {
+            "initContainerStatuses": [{"name": "prepare-offline-db",
+                                        "state": {"terminated": {
+                                            "reason": "Completed", "exitCode": 0}}}],
+            "containerStatuses": [{"name": "scan",
+                                   "state": {"waiting": {"reason": "PodInitializing"}},
+                                   "lastState": {"terminated": {
+                                       "reason": "Error", "exitCode": 1}}}]}}]
+        detail = kube.job_diagnostic("omega-fixture-trivy-scan")
+        self.assertIn("job:failed:BackoffLimitExceeded", detail)
+        self.assertIn("scan:last:Error:exit1", detail)
+        self.assertIn("prepare-offline-db:Completed:exit0", detail)
+        self.assertNotIn("message", detail)
+
+
+
 if __name__ == "__main__":
     unittest.main()
