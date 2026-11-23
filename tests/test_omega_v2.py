@@ -89,6 +89,65 @@ class DataTest(unittest.TestCase):
         self.assertFalse(data.authenticated(eid, "incorrecto"))
 
 
+class CatalogAndReportsTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.original = data.ROOT
+        data.ROOT = Path(self.temp.name)
+        data.initialize()
+
+    def tearDown(self):
+        data.ROOT = self.original
+        self.temp.cleanup()
+
+    def test_hierarchy_repository_link_and_duplicates(self):
+        from omega_v2 import catalog
+        org = catalog.add("institution", "Banco de Prueba")
+        product = catalog.add("product", "Banca digital", org["id"])
+        component = catalog.add("component", "API de usuarios", product["id"])
+        repo = catalog.add("repository", "usuarios-api", component["id"])
+        self.assertEqual(catalog.lineage(repo["id"])["institution"], "Banco de Prueba")
+        self.assertEqual(len(catalog.nodes()), 4)
+        with self.assertRaises(ValueError):
+            catalog.add("component", "Rama inválida", org["id"])
+        with self.assertRaises(ValueError):
+            catalog.add("repository", "usuarios-api", component["id"])
+        eid = data.create("demo", "normal", repository_id=repo["id"])
+        self.assertEqual(data.get(eid)["repository_id"], repo["id"])
+        with self.assertRaises(ValueError):
+            data.create("demo", "normal", repository_id="cat-" + "0"*20)
+
+    def test_reports_deduplicate_and_escape_html(self):
+        from omega_v2 import reporting
+        import json
+        eid = data.create("demo", "alta")
+        f = {"ruleId": "sql.injection", "level": "error",
+             "message": {"text": "<script>alert(1)</script>"},
+             "locations": [{"physicalLocation": {
+                 "artifactLocation": {"uri": "src/app.py"},
+                 "region": {"startLine": 8}}}]}
+        data.store_result(eid, "semgrep", json.dumps({
+            "version": "2.1.0", "runs": [{"results": [f, f]}]
+        }).encode())
+        data.store_result(eid, "cdxgen", json.dumps({
+            "bomFormat": "CycloneDX", "components": [
+                {"name": "libraryA", "version": "1.0", "type": "library"},
+                {"name": "libraryA", "version": "1.0", "type": "library"}]
+        }).encode())
+        data.set_state(eid, "succeeded")
+        result = reporting.analyze(eid)
+        self.assertEqual(result["findings_count"], 1)
+        self.assertEqual(result["components_count"], 1)
+        self.assertEqual(result["findings"][0]["severity"], "alta")
+        self.assertEqual(result["findings"][0]["priority"], "pendiente_contexto")
+        self.assertEqual(result["not_evaluated"], [])
+        html = reporting.as_html(reporting.report(eid, "tecnico")).decode()
+        self.assertIn("&lt;script&gt;", html)
+        self.assertNotIn("<script>", html)
+        self.assertIn("BORRADOR NO APROBADO", html)
+        self.assertNotIn("findings", reporting.report(eid, "ejecutivo"))
+        self.assertEqual(len(reporting.report(eid, "remediacion")["actions"]), 1)
+
 class JobTest(unittest.TestCase):
     def test_scanner_has_no_secret_or_token_or_network_exception(self):
         eid = "ev-" + "a" * 20
