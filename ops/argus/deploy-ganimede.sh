@@ -60,11 +60,16 @@ NODES="$(k get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')
 for node in $NODES; do
   printf '%s\n' "$GITHUB_ACTOR:$TOKEN" | docker exec -i "$node" sh -ec '
     IFS= read -r auth
-    k3s crictl pull --creds "$auth" "$1" >/dev/null
-  ' sh "$IMAGE"
-  docker exec "$node" k3s crictl inspecti "$IMAGE" | python3 -c '
-import json, sys
-assert sys.argv[1] in json.load(sys.stdin)["status"]["repoDigests"], sys.argv[1]' "$IMAGE"
+    export PATH="/var/lib/rancher/k3s/data/current/bin:$PATH"
+    if command -v crictl >/dev/null; then
+      crictl --runtime-endpoint unix:///run/k3s/containerd/containerd.sock pull --creds "$auth" "$1" >/dev/null
+      crictl --runtime-endpoint unix:///run/k3s/containerd/containerd.sock inspecti "$1"
+    else
+      ctr --address /run/k3s/containerd/containerd.sock --namespace k8s.io images pull --user "$auth" "$1" >&2
+      ctr --address /run/k3s/containerd/containerd.sock --namespace k8s.io images ls -q | grep -Fx "$1" >/dev/null
+      exit 0
+    fi
+  ' sh "$IMAGE" > /dev/null
 done
 
 # Registrar solo ARGUS, fijando el commit GitOps exacto que contiene la imagen publicada.
