@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "UC-01",
+      "name": "Control Health",
+      "status": "prototype",
+      "engine": "argus-core",
+      "mode": "observations",
+      "description": "Registra estado esperado/observado y evidencia; no consulta plataformas aún."
+    },
+    {
+      "id": "UC-02",
+      "name": "Hardening Linux",
+      "status": "disabled",
+      "engine": "openscap",
+      "mode": "controlled-job",
+      "description": "Evalúa XCCDF/OVAL mediante SCAP Security Guide versionado."
+    },
+    {
+      "id": "UC-03",
+      "name": "Seguridad Kubernetes",
+      "status": "disabled",
+      "engine": "kubescape",
+      "mode": "controlled-job",
+      "description": "Evalúa recursos efectivamente desplegados en clúster autorizado."
+    },
+    {
+      "id": "UC-04",
+      "name": "Seguridad Docker",
+      "status": "disabled",
+      "engine": "docker-bench",
+      "mode": "host-restricted",
+      "description": "Evalúa daemon, host y parámetros de contenedores Docker; no escanea CVE de imágenes ni stages."
+    },
+    {
+      "id": "UC-05",
+      "name": "Certificados TLS/mTLS",
+      "status": "disabled",
+      "engine": "acme2certifier-adcs",
+      "mode": "integration",
+      "description": "Emisión y renovación ACME con AD CS; inventario y revocación requieren conectores separados."
+    }
+  ]
+}
