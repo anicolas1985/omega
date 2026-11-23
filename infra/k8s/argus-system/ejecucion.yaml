@@ -133,3 +133,18 @@ spec:
             argus-role: collector
       toPorts:
         - ports: [{port: "18082", protocol: TCP}]
+---
+# Desviación detectada por el propio Control Health (ns-resourcequota): acota los Jobs de verificación.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: argus-exec-budget
+  namespace: argus-exec
+spec:
+  hard:
+    pods: "6"
+    requests.cpu: "500m"
+    requests.memory: 512Mi
+    limits.cpu: "2"
+    limits.memory: 1Gi
+    secrets: "10"
