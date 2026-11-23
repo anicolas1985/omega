@@ -101,6 +101,24 @@ jobs:
           assert vulns, "Trivy no leyó la base: lodash 4.17.20 debería tener CVE conocidos"
           print("Trivy en solo lectura, sin red: %d vulnerabilidades sobre el SBOM sintético" % len(vulns))
           PY
+          # Secretos e IaC sobre el repo de demostración, con los argumentos exactos de kube.py.
+          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega_v2.kube import job_spec
+          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],"ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"0"*64)
+          print("\n".join(spec["spec"]["template"]["spec"]["containers"][0]["command"]))' "$IMAGE")
+          docker run --rm --network none --read-only --user 10001:10001 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
+            -v "$PWD/prueba/repo-demo:/repo:ro" -v "$W/out:/salida" \
+            --entrypoint trivy "$IMAGE" "${FS_ARGS[@]:1}"
+          python3 - "$W/out/trivy-fs.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          results = report.get("Results") or []
+          misconf = [m for r in results for m in (r.get("Misconfigurations") or []) if m.get("Status") == "FAIL"]
+          secrets = [x for r in results for x in (r.get("Secrets") or [])]
+          assert misconf, "Trivy fs no reportó IaC sobre el repo de demostración (Dockerfile y Terraform)"
+          print("Trivy fs en solo lectura, sin red: %d IaC fallidos y %d secretos" % (len(misconf), len(secrets)))
+          PY
       - name: HTTP smoke sin Kubernetes
         run: |
           set -Eeuo pipefail
