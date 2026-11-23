@@ -32,14 +32,26 @@ NODE="$(k get nodes -o jsonpath='{.items[0].metadata.name}')"
 DISK_BEFORE="$(k get --raw "/api/v1/nodes/$NODE/proxy/stats/summary" | python3 -c 'import json,sys;f=json.load(sys.stdin)["node"]["fs"];print(f["usedBytes"])')"
 DONE=no
 for _ in $(seq 1 180); do
-  if SAMPLE="$(k -n omega-exec top pods --no-headers 2>/dev/null)" && [[ -n "$SAMPLE" ]]; then
+  # CPU y memoria desde el kubelet (stats/summary), la misma fuente que usa metrics-server.
+  if SAMPLE="$(for n in $(k get nodes -o jsonpath='{.items[*].metadata.name}'); do k get --raw "/api/v1/nodes/$n/proxy/stats/summary"; echo; done | python3 -c '
+import json, sys
+cpu = mem = pods = 0
+for line in sys.stdin:
+    if not line.strip(): continue
+    for p in json.loads(line).get("pods", []):
+        if p["podRef"]["namespace"] != "omega-exec": continue
+        pods += 1
+        for c in p.get("containers", []):
+            cpu += (c.get("cpu") or {}).get("usageNanoCores", 0) // 1000000
+            mem += (c.get("memory") or {}).get("workingSetBytes", 0) // 1048576
+print(cpu, mem, pods)' 2>/dev/null)"; then
     TOP_OK=yes
-    read -r CPU MEM PODS < <(awk '{gsub("m","",$2); gsub("Mi","",$3); c+=$2; m+=$3; n++} END {print c+0, m+0, n+0}' <<< "$SAMPLE")
+    read -r CPU MEM PODS <<< "$SAMPLE"
     (( CPU > PEAK_CPU )) && PEAK_CPU=$CPU; (( MEM > PEAK_MEM )) && PEAK_MEM=$MEM; (( PODS > PEAK_PODS )) && PEAK_PODS=$PODS
   fi
   STATES="$(for id in "${IDS[@]}"; do api "$BASE/api/evaluations/$id" | python3 -c 'import json,sys;print(json.load(sys.stdin)["state"])'; done | sort | uniq -c | tr '\n' ' ')"
   if ! grep -qE "queued|running|cancelling" <<< "$STATES"; then DONE=yes; break; fi
-  sleep 10
+  sleep 5
 done
 ELAPSED=$(( $(date +%s) - START ))
 QUOTA="$(k -n omega-exec get resourcequota omega-exec-budget -o jsonpath='{.status.used}' 2>/dev/null || echo "sin cuota aplicada")"
@@ -48,7 +60,7 @@ read -r USED CAP <<< "$DISK_AFTER"
 LEFT="$(k -n omega-exec get jobs,pvc -l app.kubernetes.io/part-of=omega-v2 --no-headers 2>/dev/null | wc -l)"
 cat <<RES
 Resultado de la carga ($N evaluaciones): $STATES
-Métricas de Pods: $([[ $TOP_OK == yes ]] && echo "metrics-server" || echo "NO disponibles (sin metrics-server): picos en 0 no son medición")
+Métricas de Pods: $([[ $TOP_OK == yes ]] && echo "kubelet stats/summary, muestreo cada 5 s" || echo "NO disponibles: picos en 0 no son medición")
 Duración total: ${ELAPSED}s · Pico en omega-exec: ${PEAK_PODS} Pods, ${PEAK_CPU}m CPU, ${PEAK_MEM}Mi memoria
 Disco del nodo: $(( (USED - DISK_BEFORE) / 1048576 )) MiB de diferencia · uso $(( USED * 100 / CAP ))% de $(( CAP / 1073741824 )) GiB
 Cuota omega-exec al final: $QUOTA · Jobs/PVC residuales: $LEFT

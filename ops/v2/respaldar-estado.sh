@@ -11,6 +11,12 @@ DEST="$HOME/.local/share/omega-backups/v2"
 KEEP=14
 mkdir -p "$DEST"
 k -n omega-system rollout status deployment/omega-v2-core --timeout=120s >/dev/null
+# Si el despliegue que trae el módulo todavía está en curso, esperar (hasta 20 min) en vez de fallar.
+for i in $(seq 1 40); do
+  k -n omega-system exec deploy/omega-v2-core -- python3 -c 'import omega_v2.respaldo' 2>/dev/null && break
+  [[ $i == 40 ]] && { echo "El Core desplegado no incluye omega_v2.respaldo" >&2; exit 2; }
+  echo "Esperando que el Core desplegado incluya el módulo de respaldo ($i/40)…"; sleep 30
+done
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FILE="$DEST/omega-v2-$STAMP.tar.gz"
 k -n omega-system exec deploy/omega-v2-core -- python3 -m omega_v2.respaldo respaldar > "$FILE.parcial"
