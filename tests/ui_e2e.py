@@ -239,6 +239,14 @@ def run(base, eid, datadir):
             port = server.server_address[1]
             gateway.TARGETS["omega3"] = (port, int(base.rsplit(":", 1)[1]))
             threading.Thread(target=server.serve_forever, daemon=True).start()
+            direct = browser.new_page()
+            direct.goto(base + "/v3")
+            direct.locator("#login [name=username]").fill("admin")
+            direct.locator("#login [name=password]").fill("admin")
+            direct.locator("#login button").click()
+            expect(direct.locator("#ssh-help")).to_be_visible()
+            assert direct.url == base + "/v3"
+            direct.close()
             guest = browser.new_page()
             try:
                 url = f"http://127.0.0.1:{port}/v3"

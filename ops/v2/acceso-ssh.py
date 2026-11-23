@@ -67,7 +67,9 @@ class Handler(BaseHTTPRequestHandler):
         public_entry = (self.command == "GET" and self.path in ("/", "/v3", "/v2")
                         and self.headers.get("Sec-Fetch-Mode") == "navigate"
                         and self.headers.get("Sec-Fetch-Dest") == "document")
-        if host not in {f"127.0.0.1:{local}", f"localhost:{local}"} or (origin and origin != "http://"+host) or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not public_entry):
+        ports = {local, 8085} if app == "omega3" else {local}
+        hosts = {f"{name}:{port}" for name in ("localhost", "127.0.0.1") for port in ports}
+        if host not in hosts or (origin and origin != "http://"+host) or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not public_entry):
             return self.send_error(403)
         if not self.path.startswith("/") or self.path.startswith("//") or self.headers.get("Transfer-Encoding"):
             return self.send_error(400)
@@ -104,6 +106,8 @@ class Handler(BaseHTTPRequestHandler):
                 conn.request(self.command,path,body=body,headers=headers)
                 resp=conn.getresponse()
                 result=resp.read()
+                if app=="omega3" and self.command=="GET" and path.split("?",1)[0]=="/v3" and resp.status==200:
+                    result=result.replace(b'id="omega-v3"', b'id="omega-v3" data-ssh="true"', 1)
                 if app=="argus" and self.command=="GET" and path=="/" and resp.status==200:
                     html=result.decode()
                     begin=html.index('<label for="access-token">')

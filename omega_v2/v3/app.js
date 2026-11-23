@@ -50,8 +50,8 @@ async function start(user){
   for(const r of c.nodes.filter(x=>x.kind==="repository")){const comp=c.nodes.find(x=>x.id===r.parent_id),prod=c.nodes.find(x=>x.id===comp?.parent_id);el("repo").add(new Option([prod?.name,comp?.name,r.name].filter(Boolean).join(" / "),r.id));}
   await refresh();
 }
-if(location.port==="8085")el("ssh-help").hidden=false;
-el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(location.port==="8085" && credentials.username==="admin" && credentials.password==="admin"){location.assign("http://127.0.0.1:18085/v3");return;}const user=await post("/api/session",credentials);e.target.reset();await start(user);}catch(err){error(err);}};
+
+el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();await start(user);}catch(err){error(err);}};
 el("logout").onclick=async()=>{try{await post("/api/session/logout",{});location.reload();}catch(e){error(e);}};
 el("reference").onchange=()=>selectReport().catch(error);
 el("copy").onclick=()=>navigator.clipboard.writeText(summary).then(()=>el("copy").textContent="Resumen copiado").catch(error);

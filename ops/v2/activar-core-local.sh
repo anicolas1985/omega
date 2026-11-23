@@ -101,11 +101,14 @@ for app in omega2 omega3 argus; do
   systemctl --user restart "omega-acceso@$app.service"
 done
 for app in omega2 omega3 argus; do
-  case "$app" in omega2) port=18082;; omega3) port=18085;; argus) port=18083;; esac
+  case "$app" in omega2) port=18082;; omega3) port=8085;; argus) port=18083;; esac
   sock="$ACCESS_DIR/$app.sock"
   for _ in $(seq 1 15); do [[ -S "$sock" ]] && break; sleep 1; done
   [[ "$(stat -c %a "$sock")" == 700 ]]
   base="http://127.0.0.1:$port"
+  if [[ "$app" == omega3 ]]; then
+    curl -fsS --unix-socket "$sock" "$base/v3" | grep 'data-ssh="true"' >/dev/null
+  fi
   if [[ "$app" == argus ]]; then
     curl -fsS --unix-socket "$sock" "$base/" | grep 'id="usuario"' >/dev/null
     tok="$(curl -fsS --unix-socket "$sock" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/ssh/session" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
