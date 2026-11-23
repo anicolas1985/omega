@@ -1,6 +1,7 @@
 """Normalización exacta de evidencia y reportes técnicos NO aprobados."""
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import html
 import json
@@ -150,7 +151,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     status = "parcial" if missing or evaluation["state"] != "succeeded" or issues else "completa"
     return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
-            "status": status, "context": context, "engines": sorted(validated),
+            "status": status, "context": context, "branch": evaluation.get("branch"),
+            "source_name": evaluation.get("source_name"), "engines": sorted(validated),
             "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
             "findings": sorted(findings, key=lambda x: (PRIORITIES.index(x["priority"]) if x["priority"] in PRIORITIES else 9,
                                                         SEV_ORDER.get(x["severity"], 9), x["rule"], x["path"])),
@@ -319,7 +321,8 @@ def as_html(item: dict) -> bytes:
         "<link rel='stylesheet' href='/v2/report.css'></head><body>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
         "<p class='status'><strong>" + esc(approval_banner(item)) + "</strong> · " + esc(item["id"]) + "</p>",
-        "<p>Contexto: " + esc(context_str) + "</p>",
+        "<p>" + esc(context_str if context else item.get("source_name") or "Fuente sin identificar") + "</p>",
+        "<p>Rama declarada: " + esc(item.get("branch") or "Sin registrar") + "</p>",
         "<p>Evaluación: " + esc(item["created"]) + " · Estado: " + esc(item["state"]) + "</p>",
         "<p>Hallazgos únicos: " + esc(item["findings_count"]) + " · Componentes SBOM: " +
         esc(item["components_count"]) + "</p>",
@@ -327,6 +330,34 @@ def as_html(item: dict) -> bytes:
         "<p>Motores sin evidencia: " + esc(", ".join(item["not_evaluated"]) or "ninguno") + "</p>",
     ]
     rows = item.get("findings") or item.get("actions") or []
+    if item["report_type"] == "tecnico":
+        parts.append("<h2>Resumen de la evaluación</h2><p>Riesgo técnico: <strong>" +
+                     esc(item.get("risk_level") or "Sin dato") + "</strong> · " +
+                     esc(item.get("risk_reason") or "") + "</p>")
+        findings = item.get("findings", [])
+        capabilities = sorted({f["capability"] for f in findings})
+        for title, field, levels in (("Tipo de hallazgo por prioridad", "priority", PRIORITIES),
+                                     ("Tipo de hallazgo por criticidad", "severity", tuple(SEV_ORDER))):
+            parts.append("<h3>" + title + "</h3>")
+            if not capabilities:
+                parts.append("<p>Sin hallazgos registrados en la evidencia disponible.</p>")
+                continue
+            counts = Counter((f["capability"], f.get(field)) for f in findings)
+            parts.append("<table><thead><tr><th>Capacidad</th>" +
+                         "".join("<th>"+esc(v)+"</th>" for v in levels)+"</tr></thead><tbody>")
+            for cap in capabilities:
+                parts.append("<tr><th>"+esc(cap)+"</th>"+"".join("<td>"+str(counts[cap,v])+"</td>" for v in levels)+"</tr>")
+            parts.append("</tbody></table>")
+        if findings:
+            parts.append("<h2>Lo primero a atender</h2><ol>")
+            for f in findings[:10]:
+                parts.append("<li><strong>"+esc(f["priority"])+" · "+esc(f["rule"])+"</strong> · "+
+                             esc(f["path"])+" · "+esc(f["engine"])+"</li>")
+            parts.append("</ol>")
+        parts.append("<h2>Cobertura por capacidad</h2><ul>")
+        for cap, details in item.get("coverage", {}).items():
+            parts.append("<li>"+esc(cap)+" · "+esc(details["estado"].replace("_"," "))+"</li>")
+        parts.append("</ul>")
     if rows:
         parts.append("<h2>Hallazgos y acciones</h2><table><thead><tr>"
                      "<th>Regla</th><th>Severidad</th><th>Ubicación</th><th>Acción</th></tr></thead><tbody>")

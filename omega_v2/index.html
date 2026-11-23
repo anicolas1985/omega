@@ -58,11 +58,12 @@
         <label>Fuente del código<select id="source"><option value="demo">Repositorio sintético de demostración</option><option value="zip">Subir archivo ZIP</option></select></label>
         <label>Prioridad de ejecución<select id="priority"><option value="normal">Normal</option><option value="critica">Crítica</option><option value="alta">Alta</option><option value="baja">Baja</option></select></label></div>
         <label id="zip-wrap" class="hidden">Archivo ZIP (máximo 20 MiB)<input id="zip" type="file" accept=".zip,application/zip"></label>
+        <label>Rama declarada (opcional)<input id="run-branch" maxlength="160" placeholder="Ej. release/2.4"></label>
         <label class="short-label">Repositorio de catálogo (opcional)<select id="evaluation-repository"><option value="">Sin asociar</option></select></label>
         <p class="helper">La asociación al catálogo es explícita. No se deduce institución ni propiedad del código.</p>
         <div class="form-row"><button type="submit" class="action">Iniciar evaluación</button><span id="new-status" role="status" aria-live="polite"></span></div></form>
       <p class="helper">cdxgen y Semgrep se ejecutan aislados; Trivy SCA se agrega cuando existe una base offline verificada. Los demás motores siguen pendientes.</p></article>
-      <article class="card"><div class="card-head"><h2>Historial v2</h2><span class="chip" id="evaluation-count">—</span></div><div class="table-scroll"><table><thead><tr><th>Evaluación</th><th>Prioridad</th><th>Estado</th><th>Creación</th><th>Acciones</th></tr></thead><tbody id="evaluations"><tr><td colspan="5">Consultando...</td></tr></tbody></table></div></article>
+      <article class="card"><div class="card-head"><h2>Historial v2</h2><span class="chip" id="evaluation-count">—</span></div><div class="table-scroll"><table><thead><tr><th>Producto, repositorio y rama</th><th>Prioridad</th><th>Estado</th><th>Creación</th><th>Acciones</th></tr></thead><tbody id="evaluations"><tr><td colspan="5">Consultando...</td></tr></tbody></table></div></article>
       <article id="detail" class="card hidden"><div class="card-head"><h2>Detalle y evidencia</h2><button class="ghost" type="button" id="close-detail">Cerrar ✕</button></div><div id="detail-body"></div></article>
     </section>
 

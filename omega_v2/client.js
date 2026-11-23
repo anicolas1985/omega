@@ -16,7 +16,9 @@ function renderCatalogSelectors() {
   repo.replaceChildren(node("option","Sin asociar"));
   repo.options[0].value="";
   for(const item of catalogNodes.filter(x=>x.kind==="repository")) {
-    const opt=node("option",item.name+" ("+item.id.slice(0,11)+")");
+    const component = catalogNodes.find(x=>x.id===item.parent_id);
+    const product = catalogNodes.find(x=>x.id===component?.parent_id);
+    const opt=node("option",[product?.name, component?.name, item.name].filter(Boolean).join(" / "));
     opt.value=item.id;repo.append(opt);
   }
   repo.value=catalogNodes.some(x=>x.id===previous)?previous:"";
@@ -115,14 +117,18 @@ function emptyRow(body, columns, message) {
   body.replaceChildren();
   const tr=node("tr"); const cell=node("td",message); cell.colSpan=columns;tr.append(cell);body.append(tr);
 }
+function runTitle(ev) {
+  return [ev.product,ev.component,ev.repository || ev.source_name || "Fuente sin identificar"].filter(Boolean).join(" / ");
+}
+function runBranch(ev) { return ev.branch ? "Rama declarada · "+ev.branch : "Rama sin registrar"; }
 function activity(items) {
   const root=el("recent-activity"); root.replaceChildren();
   if(!items.length) {root.append(node("p","No hay evaluaciones registradas en esta versión."));return;}
   for(const item of items) {
     const row=node("div","","activity-row");
-    const text=node("div"), btn=node("button",item.id);
+    const text=node("div"), btn=node("button",runTitle(item));
     btn.type="button"; btn.addEventListener("click",()=>{go("evaluaciones");detail(item.id);});
-    text.append(btn,node("small",priorities[item.priority]+" · "+when(item.created)));
+    text.append(btn,node("small",runBranch(item)+" · "+when(item.created)+" · "+item.id));
     row.append(text,badge(item.state));root.append(row);
   }
 }
@@ -155,12 +161,14 @@ function table(items) {
   if(!items.length){emptyRow(body,5,"Todavía no hay evaluaciones v2.");return;}
   for(const ev of items) {
     const tr=node("tr");
-    addField(tr,"td",ev.id);
+    const identity=node("td");
+    identity.append(node("strong",runTitle(ev)),node("small",runBranch(ev)),node("small",ev.id));
+    tr.append(identity);
     addField(tr,"td",priorities[ev.priority]||ev.priority);
     const td=node("td");td.append(badge(ev.state));tr.append(td);
     addField(tr,"td",when(ev.created));
     const actions=node("td");
-    const view=node("button","Ver evidencia","mini"); view.type="button";view.addEventListener("click",()=>detail(ev.id));actions.append(view);
+    const view=node("button",["queued","running","cancelling"].includes(ev.state)?"Seguir en vivo":"Ver resultado","mini"); view.type="button";view.addEventListener("click",()=>detail(ev.id));actions.append(view);
     if(ev.state==="queued"||ev.state==="running") {
       const stop=node("button","Cancelar","mini danger");
       stop.type="button";stop.addEventListener("click",()=>cancelEvaluation(ev.id));actions.append(stop);
@@ -174,7 +182,7 @@ function populateSelect(id,items) {
   select.replaceChildren(node("option","Seleccionar una evaluación..."));
   select.options[0].value="";
   for(const item of items) {
-    const opt=node("option",item.id+" · "+labelState(item.state));
+    const opt=node("option",runTitle(item)+" · "+runBranch(item)+" · "+labelState(item.state)+" · "+item.id);
     opt.value=item.id;select.append(opt);
   }
   select.value=items.some(i=>i.id===original)?original:"";
@@ -223,32 +231,82 @@ function insightSummary(insights) {
   for(const [name,val] of values) {const part=node("div","","detail-box");part.append(node("small",name),node("strong",val));box.append(part);}
   return box;
 }
-async function detail(eid) {
-  try {
-    const [ev,ins]=await Promise.all([api("/api/evaluations/"+eid),api("/api/evaluations/"+eid+"/insights")]);
-    go("evaluaciones"); el("detail").classList.remove("hidden");
-    const box=el("detail-body");box.replaceChildren();
-    box.append(node("p",ev.id+" · "+labelState(ev.state)+" · "+when(ev.created),"meta"));
-    if(ev.note) box.append(node("p","Observación técnica: "+ev.note));
-    box.append(insightSummary(ins));
-    box.append(node("h3","Estados por motor y etapa"));
-    const tasks = ev.tasks || [];
-    if(!tasks.length)box.append(node("p","Sin tareas registradas para esta evaluación.","helper"));
-    for(const task of tasks){
-      const row=node("div","","activity-row");
-      const name=node("div");
-      name.append(node("strong",task.motor+" · "+task.stage));
-      name.append(node("small","Inicio: "+when(task.started)+" · Fin: "+when(task.finished)+
-        (task.duration_s!=null?" · "+task.duration_s+" s":"")+
-        (task.exit_code!=null?" · salida "+task.exit_code:"")+
-        (task.heartbeat&&task.state==="running"?" · último latido "+when(task.heartbeat):"")));
-      if(task.detail)name.append(node("small",task.detail));
-      row.append(name,badge(task.state));
-      box.append(row);
+let activeRun = null;
+let pollTimer = null;
+function stopMonitor() {
+  activeRun=null;
+  clearTimeout(pollTimer);
+}
+const stageNames = {prepare:"Preparar",scan:"Analizar",collect:"Recoger evidencia",cleanup:"Limpiar"};
+function drawMonitor(root,ev) {
+  root.replaceChildren(node("h3",runTitle(ev)),node("p",runBranch(ev)+" · "+ev.id+" · "+when(ev.created),"meta"),badge(ev.state));
+  if(ev.note) root.append(node("p",ev.note));
+  const tasks=ev.tasks||[];
+  const ongoing=["queued","running","cancelling"].includes(ev.state);
+  if(!tasks.length) root.append(node("p",ongoing?"Esperando la primera etapa del worker.":"Sin etapas registradas."));
+  for(const motor of new Set(tasks.map(t=>t.motor))) {
+    const group=node("section","","engine-track");
+    group.append(node("strong",motor));
+    const stages=node("div","","run-stages");
+    for(const [stage,title] of Object.entries(stageNames)){
+      const task=tasks.find(t=>t.motor===motor && t.stage===stage);
+      const cell=node("div","","run-stage");
+      cell.append(node("strong",title), task?badge(task.state):node("small","Sin registro"));
+      if(task?.started)cell.append(node("small","Inicio "+when(task.started)));
+      if(task?.duration_s!=null)cell.append(node("small",task.duration_s+" s"));
+      if(task?.heartbeat && task.state==="running")cell.append(node("small","Última señal "+new Date(task.heartbeat).toLocaleTimeString("es-AR")));
+      if(task?.exit_code!=null)cell.append(node("small","Salida "+task.exit_code));
+      if(task?.detail)cell.append(node("small",task.detail));
+      stages.append(cell);
     }
+    group.append(stages);root.append(group);
+  }
+  root.append(node("small","Consulta al Core · "+new Date().toLocaleTimeString("es-AR")));
+}
+function scheduleMonitor(eid,region) {
+  clearTimeout(pollTimer);
+  pollTimer=setTimeout(async()=>{
+    if(activeRun!==eid || !currentUser || !region.isConnected)return;
+    if(document.hidden || location.hash!=="#evaluaciones"){scheduleMonitor(eid,region);return;}
+    try {
+      const ev=await api("/api/evaluations/"+eid);
+      if(activeRun!==eid || !region.isConnected)return;
+      drawMonitor(region,ev);
+      if(!["queued","running","cancelling"].includes(ev.state)){await detail(eid,false);return;}
+    }catch(e){
+      if(activeRun!==eid || !region.isConnected)return;
+      const notice=region.querySelector(".retry-note") || node("p","","retry-note");
+      notice.textContent="Última consulta fallida. Reintentando…";region.append(notice);
+    }
+    scheduleMonitor(eid,region);
+  },3000);
+}
+async function detail(eid, focus=true) {
+  stopMonitor(); activeRun=eid;
+  if(focus)go("evaluaciones");
+  el("detail").classList.remove("hidden");
+  const box=el("detail-body");
+  const region=node("div");
+  box.replaceChildren(region);
+  region.textContent="Cargando ejecución…";
+  if(focus)el("detail").scrollIntoView({behavior:"smooth",block:"start"});
+  try {
+    const ev=await api("/api/evaluations/"+eid);
+    if(activeRun!==eid || !region.isConnected)return;
+    drawMonitor(region,ev);
+    if(["queued","running","cancelling"].includes(ev.state))scheduleMonitor(eid,region);
+    else {
+      const link=node("a","Abrir informe técnico HTML","mini");
+      link.href="/api/evaluations/"+eid+"/reports/tecnico";
+      link.target="_blank";link.rel="noopener";box.append(link);
+    }
+    const ins=await api("/api/evaluations/"+eid+"/insights");
+    if(activeRun!==eid || !region.isConnected)return;
+    box.append(insightSummary(ins));
     box.append(node("h3","DefectDojo"));
     try {
       const [cfg,hist]=await Promise.all([api("/api/settings/defectdojo"),api("/api/evaluations/"+eid+"/defectdojo")]);
+      if(activeRun!==eid || !region.isConnected)return;
       for(const h of hist.sends) box.append(node("p",when(h.created)+" · "+h.state+" · "+h.findings+" hallazgos · "+h.detail+" · "+h.requested_by,"helper"));
       if(!hist.sends.length) box.append(node("p","Sin envíos.","helper"));
       if(cfg.listo&&can("aprobar")&&["succeeded","partial"].includes(ev.state)){
@@ -261,10 +319,9 @@ async function detail(eid) {
     if(!ev.artifacts.length)box.append(node("p","Todavía no hay evidencia recuperada de los motores."));
     for(const art of ev.artifacts)box.append(downloadLink(ev.id,art));
     box.append(node("p","Evidencia técnica de los motores habilitados, sin aprobación editorial ni valoración de riesgo.","helper"));
-    el("detail").scrollIntoView({behavior:"smooth",block:"start"});
-  }catch(e){alert("No se pudo obtener evidencia: "+e.message);}
+  }catch(e){if(activeRun===eid && region.isConnected){region.append(node("p","No se pudo actualizar: "+e.message));scheduleMonitor(eid,region);}}
 }
-el("close-detail").addEventListener("click",()=>el("detail").classList.add("hidden"));
+el("close-detail").addEventListener("click",()=>{stopMonitor();el("detail").classList.add("hidden");});
 el("refresh").addEventListener("click",refresh);
 el("source").addEventListener("change",()=>el("zip-wrap").classList.toggle("hidden",el("source").value!=="zip"));
 el("new-evaluation").addEventListener("submit",async event=>{
@@ -273,18 +330,19 @@ el("new-evaluation").addEventListener("submit",async event=>{
   const button=event.currentTarget.querySelector('button[type="submit"]');
   output.textContent="Registrando evaluación...";button.disabled=true;
   try {
-    let input_id="demo";
+    let input_id="demo", source_name="";
     if(el("source").value==="zip"){
       const file=el("zip").files[0];if(!file)throw new Error("Seleccioná un ZIP");
       if(file.size>20*1024*1024)throw new Error("El ZIP supera 20 MiB");
       const upload=await api("/api/upload",{method:"POST",headers:{"X-OMEGA-CSRF":"1","Content-Type":"application/zip"},body:file});
-      input_id=upload.input_id;
+      input_id=upload.input_id; source_name=file.name;
     }
     const result=await api("/api/evaluations",{method:"POST",
       headers:{"X-OMEGA-CSRF":"1","Content-Type":"application/json"},
-      body:JSON.stringify({input_id,priority:el("priority").value,
+      body:JSON.stringify({input_id,source_name,branch:el("run-branch").value.trim(),priority:el("priority").value,
         repository_id:el("evaluation-repository").value||null})});
     output.textContent="Registrada: "+result.id+" ("+labelState(result.state)+")";
+    await detail(result.id);
     await refresh();
   }catch(e){output.textContent="Error: "+e.message;}
   finally{button.disabled=false;}
@@ -357,6 +415,7 @@ el("finding-evaluation").addEventListener("change",e=>evidence(e.target.value,"f
 el("reports-evaluation").addEventListener("change",e=>evidence(e.target.value,"reports"));
 /* Sesión: la UI no muestra datos hasta que el Core confirma identidad y rol. */
 function showLogin(message) {
+  stopMonitor(); el("detail").classList.add("hidden");
   currentUser = null;
   el("login-screen").classList.remove("hidden");
   fetch("/api/oidc/status",{cache:"no-store"}).then(r=>r.json()).then(s=>el("sso-login").classList.toggle("hidden",!s.enabled)).catch(()=>{});
