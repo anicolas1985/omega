@@ -125,6 +125,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     add_finding(findings, seen, motor, "IaC", rule, misconf.get("Severity"),
                                 target, line, message[:500],
                                 description=str(misconf.get("Description") or "")[:1200],
+                                resource=str(cause.get("Resource") or "")[:160],
                                 remediation=str(misconf.get("Resolution") or "")[:600],
                                 references=[r[:300] for r in refs if r.startswith("https://")][:3])
         elif motor == "cdxgen":
