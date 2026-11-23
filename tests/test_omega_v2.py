@@ -260,7 +260,7 @@ class ArchitectureTest(unittest.TestCase):
         edge={"id":"e-"+("a"*16),"source":node1["id"],"target":node2["id"],"kind":"consume"}
         saved=architecture.save(repo,0,{"nodes":[node1,node2],"edges":[edge]})
         self.assertEqual(saved["revision"],1)
-        self.assertEqual(saved["nodes"][0]["validation"],"sin_validar")
+        self.assertEqual((saved["nodes"][0]["estado"],saved["nodes"][0]["origin"]),("no_determinado","sae"))
         self.assertTrue(saved["sha256"])
         self.assertEqual(architecture.save(repo,1,{"nodes":[node1,node2],"edges":[edge]})["revision"],1)
         with self.assertRaises(architecture.RevisionConflict):
@@ -275,9 +275,13 @@ class ArchitectureTest(unittest.TestCase):
         invalid={"id":"e-"+("b"*16),"source":n["id"],"target":"n-"+("b"*16),"kind":"conecta"}
         with self.assertRaises(ValueError):
             architecture.save(repo,0,{"nodes":[n],"edges":[invalid]})
-        valid=architecture.save(repo,0,{"nodes":[n],"edges":[]})
-        self.assertEqual(valid["nodes"][0]["validation"],"sin_validar")
-        self.assertEqual(valid["nodes"][0]["provenance"],"manual")
+        with self.assertRaises(ValueError):  # el navegador no puede declarar «detectado»
+            architecture.save(repo,0,{"nodes":[dict(n,estado="detectado")],"edges":[]})
+        with self.assertRaises(ValueError):  # validar requiere rol de revisor
+            architecture.save(repo,0,{"nodes":[dict(n,estado="validado")],"edges":[]})
+        valid=architecture.save(repo,0,{"nodes":[dict(n,estado="validado",origin="motor")],"edges":[]},can_validate=True)
+        self.assertEqual(valid["nodes"][0]["estado"],"validado")
+        self.assertEqual(valid["nodes"][0]["origin"],"sae")  # el origen lo decide el servidor
         with self.assertRaises(ValueError):
             architecture.save(repo,1,{"nodes":[{"id":"n-"+("b"*16),
                "name":"X","kind":"api","x":100,"y":100}],"edges":[]})

@@ -1,4 +1,8 @@
-"""Diagramas versionados por repositorio: sólo declaraciones manuales, sin aprobación."""
+"""Arquitectura de seguridad por repositorio: versiones inmutables con procedencia por elemento.
+
+Cada nodo y relación tiene estado (detectado, inferido, validado, no_determinado), origen (sae o motor)
+y evidencias. La reconciliación agrega lo que detectan los motores sin borrar ni pisar lo que editó SAE.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -6,7 +10,10 @@ import json
 import re
 from . import catalog, data
 
-NODE_TYPES = {"service", "api", "database", "external", "network", "control"}
+NODE_TYPES = {"service", "api", "database", "external", "network", "control", "identity", "data", "boundary"}
+STATES = {"detectado", "inferido", "validado", "no_determinado"}
+ORIGINS = {"sae", "motor"}
+EVIDENCE_RE = re.compile(r"^(ev-[a-f0-9]{20}|[a-f0-9]{24})$")
 EDGE_TYPES = {"consume", "expone", "almacena", "protege", "conecta"}
 NODE_RE = re.compile(r"^n-[a-f0-9]{16}$")
 EDGE_RE = re.compile(r"^e-[a-f0-9]{16}$")
@@ -16,7 +23,8 @@ class RevisionConflict(ValueError):
     pass
 
 
-def normalize(payload: dict) -> dict:
+def normalize(payload: dict, previous: dict | None = None, can_validate: bool = False,
+              engine: bool = False) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("Diagrama inválido")
     raw_nodes = payload.get("nodes")
@@ -45,7 +53,7 @@ def normalize(payload: dict) -> dict:
         ids.add(nid)
         nodes.append({"id":nid,"name":name,"kind":kind,
                       "x":round(float(x),1),"y":round(float(y),1),
-                      "provenance":"manual","validation":"sin_validar"})
+                      **_guard(_meta(item), (previous or {}).get(nid), can_validate, engine)})
     edges = []
     eids = set()
     for item in raw_edges:
@@ -63,9 +71,43 @@ def normalize(payload: dict) -> dict:
             raise ValueError("Tipo de relación inválido")
         eids.add(eid)
         edges.append({"id":eid,"source":src,"target":dst,"kind":kind,
-                      "provenance":"manual","validation":"sin_validar"})
+                      **_guard(_meta(item), (previous or {}).get(eid), can_validate, engine)})
     return {"nodes":sorted(nodes,key=lambda n:n["id"]),
             "edges":sorted(edges,key=lambda e:e["id"])}
+
+
+def _meta(item: dict) -> dict:
+    """Estado, origen, zona de confianza, evidencias y nota de un elemento; valores por defecto seguros."""
+    estado = item.get("estado", "no_determinado")
+    origin = item.get("origin", "sae")
+    if estado not in STATES or origin not in ORIGINS:
+        raise ValueError("Estado u origen inválido")
+    zone = item.get("zone") or ""
+    if not isinstance(zone, str) or len(zone) > 60:
+        raise ValueError("Zona de confianza inválida")
+    evidence = item.get("evidence") or []
+    if not isinstance(evidence, list) or len(evidence) > 20 or not all(
+            isinstance(e, str) and EVIDENCE_RE.fullmatch(e) for e in evidence):
+        raise ValueError("Evidencia inválida: ids de evaluación o de hallazgo")
+    note = item.get("note") or ""
+    if not isinstance(note, str) or len(note) > 300:
+        raise ValueError("Nota inválida")
+    return {"estado": estado, "origin": origin, "zone": " ".join(zone.split()),
+            "evidence": sorted(set(evidence)), "note": note.strip(),
+            "vigente": item.get("vigente", True) is not False}
+
+
+def _guard(meta: dict, prev: dict | None, can_validate: bool, engine: bool) -> dict:
+    """La procedencia la decide el servidor, no el navegador."""
+    if engine:
+        return meta
+    meta["origin"] = (prev or {}).get("origin", "sae")
+    prev_state = (prev or {}).get("estado")
+    if meta["estado"] == "detectado" and prev_state != "detectado":
+        raise ValueError("«Detectado» solo lo asigna la reconciliación con evidencia de motores")
+    if meta["estado"] == "validado" and prev_state != "validado" and not can_validate:
+        raise ValueError("Solo un revisor SAE puede marcar un elemento como validado")
+    return meta
 
 
 def get(repo_id: str) -> dict | None:
@@ -78,19 +120,26 @@ def get(repo_id: str) -> dict | None:
         ).fetchone()
     if not row:
         return {"repository_id":repo_id,"revision":0,"sha256":None,
-                "nodes":[],"edges":[],"created":None,
-                "approval":"sin_validar"}
+                "nodes":[],"edges":[],"created":None}
     val=json.loads(row["snapshot"])
     return {"repository_id":repo_id,"revision":row["revision"],"sha256":row["sha256"],
-            **val,"created":row["created"],"approval":"sin_validar"}
+            **val,"created":row["created"],
+            "resumen":{e: sum(1 for n in val["nodes"] if n.get("estado")==e) for e in sorted(STATES)}}
 
 
-def save(repo_id: str, expected_revision: int, payload: dict) -> dict:
+def save(repo_id: str, expected_revision: int, payload: dict, can_validate: bool = False,
+         engine: bool = False) -> dict:
     if not catalog.lineage(repo_id):
         raise ValueError("Repositorio no registrado")
     if isinstance(expected_revision,bool) or not isinstance(expected_revision,int) or expected_revision<0:
         raise ValueError("Revisión esperada inválida")
-    norm=normalize(payload)
+    current_doc = get(repo_id) or {"nodes": [], "edges": []}
+    previous = {x["id"]: x for x in current_doc["nodes"] + current_doc["edges"]}
+    norm=normalize(payload, previous, can_validate, engine)
+    for item in norm["nodes"] + norm["edges"]:
+        for ev in item["evidence"]:
+            if ev.startswith("ev-") and data.get(ev) is None:
+                raise ValueError("Evidencia que referencia una evaluación inexistente: " + ev)
     raw=json.dumps(norm,sort_keys=True,separators=(",",":"),ensure_ascii=False)
     digest=hashlib.sha256(raw.encode()).hexdigest()
     with data.connect() as con:
@@ -110,3 +159,106 @@ def save(repo_id: str, expected_revision: int, payload: dict) -> dict:
             (repo_id,revision+1,digest,raw,data.now())
         )
     return get(repo_id)
+
+
+# ----------------------------------------------------------------------------------------- reconciliación
+TF_KIND = (("s3_bucket", "database"), ("db_instance", "database"), ("rds", "database"), ("dynamodb", "database"),
+           ("security_group", "network"), ("vpc", "boundary"), ("subnet", "boundary"), ("lb", "network"),
+           ("iam", "identity"), ("kms", "control"), ("waf", "control"), ("api_gateway", "api"), ("lambda", "service"))
+MANIFESTS = {"package.json": "Aplicación Node.js", "requirements.txt": "Aplicación Python", "pom.xml": "Aplicación Java (Maven)",
+             "build.gradle": "Aplicación Java (Gradle)", "go.mod": "Aplicación Go", "composer.json": "Aplicación PHP",
+             "Gemfile": "Aplicación Ruby", "Cargo.toml": "Aplicación Rust", "pyproject.toml": "Aplicación Python"}
+
+
+def _node_id(key: str) -> str:
+    return "n-" + hashlib.sha256(("detectado:" + key).encode()).hexdigest()[:16]
+
+
+def discover(eid: str) -> list[dict]:
+    """Elementos de arquitectura que la evidencia de los motores permite detectar (sin inventar)."""
+    from . import reporting
+    found: dict[str, dict] = {}
+
+    def add(key: str, name: str, kind: str, evidence: list[str], note: str) -> None:
+        nid = _node_id(key)
+        item = found.setdefault(nid, {"id": nid, "name": name[:120], "kind": kind, "estado": "detectado",
+                                      "origin": "motor", "zone": "", "evidence": [eid], "note": note[:300]})
+        item["evidence"] = sorted(set(item["evidence"]) | set(evidence))[:20]
+    analysis = reporting.analyze(eid, enrich=False)
+    if analysis is None:
+        raise ValueError("Evaluación inexistente")
+    for f in analysis["findings"]:
+        path = f.get("path") or ""
+        base = path.rsplit("/", 1)[-1]
+        if f["capability"] == "IaC" and base.endswith(".tf"):
+            resource = f.get("resource") or ""
+            text = (resource + " " + (f.get("message") or "")).lower()
+            kind = next((k for frag, k in TF_KIND if frag in text), "service")
+            add("tf:" + path + ":" + (resource or f["rule"]), resource or f"Recurso Terraform ({base})", kind, [f["id"]],
+                "Recurso de infraestructura con configuración insegura reportada por Trivy (" + path + ").")
+        elif f["capability"] == "IaC" and base.lower().startswith("dockerfile"):
+            add("docker:" + path, "Contenedor de la aplicación", "service", [f["id"]], "Imagen definida en " + path)
+        elif f["capability"] == "Secretos":
+            add("secret:" + path, "Credencial en " + base, "identity", [f["id"]],
+                "Credencial expuesta en código: identidad técnica a revisar.")
+        elif f["capability"] == "SCA" and base in MANIFESTS:
+            add("app:" + path, MANIFESTS[base], "service", [f["id"]], "Dependencias declaradas en " + path)
+    try:
+        sbom = __import__("json").loads(data.artifact_bytes(eid, "cdxgen"))
+        for comp in sbom.get("components", [])[:2000]:
+            for prop in comp.get("properties") or []:
+                value = str(prop.get("value", ""))
+                if prop.get("name") == "SrcFile" and value.rsplit("/", 1)[-1] in MANIFESTS:
+                    base = value.rsplit("/", 1)[-1]
+                    add("app:" + value, MANIFESTS[base], "service", [], "Dependencias declaradas en " + value)
+    except (ValueError, OSError):
+        pass
+    return sorted(found.values(), key=lambda n: n["id"])[:60]
+
+
+def reconcile(repo_id: str, eid: str, actor: str) -> dict:
+    """Nueva revisión con lo detectado en la evaluación. Nunca borra ni modifica lo que editó SAE:
+    - nodo nuevo → se agrega como «detectado» en una posición libre;
+    - nodo existente → solo suma la evidencia y vuelve a quedar vigente;
+    - nodo detectado antes que ya no aparece → queda, marcado como no vigente."""
+    from . import auth
+    current = get(repo_id)
+    if current is None:
+        raise ValueError("Repositorio no registrado")
+    evaluation = data.get(eid)
+    if evaluation is None or evaluation.get("repository_id") != repo_id:
+        raise ValueError("La evaluación no pertenece a este repositorio")
+    if evaluation["state"] not in ("succeeded", "partial"):
+        raise ValueError("Solo se reconcilian evaluaciones finalizadas o parciales")
+    nodes = {n["id"]: dict(n) for n in current["nodes"]}
+    discovered = discover(eid)
+    seen = {d["id"] for d in discovered}
+    added = updated = stale = 0
+    free = [(110 + 175 * (i % 5), 80 + 110 * (i // 5)) for i in range(25)]
+    taken = {(round(n["x"]), round(n["y"])) for n in nodes.values()}
+    free = [p for p in free if p not in taken]
+    for d in discovered:
+        if d["id"] in nodes:
+            node = nodes[d["id"]]
+            before = (set(node.get("evidence") or []), node.get("vigente", True))
+            node["evidence"] = sorted(set(node.get("evidence") or []) | set(d["evidence"]))[:20]
+            node["vigente"] = True
+            updated += before != (set(node["evidence"]), True)
+        else:
+            if len(nodes) >= 100:
+                break
+            x, y = free.pop(0) if free else (480, 280)
+            nodes[d["id"]] = {**d, "x": x, "y": y, "vigente": True}
+            added += 1
+    for nid, node in nodes.items():
+        if node.get("origin") == "motor" and nid not in seen and node.get("vigente", True):
+            node["vigente"] = False
+            stale += 1
+    if not (added or updated or stale):
+        return {"revision": current["revision"], "agregados": 0, "actualizados": 0, "no_redetectados": 0,
+                "detectados": len(discovered)}
+    saved = save(repo_id, current["revision"], {"nodes": list(nodes.values()), "edges": current["edges"]}, engine=True)
+    auth.audit(actor, "arquitectura.reconciliacion", repo_id,
+               f"{eid}: {added} agregados, {updated} con evidencia nueva, {stale} no redetectados")
+    return {"revision": saved["revision"], "agregados": added, "actualizados": updated, "no_redetectados": stale,
+            "detectados": len(discovered)}
