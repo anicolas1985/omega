@@ -1,5 +1,7 @@
 # Política de admisión específica del Worker OMEGA. Regla de cluster, alcance omega-exec.
 # Complementa RBAC y PodSecurity restricted; no depende de un webhook externo.
+# Fija la forma exacta de cada Job: un Worker comprometido no puede usar una imagen
+# autorizada para correr otro comando, montar secretos ajenos ni agregar contenedores.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -16,63 +18,92 @@ spec:
     - name: omega-worker-only
       expression: >-
         request.userInfo.username == 'system:serviceaccount:omega-system:omega-v2-worker'
+  variables:
+    - name: role
+      expression: "object.metadata.labels['omega-role']"
+    - name: eid
+      expression: "object.metadata.labels['omega-evaluation']"
+    - name: suffix
+      expression: "object.metadata.labels['omega-evaluation'].substring(3)"
+    - name: pod
+      expression: "object.spec.template.spec"
   validations:
     - expression: >-
         object.metadata.namespace == 'omega-exec' &&
         object.metadata.labels['app.kubernetes.io/part-of'] == 'omega-v2' &&
-        object.metadata.labels['omega-evaluation'].matches('^ev-[a-f0-9]{20}$') &&
-        object.metadata.labels['omega-role'] in ['scanner','transfer']
+        variables.eid.matches('^ev-[a-f0-9]{20}$') &&
+        variables.role in ['scanner', 'transfer']
       message: "El Worker solo puede crear Jobs identificados de OMEGA v2."
     - expression: >-
-        object.spec.template.metadata.labels['omega-role'] == object.metadata.labels['omega-role'] &&
-        object.spec.template.metadata.labels['omega-evaluation'] == object.metadata.labels['omega-evaluation']
+        object.spec.template.metadata.labels['omega-role'] == variables.role &&
+        object.spec.template.metadata.labels['omega-evaluation'] == variables.eid
       message: "Las etiquetas del Pod deben coincidir con las del Job."
     - expression: >-
-        object.spec.template.spec.automountServiceAccountToken == false &&
-        object.spec.template.spec.securityContext.runAsNonRoot == true &&
-        object.spec.template.spec.securityContext.runAsUser == 10001 &&
-        object.spec.template.spec.securityContext.seccompProfile.type == 'RuntimeDefault'
-      message: "Se requiere ejecución no privilegiada sin token Kubernetes."
+        variables.pod.automountServiceAccountToken == false &&
+        (!has(variables.pod.serviceAccountName) || variables.pod.serviceAccountName == 'default') &&
+        variables.pod.securityContext.runAsNonRoot == true &&
+        variables.pod.securityContext.runAsUser == 10001 &&
+        variables.pod.securityContext.seccompProfile.type == 'RuntimeDefault'
+      message: "Se requiere ejecución no privilegiada, sin token ni ServiceAccount propia."
     - expression: >-
-        (!has(object.spec.template.spec.hostNetwork) || object.spec.template.spec.hostNetwork == false) &&
-        (!has(object.spec.template.spec.hostPID) || object.spec.template.spec.hostPID == false) &&
-        (!has(object.spec.template.spec.hostIPC) || object.spec.template.spec.hostIPC == false)
+        (!has(variables.pod.hostNetwork) || variables.pod.hostNetwork == false) &&
+        (!has(variables.pod.hostPID) || variables.pod.hostPID == false) &&
+        (!has(variables.pod.hostIPC) || variables.pod.hostIPC == false)
       message: "No se autoriza acceso a la red o procesos del host."
     - expression: >-
-        object.spec.template.spec.containers.size() == 1 &&
-        object.spec.template.spec.containers.all(c,
+        !has(variables.pod.initContainers) || variables.pod.initContainers.size() == 0
+      message: "Los Jobs de OMEGA no usan initContainers."
+    - expression: >-
+        variables.pod.containers.size() == 1 &&
+        variables.pod.containers.all(c,
           c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(backend|cdxgen|semgrep|trivy-offline)@sha256:[a-f0-9]{64}$') &&
           c.securityContext.allowPrivilegeEscalation == false &&
           c.securityContext.readOnlyRootFilesystem == true &&
-          c.securityContext.capabilities.drop.exists(x, x == 'ALL'))
-      message: "Solo se admiten imágenes OMEGA fijadas por digest y sin privilegios."
+          c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
+          has(c.resources.limits) && 'cpu' in c.resources.limits && 'memory' in c.resources.limits)
+      message: "Un único contenedor OMEGA fijado por digest, sin privilegios y con límites."
     - expression: >-
-        (object.metadata.labels['omega-role'] == 'transfer' &&
-         object.spec.template.spec.containers.all(c,
+        (variables.role == 'transfer' &&
+         variables.pod.containers.all(c,
            c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$'))) ||
-        (object.metadata.labels['omega-role'] == 'scanner' &&
-         object.spec.template.spec.containers.all(c,
+        (variables.role == 'scanner' &&
+         variables.pod.containers.all(c,
            c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline)@sha256:[a-f0-9]{64}$')))
       message: "Los Jobs de transferencia y scanner requieren las imágenes de su rol."
     - expression: >-
-        object.spec.template.spec.volumes.all(v, !has(v.hostPath)) &&
-        (object.metadata.labels['omega-role'] != 'scanner' ||
-          (object.spec.template.spec.volumes.all(v, !has(v.secret) && !has(v.projected)) &&
-           object.spec.template.spec.containers.all(c,
-             (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))) &&
-             (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef)))) &&
-           (!has(object.spec.template.spec.initContainers) ||
-             object.spec.template.spec.initContainers.all(c,
-               (!has(c.env) || c.env.all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef))) &&
-               (!has(c.envFrom) || c.envFrom.all(e, !has(e.secretRef)))))))
-      message: "Los scanners no pueden consumir secretos mediante volúmenes, proyecciones ni variables."
+        variables.role != 'transfer' ||
+        variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
+          c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
+          c.command[2] == 'omega_v2.transfer' && c.command[3] in ['prepare', 'collect'] &&
+          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy'])
+      message: "La transferencia solo ejecuta omega_v2.transfer para su propia evaluación."
     - expression: >-
-        !has(object.spec.template.spec.initContainers) ||
-        object.spec.template.spec.initContainers.all(c,
-          c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$') &&
-          c.securityContext.allowPrivilegeEscalation == false &&
-          c.securityContext.readOnlyRootFilesystem == true)
-      message: "Solo se admite el initContainer del snapshot Trivy offline."
+        variables.role != 'scanner' ||
+        variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
+          ((c.image.startsWith('ghcr.io/anicolas1985/omega-v2-cdxgen@') && c.command[0] == 'cdxgen') ||
+           (c.image.startsWith('ghcr.io/anicolas1985/omega-v2-semgrep@') && c.command[0] == 'semgrep') ||
+           (c.image.startsWith('ghcr.io/anicolas1985/omega-v2-trivy-offline@') && c.command[0] == 'trivy')))
+      message: "Cada scanner ejecuta únicamente el binario de su propia imagen."
+    - expression: >-
+        variables.pod.volumes.all(v,
+          has(v.emptyDir) ||
+          (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName in [
+            'omega-' + variables.suffix + '-cdxgen',
+            'omega-' + variables.suffix + '-semgrep',
+            'omega-' + variables.suffix + '-trivy']) ||
+          (variables.role == 'transfer' && has(v.secret) &&
+           v.secret.secretName == 'omega-cred-' + variables.suffix))
+      message: "Solo se montan el PVC y la credencial de la propia evaluación; los scanners no reciben secretos."
+    - expression: >-
+        variables.pod.containers.all(c,
+          (!has(c.envFrom) || c.envFrom.size() == 0) &&
+          (!has(c.env) || c.env.all(e,
+            e.name in ['HOME', 'TMPDIR', 'SEMGREP_SEND_METRICS'] && !has(e.valueFrom))))
+      message: "Variables de entorno fuera de la lista permitida o tomadas de Secrets/ConfigMaps."
+    - expression: >-
+        !has(variables.pod.imagePullSecrets) ||
+        variables.pod.imagePullSecrets.all(s, s.name == 'omega-ghcr')
+      message: "Solo se admite el imagePullSecret de lectura omega-ghcr."
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
