@@ -1,0 +1,40 @@
+name: OMEGA v2 - Prueba de carga concurrente
+
+on:
+  workflow_dispatch:
+    inputs:
+      evaluaciones:
+        description: Evaluaciones simultáneas
+        default: '4'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/v2/prueba-carga.sh'
+      - '.github/workflows/omega-v2-carga.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-v2-carga
+  cancel-in-progress: false
+
+jobs:
+  carga:
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Evaluaciones simultáneas con medición
+        env:
+          N: ${{ github.event.inputs.evaluaciones || '4' }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$N" =~ ^[1-8]$ ]] || { echo "Entre 1 y 8 evaluaciones" >&2; exit 2; }
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          SNAP="$RUNNER_TEMP/omega-carga"
+          rm -rf "$SNAP" && mkdir -p "$SNAP"
+          git archive "$GITHUB_SHA" ops/v2/prueba-carga.sh | tar -x -C "$SNAP"
+          bash "$SNAP/ops/v2/prueba-carga.sh" "$N"
