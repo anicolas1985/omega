@@ -169,10 +169,14 @@ def get(eid: str) -> dict | None:
         return result
 
 
-def list_evaluations() -> list[dict]:
+def list_evaluations(repository_id: str | None = None) -> list[dict]:
     with connect() as con:
-        return [public(x) for x in con.execute(
-            "SELECT * FROM evaluations ORDER BY created DESC LIMIT 100").fetchall()]
+        if repository_id:
+            rows = con.execute("SELECT e.* FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
+                               "WHERE c.repository_id=? ORDER BY e.created DESC LIMIT 100", (repository_id,)).fetchall()
+        else:
+            rows = con.execute("SELECT * FROM evaluations ORDER BY created DESC LIMIT 100").fetchall()
+        return [public(x) for x in rows]
 
 
 def claim() -> dict | None:
