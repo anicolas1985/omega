@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import catalog, data, engines, reporting
+from . import architecture, catalog, data, engines, reporting
 
 HERE = Path(__file__).parent
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
