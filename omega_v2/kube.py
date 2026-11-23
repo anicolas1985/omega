@@ -74,6 +74,33 @@ class Kubernetes:
         self.delete(API, name)
         return "timed_out"
 
+    def job_diagnostic(self, name: str) -> str:
+        """Solo metadatos de estado y categoría de error, nunca logs ni secretos."""
+        try:
+            pods = self.list(PODS, "batch.kubernetes.io/job-name=" + name)
+        except Exception:
+            return "pod_status_unavailable"
+        notes = []
+        for pod in pods[:3]:
+            status = pod.get("status", {})
+            statuses = (status.get("initContainerStatuses", []) or []) + (
+                status.get("containerStatuses", []) or [])
+            for item in statuses:
+                state = item.get("state", {})
+                waiting = state.get("waiting")
+                terminated = state.get("terminated")
+                if waiting:
+                    notes.append(str(item.get("name", ""))[:32] + ":waiting:" +
+                                 str(waiting.get("reason", "unknown"))[:40])
+                if terminated:
+                    notes.append(str(item.get("name", ""))[:32] + ":" +
+                                 str(terminated.get("reason", "terminated"))[:40] +
+                                 ":exit" + str(terminated.get("exitCode", "?")))
+            if not statuses:
+                notes.append("pod:" + str(status.get("phase", "unknown"))[:40])
+        return "; ".join(notes)[:180] or "no_pod_status"
+
+
     def wait_deleted(self, name: str, timeout: int = 60) -> None:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
