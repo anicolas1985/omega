@@ -50,6 +50,6 @@ HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:18081/v2)"
   echo "ERROR: el puerto 18081 responde, pero no entrega la UX integrada" >&2
   exit 2
 }
-python3 -c 'import json,urllib.request; d=json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:18081/api/dashboard", timeout=10)); assert d["engine_count"] == 2 and "total" in d'
+python3 -c 'import json,urllib.request; d=json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://127.0.0.1:18081/api/dashboard", timeout=10)); assert d["engine_count"] == 3 and "total" in d'
 echo "UX integrada verificada vía HTTP del host: Panel de Seguridad, Security Workspace y API de métricas."
 echo "OMEGA v2 Core disponible en http://127.0.0.1:18081/v2, no público."
