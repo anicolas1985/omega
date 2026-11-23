@@ -416,6 +416,22 @@ def as_html(item: dict) -> bytes:
                 parts.append("</tbody></table>")
             else:
                 parts.append("<p>Sin rutas reconocidas por los patrones analizados.</p>")
+            parts.append("<h3>Higiene del repositorio</h3><ul>")
+            for path, check, observed in inventory.get("hygiene", []):
+                parts.append("<li>"+esc(path)+" · "+esc(check)+" · "+esc(observed)+"</li>")
+            parts.append("</ul><h3>Archivos de claves y certificados</h3><p>Inventario por extensión. El contenido permanece en el repositorio.</p><ul>")
+            for path in inventory.get("crypto_files", []):
+                parts.append("<li>"+esc(path)+"</li>")
+            if not inventory.get("crypto_files"):
+                parts.append("<li>Sin archivos con extensiones reconocidas.</li>")
+            parts.append("</ul>")
+            sca = [f for f in item.get("findings",[]) if f.get("package")]
+            if sca:
+                parts.append("<h3>Qué actualizar primero</h3><table><thead><tr><th>Prioridad</th><th>Dependencia</th><th>Instalada</th><th>Corrección informada</th></tr></thead><tbody>")
+                for f in sca:
+                    parts.append("<tr>"+"".join("<td>"+esc(v)+"</td>" for v in
+                                 (f["priority"],f["package"],f["installed"],f["fixed"] or "Sin versión informada"))+"</tr>")
+                parts.append("</tbody></table>")
             if inventory["skipped"]:
                 parts.append("<p>Lectura parcial: "+esc(inventory["skipped"])+" archivos omitidos o incompletos.</p>")
     if item.get("tools"):

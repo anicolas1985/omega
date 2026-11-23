@@ -193,6 +193,19 @@ def inventory(eid: str) -> dict:
         files = [f for f in source.infolist() if not f.is_dir()]
         paths = [f.filename for f in files]
         endpoints = []
+        paths_set = {PurePosixPath(name) for name in paths}
+        hygiene = []
+        for path in sorted(paths_set):
+            if "node_modules" in path.parts or "vendor" in path.parts:
+                continue
+            if path.name == "package.json":
+                locks = ("package-lock.json","npm-shrinkwrap.json","pnpm-lock.yaml","yarn.lock","bun.lock","bun.lockb")
+                present = [str(path.parent / lock) for lock in locks if path.parent / lock in paths_set]
+                hygiene.append((str(path),"Lockfile en el mismo directorio",", ".join(present) or "Sin evidencia en ese directorio"))
+            if path.name.lower() in ("security.md","codeowners") or path.name.lower().startswith("readme."):
+                hygiene.append((str(path),"Documento presente","Encontrado"))
+        cert_paths = [str(path) for path in sorted(paths_set) if path.suffix.lower() in
+                      (".pem",".crt",".cer",".key",".p12",".pfx",".jks",".pub")]
         skipped = 0
         for f in files:
             path = PurePosixPath(f.filename)
@@ -220,4 +233,4 @@ def inventory(eid: str) -> dict:
             skipped += int(len(parsed) > free)
             endpoints.extend(parsed[:free])
     return {"parts": detectar_partes(paths), "endpoints": [asdict(ep) for ep in endpoints],
-            "skipped": skipped}
+            "skipped": skipped, "hygiene": hygiene, "crypto_files": cert_paths}
