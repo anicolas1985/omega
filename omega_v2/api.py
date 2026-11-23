@@ -7,9 +7,9 @@ import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
-from . import architecture, catalog, data, engines, reporting
+from . import approvals, architecture, auth, catalog, data, engines, reporting
 
 HERE = Path(__file__).parent
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
@@ -23,15 +23,23 @@ PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/(cdxgen|semgrep|t
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
+PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
+PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
+PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
+PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
+PATH_USER = re.compile(r"^/api/users/([a-z][a-z0-9._-]{2,31})$")
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "OMEGA-v2-PoC"
     sys_version = ""
 
-    def reply(self, code: int, content: bytes, kind: str = "application/json; charset=utf-8") -> None:
+    def reply(self, code: int, content: bytes, kind: str = "application/json; charset=utf-8",
+              headers: dict | None = None) -> None:
         self.send_response(code)
         self.send_header("Content-Type", kind)
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -43,8 +51,35 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
-    def json(self, code: int, obj: dict | list) -> None:
-        self.reply(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+    def json(self, code: int, obj: dict | list, headers: dict | None = None) -> None:
+        self.reply(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), headers=headers)
+
+    def session_token(self) -> str | None:
+        return auth.token_from_cookie(self.headers.get("Cookie"))
+
+    def current_user(self) -> dict | None:
+        if not hasattr(self, "_user"):
+            self._user = auth.resolve(self.session_token())
+        return self._user
+
+    def require(self, permission: str) -> dict | None:
+        """Devuelve el usuario si tiene el permiso; si no, responde 401/403."""
+        user = self.current_user()
+        if user is None:
+            self.fail(HTTPStatus.UNAUTHORIZED, "Sesión requerida")
+            return None
+        if permission not in user["permissions"]:
+            self.fail(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción")
+            return None
+        return user
+
+    def json_body(self, limit: int) -> dict:
+        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            raise ValueError("Se espera JSON en la solicitud")
+        obj = json.loads(self.read_body(limit))
+        if not isinstance(obj, dict):
+            raise ValueError("Formato de solicitud inválido")
+        return obj
 
     def fail(self, status: int, message: str) -> None:
         self.json(status, {"error": message})
@@ -81,7 +116,8 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self) -> None:
-        path = urlsplit(self.path).path
+        parts = urlsplit(self.path)
+        path, query = parts.path, parse_qs(parts.query)
         try:
             if path == "/salud":
                 return self.json(200, {"status": "ok", "component": "omega-v2-core",
@@ -92,48 +128,18 @@ class Handler(BaseHTTPRequestHandler):
                                        "ui": "security-workspace-v2",
                                        "engines": engines.enabled_names(),
                                        "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
-            if path == "/api/catalog":
-                return self.json(200, {"nodes": catalog.nodes()})
-            if m := PATH_ARCH.fullmatch(path):
-                diagram = architecture.get(m[1])
-                return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
             if path == "/":
                 self.send_response(302)
                 self.send_header("Location", "/v2")
                 self.end_headers()
                 return
-            if path in ("/v2", "/v2/client.js", "/v2/style.css"):
+            if path in ("/v2", "/v2/client.js", "/v2/style.css", "/v2/report.css"):
                 name = {"/v2": "index.html", "/v2/client.js": "client.js",
-                        "/v2/style.css": "style.css"}[path]
+                        "/v2/style.css": "style.css", "/v2/report.css": "report.css"}[path]
                 mime = "text/html; charset=utf-8" if name.endswith(".html") else (
                     "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8")
                 return self.reply(200, (HERE / name).read_bytes(), mime)
-            if path == "/api/evaluations":
-                return self.json(200, {"evaluations": data.list_evaluations()})
-            if path == "/api/dashboard":
-                return self.json(200, data.dashboard())
-            if m := PATH_INSIGHTS.fullmatch(path):
-                result = data.insights(m[1])
-                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
-            if m := PATH_NORMALIZED.fullmatch(path):
-                result = reporting.analyze(m[1])
-                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
-            if m := PATH_REPORT.fullmatch(path):
-                result = reporting.report(m[1], m[2])
-                if not result:
-                    return self.fail(404, "Evaluación no encontrada")
-                if urlsplit(self.path).query == "format=json":
-                    return self.json(200, result)
-                return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
-            if m := PATH_EVAL.fullmatch(path):
-                result = data.get(m[1])
-                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
-            if m := PATH_ART.fullmatch(path):
-                try:
-                    content = data.artifact_bytes(m[1], m[2])
-                except ValueError:
-                    return self.fail(404, "Artefacto no encontrado")
-                return self.reply(200, content, "application/json")
+            # Rutas internas: solo Jobs de transferencia con credencial de la evaluación.
             if m := PATH_INPUT.fullmatch(path):
                 if not self.authorized(m[1]):
                     return
@@ -146,6 +152,71 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self.fail(409, "SBOM requerido no disponible")
                 return self.reply(200, raw)
+            if path == "/api/session":
+                user = self.current_user()
+                return self.json(200, user) if user else self.fail(401, "Sesión requerida")
+            # Todo lo demás requiere sesión.
+            if path == "/api/users":
+                if self.require("usuarios"):
+                    return self.json(200, {"users": auth.users(), "roles": list(auth.ROLES)})
+                return
+            if path == "/api/audit":
+                if self.require("auditoria"):
+                    return self.json(200, {"events": auth.audit_events()})
+                return
+            if not self.require("leer"):
+                return
+            if path == "/api/catalog":
+                return self.json(200, {"nodes": catalog.nodes()})
+            if m := PATH_ARCH.fullmatch(path):
+                diagram = architecture.get(m[1])
+                return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
+            if path == "/api/evaluations":
+                return self.json(200, {"evaluations": data.list_evaluations()})
+            if path == "/api/dashboard":
+                return self.json(200, data.dashboard())
+            if path == "/api/reports":
+                return self.json(200, {"reports": approvals.listing(
+                    (query.get("evaluation") or [None])[0], (query.get("state") or [None])[0])})
+            if m := PATH_VERSION.fullmatch(path):
+                item = approvals.get(m[1], with_content=True)
+                return self.json(200, item) if item else self.fail(404, "Versión inexistente")
+            if m := PATH_VERSION_DOC.fullmatch(path):
+                item = approvals.rendered(m[1])
+                if not item:
+                    return self.fail(404, "Versión inexistente")
+                if m[2] == "pdf":
+                    name = f"omega-{item['id']}-{item['report_type']}-v{item['approval_record']['version']}.pdf"
+                    return self.reply(200, reporting.as_pdf(item), "application/pdf",
+                                      {"Content-Disposition": 'attachment; filename="' + name + '"'})
+                return self.reply(200, reporting.as_html(item), "text/html; charset=utf-8")
+            if m := PATH_INSIGHTS.fullmatch(path):
+                result = data.insights(m[1])
+                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
+            if m := PATH_NORMALIZED.fullmatch(path):
+                result = reporting.analyze(m[1])
+                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
+            if m := PATH_REPORT.fullmatch(path):
+                result = reporting.report(m[1], m[2])
+                if not result:
+                    return self.fail(404, "Evaluación no encontrada")
+                fmt = (query.get("format") or ["html"])[0]
+                if fmt == "json":
+                    return self.json(200, result)
+                if fmt == "pdf":
+                    name = f"omega-{m[1]}-{m[2]}-borrador.pdf"
+                    return self.reply(200, reporting.as_pdf(result), "application/pdf",
+                                      {"Content-Disposition": 'attachment; filename="' + name + '"'})
+                return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
+            if m := PATH_EVAL.fullmatch(path):
+                result = data.get(m[1])
+                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
+            if m := PATH_ART.fullmatch(path):
+                try:
+                    content = data.artifact_bytes(m[1], m[2])
+                except ValueError:
+                    return self.fail(404, "Artefacto no encontrado")
+                return self.reply(200, content, "application/json")
             return self.fail(404, "Ruta inexistente")
         except (OSError, ValueError, json.JSONDecodeError):
             return self.fail(500, "No se pudo recuperar el recurso")
@@ -161,54 +232,124 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"sha256": sha})
             if not self.browser_request():
                 return
+            if path == "/api/session":
+                obj = self.json_body(2048)
+                try:
+                    token, user = auth.login(obj.get("username"), obj.get("password"))
+                except auth.AuthError as exc:
+                    return self.fail(401, str(exc))
+                secure = os.getenv("OMEGA_COOKIE_SECURE") == "1"
+                return self.json(200, user, {"Set-Cookie": auth.cookie_header(token, secure)})
+            if path == "/api/session/logout":
+                user = self.current_user()
+                auth.logout(self.session_token(), user["username"] if user else "-")
+                return self.json(200, {"closed": True}, {"Set-Cookie": auth.clear_cookie_header()})
+            if path == "/api/users":
+                user = self.require("usuarios")
+                if not user:
+                    return
+                obj = self.json_body(4096)
+                try:
+                    created = auth.create_user(user["username"], obj.get("username"),
+                                               obj.get("display"), obj.get("role"), obj.get("password"))
+                except auth.AuthError as exc:
+                    return self.fail(400, str(exc))
+                return self.json(201, created)
+            if m := PATH_USER.fullmatch(path):
+                user = self.require("usuarios")
+                if not user:
+                    return
+                obj = self.json_body(4096)
+                changes = {k: obj[k] for k in ("role", "active", "password") if k in obj}
+                try:
+                    updated = auth.update_user(user["username"], m[1], changes)
+                except auth.AuthError as exc:
+                    return self.fail(400, str(exc))
+                return self.json(200, updated)
             if path == "/api/upload":
+                user = self.require("evaluar")
+                if not user:
+                    return
                 if self.headers.get("Content-Type", "").split(";")[0] != "application/zip":
                     return self.fail(415, "Se espera un archivo ZIP")
                 payload = self.read_body(data.MAX_ZIP)
                 src = data.store_input(payload)
+                auth.audit(user["username"], "fuente.zip", src)
                 return self.json(201, {"input_id": src})
             if m := PATH_ARCH.fullmatch(path):
-                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-                    return self.fail(415, "Se espera JSON")
-                obj=json.loads(self.read_body(256*1024))
-                if not isinstance(obj,dict):
-                    return self.fail(400, "Solicitud inválida")
+                user = self.require("arquitectura")
+                if not user:
+                    return
+                obj = self.json_body(256 * 1024)
                 try:
-                    saved=architecture.save(m[1],obj.get("revision"),obj)
+                    saved = architecture.save(m[1], obj.get("revision"), obj)
                 except architecture.RevisionConflict as exc:
-                    return self.fail(409,str(exc))
-                return self.json(200,saved)
+                    return self.fail(409, str(exc))
+                auth.audit(user["username"], "arquitectura.revision", m[1],
+                           "revisión " + str(saved.get("revision")))
+                return self.json(200, saved)
             if path == "/api/catalog":
-                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-                    return self.fail(415, "Se espera JSON")
-                obj = json.loads(self.read_body(4096))
-                if not isinstance(obj, dict):
-                    return self.fail(400, "Solicitud inválida")
-                item = catalog.add(str(obj.get("kind", "")), obj.get("name"),
-                                   obj.get("parent_id"))
+                user = self.require("catalogo")
+                if not user:
+                    return
+                obj = self.json_body(4096)
+                item = catalog.add(str(obj.get("kind", "")), obj.get("name"), obj.get("parent_id"))
+                auth.audit(user["username"], "catalogo.alta", item["id"], item["kind"] + " " + item["name"])
                 return self.json(201, {"node": item})
             if path == "/api/evaluations":
-                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-                    return self.fail(415, "Se espera JSON")
-                obj = json.loads(self.read_body(8192))
-                if not isinstance(obj, dict):
-                    return self.fail(400, "Solicitud inválida")
+                user = self.require("evaluar")
+                if not user:
+                    return
+                obj = self.json_body(8192)
                 repository_id = obj.get("repository_id")
                 if repository_id is not None and not isinstance(repository_id, str):
                     return self.fail(400, "Identificador de repositorio inválido")
                 eid = data.create(str(obj.get("input_id", "")), str(obj.get("priority", "")),
                                   repository_id=repository_id)
+                auth.audit(user["username"], "evaluacion.alta", eid,
+                           "fuente=" + str(obj.get("input_id", "")) + " prioridad=" + str(obj.get("priority", "")))
                 return self.json(201, {"id": eid, "state": "queued"})
             if m := PATH_CANCEL.fullmatch(path):
+                user = self.require("evaluar")
+                if not user:
+                    return
                 if data.get(m[1]) is None:
                     return self.fail(404, "Evaluación inexistente")
                 changed = data.cancel(m[1])
+                auth.audit(user["username"], "evaluacion.cancelacion", m[1],
+                           "solicitada" if changed else "sin efecto")
                 return self.json(200, {"requested": changed, "state": data.state(m[1])})
+            if m := PATH_DRAFT.fullmatch(path):
+                user = self.require("borrador")
+                if not user:
+                    return
+                try:
+                    return self.json(201, approvals.create_draft(user["username"], m[1], m[2]))
+                except approvals.ApprovalError as exc:
+                    return self.fail(409, str(exc))
+            if m := PATH_VERSION_ACTION.fullmatch(path):
+                needed = "borrador" if m[2] == "submit" else "aprobar"
+                user = self.require(needed)
+                if not user:
+                    return
+                try:
+                    if m[2] == "submit":
+                        return self.json(200, approvals.submit(user["username"], m[1]))
+                    if m[2] == "publish":
+                        return self.json(200, approvals.publish(user["username"], m[1]))
+                    obj = self.json_body(8192)
+                    return self.json(200, approvals.review(user["username"], m[1],
+                                                           str(obj.get("decision", "")),
+                                                           obj.get("justification")))
+                except approvals.ApprovalError as exc:
+                    return self.fail(409, str(exc))
             return self.fail(404, "Ruta inexistente")
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
             # Los errores de entrada pueden comunicarse; no retornar rutas ni secretos.
             message = str(exc)
-            if "ZIP" in message or "Prioridad" in message or "Fuente" in message or "solicitud" in message:
+            if any(word in message for word in ("ZIP", "Prioridad", "Fuente", "solicitud",
+                                                 "nombre", "Nombre", "Jerarquía", "Ya existe",
+                                                 "Repositorio", "JSON")):
                 return self.fail(400, message)
             return self.fail(400, "Datos inválidos")
 
@@ -218,8 +359,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     data.initialize()
-    server = ThreadingHTTPServer(("0.0.0.0", 8080), Handler)
-    print("OMEGA v2 Core: local only, do not publish without authentication", flush=True)
+    auth.initialize()
+    approvals.initialize()
+    server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("OMEGA_PORT", "8080"))), Handler)
+    print("OMEGA v2 Core: acceso local; identidad local con roles, sin TLS ni SSO", flush=True)
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
