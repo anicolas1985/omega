@@ -224,7 +224,7 @@ def run(base, eid, datadir):
         page.locator("#search-input").fill("pagos")
         expect(page.locator("#results")).to_contain_text("pagos")
         page.keyboard.press("Escape")
-        shot(page, "00-portada-v3")
+        shot(page, "00a-portada-inicial")
         page.get_by_role("link", name="Ajustes", exact=True).click()
         expect(page.locator("#service-status")).to_contain_text("Semgrep",ignore_case=True)
         page.locator("#allow-gitlab").uncheck()
@@ -254,6 +254,13 @@ def run(base, eid, datadir):
         page.locator("#view-scope").select_option(label="Colección · Pagos comité")
         expect(page.locator("#findings")).to_contain_text("omega.secreto")
         expect(page.locator("#portfolio-inventory")).to_contain_text("release/pagos")
+        expect(page.locator("#alerts")).to_contain_text("omega.secreto")
+        shot(page,"00-portada-v3")
+        page.set_viewport_size({"width":390,"height":844})
+        expect(page.locator("#new-cta")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "La portada desborda en móvil"
+        shot(page,"00b-portada-movil")
+        page.set_viewport_size({"width":1400,"height":950})
         page.get_by_role("link",name="Escaneos únicos").click()
         expect(page.locator("#source-fields")).to_be_hidden()
         for provider in ["GitHub","GitLab"]:

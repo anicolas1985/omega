@@ -272,7 +272,8 @@ function paintPortfolio(d,scope){
     ["succeeded","partial"].includes(e.state)?link(e.repository||e.source_name,report(e.id)):link(e.repository||e.source_name,"#historial"),
     states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones para este alcance."));
   const products=new Map();for(const r of repos){if(!products.has(r.product))products.set(r.product,new Set());products.get(r.product).add(r.component);}
-  const items=[...products].slice(0,3).map(([name,components])=>{const div=node("div","");div.className="arch-row";div.append(node("b",name),node("span",[...components].join(" · ")));return div;});
+  const items=[...products].slice(0,3).map(([name,components])=>{const div=node("div","");div.className="arch-row";const list=node("ul","");for(const component of components)list.append(node("li",component));
+    div.append(node("b",name),list);return div;});
   el("context").replaceChildren(...(items.length?items:[link("Registrar productos y componentes","#catalogo")]));
 }
 async function loadArch(){
