@@ -110,12 +110,12 @@ class Kubernetes:
             pod = pods[0].get("metadata", {}).get("name", "")
             if not isinstance(pod, str) or not pod.startswith("omega-"):
                 return "invalid_pod"
-            path = PODS + "/" + urllib.parse.quote(pod, safe="") + "/log?container=" + urllib.parse.quote(container, safe="") + "&tailLines=20&limitBytes=2000"
+            path = PODS + "/" + urllib.parse.quote(pod, safe="") + "/log?container=" + urllib.parse.quote(container, safe="") + "&limitBytes=5000"
             req = urllib.request.Request(self.root + path, headers={
                 "Authorization": "Bearer " + self.token})
             with urllib.request.urlopen(req, context=self.ctx, timeout=10) as response:
-                raw = response.read(2000).decode("utf-8", errors="replace")
-            return " ".join(raw.split())[:1800]
+                raw = response.read(5000).decode("utf-8", errors="replace")
+            return " ".join(raw.split())[:2500]
         except Exception as exc:
             return "log_unavailable:" + type(exc).__name__
 
