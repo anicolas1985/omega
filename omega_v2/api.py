@@ -94,6 +94,9 @@ class Handler(BaseHTTPRequestHandler):
                                        "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
             if path == "/api/catalog":
                 return self.json(200, {"nodes": catalog.nodes()})
+            if m := PATH_ARCH.fullmatch(path):
+                diagram = architecture.get(m[1])
+                return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
             if path == "/":
                 self.send_response(302)
                 self.send_header("Location", "/v2")
