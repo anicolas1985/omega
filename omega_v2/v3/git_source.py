@@ -13,11 +13,38 @@ class ArchiveRedirect(HTTPRedirectHandler):
             raise ValueError("El proveedor redirigió a un destino no admitido.")
         return Request(newurl, headers={"User-Agent": "OMEGA-v3"})
 
+PROVIDERS = {"github":"github.com", "gitlab":"gitlab.com"}
+
+def allowed_providers():
+    with data.connect() as con:
+        con.execute("CREATE TABLE IF NOT EXISTS v3_git_policy (id INTEGER PRIMARY KEY, providers TEXT NOT NULL)")
+        row = con.execute("SELECT providers FROM v3_git_policy WHERE id=1").fetchone()
+    return row[0].split() if row else list(PROVIDERS)
+
+def set_providers(value):
+    if not isinstance(value, list) or any(not isinstance(p,str) or p not in PROVIDERS for p in value):
+        raise ValueError("Proveedor inválido")
+    allowed_providers()
+    with data.connect() as con:
+        con.execute("INSERT OR REPLACE INTO v3_git_policy VALUES(1,?)", (" ".join(sorted(set(value))),))
+    return {"providers": allowed_providers()}
+
+def normalize_project(provider, project):
+    if "://" in project:
+        u = urlsplit(project)
+        if u.scheme != "https" or u.netloc.lower() != PROVIDERS.get(provider) or u.query or u.fragment:
+            raise ValueError("Pegá la URL HTTPS del repositorio del proveedor elegido.")
+        project = u.path
+    return project.strip("/").removesuffix(".git")
+
 def inspect_git(obj):
     provider = obj.get("provider")
     project = str(obj.get("project") or "").strip().strip("/")
     branch = str(obj.get("branch") or "").strip()
     token = str(obj.get("token") or "")
+    if provider not in allowed_providers():
+        raise ValueError("El proveedor está deshabilitado en Ajustes.")
+    project = normalize_project(provider, project)
     parts = project.split("/")
     if (provider not in ("github","gitlab") or len(parts) < 2 or provider == "github" and len(parts) != 2
             or any(not re.fullmatch(r"[\w.-]{1,120}", p, re.ASCII) or p in (".","..") for p in parts)

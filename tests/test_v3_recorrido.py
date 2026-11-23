@@ -22,6 +22,24 @@ class Recorrido(unittest.TestCase):
                 d = source.inspect(archive({name:"contenido"}), "application/zip")
                 self.assertEqual(expected, {s["motor"] for s in d["scans"]})
 
+    def test_importar_url_de_cada_proveedor(self):
+        from unittest.mock import MagicMock
+        for provider, project, endpoint in (
+            ("github","https://github.com/grupo/repo.git","https://api.github.com/repos/grupo/repo/zipball/release"),
+            ("gitlab","https://gitlab.com/grupo/sub/repo","https://gitlab.com/api/v4/projects/grupo%2Fsub%2Frepo/repository/archive.zip?sha=release")
+        ):
+            opener = MagicMock()
+            opener.open.return_value.__enter__.return_value.read.return_value = archive({"app.py":"print(1)"})
+            with patch.object(git_source,"build_opener",return_value=opener), patch.object(
+                    git_source,"allowed_providers",return_value=[provider]), patch.object(source.data,"store_input",return_value="src-demo"):
+                result = git_source.inspect_git({"provider":provider,"project":project,"branch":"release","token":"test"})
+                self.assertEqual(opener.open.call_args.args[0].full_url,endpoint)
+                self.assertEqual(result["profile"]["lenguajes"],["python"])
+        with self.assertRaises(ValueError):
+            git_source.normalize_project("github","https://gitlab.com/grupo/repo")
+        with patch.object(git_source,"allowed_providers",return_value=[]), self.assertRaises(ValueError):
+            git_source.inspect_git({"provider":"gitlab","project":"grupo/repo"})
+
     def test_token_no_se_reenvia_al_redireccionar(self):
         req = Request("https://api.github.com/repos/grupo/demo/zipball",headers={"Authorization":"Bearer valor"})
         redirect = git_source.ArchiveRedirect()

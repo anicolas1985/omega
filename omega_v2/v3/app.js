@@ -92,7 +92,7 @@ async function overview(){
 }
 el("view-scope").onchange=()=>overview().catch(error);
 el("node-kind").onchange=parents;el("branch-repo").onchange=branchValue;
-el("repo").onchange=()=>{el("branch").value=catalogData.production_branches[el("repo").value]||"";};
+el("repo").onchange=()=>{resetPlan();el("branch").value=catalogData.production_branches[el("repo").value]||"";};
 function saveForm(id,save){
   el(id).onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;
     try{await save(new FormData(e.target));await loadCatalog();await overview();el("catalog-status").textContent="Cambios guardados.";}
@@ -112,9 +112,58 @@ async function refresh(){
   if([...el("reference").options].some(o=>o.value===selected))el("reference").value=selected;
   await overview();
 }
+const origins=[...document.querySelectorAll("input[name=origen]")];
+const providerValue=()=>origins.find(box=>box.checked)?.value||"";
+let canScan=false,canConfigure=false,settingsReady=false,verifyTls=true;
+function setProviders(allowed){
+  for(const box of origins){
+    box.disabled=box.value!=="archivo" && !allowed.includes(box.value);
+    if(box.disabled && box.checked){box.checked=false;changeOrigin();}
+  }
+  for(const name of ["github","gitlab"])el("allow-"+name).checked=allowed.includes(name);
+}
+async function loadSettings(){
+  settingsReady=false;el("settings-result").textContent="";
+  for(const control of el("ajustes").querySelectorAll("input,select,button"))control.disabled=true;
+  const [intel,dojo,version,git]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers")]);
+  el("intel-enabled").checked=intel.enabled;
+  el("dojo-url").value=dojo.url||"";el("dojo-type").value=dojo.product_type;el("dojo-mode").value=dojo.mode;
+  el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
+  verifyTls=Boolean(dojo.verify_tls);
+  el("service-status").textContent="Motores habilitados: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
+  setProviders(git.providers);settingsReady=true;
+  for(const control of el("ajustes").querySelectorAll("input,select,button"))control.disabled=false;
+}
+function showView(){
+  if(el("workspace").hidden)return;
+  const valid=["resumen","catalogo","historial",...(canScan?["nuevo","live"]:[]),...(canConfigure?["ajustes"]:[])];
+  const requested=location.hash.slice(1);
+  const view=valid.includes(requested)?requested:"resumen";
+  for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
+  for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+view?"page":"false");
+  if(view==="ajustes")loadSettings().catch(error);
+}
+window.addEventListener("hashchange",showView);
+function settingsForm(id,save){
+  el(id).onsubmit=async event=>{
+    event.preventDefault();if(!settingsReady)return;
+    const btn=event.submitter;btn.disabled=true;
+    try{await save();el("settings-result").textContent="Cambios guardados.";}
+    catch(err){el("settings-result").textContent=err.message;}finally{btn.disabled=false;}
+  };
+}
+settingsForm("git-settings",async()=>{
+  const providers=["github","gitlab"].filter(name=>el("allow-"+name).checked);
+  setProviders((await post("/api/v3/git-providers",{providers})).providers);
+});
+settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
+settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-type").value,mode:el("dojo-mode").value,verify_tls:verifyTls}));
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
-  el("nuevo").hidden=!user.permissions.includes("evaluar");
+  canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
+  el("scan-nav").hidden=!canScan;el("settings-nav").hidden=!canConfigure;
+  showView();
+  setProviders((await api("/api/v3/git-providers")).providers);
   el("catalog-edit").hidden=!user.permissions.includes("catalogo");
   await loadCatalog();
   await refresh();
@@ -125,15 +174,19 @@ el("logout").onclick=async()=>{try{await post("/api/session/logout",{});location
 el("reference").onchange=()=>selectReport().catch(error);
 el("copy").onclick=()=>navigator.clipboard.writeText(summary).then(()=>el("copy").textContent="Resumen copiado").catch(error);
 function resetPlan(){inspectSequence++;input=null;el("plan").hidden=true;}
-el("provider").onchange=()=>{
-  resetPlan();const archive=el("provider").value==="archivo";
+function changeOrigin(){
+  resetPlan();const provider=providerValue(),archive=provider==="archivo";
+  el("source-fields").hidden=!provider;el("project").value="";el("file").value="";
+  el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
+  el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://gitlab.com/grupo/subgrupo/repositorio";
   el("archive-field").hidden=!archive;el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("project").required=!archive;
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("project").required=Boolean(provider)&&!archive;
   el("token").value="";
 };
+for(const box of origins)box.onchange=changeOrigin;
 for(const id of ["project","branch","token"])el(id).addEventListener("input",resetPlan);
 el("file").onchange=()=>{input=null;el("plan").hidden=true;if(el("file").files.length)el("prepare").requestSubmit(el("prepare").querySelector("button"));};
-el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=el("provider").value,file=el("file").files[0],button=e.submitter;
+el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=providerValue(),file=el("file").files[0],button=e.submitter;
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
   try{if(provider==="archivo" && file.size>20*1024*1024)throw Error("El máximo es 20 MiB.");
     const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
@@ -157,7 +210,7 @@ el("run").onclick=async()=>{el("run").disabled=true;try{
 }catch(err){error(err);}finally{el("run").disabled=false;}};
 let watching=0;
 function monitor(id,openReport){
-  clearTimeout(timer);const watch=++watching;el("live").hidden=false;el("live").scrollIntoView();
+  clearTimeout(timer);const watch=++watching;location.hash="live";showView();
   async function poll(){try{const e=await api("/api/evaluations/"+id);if(watch!==watching)return;
     el("progress").replaceChildren(node("strong",states[e.state]||e.state));
     for(const t of e.tasks||[])el("progress").append(node("p",[t.motor,t.stage,states[t.state]||t.state,t.duration_s!=null?t.duration_s+" s":"",t.heartbeat?"Última señal "+new Date(t.heartbeat).toLocaleTimeString("es-AR"):""].filter(Boolean).join(" · ")));

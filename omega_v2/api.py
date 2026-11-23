@@ -232,6 +232,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self.require("leer"):
                 return
+            if path == "/api/v3/git-providers":
+                from .v3.git_source import allowed_providers
+                return self.json(200, {"providers": allowed_providers()})
             if path == "/api/v3/overview":
                 from .v3.portfolio import overview
                 return self.json(200, overview(query.get("scope", [""])[0]))
@@ -380,6 +383,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(400, "Valor inválido")
                 inteligencia.set_enabled(user["username"], obj["enabled"])
                 return self.json(200, inteligencia.status())
+            if path == "/api/v3/git-providers":
+                user = self.require("ajustes")
+                if not user:
+                    return
+                from .v3.git_source import set_providers
+                result = set_providers(self.json_body(1024).get("providers"))
+                auth.audit(user["username"], "ajustes.git", ", ".join(result["providers"]))
+                return self.json(200, result)
             if path == "/api/v3/inspect-git":
                 if not self.require("evaluar"):
                     return
