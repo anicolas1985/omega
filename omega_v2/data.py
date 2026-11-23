@@ -16,8 +16,8 @@ from pathlib import Path
 
 ROOT = Path(os.getenv("OMEGA_V2_DATA", "/datos"))
 FIXTURE = Path("/opt/omega-v2/fixture")
-MOTORS = {"cdxgen": "sbom.cdx.json", "semgrep": "semgrep.sarif",
-          "trivy": "trivy.json"}
+from .engines import CONTRACTS, coverage_plan
+MOTORS = {name: contract["output"] for name, contract in CONTRACTS.items()}
 
 
 def enabled_motors() -> list[str]:
@@ -261,8 +261,8 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor == "semgrep" and (obj.get("version") != "2.1.0"
                                 or not isinstance(obj.get("runs"), list)):
         raise ValueError("SARIF no válido")
-    if motor == "trivy" and (not isinstance(obj.get("SchemaVersion"), int)
-                             or not isinstance(obj.get("Results", []), list)):
+    if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
+                                           or not isinstance(obj.get("Results") or [], list)):
         raise ValueError("Resultado Trivy no válido")
     target = ROOT / "results" / eid
     target.mkdir(mode=0o700, exist_ok=True)
@@ -341,6 +341,8 @@ def dashboard() -> dict:
                    and all(engine in mapping.get(item["id"], set()) for engine in enabled_motors()))
     return {"window": "ultimas_100", "total": len(rows), "states": states,
             "complete_enabled": complete, "complete_two_engines": complete,
+            "capabilities": [{"name": cap, "engines": motors}
+                             for cap, motors in coverage_plan().items()],
             "active": sum(states.get(s, 0) for s in ("queued", "running", "cancelling")),
             "engine_count": len(enabled_motors()),
             "engines": enabled_motors(),
