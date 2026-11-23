@@ -155,6 +155,10 @@ def run(base, eid):
         logout(page)
         # Administración: usuarios y auditoría visibles solo para admin.
         login(page, base, "admin", ADMIN)
+        page.goto(base + "/v2#panel")
+        expect(page.locator("#capability-coverage")).to_contain_text("Datos sensibles")
+        expect(page.locator("#capability-coverage")).to_contain_text("Sin cobertura")
+        shot(page, "05a-panel-cobertura")
         page.goto(base + "/v2#administracion")
         expect(page.locator("#users-body")).to_contain_text("rev.sae")
         expect(page.locator("#audit-body")).to_contain_text("informe.publicado")

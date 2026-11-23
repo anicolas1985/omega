@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -323,3 +324,93 @@ class KubernetesJobDiagnosticsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecretosIacYDagTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.original = data.ROOT
+        data.ROOT = Path(self.temp.name)
+        data.initialize()
+
+    def tearDown(self):
+        data.ROOT = self.original
+        self.temp.cleanup()
+
+    def test_normaliza_secretos_sin_valor_e_iac_fallido(self):
+        from omega_v2 import reporting
+        eid = data.create("demo", "normal")
+        data.store_result(eid, "trivy-fs", json.dumps({"SchemaVersion": 2, "Results": [
+            {"Target": "app/config.py", "Secrets": [
+                {"RuleID": "aws-access-key-id", "Severity": "CRITICAL", "Title": "AWS Access Key ID",
+                 "StartLine": 2, "Match": "AKIA****************"}]},
+            {"Target": "infra/main.tf", "Misconfigurations": [
+                {"AVDID": "AVD-AWS-0107", "Title": "SG abierto", "Message": "22 a 0.0.0.0/0",
+                 "Severity": "CRITICAL", "Status": "FAIL", "CauseMetadata": {"StartLine": 11}},
+                {"AVDID": "AVD-AWS-0001", "Title": "OK", "Severity": "LOW", "Status": "PASS"}]}]}).encode())
+        result = reporting.analyze(eid)
+        caps = sorted(f["capability"] for f in result["findings"])
+        self.assertEqual(caps, ["IaC", "Secretos"])
+        secret = [f for f in result["findings"] if f["capability"] == "Secretos"][0]
+        self.assertEqual((secret["path"], secret["line"], secret["severity"]), ("app/config.py", 2, "critica"))
+        self.assertNotIn("AKIA", json.dumps(result))
+        self.assertIn("coverage", result)
+
+    def test_cobertura_por_capacidad_es_explicita(self):
+        from omega_v2 import engines, reporting
+        plan = engines.coverage_plan()
+        self.assertEqual(set(plan), set(engines.CAPABILITIES))
+        self.assertEqual(plan["Datos sensibles"], [])
+        eid = data.create("demo", "normal")
+        data.store_result(eid, "semgrep", json.dumps({"version": "2.1.0", "runs": []}).encode())
+        coverage = reporting.analyze(eid)["coverage"]
+        self.assertEqual(coverage["SAST"]["estado"], "cubierta")
+        self.assertEqual(coverage["Datos sensibles"]["estado"], "sin_cobertura")
+        self.assertIn(coverage["SBOM"]["estado"], ("sin_evidencia", "sin_cobertura"))
+
+    def test_dag_bloquea_dependientes_y_continua_ramas_independientes(self):
+        from omega_v2 import worker
+        original = worker.MOTOR_IMAGES
+        worker.MOTOR_IMAGES = {m: "img" for m in ("cdxgen", "semgrep", "trivy", "trivy-fs")}
+        try:
+            eid = data.create("demo", "normal")
+            data.set_state(eid, "running")
+            calls = []
+            def runner(_kube, evaluation, motor):
+                calls.append(motor)
+                return "failed" if motor in ("cdxgen", "semgrep") else "succeeded"
+            results = worker.run_dag(None, {"id": eid}, runner=runner)
+            self.assertEqual(results["cdxgen"], "failed")
+            self.assertEqual(results["semgrep"], "failed")
+            self.assertEqual(results["trivy-fs"], "succeeded")
+            self.assertEqual(results["trivy"], "blocked")
+            self.assertNotIn("trivy", calls)
+            task = [t for t in data.get(eid)["tasks"] if t["motor"] == "trivy"][0]
+            self.assertEqual(task["state"], "blocked")
+        finally:
+            worker.MOTOR_IMAGES = original
+
+    def test_dag_ejecuta_dependiente_despues_de_su_dependencia(self):
+        from omega_v2 import worker
+        original = worker.MOTOR_IMAGES
+        worker.MOTOR_IMAGES = {m: "img" for m in ("cdxgen", "semgrep", "trivy", "trivy-fs")}
+        try:
+            eid = data.create("demo", "normal")
+            data.set_state(eid, "running")
+            order = []
+            results = worker.run_dag(None, {"id": eid},
+                                     runner=lambda _k, _e, m: order.append(m) or "succeeded")
+            self.assertEqual(set(results.values()), {"succeeded"})
+            self.assertLess(order.index("cdxgen"), order.index("trivy"))
+        finally:
+            worker.MOTOR_IMAGES = original
+
+    def test_job_trivy_fs_sin_red_ni_secretos(self):
+        spec = job_spec("ev-" + "a" * 20, "trivy-fs", "scan",
+                        "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "b" * 64,
+                        "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "c" * 64)
+        pod = spec["spec"]["template"]["spec"]
+        command = pod["containers"][0]["command"]
+        self.assertEqual(command[:4], ["trivy", "fs", "--scanners", "secret,misconfig"])
+        self.assertIn("--skip-check-update", command)
+        self.assertNotIn("credential", [v["name"] for v in pod["volumes"]])
