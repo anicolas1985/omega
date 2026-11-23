@@ -84,8 +84,38 @@
 
     <section class="view hidden" id="arquitectura" data-view="arquitectura">
       <div class="page-head"><div><p class="eyebrow">SEGURIDAD / DISEÑO</p><h1>Arquitectura de OMEGA</h1><p>Topología declarada en GitOps, no inventario dinámico del clúster.</p></div></div>
-      <article class="card"><div class="architecture"><div class="architecture-box"><small>omega-system</small><strong>CORE · UX · WORKER</strong><p>Persistencia y control de evaluaciones</p></div><span class="arrow">→</span><div class="architecture-box purple"><small>omega-exec</small><strong>JOBS EFÍMEROS</strong><p>Scanners sin red, PVC por motor</p></div><span class="arrow">←</span><div class="architecture-box"><small>omega-bases</small><strong>ACTUALIZADOR</strong><p>Namespace reservado; sin servicio activo</p></div></div>
-      <p class="callout">Este diagrama representa el diseño desplegado de la PoC, no un descubrimiento automático. El editor visual de arquitectura y la reconciliación requieren implementar persistencia y validación SAE.</p></article>
+      <article class="card"><div class="card-head"><h2>Diagrama de arquitectura por repositorio</h2><span class="chip">DECLARADO · SIN VALIDACIÓN SAE</span></div>
+      <label class="short-label">Repositorio declarado<select id="architecture-repository"><option value="">Seleccionar…</option></select></label>
+      <button type="button" class="ghost bordered" id="architecture-load">Abrir diagrama</button>
+      <div id="architecture-workspace" class="hidden">
+        <div class="arch-head"><span id="architecture-version">Revisión 0</span><span id="architecture-status" role="status">Sin cambios</span></div>
+        <svg id="architecture-canvas" viewBox="0 0 960 560" role="img" aria-label="Diagrama editable de arquitectura. Usá los controles para agregar nodos y relaciones, y arrastrá los nodos con el puntero."></svg>
+        <p class="helper">Arrastrá nodos en el plano. Los diagramas representan declaraciones manuales; no descubren infraestructura ni acreditan controles.</p>
+        <div class="arch-forms">
+          <form id="architecture-node-form" class="arch-form">
+            <h3>Agregar nodo</h3>
+            <label>Nombre<input id="architecture-node-name" type="text" minlength="2" maxlength="120" required placeholder="Ej. API de autenticación"></label>
+            <label>Tipo<select id="architecture-node-kind">
+              <option value="service">Servicio</option><option value="api">API</option><option value="database">Base de datos</option>
+              <option value="external">Externo</option><option value="network">Red</option><option value="control">Control de seguridad</option>
+            </select></label><button type="submit" class="action">Agregar nodo</button>
+          </form>
+          <form id="architecture-edge-form" class="arch-form">
+            <h3>Agregar relación</h3>
+            <label>Origen<select id="architecture-edge-source"></select></label>
+            <label>Destino<select id="architecture-edge-target"></select></label>
+            <label>Relación<select id="architecture-edge-kind"><option value="conecta">Conecta</option>
+              <option value="consume">Consume</option><option value="expone">Expone</option>
+              <option value="almacena">Almacena</option><option value="protege">Protege</option></select></label>
+            <button type="submit" class="action">Agregar relación</button>
+          </form>
+        </div>
+        <div class="card-head"><h3>Nodos declarados</h3><span id="architecture-count">0</span></div>
+        <div id="architecture-node-list"></div>
+        <div class="form-row"><button id="architecture-save" class="action" type="button">Guardar nueva revisión</button>
+          <button id="architecture-reload" class="ghost bordered" type="button">Descartar cambios y recargar</button></div>
+      </div>
+      <p class="callout">Las revisiones se conservan en el Core con huella SHA-256 y control de concurrencia. No hay aprobación, reconciliación automática ni diagramas inferidos habilitados. Un cambio manual no equivale a validación técnica.</p></article>
     </section>
 
     <section class="view hidden" id="controles" data-view="controles">
