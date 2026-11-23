@@ -351,6 +351,7 @@ def insights(eid: str) -> dict | None:
     result: dict = {
         "id": eid, "state": evaluation["state"],
         "available": [a["motor"] for a in evaluation["artifacts"]],
+        "enabled": enabled_motors(),
         "not_evaluated": [name for name in enabled_motors() if name not in
                           {a["motor"] for a in evaluation["artifacts"]}],
         "semgrep": None, "sbom": None, "sca": None, "limitations": [

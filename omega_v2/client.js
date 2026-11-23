@@ -125,8 +125,11 @@ function renderDashboard(r) {
   latestDashboard=r;
   el("metric-total").textContent=r.total;
   el("metric-active").textContent=r.active;
-  el("metric-complete").textContent=r.complete_two_engines;
+  el("metric-complete").textContent=r.complete_enabled;
   el("metric-engines").textContent=r.engine_count;
+  el("metric-complete-label").textContent="FINALIZADAS CON "+r.engine_count+" ARTEFACTOS";
+  el("metric-complete-detail").textContent=(r.engines||[]).join(" + ");
+  document.querySelector(".sidebar-pill").textContent=r.engine_count+" motores integrados";
   activity(r.latest||[]);
 }
 function table(items) {
@@ -197,7 +200,7 @@ function insightSummary(insights) {
   const values=[
     ["Hallazgos Semgrep",insights.semgrep?String(insights.semgrep.count):"No ejecutado"],
     ["Componentes SBOM",insights.sbom?String(insights.sbom.count):"No disponible"],
-    ["Motores con evidencia",insights.available.length+" / 2"]
+    ["Motores con evidencia",insights.available.length+" / "+(insights.enabled||[]).length]
   ];
   for(const [name,val] of values) {const part=node("div","","detail-box");part.append(node("small",name),node("strong",val));box.append(part);}
   return box;

@@ -31,11 +31,11 @@
       <div class="page-head"><div><p class="eyebrow">SEGURIDAD / ESTADO DE LA PLATAFORMA</p><h1>Panel de Seguridad</h1><p>Evaluaciones reales procesadas por OMEGA v2. Ventana: últimas 100 evaluaciones.</p></div><button class="action" type="button" data-goto="evaluaciones">+ Nueva evaluación</button></div>
       <div class="metrics"><article class="metric"><small>EVALUACIONES REGISTRADAS</small><strong id="metric-total">—</strong><span>Últimas 100</span></article>
         <article class="metric"><small>EN CURSO Y EN COLA</small><strong id="metric-active">—</strong><span>Estados operativos</span></article>
-        <article class="metric"><small>FINALIZADAS CON 2 ARTEFACTOS</small><strong id="metric-complete">—</strong><span>cdxgen + Semgrep</span></article>
+        <article class="metric"><small id="metric-complete-label">FINALIZADAS CON ARTEFACTOS</small><strong id="metric-complete">—</strong><span id="metric-complete-detail">cdxgen + Semgrep</span></article>
         <article class="metric"><small>MOTORES INTEGRADOS</small><strong id="metric-engines">2</strong><span>Otros en backlog</span></article></div>
       <div class="columns"><article class="card"><div class="card-head"><h2>Actividad reciente</h2><button class="ghost" type="button" data-goto="evaluaciones">Todas las evaluaciones →</button></div><div id="recent-activity" class="activity">Consultando el Core...</div></article>
       <article class="card"><div class="card-head"><h2>Cobertura técnica disponible</h2><span class="chip">PARCIAL</span></div>
-      <div class="coverage"><div><b>SBOM</b><span>cdxgen · componentes inventariados</span><strong class="green-text">Integrado</strong></div><div><b>SAST</b><span>Semgrep · análisis estático</span><strong class="green-text">Integrado</strong></div><div><b>SCA</b><span>Trivy, Grype, OSV</span><strong class="muted-text">Pendiente</strong></div><div><b>IaC / secretos / supply chain</b><span>Catálogo ampliado</span><strong class="muted-text">Pendiente</strong></div></div>
+      <div class="coverage"><div><b>SBOM</b><span>cdxgen · componentes inventariados</span><strong class="green-text">Integrado</strong></div><div><b>SAST</b><span>Semgrep · análisis estático</span><strong class="green-text">Integrado</strong></div><div><b>SCA</b><span>Trivy: se habilita solo con imagen y base offline fijadas por digest</span><strong class="muted-text">Según lock</strong></div><div><b>IaC / secretos / supply chain</b><span>Catálogo ampliado</span><strong class="muted-text">Pendiente</strong></div></div>
       <p class="callout">El número de artefactos no indica cobertura completa. No hay correlación ni valoración de riesgo de negocio implementada.</p></article></div>
     </section>
 
@@ -49,7 +49,7 @@
         <label class="short-label">Repositorio de catálogo (opcional)<select id="evaluation-repository"><option value="">Sin asociar</option></select></label>
         <p class="helper">La asociación al catálogo es explícita. No se deduce institución ni propiedad del código.</p>
         <div class="form-row"><button type="submit" class="action">Iniciar evaluación</button><span id="new-status" role="status" aria-live="polite"></span></div></form>
-      <p class="helper">Los Jobs ejecutan cdxgen y Semgrep, sin conectividad saliente. El resto de las capacidades no se ejecuta en esta PoC.</p></article>
+      <p class="helper">c​​dxgen y Semgrep se ejecutan aislados; Trivy SCA se agrega cuando existe una base offline verificada. Los demás motores siguen pendientes.</p></article>
       <article class="card"><div class="card-head"><h2>Historial v2</h2><span class="chip" id="evaluation-count">—</span></div><div class="table-scroll"><table><thead><tr><th>Evaluación</th><th>Prioridad</th><th>Estado</th><th>Creación</th><th>Acciones</th></tr></thead><tbody id="evaluations"><tr><td colspan="5">Consultando...</td></tr></tbody></table></div></article>
       <article id="detail" class="card hidden"><div class="card-head"><h2>Detalle y evidencia</h2><button class="ghost" type="button" id="close-detail">Cerrar ✕</button></div><div id="detail-body"></div></article>
     </section>

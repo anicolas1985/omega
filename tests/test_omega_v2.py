@@ -56,11 +56,11 @@ class DataTest(unittest.TestCase):
         overview = data.dashboard()
         self.assertEqual(overview["total"], 1)
         self.assertEqual(overview["active"], 1)
-        self.assertEqual(overview["engine_count"], 2)
+        self.assertEqual(overview["engine_count"], len(data.enabled_motors()))
         self.assertEqual(overview["complete_two_engines"], 0)
         self.assertIsNone(data.insights("ev-" + "0" * 20))
         self.assertEqual(data.insights(eid)["not_evaluated"],
-                         ["cdxgen", "semgrep"])
+                         data.enabled_motors())
 
     def test_insights_read_actual_sarif_and_sbom(self):
         import json
@@ -81,7 +81,8 @@ class DataTest(unittest.TestCase):
         self.assertEqual(details["sbom"]["count"], 1)
         self.assertEqual(details["semgrep"]["count"], 1)
         self.assertEqual(details["semgrep"]["findings"][0]["path"], "src/example.py")
-        self.assertEqual(details["not_evaluated"], [])
+        self.assertEqual(details["not_evaluated"],
+                         [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
 
     def test_task_lifecycle_and_recovery(self):
         eid = data.create("demo", "normal")
@@ -158,7 +159,8 @@ class CatalogAndReportsTest(unittest.TestCase):
         self.assertEqual(result["components_count"], 1)
         self.assertEqual(result["findings"][0]["severity"], "alta")
         self.assertEqual(result["findings"][0]["priority"], "pendiente_contexto")
-        self.assertEqual(result["not_evaluated"], [])
+        self.assertEqual(result["not_evaluated"],
+                         [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
         html = reporting.as_html(reporting.report(eid, "tecnico")).decode()
         self.assertIn("&lt;script&gt;", html)
         self.assertNotIn("<script>", html)

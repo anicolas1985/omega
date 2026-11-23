@@ -127,7 +127,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
         else:
             cmd = ["trivy", "sbom", "--offline-scan", "--skip-db-update",
                    "--skip-java-db-update", "--skip-check-update", "--disable-telemetry",
-                   "--cache-dir", "/opt/trivy-cache", "--format", "json",
+                   "--cache-dir", "/cache", "--format", "json",
                    "--output", "/salida/trivy.json", "/repo/omega-generated-sbom.cdx.json"]
         labels = tags(eid, "scanner")
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
@@ -137,6 +137,8 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
         env = [{"name": "HOME", "value": "/tmp"},
                {"name": "TMPDIR", "value": "/tmp"},
                {"name": "SEMGREP_SEND_METRICS", "value": "off"}]
+        if motor == "trivy":
+            mounts.append({"name": "cache", "mountPath": "/cache"})
     else:
         cmd = ["python3", "-m", "omega_v2.transfer", stage, eid, motor]
         labels = tags(eid, "transfer")
@@ -149,6 +151,19 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
                {"name": "tmp", "emptyDir": {"sizeLimit": "512Mi"}}]
     if stage != "scan":
         volumes.append({"name": "credential", "secret": {"secretName": credential_name(eid)}})
+    if motor == "trivy" and stage == "scan":
+        volumes.append({"name": "cache", "emptyDir": {"sizeLimit": "1Gi"}})
+    init = ([{"name": "prepare-offline-db", "image": source_image,
+              "imagePullPolicy": "IfNotPresent",
+              "command": ["/bin/sh", "-ec",
+                          "cp -a /opt/trivy-cache/. /cache/ && test -f /cache/db/trivy.db"],
+              "securityContext": {"allowPrivilegeEscalation": False,
+                                  "readOnlyRootFilesystem": True,
+                                  "capabilities": {"drop": ["ALL"]}},
+              "resources": {"requests": {"cpu": "100m", "memory": "128Mi"},
+                            "limits": {"cpu": "1", "memory": "512Mi"}},
+              "volumeMounts": [{"name": "cache", "mountPath": "/cache"}]}]
+            if motor == "trivy" and stage == "scan" else [])
     return {
         "apiVersion": "batch/v1", "kind": "Job",
         "metadata": {"name": name, "namespace": NS, "labels": labels},
@@ -162,6 +177,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
                                                   "runAsUser": 10001, "runAsGroup": 10001,
                                                   "fsGroup": 10001,
                                                   "seccompProfile": {"type": "RuntimeDefault"}},
+                              "initContainers": init,
                               "containers": [{
                                   "name": stage, "image": source_image,
                                   "imagePullPolicy": "IfNotPresent",

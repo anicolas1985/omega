@@ -17,7 +17,7 @@ def analyze(eid: str) -> dict | None:
     if not evaluation:
         return None
     available = sorted(item["motor"] for item in evaluation["artifacts"])
-    missing = sorted(set(data.MOTORS) - set(available))
+    missing = sorted(set(data.enabled_motors()) - set(available))
     findings = []
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
@@ -56,6 +56,32 @@ def analyze(eid: str) -> dict | None:
                                      "severity": SEVERITIES.get(level, "indeterminada"),
                                      "priority": "pendiente_contexto",
                                      "path": path, "line": line, "message": message})
+        elif motor == "trivy":
+            for block in artifact.get("Results", []):
+                if not isinstance(block, dict):
+                    continue
+                target = str(block.get("Target", ""))[:300]
+                for vuln in block.get("Vulnerabilities") or []:
+                    if not isinstance(vuln, dict):
+                        continue
+                    rule = str(vuln.get("VulnerabilityID") or "Vulnerabilidad")[:160]
+                    package = str(vuln.get("PkgName") or "")[:160]
+                    version = str(vuln.get("InstalledVersion") or "")[:100]
+                    source = "\\x00".join((motor, rule, target, package, version))
+                    fid = hashlib.sha256(source.encode()).hexdigest()[:24]
+                    if fid in seen:
+                        continue
+                    seen.add(fid)
+                    raw = str(vuln.get("Severity") or "UNKNOWN").upper()
+                    severity = {"CRITICAL": "critica", "HIGH": "alta",
+                                "MEDIUM": "media", "LOW": "baja",
+                                "UNKNOWN": "indeterminada"}.get(raw, "indeterminada")
+                    findings.append({
+                        "id": fid, "engine": motor, "rule": rule,
+                        "severity": severity, "priority": "pendiente_contexto",
+                        "path": target, "line": None,
+                        "message": (package + " " + version + " · " +
+                                    str(vuln.get("Title") or ""))[:500]})
         elif motor == "cdxgen":
             for component in artifact.get("components", []):
                 if not isinstance(component, dict):
