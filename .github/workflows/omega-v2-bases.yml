@@ -30,13 +30,13 @@ jobs:
           persist-credentials: true
       - name: Validar receta de proveedor antes del download
         env:
-          SOURCE: ghcr.io/aquasecurity/trivy:0.76.2
+          SOURCE: docker.io/aquasec/trivy:0.76.2
         run: |
           set -Eeuo pipefail
-          [[ "$SOURCE" == "ghcr.io/aquasecurity/trivy:0.76.2" ]] || exit 2
+          [[ "$SOURCE" == "docker.io/aquasec/trivy:0.76.2" ]] || exit 2
           SOURCE_DIGEST="$(docker buildx imagetools inspect "$SOURCE" | awk '$1=="Digest:" {print $2;exit}')"
-          [[ "$SOURCE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
-          echo "TRIVY_SOURCE=ghcr.io/aquasecurity/trivy@$SOURCE_DIGEST" >> "$GITHUB_ENV"
+          [[ "$SOURCE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Digest de proveedor inválido o inaccesible" >&2; exit 2; }
+          echo "TRIVY_SOURCE=docker.io/aquasec/trivy@$SOURCE_DIGEST" >> "$GITHUB_ENV"
           echo "Imagen comunitaria resuelta por digest: $SOURCE_DIGEST"
       - name: Construir snapshot de bases fuera del escaneo
         env:
