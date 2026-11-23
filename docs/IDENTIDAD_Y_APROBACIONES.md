@@ -91,3 +91,27 @@ OMEGA envía **todos** los hallazgos normalizados de una evaluación, incluidos 
   3. Agregar el nombre del host de DefectDojo a `infra/k8s/omega-system/core-inteligencia-egress.yaml`, en las reglas DNS y `toFQDNs`.
   4. Reiniciar el Core y cargar la URL y el modo en **Administración → DefectDojo**.
 - **Seguimiento:** cada envío queda en el historial de la evaluación y en la auditoría. OMEGA no duplica el seguimiento de remediación, tickets ni SLA: eso queda en DefectDojo.
+
+## SSO con Microsoft Entra ID
+
+Flujo OIDC *Authorization Code* con PKCE. El Core es un cliente confidencial.
+
+- **Validación del ID token:** firma RS256 con las claves públicas del tenant (se vuelven a pedir si cambia el `kid`), emisor, audiencia, tenant, vencimiento, `nbf` y nonce. El `state` es de un solo uso y vence a los 10 minutos.
+- **Roles:** salen de los *app roles* de la aplicación: `OMEGA.Lector`, `OMEGA.Analista`, `OMEGA.Revisor` y `OMEGA.Admin`. Se toma el mayor y se recalcula en cada ingreso. Sin rol asignado no hay acceso.
+- **Cuentas:** se identifican por `oid`. No tienen contraseña en OMEGA. Desactivarlas en OMEGA bloquea el ingreso aunque Entra lo permita.
+- **Break-glass:** con SSO activo, el ingreso local solo se acepta para cuentas `admin`. Queda auditado como `sesion.breakglass`.
+
+### Alta en Entra ID
+
+1. Registrar una aplicación web con la URI de redirección `http://localhost:18081/api/oidc/callback`, o la que muestre **Administración → SSO**.
+2. Crear los cuatro app roles y asignarlos a usuarios o grupos.
+3. Crear un secreto de cliente y cargarlo en Ganimede:
+
+   ```bash
+   read -rs CS && kubectl --context k3d-security-lab -n omega-system create secret generic omega-oidc --from-literal=client-secret="$CS"; unset CS
+   kubectl --context k3d-security-lab -n omega-system rollout restart deploy/omega-v2-core
+   ```
+
+4. En **Administración → SSO**, cargar el tenant ID y el client ID y activarlo.
+
+**Red:** la salida del Core a `login.microsoftonline.com` ya está permitida en la política Cilium.

@@ -1,4 +1,4 @@
-# Únicas salidas de OMEGA: el Core consulta KEV (CISA) y EPSS (FIRST) para priorizar.
+# Únicas salidas de OMEGA: el Core consulta KEV (CISA) y EPSS (FIRST) para priorizar, y Entra ID para SSO.
 # Para DefectDojo: agregar su nombre (matchName) en las reglas DNS y toFQDNs, y el puerto si no es 443.
 # Los motores siguen sin red (omega-exec deny-all). DNS restringido a esos dos nombres.
 apiVersion: cilium.io/v2
@@ -23,9 +23,11 @@ spec:
             dns:
               - matchName: www.cisa.gov
               - matchName: api.first.org
+              - matchName: login.microsoftonline.com
     - toFQDNs:
         - matchName: www.cisa.gov
         - matchName: api.first.org
+        - matchName: login.microsoftonline.com
       toPorts:
         - ports:
             - port: "443"

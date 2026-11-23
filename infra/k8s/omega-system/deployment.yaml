@@ -54,6 +54,9 @@ spec:
             - name: defectdojo
               mountPath: /run/omega-defectdojo
               readOnly: true
+            - name: oidc
+              mountPath: /run/omega-oidc
+              readOnly: true
           readinessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 3
@@ -76,6 +79,12 @@ spec:
         - name: defectdojo
           secret:
             secretName: omega-defectdojo
+            optional: true
+            defaultMode: 0440
+        # Secreto del cliente de Entra ID (SSO). Opcional: sin él solo funciona el ingreso local.
+        - name: oidc
+          secret:
+            secretName: omega-oidc
             optional: true
             defaultMode: 0440
 ---
