@@ -49,7 +49,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy",
+        if "Content-Security-Policy" not in (headers or {}):
+            self.send_header("Content-Security-Policy",
                          f"default-src 'none'; style-src 'self' 'sha256-{reporting.REPORT_STYLE_HASH}'; script-src 'self' 'sha256-{reporting.FILTER_HASH}'; "
                          "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
@@ -278,6 +279,12 @@ class Handler(BaseHTTPRequestHandler):
                     name = f"omega-{m[1]}-{m[2]}-borrador.pdf"
                     return self.reply(200, reporting.as_pdf(result), "application/pdf",
                                       {"Content-Disposition": 'attachment; filename="' + name + '"'})
+                if fmt == "v3" and m[2] == "tecnico":
+                    from .v3 import report
+                    headers = {"Content-Security-Policy": report.POLICY}
+                    if query.get("download") == ["1"]:
+                        headers["Content-Disposition"] = f'attachment; filename="informe-omega-v3-{m[1]}.html"'
+                    return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
                 return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
             if m := PATH_EVAL.fullmatch(path):
                 result = data.get(m[1])
@@ -373,6 +380,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(400, "Valor inválido")
                 inteligencia.set_enabled(user["username"], obj["enabled"])
                 return self.json(200, inteligencia.status())
+            if path == "/api/v3/inspect-git":
+                if not self.require("evaluar"):
+                    return
+                from .v3.git_source import inspect_git
+                try:
+                    return self.json(201, inspect_git(self.json_body(8192)))
+                except ValueError as exc:
+                    return self.fail(400, str(exc))
             if path == "/api/v3/inspect":
                 if not self.require("evaluar"):
                     return

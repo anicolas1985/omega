@@ -3,7 +3,7 @@ import io
 import tarfile
 import zipfile
 from pathlib import PurePosixPath
-from .. import data
+from .. import data, engines
 from . import deteccion
 
 def tar_to_zip(payload):
@@ -41,4 +41,26 @@ def inspect(payload, mime):
             with archive.open(path) as stream:
                 headers[path] = stream.read(deteccion.BYTES_CABECERA).decode("utf-8", "replace")
     result = deteccion.detectar(paths, headers)
-    return {"input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result)}
+    return {"input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
+            "scans": scan_choices(result, paths)}
+
+def scan_choices(profile, paths):
+    names = {PurePosixPath(p).name.lower() for p in paths}
+    manifests = names.intersection({"package.json", "pom.xml", "go.mod", "cargo.toml", "gemfile",
+                                    "composer.json", "pyproject.toml", "requirements.txt", "build.gradle",
+                                    "build.gradle.kts", "packages.config", "pubspec.yaml", "package.swift"})
+    code = sorted(set(profile.lenguajes) & {"python", "javascript", "typescript"})
+    dependency_source = bool(manifests or profile.lenguajes or any(
+        n.endswith((".csproj", ".fsproj", ".lock", ".deps.json")) for n in names))
+    choices = []
+    for motor in engines.enabled_names():
+        if motor == "semgrep" and not code:
+            continue
+        if motor in ("cdxgen", "trivy") and not dependency_source:
+            continue
+        reason = {"semgrep": "Reglas instaladas para " + ", ".join(code),
+                  "cdxgen": "Inventario de componentes del repositorio",
+                  "trivy": "Analiza dependencias e incluye el SBOM de cdxgen",
+                  "trivy-fs": "Secretos en archivos" + (" e infraestructura: " + ", ".join(profile.marcos_iac) if profile.marcos_iac else "")}
+        choices.append({"motor": motor, "label": engines.CONTRACTS[motor]["label"], "reason": reason[motor]})
+    return choices

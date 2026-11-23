@@ -230,7 +230,7 @@ def run(base, eid, datadir):
         expect(page.locator("#findings")).to_contain_text("omega.secreto")
         expect(page.locator("#portfolio-inventory")).to_contain_text("release/pagos")
         page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
-        page.get_by_role("button", name="Analizar contenido").click()
+
         expect(page.locator("#profile")).to_contain_text("python")
         for box in page.locator("#motors input").all():
             box.set_checked(box.get_attribute("value") == "semgrep")
@@ -239,6 +239,27 @@ def run(base, eid, datadir):
         with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
             assert con.execute("SELECT motors FROM run_selection ORDER BY rowid DESC LIMIT 1").fetchone()[0] == '["semgrep"]'
         shot(page, "06-v3-ejecucion")
+        with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
+            newest = con.execute("SELECT evaluation_id FROM run_selection ORDER BY rowid DESC LIMIT 1").fetchone()[0]
+            con.execute("UPDATE evaluations SET state='partial' WHERE id=?", (newest,))
+        expect(page.locator("#resumen .titulo-seccion")).to_have_text("Resumen",timeout=12000)
+        expect(page.locator("#herramientas")).to_contain_text("Semgrep")
+        with page.expect_download() as event:
+            page.get_by_role("link",name="Descargar informe HTML").click()
+        assert event.value.suggested_filename.endswith(".html")
+        url = base + "/api/evaluations/" + eid + "/reports/tecnico?format=v3&download=1"
+        response = page.request.get(url)
+        assert response.ok and "attachment" in response.headers["content-disposition"]
+        with tempfile.TemporaryDirectory() as local:
+            saved = Path(local) / "omega-v3.html"
+            saved.write_bytes(response.body())
+            offline = browser.new_context(offline=True)
+            tab = offline.new_page()
+            tab.goto(saved.as_uri())
+            tab.fill("#f-texto","infra/main.tf")
+            expect(tab.locator("#cuantos")).to_have_text("1 de 2")
+            expect(tab.locator("section.seccion")).to_have_count(10)
+            offline.close()
         # Probar el formulario contra el adaptador SSH y el Core, con una sesión vacía.
         import importlib.util, socketserver, threading
         spec = importlib.util.spec_from_file_location("ssh_gateway", ROOT / "ops/v2/acceso-ssh.py")

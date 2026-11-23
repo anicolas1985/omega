@@ -4,7 +4,7 @@ const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value
 const link=(label,url)=>{const a=node("a",label);a.href=url;return a;};
 const states={queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",cancelled:"Cancelada",blocked:"Bloqueada",timed_out:"Tiempo agotado",cancelling:"Cancelando"};
 const label=e=>[e.product,e.component,e.repository||e.source_name||e.id,e.branch,new Date(e.created).toLocaleString("es-AR")].filter(Boolean).join(" · ");
-let input=null, engines=[], runs=[], summary="", timer, generation=0;
+let preparedName="", inspectSequence=0, input=null, runs=[], summary="", timer, generation=0;
 const error=e=>{el("error").textContent=e.message;};
 async function api(path,options={}){
   const response=await fetch(path,{cache:"no-store",...options});
@@ -14,7 +14,7 @@ async function api(path,options={}){
   return result;
 }
 const post=(url,body)=>api(url,{method:"POST",headers:{"Content-Type":"application/json","X-OMEGA-CSRF":"1"},body:JSON.stringify(body)});
-const report=id=>"/api/evaluations/"+encodeURIComponent(id)+"/reports/tecnico";
+const report=id=>"/api/evaluations/"+encodeURIComponent(id)+"/reports/tecnico?format=v3";
 async function selectReport(){
   const seq=++generation;
   const id=el("reference").value;
@@ -105,7 +105,7 @@ async function refresh(){
   runs=(await api("/api/evaluations")).evaluations;
   const selected=el("reference").value;el("reference").replaceChildren();el("history").replaceChildren();
   for(const e of runs){const row=node("p",label(e)+" · "+(states[e.state]||e.state)+" · ");
-    if(["succeeded","partial"].includes(e.state)){el("reference").add(new Option(label(e),e.id));const html=link("Descargar HTML",report(e.id));html.download=e.id+".html";row.append(link("Informe técnico",report(e.id)),document.createTextNode(" · "),html,document.createTextNode(" · "),link("PDF",report(e.id)+"?format=pdf"));}
+    if(["succeeded","partial"].includes(e.state)){el("reference").add(new Option(label(e),e.id));const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";row.append(link("Informe técnico",report(e.id)),document.createTextNode(" · "),html,document.createTextNode(" · "),link("PDF",report(e.id).replace("format=v3","format=pdf")));}
     else if(["running","queued","cancelling"].includes(e.state)){const b=node("button","Seguir en vivo");b.onclick=()=>monitor(e.id,false);row.append(b);}
     el("history").append(row);}
   if(!runs.length)el("history").textContent="Sin ejecuciones registradas.";
@@ -116,7 +116,7 @@ async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   el("nuevo").hidden=!user.permissions.includes("evaluar");
   el("catalog-edit").hidden=!user.permissions.includes("catalogo");
-  const [version]=await Promise.all([api("/api/version"),loadCatalog()]);engines=version.engines;
+  await loadCatalog();
   await refresh();
 }
 
@@ -124,22 +124,35 @@ el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.f
 el("logout").onclick=async()=>{try{await post("/api/session/logout",{});location.reload();}catch(e){error(e);}};
 el("reference").onchange=()=>selectReport().catch(error);
 el("copy").onclick=()=>navigator.clipboard.writeText(summary).then(()=>el("copy").textContent="Resumen copiado").catch(error);
-el("file").onchange=()=>{input=null;el("plan").hidden=true;};
-el("prepare").onsubmit=async e=>{e.preventDefault();const file=el("file").files[0],button=e.submitter;
+function resetPlan(){inspectSequence++;input=null;el("plan").hidden=true;}
+el("provider").onchange=()=>{
+  resetPlan();const archive=el("provider").value==="archivo";
+  el("archive-field").hidden=!archive;el("file").required=archive;
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("project").required=!archive;
+  el("token").value="";
+};
+for(const id of ["project","branch","token"])el(id).addEventListener("input",resetPlan);
+el("file").onchange=()=>{input=null;el("plan").hidden=true;if(el("file").files.length)el("prepare").requestSubmit(el("prepare").querySelector("button"));};
+el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=el("provider").value,file=el("file").files[0],button=e.submitter;
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
-  try{if(file.size>20*1024*1024)throw Error("El máximo es 20 MiB.");
-    const d=await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
-    if(file!==el("file").files[0])return;
+  try{if(provider==="archivo" && file.size>20*1024*1024)throw Error("El máximo es 20 MiB.");
+    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
+    if(seq!==inspectSequence)return;
+    preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
-    el("profile").textContent=[file.name,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].join(" · ");
-    el("motors").replaceChildren();const names={"cdxgen":"Inventario SBOM","semgrep":"Código · SAST","trivy":"Dependencias · incluye SBOM","trivy-fs":"Secretos e infraestructura"};
-    for(const motor of engines){const field=node("label",names[motor]||motor),box=document.createElement("input");box.type="checkbox";box.value=motor;box.checked=true;field.prepend(box);el("motors").append(field);}
+    el("profile").textContent=[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].join(" · ");
+    el("motors").replaceChildren();for(const scan of d.scans){
+      const field=node("label",scan.label),box=document.createElement("input");
+      box.type="checkbox";box.value=scan.motor;box.checked=true;
+      field.prepend(box);field.append(node("small",scan.reason));el("motors").append(field);
+    }
+    el("run").disabled=!d.scans.length;
     el("plan").hidden=false;
   }catch(err){error(err);}finally{button.disabled=false;}
 };
 el("run").onclick=async()=>{el("run").disabled=true;try{
   const motors=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!motors.length)throw Error("Elegí al menos un análisis.");
-  const ev=await post("/api/evaluations",{input_id:input,priority:"normal",motors,source_name:el("file").files[0].name,branch:el("branch").value.trim(),repository_id:el("repo").value||null});
+  const ev=await post("/api/evaluations",{input_id:input,priority:"normal",motors,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null});
   el("plan").hidden=true;monitor(ev.id,true);
 }catch(err){error(err);}finally{el("run").disabled=false;}};
 let watching=0;
