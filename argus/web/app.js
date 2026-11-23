@@ -155,7 +155,66 @@ async function reload() {
     else fail(err.message);
   } finally { $("refresh-button").disabled = false; }
 }
+let executions = [], assets = [];
+async function loadExecutions() {
+  try {
+    const [e, a] = await Promise.all([api("/api/v1/executions"), api("/api/v1/assets")]);
+    executions = e.executions || []; assets = a.assets || [];
+  } catch (err) { fail(err.message); }
+  renderExecutions();
+}
+function renderExecutions() {
+  const list = $("asset-list"); clear(list);
+  for (const a of assets) {
+    const row = el("label", "", "stack-item");
+    const box = document.createElement("input"); box.type = "checkbox"; box.value = a.id; box.disabled = !a.authorized;
+    box.className = "asset-check"; row.append(box, el("span", " k8s:" + a.name + (a.authorized ? "" : " (revocado)")));
+    list.append(row);
+  }
+  if (!assets.length) empty(list, "Sin activos autorizados.");
+  const body = $("executions-tbody"); clear(body);
+  $("executions-count").textContent = "(" + executions.length + ")";
+  for (const x of executions) {
+    const tr = document.createElement("tr");
+    const id = el("button", x.id, "text-button"); id.type = "button"; id.addEventListener("click", () => showExecution(x.id));
+    const c = document.createElement("td"); c.append(id); tr.append(c);
+    for (const v of [x.state, x.scope.join(", "), x.requested_by, fmtDate(x.started) + " → " + fmtDate(x.finished), x.note || ""]) tr.append(el("td", v));
+    body.append(tr);
+  }
+  if (!executions.length) { const tr = document.createElement("tr"); tr.append(el("td", "Sin ejecuciones.", "table-empty")); body.append(tr); }
+}
+async function showExecution(id) {
+  try {
+    const x = await api("/api/v1/executions/" + id);
+    $("execution-detail").classList.remove("hidden");
+    $("execution-title").textContent = x.id + " · " + x.state + " · " + (x.tool_version || x.tool);
+    $("execution-evidence").textContent = "Evidencia SHA-256 " + (x.evidence_sha256 || "—").slice(0, 16) + "…";
+    $("execution-evidence").onclick = async (ev) => { ev.preventDefault();
+      const data = await api("/api/v1/executions/" + id + "/evidence");
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = id + ".json"; a.click(); };
+    const ch = $("execution-changes"); clear(ch);
+    ch.append(el("p", x.previous ? (x.changes.length + " cambios respecto de " + x.previous) : "Primera ejecución para este alcance.", "muted"));
+    for (const c of (x.changes || [])) ch.append(el("p", c.asset + " · " + c.control + ": " + (c.before || "—") + " → " + c.after));
+    const body = $("execution-obs"); clear(body);
+    for (const o of x.observations || []) {
+      const tr = document.createElement("tr");
+      tr.append(el("td", o.asset + " · " + o.control));
+      const st = document.createElement("td"); st.append(tag(o.status, o.status === "ok" ? "ok" : o.status === "deviation" ? "danger" : "warn")); tr.append(st);
+      tr.append(el("td", o.expected)); tr.append(el("td", o.observed)); body.append(tr);
+    }
+  } catch (err) { fail(err.message); }
+}
+$("asset-form").addEventListener("submit", async (ev) => { ev.preventDefault();
+  try { await api("/api/v1/assets", {method: "POST", data: {name: $("asset-name").value.trim()}}); $("asset-name").value = ""; await loadExecutions(); }
+  catch (err) { fail(err.message); } });
+$("execution-form").addEventListener("submit", async (ev) => { ev.preventDefault();
+  const ids = [...document.querySelectorAll(".asset-check:checked")].map(b => Number(b.value));
+  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: "k8s-control-health", assets: ids}});
+    showNotice("Ejecución " + x.id + " en cola."); await loadExecutions(); }
+  catch (err) { fail(err.message); } });
 function renderAll() {
+  loadExecutions();
   renderSummary();
   renderControls();
   renderTools();
