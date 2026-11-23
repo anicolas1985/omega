@@ -1,5 +1,9 @@
 """ARGUS MVP: consola web y observaciones Control Health manuales."""
+import hashlib
 import hmac
+import re
+import secrets
+import uuid
 import json
 import os
 import sqlite3
@@ -49,6 +53,18 @@ def database():
         actor TEXT NOT NULL,
         at TEXT NOT NULL
     )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS assets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL,
+        authorized INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL, created TEXT NOT NULL,
+        UNIQUE(kind, name))""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS executions (
+        id TEXT PRIMARY KEY, tool TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL,
+        token TEXT NOT NULL, requested_by TEXT NOT NULL, created TEXT NOT NULL,
+        started TEXT, finished TEXT, tool_version TEXT, evidence_sha256 TEXT, note TEXT NOT NULL DEFAULT '')""")
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(controls)")}
+    for col, ddl in (("execution_id", "TEXT"), ("control_id", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'manual'")):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE controls ADD COLUMN {col} {ddl}")
     conn.commit()
     return conn
 
@@ -82,6 +98,141 @@ def record_observation(data):
         raise ValueError("ok/deviation requieren observed y evidence")
     return (data["asset"].strip(), data["control"].strip(), data["expected"].strip(),
             observed.strip(), status, evidence.strip(), data["source"].strip(), now())
+
+EVIDENCE = DB.parent / "evidencias"
+NAMESPACE_RE = re.compile(r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
+EXECUTABLE_TOOLS = {"k8s-control-health": "Control Health Kubernetes (solo lectura)"}
+EXEC_ID = re.compile(r"^exe-[a-f0-9]{20}$")
+
+
+def audit(con, action, resource, actor):
+    con.execute("INSERT INTO audit (action,resource,actor,at) VALUES (?,?,?,?)", (action, resource, actor, now()))
+
+
+def add_asset(name, actor):
+    if not isinstance(name, str) or not NAMESPACE_RE.fullmatch(name):
+        raise ValueError("Nombre de namespace inválido")
+    with database() as con:
+        con.execute("INSERT OR IGNORE INTO assets (kind,name,authorized,created_by,created) VALUES (?,?,1,?,?)",
+                    ("k8s-namespace", name, actor, now()))
+        con.execute("UPDATE assets SET authorized=1 WHERE kind='k8s-namespace' AND name=?", (name,))
+        audit(con, "asset.authorized", "k8s:" + name, actor)
+        return dict(con.execute("SELECT * FROM assets WHERE kind='k8s-namespace' AND name=?", (name,)).fetchone())
+
+
+def set_asset_authorization(asset_id, authorized, actor):
+    with database() as con:
+        cur = con.execute("UPDATE assets SET authorized=? WHERE id=?", (int(bool(authorized)), asset_id))
+        if not cur.rowcount:
+            raise ValueError("Activo inexistente")
+        audit(con, "asset." + ("authorized" if authorized else "revoked"), str(asset_id), actor)
+
+
+def create_execution(tool, asset_ids, actor):
+    if tool not in EXECUTABLE_TOOLS:
+        raise ValueError("Herramienta no ejecutable en esta versión")
+    if not isinstance(asset_ids, list) or not 1 <= len(asset_ids) <= 20:
+        raise ValueError("Seleccioná entre 1 y 20 activos")
+    with database() as con:
+        rows = [con.execute("SELECT * FROM assets WHERE id=?", (a,)).fetchone() for a in asset_ids]
+        if any(r is None or not r["authorized"] for r in rows):
+            raise ValueError("Solo se ejecuta sobre activos autorizados")
+        eid = "exe-" + uuid.uuid4().hex[:20]
+        con.execute("INSERT INTO executions (id,tool,scope,state,token,requested_by,created) VALUES (?,?,?,?,?,?,?)",
+                    (eid, tool, json.dumps(sorted(r["name"] for r in rows)), "queued",
+                     secrets.token_urlsafe(32), actor, now()))
+        audit(con, "execution.requested", eid, actor)
+    return execution(eid)
+
+
+def public_execution(row):
+    item = {k: row[k] for k in row.keys() if k != "token"}
+    item["scope"] = json.loads(item["scope"])
+    return item
+
+
+def execution(eid, with_results=False):
+    with database() as con:
+        row = con.execute("SELECT * FROM executions WHERE id=?", (eid,)).fetchone()
+        if not row:
+            return None
+        item = public_execution(row)
+        if with_results:
+            obs = [dict(r) for r in con.execute(
+                "SELECT asset,control_id,control,expected,observed,status,evidence FROM controls "
+                "WHERE execution_id=? ORDER BY asset,control_id", (eid,))]
+            item["observations"] = obs
+            prev = con.execute("SELECT id FROM executions WHERE tool=? AND scope=? AND state IN ('succeeded','partial') "
+                               "AND created<? ORDER BY created DESC LIMIT 1",
+                               (row["tool"], row["scope"], row["created"])).fetchone()
+            item["previous"] = prev["id"] if prev else None
+            if prev:
+                before = {(r["asset"], r["control_id"]): r["status"] for r in con.execute(
+                    "SELECT asset,control_id,status FROM controls WHERE execution_id=?", (prev["id"],))}
+                item["changes"] = [{"asset": o["asset"], "control_id": o["control_id"], "control": o["control"],
+                                    "before": before.get((o["asset"], o["control_id"])), "after": o["status"]}
+                                   for o in obs if before.get((o["asset"], o["control_id"])) != o["status"]]
+        return item
+
+
+def execution_state(eid):
+    with database() as con:
+        row = con.execute("SELECT state FROM executions WHERE id=?", (eid,)).fetchone()
+        return row["state"] if row else "missing"
+
+
+def claim_execution():
+    with database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT * FROM executions WHERE state='queued' ORDER BY created LIMIT 1").fetchone()
+        if row:
+            con.execute("UPDATE executions SET state='running',started=? WHERE id=?", (now(), row["id"]))
+        con.commit()
+        return dict(row) if row else None
+
+
+def finish_execution(eid, state, note):
+    with database() as con:
+        con.execute("UPDATE executions SET state=?,finished=?,note=?,token='' WHERE id=? AND state='running'",
+                    (state, now(), note[:300], eid))
+
+
+def recover_executions():
+    with database() as con:
+        con.execute("UPDATE executions SET state='failed',finished=?,note=?,token='' WHERE state='running'",
+                    (now(), "Ejecutor reiniciado durante la ejecución"))
+
+
+def ingest_result(eid, supplied, payload):
+    with database() as con:
+        row = con.execute("SELECT * FROM executions WHERE id=?", (eid,)).fetchone()
+        if not row or row["state"] != "running" or not row["token"] or not hmac.compare_digest(row["token"], supplied):
+            raise PermissionError("credencial de ejecución inválida")
+    data = json.loads(payload)
+    if data.get("execution") != eid or data.get("tool") != row["tool"] or data.get("scope") != json.loads(row["scope"]):
+        raise ValueError("resultado no corresponde a la ejecución")
+    allowed_assets = {"k8s:" + n for n in json.loads(row["scope"])}
+    records = []
+    for o in data.get("observations", []):
+        if o.get("asset") not in allowed_assets or o.get("status") not in ("ok", "deviation", "error", "not_evaluated"):
+            raise ValueError("observación fuera de alcance")
+        records.append((o["asset"], str(o["control"])[:200], str(o["expected"])[:200], str(o.get("observed", ""))[:2000],
+                        o["status"], str(o.get("evidence", ""))[:4096], "automatico:" + row["tool"], now(),
+                        eid, str(o.get("control_id", ""))[:80], "automatico"))
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    (EVIDENCE / (eid + ".json")).write_bytes(payload)
+    sha = hashlib.sha256(payload).hexdigest()
+    state = "partial" if data.get("errors") else "succeeded"
+    with database() as con:
+        con.executemany("INSERT INTO controls (asset,control,expected,observed,status,evidence,source,observed_at,"
+                        "execution_id,control_id,kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)", records)
+        con.execute("UPDATE executions SET state=?,finished=?,tool_version=?,evidence_sha256=?,token='',note=? "
+                    "WHERE id=? AND state='running'",
+                    (state, now(), str(data.get("tool_version", ""))[:80], sha,
+                     "%d observaciones, %d errores" % (len(records), len(data.get("errors", []))), eid))
+        audit(con, "execution." + state, eid, "colector")
+    return state
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ArgusMVP/0.2"
@@ -141,11 +292,30 @@ class Handler(BaseHTTPRequestHandler):
                 "mode": "laboratory",
                 "can_create_observations": role == "admin",
                 "can_read_audit": role == "admin",
-                "tools_execution_enabled": False,
+                "tools_execution_enabled": role == "admin",
                 "certificate_issuance_enabled": False,
             })
         if path == "/api/v1/cases":
             return self.send_json(200, CATALOG)
+        if path == "/api/v1/assets":
+            with database() as con:
+                return self.send_json(200, {"assets": [dict(r) for r in con.execute("SELECT * FROM assets ORDER BY name")]})
+        if path == "/api/v1/tools/executable":
+            return self.send_json(200, {"tools": [{"id": k, "name": v} for k, v in EXECUTABLE_TOOLS.items()]})
+        if path == "/api/v1/executions":
+            with database() as con:
+                rows = con.execute("SELECT * FROM executions ORDER BY created DESC LIMIT 200").fetchall()
+            return self.send_json(200, {"executions": [public_execution(r) for r in rows]})
+        if path.startswith("/api/v1/executions/"):
+            parts = path.split("/")
+            if len(parts) >= 5 and EXEC_ID.fullmatch(parts[4]):
+                if len(parts) == 6 and parts[5] == "evidence":
+                    f = EVIDENCE / (parts[4] + ".json")
+                    if not f.is_file():
+                        return self.send_json(404, {"error": "sin evidencia"})
+                    return self.send_json(200, json.loads(f.read_text()))
+                item = execution(parts[4], with_results=True)
+                return self.send_json(200, item) if item else self.send_json(404, {"error": "ejecución inexistente"})
         if path == "/api/v1/controls":
             with database() as con:
                 records = con.execute("SELECT * FROM controls ORDER BY id DESC LIMIT 500").fetchall()
@@ -158,11 +328,40 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"events": [dict(r) for r in records]})
         return self.send_json(404, {"error": "ruta no encontrada"})
 
+    def body(self):
+        size = int(self.headers.get("Content-Length", "-1"))
+        if not 0 < size <= MAX_REQUEST_BYTES * 64:
+            raise ValueError("tamaño inválido")
+        return self.rfile.read(size)
+
     def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        parts = path.split("/")
+        if path.startswith("/internal/v1/executions/") and len(parts) == 6 and parts[5] == "result":
+            auth_header = self.headers.get("Authorization", "")
+            try:
+                state = ingest_result(parts[4], auth_header[7:] if auth_header.startswith("Bearer ") else "",
+                                      self.body())
+            except PermissionError:
+                return self.send_json(403, {"error": "no autorizado"})
+            except (ValueError, KeyError, json.JSONDecodeError) as exc:
+                return self.send_json(400, {"error": str(exc)[:200]})
+            return self.send_json(200, {"state": state})
         role = self.auth(("admin",))
         if not role:
             return
-        if self.path != "/api/v1/controls":
+        try:
+            if path == "/api/v1/assets":
+                return self.send_json(201, add_asset(json.loads(self.body()).get("name"), role))
+            if path.startswith("/api/v1/assets/") and parts[4].isdigit():
+                set_asset_authorization(int(parts[4]), bool(json.loads(self.body()).get("authorized")), role)
+                return self.send_json(200, {"ok": True})
+            if path == "/api/v1/executions":
+                data = json.loads(self.body())
+                return self.send_json(201, create_execution(data.get("tool"), data.get("assets"), role))
+        except (ValueError, json.JSONDecodeError) as exc:
+            return self.send_json(400, {"error": str(exc)[:200]})
+        if path != "/api/v1/controls":
             return self.send_json(404, {"error": "ruta no encontrada"})
         try:
             size = int(self.headers.get("Content-Length", "-1"))
