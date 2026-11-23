@@ -246,6 +246,17 @@ async function detail(eid) {
       row.append(name,badge(task.state));
       box.append(row);
     }
+    box.append(node("h3","DefectDojo"));
+    try {
+      const [cfg,hist]=await Promise.all([api("/api/settings/defectdojo"),api("/api/evaluations/"+eid+"/defectdojo")]);
+      for(const h of hist.sends) box.append(node("p",when(h.created)+" · "+h.state+" · "+h.findings+" hallazgos · "+h.detail+" · "+h.requested_by,"helper"));
+      if(!hist.sends.length) box.append(node("p","Sin envíos.","helper"));
+      if(cfg.listo&&can("aprobar")&&["succeeded","partial"].includes(ev.state)){
+        const b=node("button","Enviar todos los hallazgos a DefectDojo","mini");b.type="button";
+        b.addEventListener("click",async()=>{try{const r=await post("/api/evaluations/"+eid+"/defectdojo");alert(r.state+": "+r.detail);detail(eid);}catch(e){alert(e.message);}});
+        box.append(b);
+      } else if(!cfg.listo) box.append(node("p","Integración no configurada (Administración → DefectDojo).","helper"));
+    } catch(e) { box.append(node("p","DefectDojo: "+e.message,"helper")); }
     box.append(node("h3","Artefactos originales"));
     if(!ev.artifacts.length)box.append(node("p","Todavía no hay evidencia recuperada de los motores."));
     for(const art of ev.artifacts)box.append(downloadLink(ev.id,art));
@@ -501,8 +512,22 @@ el("intel-refresh").addEventListener("click",async()=>{
   try { await post("/api/settings/inteligencia/refresh"); } catch(e){ alert(e.message); }
   await renderIntel();
 });
+async function renderDojo() {
+  try {
+    const c=await api("/api/settings/defectdojo");
+    el("dojo-url").value=c.url||""; el("dojo-type").value=c.product_type||"OMEGA"; el("dojo-mode").value=c.mode;
+    el("dojo-chip").textContent=c.listo?"ACTIVO · "+c.mode.toUpperCase():(c.token_configurado?"SIN URL O DESACTIVADO":"FALTA TOKEN EN SECRET");
+    for(const x of el("dojo-form").querySelectorAll("input,select,button")) x.disabled=!can("ajustes");
+  } catch(e) { el("dojo-chip").textContent="ERROR"; }
+}
+el("dojo-form").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  try { await post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-type").value,mode:el("dojo-mode").value});
+    el("dojo-status").textContent="Guardado."; } catch(e) { el("dojo-status").textContent=e.message; }
+  await renderDojo();
+});
 async function refreshAll() {
-  await refresh(); await renderApprovals(); await renderUsers(); await renderAudit(); await renderIntel();
+  await refresh(); await renderApprovals(); await renderUsers(); await renderAudit(); await renderIntel(); await renderDojo();
 }
 (async()=>{
   try { applySession(await api("/api/session")); await refreshAll(); }
