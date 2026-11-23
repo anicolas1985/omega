@@ -97,4 +97,15 @@ done
 k -n omega-poc get pvc omega-datos
 k -n omega-system get deployments
 k -n argocd get applications omega-system omega-exec omega-bases
+echo "== Auditoría del host: rutas que podrían mostrar interfaces antiguas =="
+if command -v ss >/dev/null 2>&1; then
+  ss -lntp '( sport = :8080 or sport = :18081 )' || true
+fi
+if command -v docker >/dev/null 2>&1; then
+  docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -i omega || true
+fi
+if command -v podman >/dev/null 2>&1; then
+  podman ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -i omega || true
+fi
+systemctl --user list-units --type=service --all --plain --no-legend 'omega*' || true
 echo "OK: solo OMEGA v2 ejecutándose; omega-poc contiene únicamente estado archivado."
