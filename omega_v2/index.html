@@ -11,6 +11,7 @@
     <label>Usuario<input id="login-user" type="text" autocomplete="username" required minlength="3" maxlength="32"></label>
     <label>Contraseña<input id="login-password" type="password" autocomplete="current-password" required minlength="12" maxlength="256"></label>
     <button class="action" type="submit">Ingresar</button>
+    <a id="sso-login" class="action sso hidden" href="/api/oidc/login">Ingresar con Microsoft Entra ID</a>
     <p id="login-status" role="status" class="helper"></p>
   </form>
 </div>
@@ -180,6 +181,16 @@
         <p id="intel-status" role="status">Consultando…</p>
         <div class="form-row"><button id="intel-refresh" class="action" type="button">Actualizar ahora</button>
           <button id="intel-toggle" class="ghost bordered" type="button">—</button></div></article>
+      <article class="card admin-only"><div class="card-head"><h2>SSO · Microsoft Entra ID</h2><span class="chip" id="sso-chip">—</span></div>
+        <p>OIDC con PKCE. El rol sale de los <i>app roles</i> de la aplicación en Entra: OMEGA.Lector, OMEGA.Analista, OMEGA.Revisor y OMEGA.Admin. Con SSO activo, el ingreso local queda solo para el admin de emergencia.</p>
+        <form id="sso-form" class="input-grid">
+          <label>Tenant ID (GUID)<input id="sso-tenant" type="text" maxlength="36"></label>
+          <label>Client ID de la aplicación (GUID)<input id="sso-client" type="text" maxlength="36"></label>
+          <label>URL base de OMEGA<input id="sso-base" type="text" value="http://localhost:18081"></label>
+          <label>Estado<select id="sso-enabled"><option value="0">Desactivado</option><option value="1">Activado</option></select></label>
+          <div class="form-row"><button class="action" type="submit">Guardar</button><span id="sso-status" role="status"></span></div>
+        </form>
+        <p class="helper">URI de redirección a registrar en Entra: <code id="sso-redirect">—</code>. El secreto del cliente va en el Secret <code>omega-oidc</code> (clave <code>client-secret</code>).</p></article>
       <article class="card"><div class="card-head"><h2>DefectDojo</h2><span class="chip" id="dojo-chip">—</span></div>
         <p>Envía <b>todos</b> los hallazgos normalizados, incluidos los informativos, con prioridad, capacidad, procedencia y mapeo Producto / Componente / Repositorio. Es independiente de la aprobación editorial.</p>
         <form id="dojo-form" class="input-grid">
