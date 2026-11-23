@@ -51,6 +51,9 @@ spec:
             - name: auth
               mountPath: /run/omega-auth
               readOnly: true
+            - name: defectdojo
+              mountPath: /run/omega-defectdojo
+              readOnly: true
           readinessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 3
@@ -68,6 +71,12 @@ spec:
         - name: auth
           secret:
             secretName: omega-auth
+            defaultMode: 0440
+        # Token de DefectDojo (API v2). Opcional: lo crea el admin en Ganimede; sin él la integración queda inactiva.
+        - name: defectdojo
+          secret:
+            secretName: omega-defectdojo
+            optional: true
             defaultMode: 0440
 ---
 apiVersion: v1
