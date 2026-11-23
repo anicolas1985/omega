@@ -175,6 +175,11 @@
         <article class="card"><h2>Modelo de ejecución</h2><div class="pipeline"><span>EN COLA</span><span>EN EJECUCIÓN</span><span>FINALIZADA / PARCIAL / FALLIDA</span></div>
         <p>Prioridad seleccionada por quien inicia la evaluación. Capacidad efectiva sujeta a los recursos solicitados por Jobs y a los límites del Worker.</p>
         <p class="callout">Identidad local con roles y sesiones; sin TLS ni SSO. No publicar en la LAN o Internet hasta implementar OIDC y HTTPS.</p></article></div>
+      <article class="card"><div class="card-head"><h2>Inteligencia de amenazas</h2><span class="chip">KEV · CISA &nbsp; EPSS · FIRST</span></div>
+        <p>La prioridad P0–P4 usa KEV (explotadas activamente) y EPSS (probabilidad de explotación), consultados en línea por el Core cada 24 h. Los motores siguen sin red.</p>
+        <p id="intel-status" role="status">Consultando…</p>
+        <div class="form-row"><button id="intel-refresh" class="action" type="button">Actualizar ahora</button>
+          <button id="intel-toggle" class="ghost bordered" type="button">—</button></div></article>
       <article class="card admin-only"><div class="card-head"><h2>Usuarios y roles</h2><span class="chip">LECTOR · ANALISTA · REVISOR · ADMIN</span></div>
         <div class="table-scroll"><table><thead><tr><th>USUARIO</th><th>NOMBRE</th><th>ROL</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="users-body"></tbody></table></div>
         <form id="user-form" class="input-grid user-form">
