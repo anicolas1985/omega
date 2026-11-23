@@ -6,7 +6,7 @@ import html
 import json
 from datetime import datetime, timezone
 
-from . import catalog, data
+from . import catalog, data, engines
 
 TITLES = {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
           "remediacion": "Plan de Remediación"}
@@ -54,7 +54,7 @@ def analyze(eid: str) -> dict | None:
                     if fid in seen:
                         continue
                     seen.add(fid)
-                    findings.append({"id": fid, "engine": motor, "rule": rule,
+                    findings.append({"id": fid, "engine": motor, "capability": "SAST", "rule": rule,
                                      "severity": SEVERITIES.get(level, "indeterminada"),
                                      "priority": "pendiente_contexto",
                                      "path": path, "line": line, "message": message})
@@ -79,11 +79,33 @@ def analyze(eid: str) -> dict | None:
                                 "MEDIUM": "media", "LOW": "baja",
                                 "UNKNOWN": "indeterminada"}.get(raw, "indeterminada")
                     findings.append({
-                        "id": fid, "engine": motor, "rule": rule,
+                        "id": fid, "engine": motor, "capability": "SCA", "rule": rule,
                         "severity": severity, "priority": "pendiente_contexto",
                         "path": target, "line": None,
                         "message": (package + " " + version + " · " +
                                     str(vuln.get("Title") or ""))[:500]})
+        elif motor == "trivy-fs":
+            for block in artifact.get("Results") or []:
+                if not isinstance(block, dict):
+                    continue
+                target = str(block.get("Target", ""))[:300]
+                for secret in block.get("Secrets") or []:
+                    if not isinstance(secret, dict):
+                        continue
+                    # Nunca se copia el valor: solo regla, archivo y línea (Trivy ya enmascara Match/Code).
+                    rule = str(secret.get("RuleID") or "secreto")[:160]
+                    line = secret.get("StartLine") if isinstance(secret.get("StartLine"), int) else None
+                    add_finding(findings, seen, motor, "Secretos", rule, secret.get("Severity"),
+                                target, line, str(secret.get("Title") or "Posible secreto expuesto")[:300])
+                for misconf in block.get("Misconfigurations") or []:
+                    if not isinstance(misconf, dict) or misconf.get("Status") != "FAIL":
+                        continue
+                    cause = misconf.get("CauseMetadata") if isinstance(misconf.get("CauseMetadata"), dict) else {}
+                    line = cause.get("StartLine") if isinstance(cause.get("StartLine"), int) else None
+                    rule = str(misconf.get("AVDID") or misconf.get("ID") or "IaC")[:160]
+                    message = str(misconf.get("Title") or "") + " · " + str(misconf.get("Message") or "")
+                    add_finding(findings, seen, motor, "IaC", rule, misconf.get("Severity"),
+                                target, line, message[:500])
         elif motor == "cdxgen":
             for component in artifact.get("components", []):
                 if not isinstance(component, dict):
@@ -91,11 +113,17 @@ def analyze(eid: str) -> dict | None:
                 components.add((str(component.get("name") or "")[:180],
                                 str(component.get("version") or "")[:100],
                                 str(component.get("type") or "")[:40]))
+    coverage = {}
+    for capability, motors in engines.coverage_plan().items():
+        with_evidence = [m for m in motors if m in available]
+        coverage[capability] = {
+            "motores": motors,
+            "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     status = "parcial" if missing or evaluation["state"] != "succeeded" or issues else "completa"
     return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
             "status": status, "context": context, "engines": available,
-            "not_evaluated": missing, "artifacts": evaluation["artifacts"],
+            "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
             "findings": sorted(findings, key=lambda x:(x["severity"],x["rule"],x["path"])),
             "findings_count": len(findings), "components_count": len(components),
             "limitations": [
@@ -104,7 +132,24 @@ def analyze(eid: str) -> dict | None:
                 "No hay enriquecimiento KEV/EPSS ni evaluación de explotabilidad en este informe.",
                 "Una evaluación es una fotografía fechada: su vigencia cambia con el código y las amenazas.",
                 "Sin hallazgos no significa ausencia de vulnerabilidades.",
-            ] + issues}
+            ] + ["Capacidad sin cobertura en esta evaluación: " + cap
+                 for cap, info in coverage.items() if info["estado"] != "cubierta"] + issues}
+
+
+TRIVY_SEVERITY = {"CRITICAL": "critica", "HIGH": "alta", "MEDIUM": "media", "LOW": "baja",
+                  "UNKNOWN": "indeterminada"}
+
+
+def add_finding(findings: list, seen: set, motor: str, capability: str, rule: str, severity: object,
+                path: str, line: int | None, message: str) -> None:
+    identity = "\x00".join((motor, capability, rule, path, str(line or "")))
+    fid = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    if fid in seen:
+        return
+    seen.add(fid)
+    findings.append({"id": fid, "engine": motor, "capability": capability, "rule": rule,
+                     "severity": TRIVY_SEVERITY.get(str(severity or "UNKNOWN").upper(), "indeterminada"),
+                     "priority": "pendiente_contexto", "path": path, "line": line, "message": message})
 
 
 def report(eid: str, kind: str) -> dict | None:
