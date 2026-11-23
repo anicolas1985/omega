@@ -6,13 +6,13 @@ import re
 import signal
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from functools import partial
 
 from . import data
 from .kube import API, PVC, SECRET, Kubernetes, credential_name, job_spec, secret_spec, volume_name, volume_spec
 
-from .engines import enabled_images
+from .engines import CONTRACTS, enabled_images
 MOTOR_IMAGES = enabled_images()
 
 IMAGE = os.environ.get("OMEGA_V2_IMAGE", "")
@@ -86,6 +86,48 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
     return outcome if clean else "cleanup_failed"
 
 
+def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
+    """Ejecuta los motores habilitados respetando dependencias del contrato.
+
+    Cada motor arranca cuando sus dependencias terminaron bien; si alguna falló, quedó bloqueada
+    o hubo cancelación, el motor queda «blocked» con su motivo. Las ramas independientes siguen.
+    """
+    eid = evaluation["id"]
+    runner = runner or process_engine
+    pending = [m for m in CONTRACTS if m in MOTOR_IMAGES]
+    results: dict[str, str] = {}
+    running = {}
+    # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        while pending or running:
+            for motor in list(pending):
+                deps = [d for d in CONTRACTS[motor]["depends"] if d in MOTOR_IMAGES]
+                if any(d not in results for d in deps):
+                    continue
+                pending.remove(motor)
+                if all(results[d] == "succeeded" for d in deps) and data.state(eid) == "running" \
+                        and not STOP.is_set():
+                    running[motor] = pool.submit(runner, kube, evaluation, motor)
+                else:
+                    data.start_task(eid, motor, "scan")
+                    data.finish_task(eid, motor, "scan", "blocked",
+                                     "Dependencia sin resultado válido (" + ", ".join(deps) +
+                                     ") o evaluación cancelada")
+                    results[motor] = "blocked"
+            if not running:
+                if pending:  # dependencias imposibles de satisfacer: no esperar indefinidamente
+                    for motor in pending:
+                        results[motor] = "blocked"
+                    pending.clear()
+                break
+            done, _ = wait(list(running.values()), return_when=FIRST_COMPLETED)
+            for motor, future in list(running.items()):
+                if future in done:
+                    results[motor] = future.result()
+                    del running[motor]
+    return results
+
+
 def evaluate(evaluation: dict) -> None:
     eid = evaluation["id"]
     kube = Kubernetes()
@@ -95,21 +137,7 @@ def evaluate(evaluation: dict) -> None:
     try:
         kube.create(SECRET, secret_spec(eid, evaluation["token"]))
         created = True
-        # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            futures = {m: pool.submit(process_engine, kube, evaluation, m)
-                       for m in ("cdxgen", "semgrep")}
-            for motor, future in futures.items():
-                results[motor] = future.result()
-        # DAG: Trivy SCA necesita SBOM validado de cdxgen y una DB offline.
-        if "trivy" in MOTOR_IMAGES:
-            if results.get("cdxgen") == "succeeded" and data.state(eid) == "running":
-                results["trivy"] = process_engine(kube, evaluation, "trivy")
-            else:
-                data.start_task(eid, "trivy", "scan")
-                data.finish_task(eid, "trivy", "scan", "blocked",
-                                 "Sin SBOM válido, cancelado o etapa anterior fallida")
-                results["trivy"] = "blocked"
+        results.update(run_dag(kube, evaluation))
         failed_cleanup = any(status == "cleanup_failed" for status in results.values())
         if data.state(eid) == "cancelling" or STOP.is_set():
             if failed_cleanup:
