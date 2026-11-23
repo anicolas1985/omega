@@ -51,6 +51,29 @@ jobs:
           docker run --rm "$OUTPUT" --version
           docker run --rm --entrypoint /bin/sh "$OUTPUT" -ec \
             'test -s /opt/trivy-cache/db/trivy.db && test -s /opt/trivy-cache/db/metadata.json'
+          SMOKE="$RUNNER_TEMP/trivy-offline-smoke"
+          mkdir -p "$SMOKE/cache" "$SMOKE/repo" "$SMOKE/out"
+          chmod 777 "$SMOKE/cache" "$SMOKE/out"
+          cat > "$SMOKE/repo/sbom.cdx.json" <<'JSON'
+          {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
+           "metadata":{"component":{"type":"application","name":"omega-synthetic","version":"1"}},
+           "components":[{"type":"library","name":"lodash","version":"4.17.20",
+                          "purl":"pkg:npm/lodash@4.17.20"}]}
+          JSON
+          docker run --rm --network none --user 10001:10001 --entrypoint /bin/sh \
+            -v "$SMOKE/cache:/cache" "$OUTPUT" -ec \
+            'cp -a /opt/trivy-cache/. /cache/ && test -s /cache/db/trivy.db'
+          echo "Tamaño del snapshot en caché offline:"
+          du -sh "$SMOKE/cache"
+          docker run --rm --network none --read-only --user 10001:10001 \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777 --entrypoint trivy \
+            -v "$SMOKE/cache:/cache" -v "$SMOKE/repo:/repo:ro" \
+            -v "$SMOKE/out:/salida" "$OUTPUT" sbom --offline-scan \
+            --skip-db-update --skip-java-db-update --skip-version-check \
+            --disable-telemetry --cache-dir /cache --format json \
+            --output /salida/trivy.json /repo/sbom.cdx.json
+          python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert isinstance(x.get("SchemaVersion"),int)' "$SMOKE/out/trivy.json"
+          echo "Trivy offline real, sin red: prueba exitosa"
           docker push "$OUTPUT"
           digest="$(docker buildx imagetools inspect "$OUTPUT" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2

@@ -1,0 +1,279 @@
+"use strict";
+
+// Token de laboratorio: solo memoria, nunca localStorage, cookies ni URL.
+let token = null;
+let session = null;
+let cases = [];
+let observations = [];
+let events = [];
+let activeView = "overview";
+
+const $ = id => document.getElementById(id);
+const stateLabels = {
+  ok: ["Conforme declarado", "good"],
+  deviation: ["Desviación declarada", "danger"],
+  error: ["Error", "warn"],
+  not_evaluated: ["No evaluado", "neutral"]
+};
+const toolHints = {
+  "argus-core": "Registro manual",
+  openscap: "Hardening Linux",
+  kubescape: "Kubernetes posture",
+  "docker-bench": "Hardening Docker",
+  "acme2certifier-adcs": "Ciclo de vida PKI"
+};
+const titles = {
+  overview: "Resumen", controls: "Control Health", tools: "Herramientas",
+  jobs: "Ejecuciones", certificates: "Certificados",
+  administration: "Administración", audit: "Auditoría"
+};
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  if (className) node.className = className;
+  return node;
+}
+function clear(node) { node.replaceChildren(); }
+function tag(text, kind="neutral") { return el("span", text, "tag " + kind); }
+function fmtDate(value) {
+  if (!value) return "Sin fecha";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Fecha inválida";
+  return new Intl.DateTimeFormat("es-AR",{dateStyle:"short",timeStyle:"short"}).format(date);
+}
+function showNotice(message, kind="success") {
+  const node = $("notice");
+  node.className = "message " + kind;
+  node.textContent = message;
+}
+function hideNotice() { $("notice").className = "message hidden"; }
+function fail(message) { showNotice(message, "error"); }
+function empty(parent, message) {
+  clear(parent);
+  parent.append(el("p", message, "empty-state"));
+}
+async function api(path, {method="GET", data, authToken=token}={}) {
+  const headers = {"Accept": "application/json"};
+  if (authToken) headers.Authorization = "Bearer " + authToken;
+  if (data !== undefined) headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetch(path, {
+      method, headers,
+      body: data === undefined ? undefined : JSON.stringify(data),
+      credentials: "omit", cache: "no-store", redirect: "error"
+    });
+  } catch (_) {
+    throw new Error("No fue posible conectar con ARGUS Core.");
+  }
+  let result;
+  try { result = await response.json(); } catch (_) { result = {}; }
+  if (!response.ok) {
+    const err = new Error(response.status === 401 ? "Token no válido o sesión rechazada."
+      : result.error || "Error HTTP " + response.status);
+    err.status = response.status;
+    throw err;
+  }
+  return result;
+}
+function logout(message="") {
+  token = null; session = null; cases=[]; observations=[]; events=[];
+  $("app-shell").classList.add("hidden");
+  $("login-screen").classList.remove("hidden");
+  $("login-form").reset();
+  $("observation-form").reset();
+  $("observation-form-panel").classList.add("hidden");
+  $("login-error").classList.toggle("hidden", !message);
+  $("login-error").textContent = message;
+  hideNotice();
+}
+async function login(event) {
+  event.preventDefault();
+  const submitted = $("access-token").value.trim();
+  const error = $("login-error");
+  error.classList.add("hidden");
+  const btn = $("login-form").querySelector("button");
+  btn.disabled = true;
+  try {
+    const who = await api("/api/v1/session", {authToken: submitted});
+    if (!["admin","viewer"].includes(who.role)) throw new Error("Rol desconocido.");
+    token = submitted;
+    session = who;
+    $("access-token").value = "";
+    $("role-badge").textContent = who.role.toUpperCase();
+    $("admin-role").textContent = who.role === "admin" ? "Administrador de laboratorio" : "Consulta de laboratorio";
+    $("allowed-actions").textContent = who.role === "admin"
+      ? "Lectura, observaciones manuales, consulta de auditoría" : "Consulta únicamente";
+    document.querySelectorAll(".admin-only").forEach(node =>
+      node.classList.toggle("hidden", who.role !== "admin"));
+    $("app-shell").classList.remove("hidden");
+    $("login-screen").classList.add("hidden");
+    goTo("overview");
+    await reload();
+  } catch (err) {
+    token = null; session = null;
+    error.textContent = err.message;
+    error.classList.remove("hidden");
+    $("login-screen").classList.remove("hidden");
+    $("app-shell").classList.add("hidden");
+  } finally { btn.disabled = false; }
+}
+function goTo(view) {
+  if (!(view in titles)) return;
+  if (view === "audit" && (!session || session.role !== "admin")) return;
+  activeView = view;
+  document.querySelectorAll(".page").forEach(node =>
+    node.classList.toggle("hidden", node.id !== "view-" + view));
+  document.querySelectorAll(".nav-item").forEach(node => {
+    const selected = node.dataset.view === view;
+    node.classList.toggle("active", selected);
+    node.setAttribute("aria-current", selected ? "page" : "false");
+  });
+  $("breadcrumb-current").textContent = titles[view];
+  hideNotice();
+  $("main-content").focus({preventScroll:true});
+  window.scrollTo({top:0,behavior:"instant"});
+}
+async function reload() {
+  if (!session) return;
+  $("refresh-button").disabled = true;
+  try {
+    const base = await Promise.all([
+      api("/api/v1/cases"),
+      api("/api/v1/controls"),
+      session.can_read_audit ? api("/api/v1/audit") : Promise.resolve({events:[]})
+    ]);
+    cases = Array.isArray(base[0].cases) ? base[0].cases : [];
+    observations = Array.isArray(base[1].observations) ? base[1].observations : [];
+    events = Array.isArray(base[2].events) ? base[2].events : [];
+    $("runtime-status-text").textContent = "Core accesible";
+    renderAll();
+  } catch (err) {
+    $("runtime-status-text").textContent = "Error de lectura";
+    if (err.status === 401) logout("La credencial dejó de ser válida.");
+    else fail(err.message);
+  } finally { $("refresh-button").disabled = false; }
+}
+function renderAll() {
+  renderSummary();
+  renderControls();
+  renderTools();
+  renderAudit();
+}
+function renderSummary() {
+  $("metric-total").textContent = observations.length.toLocaleString("es-AR");
+  $("metric-deviations").textContent = observations.filter(o=>o.status==="deviation").length.toLocaleString("es-AR");
+  $("metric-unknown").textContent = observations.filter(o=>o.status==="error"||o.status==="not_evaluated").length.toLocaleString("es-AR");
+  $("metric-engines").textContent = cases.filter(c => c.engine!=="argus-core" && c.status==="enabled").length.toLocaleString("es-AR");
+  const node = $("recent-observations");
+  clear(node);
+  if (!observations.length) { empty(node, "Aún no hay observaciones registradas."); return; }
+  observations.slice(0,5).forEach(item => {
+    const row=el("div",null,"row-item");
+    const meta=el("div",null,"row-detail");
+    meta.append(el("strong",item.asset + " · " + item.control));
+    meta.append(el("small",fmtDate(item.observed_at) + " · " + item.source));
+    row.append(el("span",null,"status-dot " + (item.status==="ok"?"ready":item.status==="deviation"?"off":"")));
+    row.append(meta);
+    row.append(tag(...(stateLabels[item.status]||["Desconocido","neutral"])));
+    node.append(row);
+  });
+}
+function renderControls() {
+  const query=$("control-search").value.trim().toLowerCase();
+  const status=$("control-filter").value;
+  const records=observations.filter(item =>
+    (status==="all"||item.status===status) &&
+    (!query||[item.asset,item.control,item.source,item.observed,item.expected]
+      .some(value=>String(value||"").toLowerCase().includes(query)))
+  );
+  $("controls-count").textContent="("+records.length.toLocaleString("es-AR")+")";
+  const tbody=$("controls-tbody");
+  clear(tbody);
+  if (!records.length) {
+    const tr=el("tr");const td=el("td",observations.length?"No hay registros para ese filtro.":"Todavía no hay observaciones.","table-empty");
+    td.colSpan=6;tr.append(td);tbody.append(tr);return;
+  }
+  records.forEach(item=>{
+    const tr=el("tr");
+    const first=el("td");first.append(el("strong",item.asset));first.append(el("small",item.control));tr.append(first);
+    const second=el("td");second.append(tag(...(stateLabels[item.status]||["Desconocido","neutral"])));tr.append(second);
+    const third=el("td");third.append(el("strong",item.expected));third.append(el("small",item.observed||"Sin valor observado"));tr.append(third);
+    tr.append(el("td",item.source));
+    tr.append(el("td",fmtDate(item.observed_at)));
+    tr.append(el("td",item.evidence||"Sin evidencia","evidence"));
+    tbody.append(tr);
+  });
+}
+function renderTools() {
+  const grid=$("tool-cards");clear(grid);
+  cases.forEach(item=>{
+    const card=el("article",null,"tool-card");
+    const top=el("div",null,"tool-top");
+    top.append(el("span",item.id,"tool-id"));
+    const state=item.status==="prototype"?["Prototipo","warn"]:item.status==="enabled"?["Habilitado","good"]:["Deshabilitado","neutral"];
+    top.append(tag(...state));card.append(top);
+    card.append(el("h2",item.name));
+    card.append(el("p",item.description));
+    const bottom=el("div",null,"tool-bottom");
+    bottom.append(el("small",toolHints[item.engine]||item.mode));
+    bottom.append(el("small",item.engine));
+    card.append(bottom);grid.append(card);
+  });
+}
+function renderAudit() {
+  const tbody=$("audit-tbody");clear(tbody);
+  $("audit-count").textContent="("+events.length.toLocaleString("es-AR")+")";
+  if (!events.length) {
+    const tr=el("tr");const td=el("td","Sin eventos de escritura registrados.","table-empty");td.colSpan=4;tr.append(td);tbody.append(tr);return;
+  }
+  events.forEach(item=>{
+    const tr=el("tr");
+    [item.action,item.resource,item.actor,fmtDate(item.at)].forEach(value=>tr.append(el("td",value)));
+    tbody.append(tr);
+  });
+}
+async function saveObservation(event) {
+  event.preventDefault();
+  if (!session?.can_create_observations) {fail("Tu rol no permite registrar observaciones.");return;}
+  const button=$("observation-form").querySelector('button[type="submit"]');
+  const form=new FormData($("observation-form"));
+  const data=Object.fromEntries(["asset","control","expected","observed","status","source","evidence"].map(key=>[key,String(form.get(key)||"").trim()]));
+  if ((data.status==="ok"||data.status==="deviation") && (!data.observed||!data.evidence)) {
+    fail("Las observaciones conformes o con desviación requieren estado observado y evidencia.");return;
+  }
+  button.disabled=true;
+  try {
+    await api("/api/v1/controls",{method:"POST",data});
+    $("observation-form").reset();
+    $("observation-form-panel").classList.add("hidden");
+    await reload();
+    goTo("controls");
+    showNotice("Observación manual registrada. No representa una verificación automática.");
+  } catch(err) {
+    if (err.status===401) logout("La sesión ya no es válida."); else fail(err.message);
+  } finally {button.disabled=false;}
+}
+
+$("login-form").addEventListener("submit",login);
+$("logout-button").addEventListener("click",()=>logout());
+$("refresh-button").addEventListener("click",reload);
+$("nav").addEventListener("click",event=>{
+  const button=event.target.closest("button[data-view]");
+  if(button)goTo(button.dataset.view);
+});
+document.addEventListener("click",event=>{
+  const button=event.target.closest('button[data-view]');
+  if(button && !button.closest("#nav"))goTo(button.dataset.view);
+});
+$("new-observation-btn").addEventListener("click",()=>{
+  if(session?.can_create_observations){
+    $("observation-form-panel").classList.remove("hidden");
+    $("observation-form-panel").scrollIntoView({behavior:"smooth",block:"start"});
+  }
+});
+$("close-observation-form").addEventListener("click",()=>$("observation-form-panel").classList.add("hidden"));
+$("observation-form").addEventListener("submit",saveObservation);
+$("control-search").addEventListener("input",renderControls);
+$("control-filter").addEventListener("change",renderControls);

@@ -74,6 +74,41 @@ class Kubernetes:
         self.delete(API, name)
         return "timed_out"
 
+    def job_diagnostic(self, name: str) -> str:
+        """Estado de Job y Pod; no recupera logs, mensajes arbitrarios ni secretos."""
+        notes = []
+        try:
+            job = self.get(API, name)
+            for condition in job.get("status", {}).get("conditions", [])[:3]:
+                if condition.get("status") == "True" and condition.get("type") == "Failed":
+                    notes.append("job:failed:" + str(condition.get("reason", "unknown"))[:36])
+        except Exception:
+            notes.append("job_status_unavailable")
+        try:
+            pods = self.list(PODS, "batch.kubernetes.io/job-name=" + name)
+        except Exception:
+            return "; ".join(notes + ["pod_status_unavailable"])[:300]
+        for pod in pods[:3]:
+            status = pod.get("status", {})
+            statuses = (status.get("initContainerStatuses", []) or []) + (
+                status.get("containerStatuses", []) or [])
+            for item in statuses:
+                container = str(item.get("name", "container"))[:32]
+                for prefix, state in (("", item.get("state") or {}),
+                                      ("last:", item.get("lastState") or {})):
+                    waiting = state.get("waiting")
+                    terminated = state.get("terminated")
+                    if waiting:
+                        notes.append(container + ":" + prefix + "waiting:" +
+                                     str(waiting.get("reason", "unknown"))[:40])
+                    if terminated:
+                        notes.append(container + ":" + prefix +
+                                     str(terminated.get("reason", "terminated"))[:40] +
+                                     ":exit" + str(terminated.get("exitCode", "?")))
+            if not statuses:
+                notes.append("pod:" + str(status.get("phase", "unknown"))[:40])
+        return "; ".join(notes)[:300] or "no_pod_status"
+
     def wait_deleted(self, name: str, timeout: int = 60) -> None:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -126,7 +161,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
                    "--metrics", "off", "--disable-version-check", "--quiet", "/repo"]
         else:
             cmd = ["trivy", "sbom", "--offline-scan", "--skip-db-update",
-                   "--skip-java-db-update", "--skip-check-update", "--disable-telemetry",
+                   "--skip-java-db-update", "--skip-version-check", "--disable-telemetry",
                    "--cache-dir", "/cache", "--format", "json",
                    "--output", "/salida/trivy.json", "/repo/omega-generated-sbom.cdx.json"]
         labels = tags(eid, "scanner")

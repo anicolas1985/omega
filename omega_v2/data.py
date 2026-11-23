@@ -69,6 +69,10 @@ def initialize() -> None:
           state TEXT NOT NULL, started TEXT NOT NULL, finished TEXT,
           detail TEXT NOT NULL DEFAULT '',
           PRIMARY KEY(evaluation_id,motor,stage));
+        CREATE TABLE IF NOT EXISTS architecture_revisions(
+          repository_id TEXT NOT NULL, revision INTEGER NOT NULL,
+          sha256 TEXT NOT NULL, snapshot TEXT NOT NULL, created TEXT NOT NULL,
+          PRIMARY KEY(repository_id,revision));
         CREATE INDEX IF NOT EXISTS ix_catalog_parent ON catalog_nodes(parent_id);
         """)
 
@@ -286,7 +290,7 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
     return (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
 
 
-STAGES = {"prepare", "scan", "collect"}
+STAGES = {"prepare", "scan", "collect", "cleanup"}
 TASK_STATES = {"running", "succeeded", "failed", "cancelled", "timed_out",
                "missing", "cleanup_failed", "interrupted", "blocked"}
 

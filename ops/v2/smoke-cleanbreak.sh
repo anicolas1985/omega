@@ -17,6 +17,7 @@ for _ in $(seq 1 20); do
 done
 BASE="http://127.0.0.1:$LOCAL_PORT"
 curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'catalog-form'
+curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'architecture-canvas'
 curl --noproxy '*' -fsS "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
 curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
 EID="$(curl --noproxy '*' -fsS -X POST "$BASE/api/evaluations" \
@@ -33,7 +34,7 @@ for _ in $(seq 1 180); do
     for engine in cdxgen semgrep $(if [[ "$EXPECTED" == 3 ]]; then echo trivy; fi); do
       curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
     done
-    echo "OMEGA v2: E2E aprobado, dos artefactos recuperados"
+    echo "OMEGA v2: E2E aprobado, $EXPECTED artefactos recuperados"
     PASSED=yes
     break
   fi
@@ -44,7 +45,7 @@ for _ in $(seq 1 180); do
   esac
   sleep 5
 done
-[[ "$PASSED" == yes ]] || { echo "E2E agotó espera sin los dos artefactos" >&2; exit 2; }
+[[ "$PASSED" == yes ]] || { echo "E2E agotó espera sin los $EXPECTED artefactos" >&2; exit 2; }
 
 echo "== Prueba de aislamiento real de egress en omega-exec =="
 CORE_IP="$(k -n omega-system get service omega-v2-core -o jsonpath='{.spec.clusterIP}')"

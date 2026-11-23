@@ -1,4 +1,4 @@
-"""ARGUS MVP local: observaciones Control Health. Sin escáneres ni acceso al host."""
+"""ARGUS MVP: consola web y observaciones Control Health manuales."""
 import hmac
 import json
 import os
@@ -11,6 +11,18 @@ BASE = Path(__file__).resolve().parent
 CATALOG = json.loads((BASE / "catalog" / "cases.json").read_text(encoding="utf-8"))
 DB = Path(os.environ.get("ARGUS_DB", str(BASE / "data" / "argus.sqlite")))
 MAX_REQUEST_BYTES = 16384
+# Rutas permitidas: nunca exponer arbitrariamente archivos del contenedor.
+WEB_FILES = {
+    "/": ("web/index.html", "text/html; charset=utf-8"),
+    "/ui/styles.css": ("web/styles.css", "text/css; charset=utf-8"),
+    "/ui/app.js": ("web/app.js", "text/javascript; charset=utf-8"),
+}
+CONTENT_SECURITY_POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+)
+
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -72,7 +84,7 @@ def record_observation(data):
             observed.strip(), status, evidence.strip(), data["source"].strip(), now())
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "ArgusMVP/0.1"
+    server_version = "ArgusMVP/0.2"
     def log_message(self, fmt, *args):
         # Evitar registrar headers, tokens y cuerpos.
         print(now(), self.client_address[0], fmt % args, flush=True)
@@ -87,6 +99,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    def send_static(self, path):
+        route = WEB_FILES.get(path)
+        if route is None:
+            return self.send_json(404, {"error": "ruta no encontrada"})
+        relative_path, mime_type = route
+        try:
+            payload = (BASE / relative_path).read_bytes()
+        except OSError:
+            return self.send_json(503, {"error": "recurso web no disponible"})
+        self.send_response(200)
+        self.send_header("Content-Type", mime_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        self.end_headers()
+        self.wfile.write(payload)
+
     def auth(self, roles=("admin", "viewer")):
         role = check_token(self.headers.get("Authorization", ""), roles)
         if not role:
@@ -95,12 +127,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if path in WEB_FILES:
+            return self.send_static(path)
         if path == "/healthz":
             return self.send_json(200, {"service": "argus", "state": "up",
                                         "note": "no verifica integraciones externas"})
         role = self.auth()
         if not role:
             return
+        if path == "/api/v1/session":
+            return self.send_json(200, {
+                "role": role,
+                "mode": "laboratory",
+                "can_create_observations": role == "admin",
+                "can_read_audit": role == "admin",
+                "tools_execution_enabled": False,
+                "certificate_issuance_enabled": False,
+            })
         if path == "/api/v1/cases":
             return self.send_json(200, CATALOG)
         if path == "/api/v1/controls":

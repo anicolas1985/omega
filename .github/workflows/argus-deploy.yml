@@ -1,0 +1,165 @@
+name: ARGUS | publicar y desplegar en Ganimede
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'argus/**'
+      - 'infra/k8s/argus-system/**'
+      - 'ops/argus/**'
+      - '.github/workflows/argus-deploy.yml'
+  pull_request:
+    paths:
+      - 'argus/**'
+      - 'infra/k8s/argus-system/**'
+      - 'ops/argus/**'
+      - '.github/workflows/argus-deploy.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: argus-ganimede
+  cancel-in-progress: false
+
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validar API, RBAC y manifiestos
+        run: |
+          set -Eeuo pipefail
+          python3 -m unittest discover -s argus/tests -v
+          node --check argus/web/app.js
+          python3 -m venv "$RUNNER_TEMP/argus-validate"
+          "$RUNNER_TEMP/argus-validate/bin/pip" install 'PyYAML==6.0.2'
+          "$RUNNER_TEMP/argus-validate/bin/python" ops/argus/validate_manifests.py
+          bash -n ops/argus/deploy-ganimede.sh
+          if command -v kubectl >/dev/null; then
+            kubectl kustomize infra/k8s/argus-system >/dev/null
+          fi
+      - name: Construir imagen validada
+        run: docker build --file argus/Dockerfile --tag argus-deploy-verify:local argus
+      - name: Smoke HTTP sin Ganimede
+        run: |
+          set -Eeuo pipefail
+          docker run -d --name argus-preflight -p 127.0.0.1:18983:18082 \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=16m \
+            --security-opt no-new-privileges --cap-drop ALL \
+            -e ARGUS_HOST=0.0.0.0 -e ARGUS_PORT=18082 \
+            -e ARGUS_API_TOKEN=local-test-admin-token-1234567890 \
+            -e ARGUS_VIEW_TOKEN=local-test-viewer-token-1234567890 \
+            --tmpfs /data:rw,nosuid,nodev,uid=12002,gid=12002,size=32m \
+            argus-deploy-verify:local
+          trap 'docker logs argus-preflight || true; docker rm -f argus-preflight >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 25); do
+            if curl --noproxy '*' -fsS http://127.0.0.1:18983/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --noproxy '*' -fsS -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
+            http://127.0.0.1:18983/api/v1/cases \
+            | python3 -c 'import json,sys;assert len(json.load(sys.stdin)["cases"])==5'
+          curl --noproxy '*' -fsS http://127.0.0.1:18983/ \
+            | python3 -c 'import sys; html=sys.stdin.read(); assert "Panel de supervisión y control" in html and "/ui/app.js" in html'
+          curl --noproxy '*' -fsS http://127.0.0.1:18983/ui/app.js \
+            | python3 -c 'import sys; js=sys.stdin.read(); assert "api/v1/session" in js and "saveObservation" in js'
+          curl --noproxy '*' -fsS -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
+            http://127.0.0.1:18983/api/v1/session \
+            | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["role"]=="viewer" and not x["can_create_observations"]'
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
+            -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
+            http://127.0.0.1:18983/api/v1/audit)" = 403
+
+  publicar:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+          ref: main
+      - name: Publicar imagen propia ARGUS por digest
+        id: publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          IMAGE_TAG="ghcr.io/anicolas1985/argus:main-$GITHUB_SHA"
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --file argus/Dockerfile --tag "$IMAGE_TAG" argus
+          docker push "$IMAGE_TAG"
+          DIGEST="$(docker buildx imagetools inspect "$IMAGE_TAG" | awk '$1=="Digest:"{print $2;exit}')"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          echo "image=ghcr.io/anicolas1985/argus@$DIGEST" >> "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+      - name: Actualizar solo manifest ARGUS por digest
+        env:
+          IMAGE: ${{ steps.publish.outputs.image }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$IMAGE" =~ ^ghcr\.io/anicolas1985/argus@sha256:[a-f0-9]{64}$ ]] || exit 2
+          git config user.name argus-gitops
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git fetch origin main
+          git checkout -B main origin/main
+          MANIFEST=infra/k8s/argus-system/deployment.yaml
+          PIN="ghcr.io/anicolas1985/argus:digest-${IMAGE##*@sha256:}"
+          sed -i -E "s#ghcr.io/anicolas1985/argus(:digest-|@sha256:)[a-f0-9]{64}#$PIN#g" "$MANIFEST"
+          grep -Fq "image: $PIN" "$MANIFEST"
+          git add "$MANIFEST"
+          if ! git diff --cached --quiet; then
+            git commit -m "build(argus): imagen comprobada por digest [skip ci]"
+            git push origin HEAD:main
+          fi
+
+  desplegar:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: publicar
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Deploy ARGUS solamente en Ganimede
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ needs.publicar.outputs.image }}
+        run: |
+          set -Eeuo pipefail
+          git fetch origin main
+          export ARGUS_GITOPS_SHA="$(git rev-parse origin/main)"
+          [[ "$ARGUS_GITOPS_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 2
+          # Snapshot limpio y exacto de Git: evita diferencias de CWD/sparse/worktree en runner persistente.
+          SNAPSHOT="$RUNNER_TEMP/argus-git-snapshot"
+          mkdir -p "$SNAPSHOT"
+          git archive --format=tar origin/main | tar -xf - -C "$SNAPSHOT"
+          test -s "$SNAPSHOT/ops/argus/deploy-ganimede.sh" || {
+            echo "No se recuperó el script ARGUS del commit de main" >&2
+            exit 2
+          }
+          PIN="ghcr.io/anicolas1985/argus:digest-${IMAGE##*@sha256:}"
+          grep -Fq "image: $PIN" "$SNAPSHOT/infra/k8s/argus-system/deployment.yaml"
+          cd "$SNAPSHOT"
+          export DOCKER_CONFIG="$RUNNER_TEMP/argus-docker-auth"
+          mkdir -p "$DOCKER_CONFIG"
+          chmod 700 "$DOCKER_CONFIG"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          bash "$SNAPSHOT/ops/argus/deploy-ganimede.sh" "$IMAGE"
+          echo "ARGUS desplegado en Ganimede. Argo CD Synced/Healthy, API en loopback." >> "$GITHUB_STEP_SUMMARY"

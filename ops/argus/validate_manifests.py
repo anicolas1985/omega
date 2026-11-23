@@ -34,8 +34,8 @@ core = containers[0]
 assert core["securityContext"]["readOnlyRootFilesystem"] is True
 assert core["securityContext"]["allowPrivilegeEscalation"] is False
 assert core["securityContext"]["capabilities"]["drop"] == ["ALL"]
-assert core["image"].startswith("ghcr.io/anicolas1985/argus@sha256:")
-assert re.fullmatch(r"[0-9a-f]{64}", core["image"].split("sha256:")[1])
+assert core["image"].startswith("ghcr.io/anicolas1985/argus:digest-")
+assert re.fullmatch(r"[0-9a-f]{64}", core["image"].split("digest-")[1])
 assert core["resources"]["requests"]["memory"]
 assert core["resources"]["limits"]["memory"]
 keys = {e["name"]: e for e in core["env"]}
@@ -46,7 +46,7 @@ argo = [d for d in yaml.safe_load_all((ROOT / "ops/argus/argocd-app.yaml").read_
 proj = next(d for d in argo if d["kind"] == "AppProject")
 app = next(d for d in argo if d["kind"] == "Application")
 assert app["spec"]["project"] == proj["metadata"]["name"] == "argus-blue"
-assert app["spec"]["source"]["targetRevision"] == "feature/argus"
+assert app["spec"]["source"]["targetRevision"] == "main"
 assert app["spec"]["source"]["path"] == "infra/k8s/argus-system"
 assert app["spec"]["destination"]["namespace"] == "argus-system"
 assert "automated" not in app["spec"].get("syncPolicy", {})
