@@ -180,9 +180,12 @@ class Handler(BaseHTTPRequestHandler):
                         "application/json; charset=utf-8")
 
     def auth(self, roles=("admin", "viewer")):
-        role = check_token(self.headers.get("Authorization", ""), roles)
+        role = check_token(self.headers.get("Authorization", ""))
         if not role:
             self.send_json(401, {"error": "no autorizado"})
+        elif role not in roles:
+            self.send_json(403, {"error": "acceso denegado"})
+            return None
         return role
 
     def json_body(self):
