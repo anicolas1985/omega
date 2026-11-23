@@ -36,6 +36,7 @@ jobs:
           persist-credentials: false
       - name: Probar contratos Python
         run: |
+          python3 -m omega_v2.engines
           python3 -m compileall -q omega_v2
           python3 -m unittest discover -s tests -p 'test_*.py' -v
           node --check omega_v2/client.js
@@ -60,7 +61,6 @@ jobs:
         run: |
           set -Eeuo pipefail
           IMAGE="$(python3 -c 'import json;print((json.load(open("omega_v2/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
-          if [[ -z "$IMAGE" ]]; then echo "Lock sin imagen Trivy: no hay motor SCA que probar"; exit 0; fi
           [[ "$IMAGE" =~ ^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           docker pull --quiet "$IMAGE"
