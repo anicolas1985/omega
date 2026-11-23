@@ -161,7 +161,7 @@ class CatalogAndReportsTest(unittest.TestCase):
         self.assertEqual(result["findings_count"], 1)
         self.assertEqual(result["components_count"], 1)
         self.assertEqual(result["findings"][0]["severity"], "alta")
-        self.assertEqual(result["findings"][0]["priority"], "pendiente_contexto")
+        self.assertEqual(result["findings"][0]["priority"], "P2")
         self.assertEqual(result["not_evaluated"],
                          [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
         html = reporting.as_html(reporting.report(eid, "tecnico")).decode()

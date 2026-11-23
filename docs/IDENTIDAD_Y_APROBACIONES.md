@@ -52,3 +52,20 @@ La aprobación editorial es independiente del envío de hallazgos a DefectDojo.
 - Identidad local, sin OIDC/SSO ni MFA. El modelo de permisos por rol está pensado para pasar a OIDC sin cambios en la API.
 - Sin TLS: el acceso sigue siendo por port-forward en loopback. Con HTTPS hay que definir `OMEGA_COOKIE_SECURE=1`.
 - El PDF es de texto (Helvetica) y no lleva firma digital. La integridad se acredita con la huella SHA-256 registrada.
+
+## Priorización por explotabilidad
+
+Cada hallazgo tiene dos datos separados: su **severidad técnica**, que informa el motor, y su **prioridad de tratamiento**.
+
+| Prioridad | Criterio |
+| --- | --- |
+| P0 | CVE en el catálogo KEV de CISA: se explota activamente, sea cual sea su severidad |
+| P1 | Secreto expuesto, o EPSS de 10 % o más |
+| P2 | Severidad crítica o alta |
+| P3 | Severidad media |
+| P4 | Baja, informativa o indeterminada |
+
+El **nivel de riesgo** de una evaluación es Crítico si hay un P0; Alto si hay un P1 o severidad crítica; Medio si hay severidad alta o media; Bajo en el resto de los casos. Un nivel Bajo no implica ausencia de riesgo.
+
+- **Consulta en línea:** KEV y EPSS los consulta solo el Core, cada 24 horas, con salida limitada por Cilium a `www.cisa.gov` y `api.first.org`. Se desactiva desde Administración. Si no hay red, se usa el último dato guardado y el informe dice de qué fecha es.
+- **Hallazgos nuevos:** cada hallazgo se marca como nuevo si no estaba en la evaluación terminada anterior del mismo repositorio.
