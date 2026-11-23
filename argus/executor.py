@@ -50,7 +50,9 @@ class Kube:
 def job_spec(execution_id, tool, scope, image):
     spec = TOOLS[tool]
     labels = {"app.kubernetes.io/part-of": "argus", "argus-role": "collector",
-              "argus-execution": execution_id}
+              "argus-execution": execution_id,
+              # Excepción declarada: el colector necesita su token de solo lectura para consultar la API.
+              "argus.io/requires-api-token": "true"}
     return {
         "apiVersion": "batch/v1", "kind": "Job",
         "metadata": {"name": "argus-" + execution_id, "namespace": NS, "labels": labels},
