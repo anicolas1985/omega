@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/argus:digest-ec2e9b737c569763b8ddcbcee74651c24e1976069ffdc205a6f3b40b9ad2e200
+          image: ghcr.io/anicolas1985/argus:digest-e444d54df8cd6aa4f0daa1e61ab22012e77f1b267926504a4772760662ad417e
           imagePullPolicy: Never
           ports:
             - name: http
@@ -124,14 +124,14 @@ spec:
           type: RuntimeDefault
       containers:
         - name: executor
-          image: ghcr.io/anicolas1985/argus:digest-ec2e9b737c569763b8ddcbcee74651c24e1976069ffdc205a6f3b40b9ad2e200
+          image: ghcr.io/anicolas1985/argus:digest-e444d54df8cd6aa4f0daa1e61ab22012e77f1b267926504a4772760662ad417e
           imagePullPolicy: Never
           command: ["python3", "/app/executor.py"]
           env:
             - name: ARGUS_DB
               value: /data/argus.sqlite
             - name: ARGUS_IMAGE
-              value: ghcr.io/anicolas1985/argus:digest-ec2e9b737c569763b8ddcbcee74651c24e1976069ffdc205a6f3b40b9ad2e200
+              value: ghcr.io/anicolas1985/argus:digest-e444d54df8cd6aa4f0daa1e61ab22012e77f1b267926504a4772760662ad417e
           resources:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {cpu: 300m, memory: 256Mi}
