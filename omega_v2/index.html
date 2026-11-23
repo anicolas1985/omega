@@ -7,7 +7,7 @@
 <header class="topbar">
   <div class="identity"><span class="sigil">Ω</span><span><strong>OMEGA <em>v2</em></strong><small>SECURITY WORKSPACE</small></span></div>
   <div class="workspace-toggle"><button type="button" data-top="seguridad" class="top-active">Seguridad</button><button type="button" data-top="administracion">Administración</button></div>
-  <div class="environment"><span class="signal"></span> GANIMEDE <span class="mode">POC · LOCAL</span></div>
+  <div class="environment"><span class="signal"></span> GANIMEDE <span class="mode">POC · LOCAL</span> <span class="mode" id="release-label">Verificando release…</span></div>
 </header>
 <div class="shell">
   <aside class="side">
@@ -46,6 +46,8 @@
         <label>Fuente del código<select id="source"><option value="demo">Repositorio sintético de demostración</option><option value="zip">Subir archivo ZIP</option></select></label>
         <label>Prioridad de ejecución<select id="priority"><option value="normal">Normal</option><option value="critica">Crítica</option><option value="alta">Alta</option><option value="baja">Baja</option></select></label></div>
         <label id="zip-wrap" class="hidden">Archivo ZIP (máximo 20 MiB)<input id="zip" type="file" accept=".zip,application/zip"></label>
+        <label class="short-label">Repositorio de catálogo (opcional)<select id="evaluation-repository"><option value="">Sin asociar</option></select></label>
+        <p class="helper">La asociación al catálogo es explícita. No se deduce institución ni propiedad del código.</p>
         <div class="form-row"><button type="submit" class="action">Iniciar evaluación</button><span id="new-status" role="status" aria-live="polite"></span></div></form>
       <p class="helper">Los Jobs ejecutan cdxgen y Semgrep, sin conectividad saliente. El resto de las capacidades no se ejecuta en esta PoC.</p></article>
       <article class="card"><div class="card-head"><h2>Historial v2</h2><span class="chip" id="evaluation-count">—</span></div><div class="table-scroll"><table><thead><tr><th>Evaluación</th><th>Prioridad</th><th>Estado</th><th>Creación</th><th>Acciones</th></tr></thead><tbody id="evaluations"><tr><td colspan="5">Consultando...</td></tr></tbody></table></div></article>
@@ -62,14 +64,22 @@
 
     <section class="view hidden" id="productos" data-view="productos">
       <div class="page-head"><div><p class="eyebrow">SEGURIDAD / CONTEXTO</p><h1>Productos y componentes</h1><p>Jerarquía objetivo: institución → producto digital → componente → repositorio → hallazgo.</p></div></div>
-      <article class="card empty-state"><span class="empty-icon">▦</span><h2>Catálogo funcional pendiente</h2><p>El Core actual identifica evaluaciones por ID y fuente ZIP o demo. No existe todavía una relación institucional de productos y componentes. No la inventamos a partir de nombres de archivos.</p><span class="chip">Backlog · issue #9</span></article>
+      <article class="card"><div class="card-head"><h2>Catálogo manual</h2><span class="chip">DATOS DECLARADOS, NO INFERIDOS</span></div>
+      <form id="catalog-form"><div class="input-grid">
+        <label>Tipo de entidad<select id="catalog-kind"><option value="institution">Institución</option><option value="product">Producto digital</option><option value="component">Componente</option><option value="repository">Repositorio</option></select></label>
+        <label>Entidad superior<select id="catalog-parent"><option value="">Sin padre</option></select></label>
+      </div><label>Nombre<input type="text" id="catalog-name" minlength="2" maxlength="120" required placeholder="Nombre declarado por el responsable"></label>
+      <div class="form-row"><button type="submit" class="action">Agregar al catálogo</button><span id="catalog-status" role="status"></span></div>
+      </form><p class="helper">La jerarquía es estricta. El repositorio se vincula a una evaluación al iniciarla, sin conceder acceso automático a Git.</p></article>
+      <article class="card"><div class="card-head"><h2>Instituciones, productos, componentes y repositorios</h2><span class="chip" id="catalog-count">—</span></div>
+      <div id="catalog-tree" class="catalog-tree">Cargando catálogo…</div></article>
     </section>
 
     <section class="view hidden" id="informes" data-view="informes">
       <div class="page-head"><div><p class="eyebrow">SEGURIDAD / RESULTADOS</p><h1>Informes y evidencia</h1><p>Artefactos originales verificables, separados de los informes ejecutivos futuros.</p></div></div>
       <article class="card"><h2>Seleccionar evaluación</h2><label class="short-label">Evaluación<select id="reports-evaluation"><option value="">Seleccionar...</option></select></label>
         <div id="reports-body" class="evidence-area">Seleccioná una evaluación para ver los artefactos disponibles.</div></article>
-      <div class="callout">Los informes Ejecutivo, Técnico y Plan de Remediación con aprobación SAE y PDF son funciones pendientes. Descargar evidencia JSON no equivale a publicar un informe.</div>
+      <div class="callout">Se generan informes de trabajo Ejecutivo, Técnico y Remediación en HTML y JSON, trazados a una evaluación. No son informes aprobados: firma SAE, publicación inmutable y PDF oficial siguen pendientes.</div>
     </section>
 
     <section class="view hidden" id="arquitectura" data-view="arquitectura">
@@ -107,7 +117,7 @@
         <p>Prioridad seleccionada por quien inicia la evaluación. Capacidad efectiva sujeta a los recursos solicitados por Jobs y a los límites del Worker.</p>
         <p class="callout">La PoC no tiene autenticación de usuarios. No publicar en la LAN o Internet hasta implementar identidad, TLS y autorización.</p></article></div>
     </section>
-    <footer>OMEGA v2 · Fuente: Core local / GitOps · Evidencia técnica ≠ aceptación del riesgo</footer>
+    <footer>OMEGA v2 · Build <span id="release-footer">verificando</span> · Fuente: Core local / GitOps · Evidencia técnica ≠ aceptación del riesgo</footer>
   </main>
 </div>
 <script src="/v2/client.js" defer></script></body></html>
