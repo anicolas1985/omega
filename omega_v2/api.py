@@ -14,6 +14,7 @@ HERE = Path(__file__).parent
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
 PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
+PATH_INSIGHTS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/insights$")
 PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/(cdxgen|semgrep)$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/(cdxgen|semgrep)$")
@@ -92,6 +93,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, (HERE / name).read_bytes(), mime)
             if path == "/api/evaluations":
                 return self.json(200, {"evaluations": data.list_evaluations()})
+            if path == "/api/dashboard":
+                return self.json(200, data.dashboard())
+            if m := PATH_INSIGHTS.fullmatch(path):
+                result = data.insights(m[1])
+                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
             if m := PATH_EVAL.fullmatch(path):
                 result = data.get(m[1])
                 return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
