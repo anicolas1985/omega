@@ -6,4 +6,5 @@ resources:
   - resource-quota.yaml
   - state-pvc.yaml
   - deployment.yaml
+  - ejecucion.yaml
   - service.yaml
