@@ -1,0 +1,83 @@
+"""Regresiones unitarias del Worker para #66; no sustituyen pruebas en Ganimede."""
+import unittest
+from unittest.mock import patch
+
+from omega_v2 import worker
+
+
+EVALUATION = {"id": "ev-" + "a" * 20}
+
+
+class FakeKube:
+    def __init__(self, result="succeeded", fail_create=False, fail_delete=False):
+        self.result = result
+        self.fail_create = fail_create
+        self.fail_delete = fail_delete
+        self.created = []
+        self.deleted = []
+        self.waited = []
+
+    def create(self, collection, spec):
+        if self.fail_create and collection == worker.API:
+            raise RuntimeError("API unavailable")
+        self.created.append((collection, spec))
+
+    def wait_job(self, name, **kwargs):
+        return self.result
+
+    def exit_code(self, name):
+        return 1 if self.result == "failed" else 0
+
+    def job_diagnostic(self, name):
+        return "synthetic failure"
+
+    def delete(self, collection, name):
+        self.deleted.append((collection, name))
+        if self.fail_delete and collection == worker.API:
+            raise RuntimeError("synthetic deletion failure")
+
+    def wait_deleted(self, name, timeout):
+        self.waited.append(name)
+
+
+class WorkerFailureTests(unittest.TestCase):
+    def run_case(self, kube):
+        with patch.object(worker.data, "state", return_value="running"), \
+             patch.object(worker.data, "start_task") as start, \
+             patch.object(worker.data, "heartbeat"), \
+             patch.object(worker.data, "set_exit_code") as exit_code, \
+             patch.object(worker.data, "finish_task") as finish, \
+             patch.object(worker, "job_spec", return_value={"metadata": {"name": "synthetic"}}), \
+             patch.object(worker, "volume_spec", return_value={"metadata": {"name": "synthetic"}}), \
+             patch.dict(worker.MOTOR_IMAGES, {"semgrep": "synthetic-image"}):
+            result = worker.process_engine(kube, EVALUATION, "semgrep")
+            return result, start.call_args_list, exit_code.call_args_list, finish.call_args_list
+
+    def test_timeout_stops_pipeline_and_cleans_workspace(self):
+        kube = FakeKube(result="timeout")
+        result, started, codes, finished = self.run_case(kube)
+        self.assertEqual(result, "timeout")
+        self.assertEqual(len([c for c in kube.created if c[0] == worker.API]), 1)
+        self.assertEqual(len([c for c in kube.deleted if c[0] == worker.API]), 1)
+        self.assertTrue(any(c.args[3] == "timeout" for c in finished))
+        self.assertEqual(codes[0].args[3], None)
+        self.assertEqual(finished[-1].args[3], "succeeded")
+
+    def test_api_failure_records_terminal_stage_and_cleans_pvc(self):
+        kube = FakeKube(fail_create=True)
+        result, started, codes, finished = self.run_case(kube)
+        self.assertEqual(result, "failed")
+        self.assertFalse(any(c[0] == worker.API for c in kube.deleted))
+        self.assertTrue(any(c[0] == worker.PVC for c in kube.deleted))
+        self.assertTrue(any(c.args[3] == "failed" for c in finished))
+
+    def test_unconfirmed_job_deletion_preserves_workspace(self):
+        kube = FakeKube(result="failed", fail_delete=True)
+        result, started, codes, finished = self.run_case(kube)
+        self.assertEqual(result, "cleanup_failed")
+        self.assertFalse(any(c[0] == worker.PVC for c in kube.deleted))
+        self.assertEqual(finished[-1].args[3], "cleanup_failed")
+
+
+if __name__ == "__main__":
+    unittest.main()
