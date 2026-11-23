@@ -1,0 +1,15 @@
+# Core y Worker, con margen para un rollout del Core. Desviación detectada por ARGUS (ns-resourcequota).
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: omega-system-budget
+  namespace: omega-system
+spec:
+  hard:
+    pods: "6"
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "4"
+    limits.memory: 3Gi
+    persistentvolumeclaims: "2"
+    requests.storage: 10Gi
