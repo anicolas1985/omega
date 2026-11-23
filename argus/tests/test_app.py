@@ -28,7 +28,7 @@ class TestArgus(unittest.TestCase):
 
     def test_catalog(self):
         self.assertEqual(len(app.CATALOG["cases"]), 5)
-        self.assertEqual(app.CATALOG["cases"][0]["status"], "prototype")
+        self.assertEqual(app.CATALOG["cases"][0]["status"], "active")
         self.assertTrue(all(c["status"] == "disabled" for c in app.CATALOG["cases"][1:]))
 
     def test_separated_roles(self):
