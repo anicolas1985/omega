@@ -8,6 +8,7 @@
 - `omega-bases`: namespace reservado para actualización de fuentes de inteligencia, hoy sin runtime.
 - Prioridad seleccionada por el usuario: crítica, alta, normal, baja. Kubernetes planifica según `requests`; la PoC limita el número de evaluaciones activas por seguridad. No existe todavía un planificador completamente dinámico.
 - Retención configurable desde UX: **decisión de producto pendiente de implementación**.
+- Arquitectura visual manual por repositorio (nodos/relaciones, SHA-256, revisiones append-only): implementada como declaración no aprobada, sin reconciliación automática ni validación SAE.
 - Código fuente por ZIP o fixture sintético. Fetcher GitHub/GitLab/Git interno y fuentes autorizadas: **backlog**.
 - Solo cdxgen y Semgrep están integrados al nuevo recorrido E2E; Trivy SCA y el resto del catálogo permanecen pendientes.
 
