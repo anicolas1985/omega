@@ -135,7 +135,15 @@ function renderDashboard(r) {
   el("metric-complete-label").textContent="FINALIZADAS CON "+r.engine_count+" ARTEFACTOS";
   el("metric-complete-detail").textContent=(r.engines||[]).join(" + ");
   document.querySelector(".sidebar-pill").textContent=r.engine_count+" motores: "+(r.engines||[]).join(", ");
-  el("sca-status").textContent=(r.engines||[]).includes("trivy")?"Integrado · offline":"Pendiente de snapshot";
+  const caps=r.capabilities||[];
+  const box=el("capability-coverage"); box.replaceChildren();
+  for(const cap of caps){
+    const row=node("div"); row.append(node("b",cap.name));
+    row.append(node("span",cap.engines.length?cap.engines.join(" + "):"Ningún motor habilitado aporta esta capacidad"));
+    row.append(node("strong",cap.engines.length?"Integrado · offline":"Sin cobertura",cap.engines.length?"green-text":"muted-text"));
+    box.append(row);
+  }
+  el("metric-engines-detail").textContent=caps.filter(c=>!c.engines.length).length+" capacidades sin cobertura";
   el("database-status").textContent=(r.engines||[]).includes("trivy")
     ?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git."
     :"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
@@ -313,14 +321,15 @@ async function evidence(eid,mode) {
     }
     const sum=el("finding-summary");
     target.replaceChildren();
-    sum.textContent="Hallazgos únicos normalizados: "+normalized.findings_count+
+    const uncovered=Object.entries(normalized.coverage||{}).filter(([,v])=>v.estado!=="cubierta").map(([k,v])=>k+" ("+v.estado.replace("_"," ")+")");
+    sum.textContent="Cobertura no completa en: "+(uncovered.join(", ")||"ninguna")+". Hallazgos únicos normalizados: "+normalized.findings_count+
       " · Estado: "+normalized.status+
       " · Prioridad de negocio: pendiente de contexto SAE. Motores sin evidencia: "+
       (normalized.not_evaluated.join(", ")||"ninguno")+".";
     if(!normalized.findings.length){emptyRow(target,4,"Sin hallazgos únicos en los artefactos disponibles. No prueba ausencia de riesgo.");return;}
     for(const finding of normalized.findings.slice(0,300)){
       const tr=node("tr");
-      addField(tr,"td",finding.rule+" · "+finding.id.slice(0,8));
+      addField(tr,"td","["+(finding.capability||finding.engine)+"] "+finding.rule+" · "+finding.id.slice(0,8));
       addField(tr,"td",finding.severity+" (prioridad pendiente)");
       addField(tr,"td",finding.path+(finding.line?":"+finding.line:""));
       addField(tr,"td",finding.message);
