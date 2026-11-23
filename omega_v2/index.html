@@ -180,6 +180,15 @@
         <p id="intel-status" role="status">Consultando…</p>
         <div class="form-row"><button id="intel-refresh" class="action" type="button">Actualizar ahora</button>
           <button id="intel-toggle" class="ghost bordered" type="button">—</button></div></article>
+      <article class="card"><div class="card-head"><h2>DefectDojo</h2><span class="chip" id="dojo-chip">—</span></div>
+        <p>Envía <b>todos</b> los hallazgos normalizados, incluidos los informativos, con prioridad, capacidad, procedencia y mapeo Producto / Componente / Repositorio. Es independiente de la aprobación editorial.</p>
+        <form id="dojo-form" class="input-grid">
+          <label>URL (https)<input id="dojo-url" type="text" placeholder="https://defectdojo.ejemplo:8443"></label>
+          <label>Tipo de producto<input id="dojo-type" type="text" maxlength="100" value="OMEGA"></label>
+          <label>Modo<select id="dojo-mode"><option value="desactivado">Desactivado</option><option value="supervisado">Supervisado (envío manual por revisor)</option><option value="automatico">Automático al finalizar</option></select></label>
+          <div class="form-row"><button class="action" type="submit">Guardar</button><span id="dojo-status" role="status"></span></div>
+        </form>
+        <p class="helper">El token se carga en Ganimede como Secret <code>omega-defectdojo</code> (clave <code>token</code>); nunca pasa por esta pantalla.</p></article>
       <article class="card admin-only"><div class="card-head"><h2>Usuarios y roles</h2><span class="chip">LECTOR · ANALISTA · REVISOR · ADMIN</span></div>
         <div class="table-scroll"><table><thead><tr><th>USUARIO</th><th>NOMBRE</th><th>ROL</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="users-body"></tbody></table></div>
         <form id="user-form" class="input-grid user-form">

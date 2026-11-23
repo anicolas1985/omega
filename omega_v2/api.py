@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import approvals, architecture, auth, catalog, data, engines, inteligencia, reporting
+from . import approvals, architecture, auth, catalog, data, defectdojo, engines, inteligencia, reporting
 
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
@@ -28,6 +28,7 @@ PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo
 PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
 PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
 PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
+PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
 PATH_USER = re.compile(r"^/api/users/([a-z][a-z0-9._-]{2,31})$")
 
 
@@ -161,6 +162,14 @@ class Handler(BaseHTTPRequestHandler):
                 if self.require("usuarios"):
                     return self.json(200, {"users": auth.users(), "roles": list(auth.ROLES)})
                 return
+            if path == "/api/settings/defectdojo":
+                if self.require("leer"):
+                    return self.json(200, defectdojo.config())
+                return
+            if m := PATH_DOJO.fullmatch(path):
+                if self.require("leer"):
+                    return self.json(200, {"sends": defectdojo.history(m[1])})
+                return
             if path == "/api/settings/inteligencia":
                 if self.require("leer"):
                     return self.json(200, inteligencia.status())
@@ -271,6 +280,22 @@ class Handler(BaseHTTPRequestHandler):
                 except auth.AuthError as exc:
                     return self.fail(400, str(exc))
                 return self.json(200, updated)
+            if path == "/api/settings/defectdojo":
+                user = self.require("ajustes")
+                if not user:
+                    return
+                try:
+                    return self.json(200, defectdojo.save_config(user["username"], self.json_body(4096)))
+                except ValueError as exc:
+                    return self.fail(400, str(exc))
+            if m := PATH_DOJO.fullmatch(path):
+                user = self.require("aprobar")
+                if not user:
+                    return
+                try:
+                    return self.json(200, defectdojo.send(m[1], user["username"]))
+                except ValueError as exc:
+                    return self.fail(409, str(exc))
             if path in ("/api/settings/inteligencia", "/api/settings/inteligencia/refresh"):
                 user = self.require("ajustes")
                 if not user:
@@ -379,10 +404,12 @@ def main() -> None:
     auth.initialize()
     approvals.initialize()
     inteligencia.initialize()
+    defectdojo.initialize()
     import threading
     stop = threading.Event()
     if os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1":
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
+    threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("OMEGA_PORT", "8080"))), Handler)
     print("OMEGA v2 Core: acceso local; identidad local con roles, sin TLS ni SSO", flush=True)
     try:
