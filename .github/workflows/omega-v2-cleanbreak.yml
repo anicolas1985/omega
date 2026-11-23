@@ -11,6 +11,7 @@ on:
       - 'tests/politica_admision.py'
       - 'tests/test_identidad_informes.py'
       - 'tests/ui_e2e.py'
+      - 'tests/test_respaldo.py'
       - 'motores/trivy/**'
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
@@ -44,14 +45,14 @@ jobs:
       - name: Probar contratos Python
         run: |
           python3 -m compileall -q omega_v2
-          python3 -m unittest tests.test_omega_v2 tests.test_identidad_informes -v
+          python3 -m unittest tests.test_omega_v2 tests.test_identidad_informes tests.test_respaldo -v
           node --check omega_v2/client.js
           if command -v kubectl >/dev/null; then
             for ns in omega-system omega-exec omega-bases; do
               kubectl kustomize "infra/k8s/$ns" >/dev/null
             done
           fi
-          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/test-admission.sh ops/v2/probar-restauracion.sh ops/v2/auditar-y-limpiar-legacy.sh; do bash -n "$f"; done
+          for f in ops/v2/respaldar-estado.sh ops/v2/prueba-carga.sh ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/test-admission.sh ops/v2/probar-restauracion.sh ops/v2/auditar-y-limpiar-legacy.sh; do bash -n "$f"; done
       - name: Política de admisión contra los Jobs reales del Worker
         run: |
           set -Eeuo pipefail
