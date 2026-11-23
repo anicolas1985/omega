@@ -62,6 +62,12 @@ jobs:
           curl --noproxy '*' -fsS -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
             http://127.0.0.1:18983/api/v1/cases \
             | python3 -c 'import json,sys;assert len(json.load(sys.stdin)["cases"])==5'
+          curl --noproxy '*' -fsS http://127.0.0.1:18983/ | grep -q 'Consola ARGUS'
+          curl --noproxy '*' -fsS http://127.0.0.1:18983/assets/app.js | grep -q 'renderOverview'
+          curl --noproxy '*' -fsS http://127.0.0.1:18983/assets/app.css | grep -q '.sidebar'
+          curl --noproxy '*' -fsS -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
+            http://127.0.0.1:18983/api/v1/session \
+            | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="viewer"'
           test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
             -H 'Authorization: Bearer local-test-viewer-token-1234567890' \
             http://127.0.0.1:18983/api/v1/audit)" = 403
