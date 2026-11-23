@@ -5,6 +5,8 @@ admisión se derivan de acá. Ningún motor descarga bases, reglas ni ejecutable
 """
 from __future__ import annotations
 
+from datetime import datetime
+from graphlib import TopologicalSorter
 import json
 import re
 from pathlib import Path
@@ -55,7 +57,7 @@ def manifest() -> dict:
         loaded = json.loads(LOCK.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError, OSError):
         return {}
-    if loaded.get("schema") != 1:
+    if not isinstance(loaded, dict) or loaded.get("schema") != 1:
         return {}
     return loaded
 
@@ -79,3 +81,30 @@ def coverage_plan() -> dict[str, list[str]]:
     """Capacidad → motores habilitados que la aportan (lista vacía = sin cobertura)."""
     enabled = enabled_names()
     return {cap: [m for m in enabled if cap in CONTRACTS[m]["capabilities"]] for cap in CAPABILITIES}
+
+
+def release_manifest() -> dict:
+    """Valida y exporta las imágenes y recetas de esta versión antes de desplegar."""
+    images = enabled_images()
+    missing = CONTRACTS.keys() - images.keys()
+    if missing:
+        raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))
+    for name, contract in CONTRACTS.items():
+        if not re.fullmatch(r"ghcr\.io/anicolas1985/omega-v2-[a-z0-9-]+@sha256:[0-9a-f]{64}", images[name]):
+            raise ValueError("Imagen sin digest permitido: " + name)
+        if set(contract["depends"]) - images.keys():
+            raise ValueError("Dependencias sin imagen: " + name)
+    tuple(TopologicalSorter({k: v["depends"] for k, v in CONTRACTS.items()}).static_order())
+    intelligence = manifest()["trivy"]
+    if datetime.fromisoformat(intelligence["created"]).utcoffset() is None:
+        raise ValueError("El snapshot requiere fecha y zona horaria")
+    if not re.fullmatch(r"docker\.io/aquasec/trivy@sha256:[0-9a-f]{64}", intelligence["source"]):
+        raise ValueError("Origen de Trivy sin digest válido")
+    if not str(intelligence.get("update_run", "")).isdigit():
+        raise ValueError("Falta la corrida de publicación de las bases")
+    return {"schema": 1, "intelligence": intelligence,
+            "engines": {name: {**contract, "image": images[name]} for name, contract in CONTRACTS.items()}}
+
+
+if __name__ == "__main__":
+    print(json.dumps(release_manifest(), indent=2, ensure_ascii=False))

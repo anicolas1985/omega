@@ -104,11 +104,11 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
     with ThreadPoolExecutor(max_workers=3) as pool:
         while pending or running:
             for motor in list(pending):
-                deps = [d for d in CONTRACTS[motor]["depends"] if d in MOTOR_IMAGES]
-                if any(d not in results for d in deps):
+                deps = CONTRACTS[motor]["depends"]
+                if any(d in MOTOR_IMAGES and d not in results for d in deps):
                     continue
                 pending.remove(motor)
-                if all(results[d] == "succeeded" for d in deps) and data.state(eid) == "running" \
+                if all(results.get(d) == "succeeded" for d in deps) and data.state(eid) == "running" \
                         and not STOP.is_set():
                     running[motor] = pool.submit(runner, kube, evaluation, motor)
                 else:
@@ -120,6 +120,8 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
             if not running:
                 if pending:  # dependencias imposibles de satisfacer: no esperar indefinidamente
                     for motor in pending:
+                        data.start_task(eid, motor, "scan")
+                        data.finish_task(eid, motor, "scan", "blocked", "Dependencias del DAG sin resolver")
                         results[motor] = "blocked"
                     pending.clear()
                 break
