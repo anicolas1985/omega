@@ -1,6 +1,7 @@
 """Core HTTP de la PoC. Acceso solo por port-forward local; NO publicar en Internet."""
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -9,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import approvals, architecture, auth, catalog, data, defectdojo, engines, inteligencia, reporting
+from . import approvals, architecture, auth, catalog, data, defectdojo, engines, inteligencia, oidc, reporting
 
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
@@ -75,6 +76,13 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción")
             return None
         return user
+
+    def sso_page(self, message: str) -> None:
+        import html as _html
+        body = ("<!doctype html><html lang='es-AR'><head><meta charset='utf-8'><title>OMEGA · ingreso</title>"
+                "<link rel='stylesheet' href='/v2/report.css'></head><body><h1>No se pudo ingresar</h1><p class='status'>"
+                + _html.escape(message) + "</p><p><a href='/v2'>Volver a OMEGA</a></p></body></html>")
+        self.reply(403, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def json_body(self, limit: int) -> dict:
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
@@ -158,6 +166,45 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/session":
                 user = self.current_user()
                 return self.json(200, user) if user else self.fail(401, "Sesión requerida")
+            if path == "/api/oidc/status":
+                return self.json(200, oidc.public_status())
+            if path == "/api/oidc/login":
+                try:
+                    target = oidc.authorize_url()
+                except oidc.OidcError as exc:
+                    return self.sso_page(str(exc))
+                self.send_response(302)
+                state = parse_qs(urlsplit(target).query)["state"][0]
+                secure = "; Secure" if urlsplit(oidc.config()["redirect_base"]).scheme == "https" else ""
+                self.send_header("Set-Cookie", f"omega_oidc_state={state}; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=600{secure}")
+                self.send_header("Location", target)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            if path == "/api/oidc/callback":
+                state = (query.get("state") or [""])[0]
+                cookies = [part.strip().partition("=")[2] for part in self.headers.get("Cookie", "").split(";")
+                           if part.strip().partition("=")[0] == "omega_oidc_state"]
+                if len(cookies) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{32}", state) or not hmac.compare_digest(cookies[0].encode(), state.encode()):
+                    return self.sso_page("La solicitud de ingreso no corresponde a esta sesión")
+                if "error" in query:
+                    return self.sso_page("Entra ID rechazó el ingreso: " + (query.get("error") or [""])[0][:80])
+                try:
+                    token, _user = oidc.complete((query.get("state") or [""])[0], (query.get("code") or [""])[0])
+                except (oidc.OidcError, OSError, ValueError) as exc:
+                    message = str(exc) if isinstance(exc, oidc.OidcError) else "No se pudo completar el ingreso con Entra ID"
+                    return self.sso_page(message)
+                self.send_response(302)
+                self.send_header("Location", "/v2")
+                self.send_header("Set-Cookie", "omega_oidc_state=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0")
+                self.send_header("Set-Cookie", auth.cookie_header(token, os.getenv("OMEGA_COOKIE_SECURE") == "1"))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            if path == "/api/settings/sso":
+                if self.require("ajustes"):
+                    return self.json(200, oidc.config())
+                return
             # Todo lo demás requiere sesión.
             if path == "/api/users":
                 if self.require("usuarios"):
@@ -284,6 +331,14 @@ class Handler(BaseHTTPRequestHandler):
                 except auth.AuthError as exc:
                     return self.fail(400, str(exc))
                 return self.json(200, updated)
+            if path == "/api/settings/sso":
+                user = self.require("ajustes")
+                if not user:
+                    return
+                try:
+                    return self.json(200, oidc.save_config(user["username"], self.json_body(4096)))
+                except ValueError as exc:
+                    return self.fail(400, str(exc))
             if path == "/api/settings/defectdojo":
                 user = self.require("ajustes")
                 if not user:
@@ -419,6 +474,7 @@ def main() -> None:
     approvals.initialize()
     inteligencia.initialize()
     defectdojo.initialize()
+    oidc.initialize()
     import threading
     stop = threading.Event()
     if os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1":

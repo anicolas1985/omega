@@ -359,6 +359,7 @@ el("reports-evaluation").addEventListener("change",e=>evidence(e.target.value,"r
 function showLogin(message) {
   currentUser = null;
   el("login-screen").classList.remove("hidden");
+  fetch("/api/oidc/status",{cache:"no-store"}).then(r=>r.json()).then(s=>el("sso-login").classList.toggle("hidden",!s.enabled)).catch(()=>{});
   el("login-status").textContent = message || "";
   el("login-user").focus();
 }
@@ -526,7 +527,24 @@ el("dojo-form").addEventListener("submit",async ev=>{
     el("dojo-status").textContent="Guardado."; } catch(e) { el("dojo-status").textContent=e.message; }
   await renderDojo();
 });
+async function renderSso() {
+  if(!can("ajustes")) return;
+  try {
+    const c=await api("/api/settings/sso");
+    el("sso-tenant").value=c.tenant||""; el("sso-client").value=c.client_id||""; el("sso-base").value=c.redirect_base||"";
+    el("sso-enabled").value=c.enabled?"1":"0"; el("sso-redirect").textContent=c.redirect_uri;
+    el("sso-chip").textContent=c.listo?"ACTIVO":(c.secret_configurado?"CONFIGURACIÓN INCOMPLETA":"FALTA SECRETO DEL CLIENTE");
+  } catch(e) { el("sso-chip").textContent="ERROR"; }
+}
+el("sso-form").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  try { await post("/api/settings/sso",{tenant:el("sso-tenant").value.trim(),client_id:el("sso-client").value.trim(),
+      redirect_base:el("sso-base").value.trim(),enabled:el("sso-enabled").value==="1"});
+    el("sso-status").textContent="Guardado."; } catch(e) { el("sso-status").textContent=e.message; }
+  await renderSso();
+});
 async function refreshAll() {
+  await renderSso();
   await refresh(); await renderApprovals(); await renderUsers(); await renderAudit(); await renderIntel(); await renderDojo();
 }
 (async()=>{
