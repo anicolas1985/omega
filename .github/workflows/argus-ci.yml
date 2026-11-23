@@ -1,28 +1,103 @@
-name: ARGUS checks (independent)
+name: ARGUS | pruebas y candidata aislada
 on:
   push:
     branches: [feature/argus]
     paths:
       - 'argus/**'
+      - 'infra/k8s/argus-system/**'
+      - 'ops/argus/**'
       - '.github/workflows/argus-ci.yml'
   pull_request:
     paths:
       - 'argus/**'
+      - 'infra/k8s/argus-system/**'
+      - 'ops/argus/**'
       - '.github/workflows/argus-ci.yml'
 permissions:
   contents: read
+concurrency:
+  group: argus-ci-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  test-argus:
-    runs-on: ubuntu-latest
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - name: Probar ARGUS
+        run: |
+          python3 -m unittest discover -s argus/tests -v
+          python3 -m json.tool argus/catalog/cases.json > /dev/null
+          python3 -c "import ast,pathlib; [ast.parse(p.read_text()) for p in pathlib.Path('argus').rglob('*.py')]"
+      - name: Validar manifiestos de Kubernetes
+        run: |
+          python3 -m pip install --user 'PyYAML==6.0.2'
+          python3 ops/argus/validate_manifests.py
+          if command -v kubectl >/dev/null; then
+            kubectl kustomize infra/k8s/argus-system >/dev/null
+          fi
+      - name: Construir imagen ARGUS Core
+        run: docker build --file argus/Dockerfile --tag argus-ci:smoke argus
+      - name: Prueba HTTP con roles separados y persistencia
+        run: |
+          set -Eeuo pipefail
+          NAME=argus-ci-smoke
+          docker volume create argus-ci-smoke-data >/dev/null
+          trap 'docker logs "$NAME" || true; docker rm -f "$NAME" >/dev/null 2>&1 || true; docker volume rm argus-ci-smoke-data >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$NAME" -p 127.0.0.1:18982:18082 \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=16m \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user 12002:12002 \
+            -e ARGUS_HOST=0.0.0.0 -e ARGUS_PORT=18082 \
+            -e ARGUS_API_TOKEN=local-only-admin-token-12345678 \
+            -e ARGUS_VIEW_TOKEN=local-only-viewer-token-12345678 \
+            -v argus-ci-smoke-data:/data argus-ci:smoke
+          for i in $(seq 1 30); do
+            if curl --noproxy '*' -fsS http://127.0.0.1:18982/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --noproxy '*' -fsS http://127.0.0.1:18982/healthz | python3 -c 'import sys,json;assert json.load(sys.stdin)["state"]=="up"'
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18982/api/v1/cases)" = 401
+          curl --noproxy '*' -fsS -H 'Authorization: Bearer local-only-viewer-token-12345678' http://127.0.0.1:18982/api/v1/cases \
+            | python3 -c 'import json,sys; assert len(json.load(sys.stdin)["cases"])==5'
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
+            -H 'Authorization: Bearer local-only-viewer-token-12345678' http://127.0.0.1:18982/api/v1/audit)" = 403
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' \
+            -H 'Authorization: Bearer local-only-viewer-token-12345678' \
+            -d '{}' http://127.0.0.1:18982/api/v1/controls)" = 401
+          test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' \
+            -H 'Authorization: Bearer local-only-admin-token-12345678' \
+            -d '{"asset":"demo","control":"test","expected":"ok","observed":"ok","status":"ok","evidence":"simulacion CI","source":"manual"}' \
+            http://127.0.0.1:18982/api/v1/controls)" = 201
+          curl --noproxy '*' -fsS -H 'Authorization: Bearer local-only-viewer-token-12345678' http://127.0.0.1:18982/api/v1/controls \
+            | python3 -c 'import json,sys; v=json.load(sys.stdin); assert len(v["observations"])==1'
+  publicar-candidata:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/argus'
+    needs: validar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: '3.12'
-      - run: python3 -m unittest discover -s argus/tests -v
-      - name: Validar catálogo JSON
-        run: python3 -m json.tool argus/catalog/cases.json > /dev/null
-      - name: Compilar sin generar bytecode persistente
-        run: python3 -c "import ast,pathlib; [ast.parse(p.read_text()) for p in pathlib.Path('argus').rglob('*.py')]"
+          persist-credentials: false
+      - name: Publicar imagen candidata en GHCR, sin desplegar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY: ghcr.io/anicolas1985/argus
+        run: |
+          set -Eeuo pipefail
+          IMAGE="$REGISTRY:candidate-$GITHUB_SHA"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --file argus/Dockerfile --tag "$IMAGE" argus
+          docker push "$IMAGE"
+          DIGEST="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 2
+          echo "Candidata ARGUS publicada: $REGISTRY@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
