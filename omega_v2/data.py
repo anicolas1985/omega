@@ -75,6 +75,10 @@ def initialize() -> None:
           PRIMARY KEY(repository_id,revision));
         CREATE INDEX IF NOT EXISTS ix_catalog_parent ON catalog_nodes(parent_id);
         """)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(engine_tasks)")}
+        for col, ddl in (("exit_code", "INTEGER"), ("heartbeat", "TEXT"), ("job", "TEXT")):
+            if col not in cols:
+                con.execute(f"ALTER TABLE engine_tasks ADD COLUMN {col} {ddl}")
 
 
 def validate_zip(blob: bytes) -> None:
@@ -151,10 +155,17 @@ def get(eid: str) -> dict | None:
                               (eid,)).fetchone()
         result["repository_id"] = context["repository_id"] if context else None
         result["artifacts"] = [dict(a) for a in arts]
-        tasks = con.execute("SELECT motor,stage,state,started,finished,detail "
+        tasks = con.execute("SELECT motor,stage,state,started,finished,detail,exit_code,heartbeat,job "
                             "FROM engine_tasks WHERE evaluation_id=? "
                             "ORDER BY motor,started", (eid,)).fetchall()
-        result["tasks"] = [dict(task) for task in tasks]
+        result["tasks"] = []
+        for task in tasks:
+            item = dict(task)
+            item["duration_s"] = None
+            if item["started"] and item["finished"]:
+                item["duration_s"] = round((datetime.fromisoformat(item["finished"]) -
+                                            datetime.fromisoformat(item["started"])).total_seconds(), 1)
+            result["tasks"].append(item)
         return result
 
 
@@ -304,6 +315,21 @@ def start_task(eid: str, motor: str, stage: str) -> None:
                     "ON CONFLICT(evaluation_id,motor,stage) DO UPDATE SET "
                     "state='running',started=excluded.started,finished=NULL,detail=''",
                     (eid, motor, stage, now()))
+
+
+def heartbeat(eid: str, motor: str, stage: str, job: str | None = None) -> None:
+    with connect() as con:
+        con.execute("UPDATE engine_tasks SET heartbeat=?,job=coalesce(?,job) "
+                    "WHERE evaluation_id=? AND motor=? AND stage=? AND state='running'",
+                    (now(), job, eid, motor, stage))
+
+
+def set_exit_code(eid: str, motor: str, stage: str, code: int | None) -> None:
+    if code is None:
+        return
+    with connect() as con:
+        con.execute("UPDATE engine_tasks SET exit_code=? WHERE evaluation_id=? AND motor=? AND stage=?",
+                    (int(code), eid, motor, stage))
 
 
 def finish_task(eid: str, motor: str, stage: str, state: str,

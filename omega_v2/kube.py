@@ -58,9 +58,10 @@ class Kubernetes:
         path = collection + "?labelSelector=" + urllib.parse.quote(selector, safe="")
         return self.request("GET", path).get("items", [])
 
-    def wait_job(self, name: str, *, timeout: int = 1800, cancelled=lambda: False) -> str:
+    def wait_job(self, name: str, *, timeout: int = 1800, cancelled=lambda: False, tick=lambda: None) -> str:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            tick()
             if cancelled():
                 self.delete(API, name)
                 return "cancelled"
@@ -75,6 +76,19 @@ class Kubernetes:
             time.sleep(3)
         self.delete(API, name)
         return "timed_out"
+
+    def exit_code(self, name: str) -> int | None:
+        """Código de salida del contenedor principal (no initContainers), si terminó."""
+        try:
+            pods = self.list(PODS, "batch.kubernetes.io/job-name=" + name)
+        except Exception:
+            return None
+        for pod in pods[:1]:
+            for item in pod.get("status", {}).get("containerStatuses", []) or []:
+                terminated = (item.get("state") or {}).get("terminated") or (item.get("lastState") or {}).get("terminated")
+                if terminated and isinstance(terminated.get("exitCode"), int):
+                    return terminated["exitCode"]
+        return None
 
     def job_diagnostic(self, name: str) -> str:
         """Estado de Job y Pod; no recupera logs, mensajes arbitrarios ni secretos."""
