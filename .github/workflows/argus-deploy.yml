@@ -135,6 +135,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           git fetch origin main
+          export ARGUS_GITOPS_SHA="$(git rev-parse origin/main)"
+          [[ "$ARGUS_GITOPS_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 2
           # Snapshot limpio y exacto de Git: evita diferencias de CWD/sparse/worktree en runner persistente.
           SNAPSHOT="$RUNNER_TEMP/argus-git-snapshot"
           mkdir -p "$SNAPSHOT"
