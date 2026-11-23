@@ -122,7 +122,7 @@ jobs:
           JAR="$RUNNER_TEMP/omega.jar"
           docker run -d --name omega-v2-http-smoke -p 127.0.0.1:18888:8080 \
             -v "$AUTH/admin-password:/run/omega-auth/admin-password:ro" \
-            -e OMEGA_BOOTSTRAP_ADMIN_FILE=/run/omega-auth/admin-password \
+            -e OMEGA_BOOTSTRAP_ADMIN_FILE=/run/omega-auth/admin-password -e OMEGA_INTELIGENCIA_FONDO=0 \
             --read-only --tmpfs /datos:rw,nosuid,nodev,mode=1777,size=128m \
             --tmpfs /tmp:rw,nosuid,nodev,size=128m \
             --security-opt no-new-privileges --cap-drop ALL omega-v2-local

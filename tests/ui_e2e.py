@@ -58,7 +58,7 @@ def main():
         secret.write_text(ADMIN)
         eid = prepare(tmp / "datos", secret)
         port = free_port()
-        env = dict(os.environ, OMEGA_V2_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret),
+        env = dict(os.environ, OMEGA_V2_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret), OMEGA_INTELIGENCIA_FONDO="0",
                    PYTHONPATH=str(ROOT), OMEGA_PORT=str(port))
         server = subprocess.Popen([sys.executable, "-m", "omega_v2.api"], env=env, cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)

@@ -161,4 +161,20 @@ as_user smoke.revisor "$BASE/api/reports/$RID/html" | grep -q 'APROBADO Y PUBLIC
 as_user smoke.revisor -o "$WORK/informe.pdf" "$BASE/api/reports/$RID/pdf"
 [[ "$(head -c 8 "$WORK/informe.pdf")" == "%PDF-1.4" ]] || { echo "ERROR: PDF inválido" >&2; exit 2; }
 echo "Informe $RID publicado con huella inmutable; PDF y HTML entregados"
+echo "== Inteligencia KEV/EPSS en línea (solo Core, salida limitada por Cilium) =="
+INTEL=""
+for _ in $(seq 1 24); do
+  INTEL="$(as_user smoke.analista "$BASE/api/settings/inteligencia")"
+  python3 -c 'import json,sys; v=json.loads(sys.argv[1]); sys.exit(0 if (v.get("kev") or {}).get("ok") else 1)' "$INTEL" && break
+  sleep 5
+done
+python3 - "$INTEL" <<'PY'
+import json, sys
+v = json.loads(sys.argv[1]); kev = v.get("kev") or {}; epss = v.get("epss") or {}
+if kev.get("ok"):
+    print("KEV en línea: %s registros (%s) · EPSS: %s" % (kev.get("items"), kev.get("detail"), epss.get("detail", "sin CVE para consultar")))
+else:
+    print("ADVERTENCIA: el Core no pudo consultar KEV en línea:", kev.get("detail") or "sin intento registrado",
+          "· la priorización queda solo por severidad hasta que haya salida a www.cisa.gov/api.first.org")
+PY
 echo "OMEGA v2: E2E, catálogo, informes, aprobación SAE y denegación de red verificados"
