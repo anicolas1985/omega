@@ -74,13 +74,18 @@ function when(value) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? "Fecha inválida" : d.toLocaleString("es-AR", {dateStyle:"short",timeStyle:"short"});
 }
+let currentUser = null;
+const can = permission => Boolean(currentUser && currentUser.permissions.includes(permission));
 async function api(path, opts={}) {
-  const response = await fetch(path, {cache:"no-store",...opts});
+  const response = await fetch(path, {cache:"no-store",credentials:"same-origin",...opts});
   let body;
   try { body = await response.json(); } catch(_) { throw new Error("Respuesta no válida del Core"); }
+  if(response.status === 401 && path !== "/api/session") { showLogin("La sesión venció. Ingresá nuevamente."); }
   if(!response.ok) throw new Error(body.error || "No se pudo completar la operación");
   return body;
 }
+const post = (path, body) => api(path, {method:"POST", headers:{"X-OMEGA-CSRF":"1","Content-Type":"application/json"},
+  body:JSON.stringify(body || {})});
 function badge(value) { return node("span",labelState(value),"status "+value); }
 function navigate(name) {
   if(!pages.includes(name)) name = "panel";
@@ -129,7 +134,7 @@ function renderDashboard(r) {
   el("metric-engines").textContent=r.engine_count;
   el("metric-complete-label").textContent="FINALIZADAS CON "+r.engine_count+" ARTEFACTOS";
   el("metric-complete-detail").textContent=(r.engines||[]).join(" + ");
-  document.querySelector(".sidebar-pill").textContent=r.engine_count+" motores integrados";
+  document.querySelector(".sidebar-pill").textContent=r.engine_count+" motores: "+(r.engines||[]).join(", ");
   el("sca-status").textContent=(r.engines||[]).includes("trivy")?"Integrado · offline":"Pendiente de snapshot";
   el("database-status").textContent=(r.engines||[]).includes("trivy")
     ?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git."
@@ -233,7 +238,7 @@ async function detail(eid) {
     box.append(node("h3","Artefactos originales"));
     if(!ev.artifacts.length)box.append(node("p","Todavía no hay evidencia recuperada de los motores."));
     for(const art of ev.artifacts)box.append(downloadLink(ev.id,art));
-    box.append(node("p","Evidencia de dos motores, sin aprobación editorial ni valoración de riesgo.","helper"));
+    box.append(node("p","Evidencia técnica de los motores habilitados, sin aprobación editorial ni valoración de riesgo.","helper"));
     el("detail").scrollIntoView({behavior:"smooth",block:"start"});
   }catch(e){alert("No se pudo obtener evidencia: "+e.message);}
 }
@@ -279,17 +284,31 @@ async function evidence(eid,mode) {
       if(!ev.artifacts.length)target.append(node("p","Sin artefactos de motor recuperados."));
       for(const art of ev.artifacts)target.append(downloadLink(eid,art));
       target.append(node("h3","Informes de trabajo (sin aprobación)"));
+      const reportable = ["succeeded","partial"].includes(ev.state);
       for(const [kind,label] of [
         ["ejecutivo","Informe Ejecutivo"],["tecnico","Evaluación Técnica"],
         ["remediacion","Plan de Remediación"]]) {
-        const a=node("a",label+" · HTML imprimible","artifact-link");
-        a.href="/api/evaluations/"+eid+"/reports/"+kind;
-        a.target="_blank";a.rel="noopener noreferrer";target.append(a);
-        const json=node("a",label+" · JSON","artifact-link");
-        json.href="/api/evaluations/"+eid+"/reports/"+kind+"?format=json";
-        json.download=eid+"-"+kind+".json";target.append(json);
+        const row=node("div","","report-row");
+        row.append(node("strong",label));
+        for(const [fmt,text] of [["html","HTML"],["pdf","PDF"],["json","JSON"]]){
+          const a=node("a",text,"mini");
+          a.href="/api/evaluations/"+eid+"/reports/"+kind+(fmt==="html"?"":"?format="+fmt);
+          if(fmt==="html"){a.target="_blank";a.rel="noopener noreferrer";} else a.download=eid+"-"+kind+"."+fmt;
+          row.append(a);
+        }
+        if(can("borrador")){
+          const b=node("button","Crear borrador versionado","mini");b.type="button";b.disabled=!reportable;
+          b.title=reportable?"Congela este contenido para revisión SAE":"Solo para evaluaciones finalizadas o parciales";
+          b.addEventListener("click",async()=>{
+            try{const v=await post("/api/evaluations/"+eid+"/reports/"+kind+"/drafts");
+              alert("Borrador versión "+v.version+" creado ("+v.id+"). Continuá en Aprobaciones.");await renderApprovals();}
+            catch(e){alert("No se pudo crear el borrador: "+e.message);}
+          });
+          row.append(b);
+        }
+        target.append(row);
       }
-      target.append(node("p","Documentos de trabajo, sin firma SAE ni publicación inmutable. El informe parcial no cierra hallazgos previos.","helper"));
+      target.append(node("p","Documentos de trabajo: sin firma SAE. Para aprobarlos, creá un borrador versionado. El informe parcial no cierra hallazgos previos.","helper"));
       return;
     }
     const sum=el("finding-summary");
@@ -311,8 +330,152 @@ async function evidence(eid,mode) {
 }
 el("finding-evaluation").addEventListener("change",e=>evidence(e.target.value,"findings"));
 el("reports-evaluation").addEventListener("change",e=>evidence(e.target.value,"reports"));
-refresh();
-setInterval(()=>{if(!document.hidden)refresh();},12000);
+/* Sesión: la UI no muestra datos hasta que el Core confirma identidad y rol. */
+function showLogin(message) {
+  currentUser = null;
+  el("login-screen").classList.remove("hidden");
+  el("login-status").textContent = message || "";
+  el("login-user").focus();
+}
+function applySession(user) {
+  currentUser = user;
+  el("login-screen").classList.add("hidden");
+  el("session-user").textContent = user.display+" · "+user.role;
+  document.body.classList.toggle("no-admin", !can("usuarios"));
+  for(const form of [el("new-evaluation"),el("catalog-form")]) {
+    if(!form) continue;
+    for(const control of form.querySelectorAll("button,select,input")) control.disabled = !can(form.id==="catalog-form"?"catalogo":"evaluar");
+  }
+}
+el("login-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  el("login-status").textContent="Verificando…";
+  try {
+    const user=await post("/api/session",{username:el("login-user").value.trim(),password:el("login-password").value});
+    el("login-password").value="";
+    applySession(user); await refreshAll();
+  } catch(e) { el("login-status").textContent=e.message; }
+});
+el("logout").addEventListener("click",async()=>{
+  try { await post("/api/session/logout"); } catch(_) {}
+  showLogin("Sesión cerrada.");
+});
+const approvalLabels={borrador:"Borrador",en_revision:"En revisión",aprobado:"Aprobado",publicado:"Publicado",rechazado:"Rechazado"};
+let pendingDecision=null;
+async function renderApprovals() {
+  const body=el("approvals-body");
+  try {
+    const state=el("approvals-filter").value;
+    const r=await api("/api/reports"+(state?"?state="+encodeURIComponent(state):""));
+    body.replaceChildren();
+    if(!r.reports.length){emptyRow(body,5,"Sin versiones. Creá un borrador desde Informes y evidencia.");return;}
+    for(const v of r.reports){
+      const tr=node("tr");
+      addField(tr,"td",v.id+" · v"+v.version);
+      addField(tr,"td",v.title+" · "+v.evaluation_id+(v.partial?" · parcial":""));
+      const st=node("td");st.append(node("span",approvalLabels[v.state]||v.state,"status "+v.state));tr.append(st);
+      const trace=[["Preparó",v.created_by,v.created],["Envió",v.submitted_by,v.submitted],
+        ["Decidió",v.reviewed_by,v.reviewed],["Publicó",v.published_by,v.published]]
+        .filter(x=>x[1]).map(x=>x[0]+": "+x[1]+" · "+when(x[2])).join(" | ");
+      addField(tr,"td",trace+(v.justification?" | Justificación: "+v.justification:"")+" | SHA-256 "+v.sha256.slice(0,16)+"…");
+      const actions=node("td");
+      for(const [fmt,text] of [["html","HTML"],["pdf","PDF"]]){
+        const a=node("a",text,"mini");a.href="/api/reports/"+v.id+"/"+fmt;
+        if(fmt==="html"){a.target="_blank";a.rel="noopener noreferrer";}else a.download=v.id+".pdf";
+        actions.append(a);
+      }
+      const add=(label,fn,cls="mini")=>{const b=node("button",label,cls);b.type="button";b.addEventListener("click",fn);actions.append(b);};
+      if(v.state==="borrador"&&can("borrador")) add("Enviar a revisión",()=>act(v.id,"submit"));
+      const own=currentUser&&[v.created_by,v.submitted_by].includes(currentUser.username);
+      if(v.state==="en_revision"&&can("aprobar")&&!own){
+        add("Aprobar",()=>openDecision(v,"aprobar"));
+        add("Rechazar",()=>openDecision(v,"rechazar"),"mini danger");
+      }
+      if(v.state==="en_revision"&&own) actions.append(node("small","Cuatro ojos: debe decidir otra persona","helper"));
+      if(v.state==="aprobado"&&can("aprobar")) add("Publicar",()=>act(v.id,"publish"));
+      tr.append(actions); body.append(tr);
+    }
+  } catch(e) { emptyRow(body,5,"No se pudieron consultar las versiones: "+e.message); }
+}
+async function act(rid,action,payload) {
+  try { await post("/api/reports/"+rid+"/"+action,payload); await renderApprovals(); }
+  catch(e) { alert("No se pudo completar: "+e.message); }
+}
+function openDecision(version,decision) {
+  pendingDecision={version,decision};
+  el("approval-decision").classList.remove("hidden");
+  el("approval-decision-title").textContent=(decision==="aprobar"?"Aprobar ":"Rechazar ")+version.title+" v"+version.version+
+    (version.partial?" · resultado parcial: justificación obligatoria":"");
+  el("approval-justification").value=""; el("approval-status").textContent="";
+  el("approval-justification").focus();
+}
+el("approval-cancel").addEventListener("click",()=>{pendingDecision=null;el("approval-decision").classList.add("hidden");});
+el("approval-confirm").addEventListener("click",async()=>{
+  if(!pendingDecision) return;
+  try {
+    await post("/api/reports/"+pendingDecision.version.id+"/review",
+      {decision:pendingDecision.decision,justification:el("approval-justification").value});
+    pendingDecision=null; el("approval-decision").classList.add("hidden"); await renderApprovals();
+  } catch(e) { el("approval-status").textContent=e.message; }
+});
+el("approvals-filter").addEventListener("change",renderApprovals);
+async function renderUsers() {
+  if(!can("usuarios")) return;
+  const body=el("users-body");
+  try {
+    const r=await api("/api/users"); body.replaceChildren();
+    for(const u of r.users){
+      const tr=node("tr");
+      addField(tr,"td",u.username); addField(tr,"td",u.display);
+      const roleCell=node("td"); const select=node("select","","role-select");
+      for(const role of r.roles){const o=node("option",role);o.value=role;o.selected=role===u.role;select.append(o);}
+      select.setAttribute("aria-label","Rol de "+u.username);
+      select.addEventListener("change",()=>updateUser(u.username,{role:select.value}));
+      roleCell.append(select); tr.append(roleCell);
+      addField(tr,"td",(u.active?"Activo":"Inactivo")+(u.locked?" · bloqueado":""));
+      const actions=node("td");
+      const toggle=node("button",u.active?"Desactivar":"Activar","mini"+(u.active?" danger":""));toggle.type="button";
+      toggle.addEventListener("click",()=>updateUser(u.username,{active:!u.active}));
+      const reset=node("button","Restablecer contraseña","mini");reset.type="button";
+      reset.addEventListener("click",()=>{const pw=window.prompt("Nueva contraseña para "+u.username+" (mínimo 12 caracteres):");
+        if(pw) updateUser(u.username,{password:pw});});
+      actions.append(toggle,reset); tr.append(actions); body.append(tr);
+    }
+  } catch(e) { emptyRow(body,5,"No se pudieron consultar usuarios: "+e.message); }
+}
+async function updateUser(username,changes) {
+  try { await post("/api/users/"+encodeURIComponent(username),changes); } catch(e) { alert(e.message); }
+  await renderUsers(); await renderAudit();
+}
+el("user-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  try {
+    await post("/api/users",{username:el("user-name").value.trim(),display:el("user-display").value.trim(),
+      role:el("user-role").value,password:el("user-password").value});
+    el("user-status").textContent="Usuario creado."; event.currentTarget.reset();
+    await renderUsers(); await renderAudit();
+  } catch(e) { el("user-status").textContent=e.message; }
+});
+async function renderAudit() {
+  if(!can("auditoria")) return;
+  const body=el("audit-body");
+  try {
+    const r=await api("/api/audit"); body.replaceChildren();
+    for(const ev of r.events.slice(0,200)){
+      const tr=node("tr");
+      for(const v of [when(ev.at),ev.actor,ev.action,ev.resource,ev.detail]) addField(tr,"td",v||"");
+      body.append(tr);
+    }
+  } catch(e) { emptyRow(body,5,"No se pudo consultar la auditoría: "+e.message); }
+}
+async function refreshAll() {
+  await refresh(); await renderApprovals(); await renderUsers(); await renderAudit();
+}
+(async()=>{
+  try { applySession(await api("/api/session")); await refreshAll(); }
+  catch(_) { showLogin(""); }
+})();
+setInterval(()=>{if(!document.hidden&&currentUser)refresh();},12000);
 
 /* Arquitectura: editor visual declarativo con control de revisión. No marca aprobaciones. */
 const SVG_NS="http://www.w3.org/2000/svg";
