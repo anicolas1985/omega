@@ -47,7 +47,10 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 created.append(name)
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
                                         timeout=900 if stage == "scan" else 180)
-                data.finish_task(eid, motor, stage, outcome)
+                detail = kube.job_diagnostic(name) if outcome != "succeeded" else ""
+                data.finish_task(eid, motor, stage, outcome, detail)
+                if detail:
+                    print("OMEGA Worker:", motor, stage, outcome, detail, flush=True)
                 current_stage = None
                 if outcome != "succeeded":
                     break
