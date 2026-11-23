@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import approvals, architecture, auth, catalog, data, engines, reporting
+from . import approvals, architecture, auth, catalog, data, engines, inteligencia, reporting
 
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
@@ -161,6 +161,10 @@ class Handler(BaseHTTPRequestHandler):
                 if self.require("usuarios"):
                     return self.json(200, {"users": auth.users(), "roles": list(auth.ROLES)})
                 return
+            if path == "/api/settings/inteligencia":
+                if self.require("leer"):
+                    return self.json(200, inteligencia.status())
+                return
             if path == "/api/audit":
                 if self.require("auditoria"):
                     return self.json(200, {"events": auth.audit_events()})
@@ -267,6 +271,18 @@ class Handler(BaseHTTPRequestHandler):
                 except auth.AuthError as exc:
                     return self.fail(400, str(exc))
                 return self.json(200, updated)
+            if path in ("/api/settings/inteligencia", "/api/settings/inteligencia/refresh"):
+                user = self.require("ajustes")
+                if not user:
+                    return
+                if path.endswith("/refresh"):
+                    auth.audit(user["username"], "ajustes.inteligencia", "actualizar")
+                    return self.json(200, inteligencia.refresh_all(force=True))
+                obj = self.json_body(1024)
+                if not isinstance(obj.get("enabled"), bool):
+                    return self.fail(400, "Valor inválido")
+                inteligencia.set_enabled(user["username"], obj["enabled"])
+                return self.json(200, inteligencia.status())
             if path == "/api/upload":
                 user = self.require("evaluar")
                 if not user:
@@ -362,6 +378,11 @@ def main() -> None:
     data.initialize()
     auth.initialize()
     approvals.initialize()
+    inteligencia.initialize()
+    import threading
+    stop = threading.Event()
+    if os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1":
+        threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("OMEGA_PORT", "8080"))), Handler)
     print("OMEGA v2 Core: acceso local; identidad local con roles, sin TLS ni SSO", flush=True)
     try:

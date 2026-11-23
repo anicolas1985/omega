@@ -325,7 +325,8 @@ async function evidence(eid,mode) {
     const sum=el("finding-summary");
     target.replaceChildren();
     const uncovered=Object.entries(normalized.coverage||{}).filter(([,v])=>v.estado!=="cubierta").map(([k,v])=>k+" ("+v.estado.replace("_"," ")+")");
-    sum.textContent="Cobertura no completa en: "+(uncovered.join(", ")||"ninguna")+". Hallazgos únicos normalizados: "+normalized.findings_count+
+    sum.textContent="Nivel de riesgo: "+(normalized.risk_level||"—")+" ("+(normalized.risk_reason||"")+"). "+
+      Object.entries(normalized.priority_counts||{}).map(([k,v])=>k+": "+v).join(" · ")+". Cobertura no completa en: "+(uncovered.join(", ")||"ninguna")+". Hallazgos únicos normalizados: "+normalized.findings_count+
       " · Estado: "+normalized.status+
       " · Prioridad de negocio: pendiente de contexto SAE. Motores sin evidencia: "+
       (normalized.not_evaluated.join(", ")||"ninguno")+".";
@@ -333,7 +334,8 @@ async function evidence(eid,mode) {
     for(const finding of normalized.findings.slice(0,300)){
       const tr=node("tr");
       addField(tr,"td","["+(finding.capability||finding.engine)+"] "+finding.rule+" · "+finding.id.slice(0,8));
-      addField(tr,"td",finding.severity+" (prioridad pendiente)");
+      addField(tr,"td",(finding.priority||"")+" · severidad "+finding.severity+
+        (finding.en_kev?" · KEV":"")+(finding.epss!=null?" · EPSS "+Math.round(finding.epss*100)+" %":"")+(finding.nuevo?" · nuevo":""));
       addField(tr,"td",finding.path+(finding.line?":"+finding.line:""));
       addField(tr,"td",finding.message);
       target.append(tr);
@@ -480,8 +482,27 @@ async function renderAudit() {
     }
   } catch(e) { emptyRow(body,5,"No se pudo consultar la auditoría: "+e.message); }
 }
+async function renderIntel() {
+  try {
+    const st=await api("/api/settings/inteligencia");
+    const line=(n,x)=>n+": "+(x?(x.ok?"al día "+when(x.fetched)+" · "+x.detail:"error · "+x.detail):"sin consultar todavía");
+    el("intel-status").textContent=(st.enabled?"Activa. ":"Desactivada. ")+line("KEV",st.kev)+" — "+line("EPSS",st.epss);
+    el("intel-toggle").textContent=st.enabled?"Desactivar consulta en línea":"Activar consulta en línea";
+    el("intel-toggle").dataset.enabled=st.enabled?"1":"0";
+    for(const b of [el("intel-toggle"),el("intel-refresh")]) b.disabled=!can("ajustes");
+  } catch(e) { el("intel-status").textContent="No se pudo consultar: "+e.message; }
+}
+el("intel-toggle").addEventListener("click",async()=>{
+  try { await post("/api/settings/inteligencia",{enabled:el("intel-toggle").dataset.enabled!=="1"}); } catch(e){ alert(e.message); }
+  await renderIntel();
+});
+el("intel-refresh").addEventListener("click",async()=>{
+  el("intel-status").textContent="Consultando CISA y FIRST…";
+  try { await post("/api/settings/inteligencia/refresh"); } catch(e){ alert(e.message); }
+  await renderIntel();
+});
 async function refreshAll() {
-  await refresh(); await renderApprovals(); await renderUsers(); await renderAudit();
+  await refresh(); await renderApprovals(); await renderUsers(); await renderAudit(); await renderIntel();
 }
 (async()=>{
   try { applySession(await api("/api/session")); await refreshAll(); }
