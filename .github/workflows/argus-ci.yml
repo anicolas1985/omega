@@ -42,6 +42,15 @@ jobs:
           fi
       - name: Construir imagen ARGUS Core
         run: docker build --file argus/Dockerfile --tag argus-ci:smoke argus
+      - name: Verificar Kubescape contra un Pod de prueba, sin red
+        run: |
+          docker run --rm -i --entrypoint python3 --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m argus-ci:smoke - <<'PYTHON'
+          from kubescape_scan import scan
+          pod = {"metadata": {"name": "fixture"}, "spec": {"hostPID": True,
+                 "containers": [{"name": "demo", "image": "example.invalid/demo:1"}]}}
+          result = scan("fixture", [pod])
+          assert any(x["control_id"] == "C-0038" and x["status"] == "deviation" for x in result), result
+          PYTHON
       - name: Prueba HTTP con roles separados y persistencia
         run: |
           set -Eeuo pipefail

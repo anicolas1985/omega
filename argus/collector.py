@@ -142,18 +142,18 @@ def collect(namespaces):
     return observations, errors
 
 
-def main():
+def main(run=collect, tool="k8s-control-health", version=VERSION):
     if len(sys.argv) != 2 or not sys.argv[1].startswith("exe-"):
         raise SystemExit("Uso: collector.py EXECUTION_ID")
     execution = sys.argv[1]
     namespaces = [n for n in os.environ.get("ARGUS_SCOPE", "").split(",") if n]
     started = now()
     try:
-        observations, errors = collect(namespaces)
+        observations, errors = run(namespaces)
     except Exception as exc:  # p. ej. sin token o sin acceso al API server: se informa como error
         print("Colección fallida:", type(exc).__name__, str(exc)[:200], flush=True)
         observations, errors = [], [{"asset": "*", "error": type(exc).__name__ + ": " + str(exc)[:200]}]
-    payload = json.dumps({"execution": execution, "tool": "k8s-control-health", "tool_version": VERSION,
+    payload = json.dumps({"execution": execution, "tool": tool, "tool_version": version,
                           "started": started, "finished": now(), "scope": namespaces,
                           "observations": observations, "errors": errors}, ensure_ascii=False).encode()
     req = urllib.request.Request(CORE + f"/internal/v1/executions/{execution}/result", data=payload,

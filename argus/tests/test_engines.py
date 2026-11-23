@@ -10,7 +10,7 @@ class EngineCatalogTest(unittest.TestCase):
         self.assertFalse(data["default_enabled"])
         engines = data["engines"]
         self.assertEqual(len({e["id"] for e in engines}), len(engines))
-        self.assertTrue(all(not e["enabled"] for e in engines if e["kind"] == "community"))
+        self.assertEqual([e["id"] for e in engines if e["kind"] == "community" and e["enabled"]], ["kubescape"])
         self.assertEqual(next(e for e in engines if e["id"] == "docker-bench")["image"], None)
         self.assertTrue(all("source" in e for e in engines if e["kind"] == "community"))
 

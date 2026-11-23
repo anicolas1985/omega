@@ -102,7 +102,8 @@ def record_observation(data):
 
 EVIDENCE = DB.parent / "evidencias"
 NAMESPACE_RE = re.compile(r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
-EXECUTABLE_TOOLS = {"k8s-control-health": "Control Health Kubernetes (solo lectura)"}
+EXECUTABLE_TOOLS = {"k8s-control-health": "Control Health Kubernetes (solo lectura)",
+                    "kubescape": "Kubescape NSA · Pods desplegados"}
 EXEC_ID = re.compile(r"^exe-[a-f0-9]{20}$")
 
 

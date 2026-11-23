@@ -29,7 +29,7 @@ class TestArgus(unittest.TestCase):
     def test_catalog(self):
         self.assertEqual(len(app.CATALOG["cases"]), 5)
         self.assertEqual(app.CATALOG["cases"][0]["status"], "active")
-        self.assertTrue(all(c["status"] == "disabled" for c in app.CATALOG["cases"][1:]))
+        self.assertEqual({c["id"] for c in app.CATALOG["cases"] if c["status"] == "active"}, {"UC-01", "UC-03"})
 
     def test_separated_roles(self):
         self.assertEqual(app.check_token("Bearer only-local-test-admin-token-123456"), "admin")

@@ -20,10 +20,10 @@
     {
       "id": "UC-03",
       "name": "Seguridad Kubernetes",
-      "status": "disabled",
+      "status": "active",
       "engine": "kubescape",
       "mode": "controlled-job",
-      "description": "Evalúa recursos efectivamente desplegados en clúster autorizado."
+      "description": "Evalúa controles NSA sobre los Pods desplegados en namespaces autorizados."
     },
     {
       "id": "UC-04",

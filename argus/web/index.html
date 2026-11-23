@@ -68,21 +68,21 @@
         <section class="page" id="view-overview" aria-labelledby="title-overview">
           <div class="page-header"><div><p class="eyebrow">CENTRO DE OBSERVABILIDAD</p><h1 id="title-overview">Panorama de seguridad</h1><p class="lead">Estado de ARGUS y registros disponibles. Sin suponer cobertura de controles todavía no integrados.</p></div><span class="phase-badge">MVP · LABORATORIO</span></div>
           <div class="hero-banner">
-            <div><span class="hero-tag"><span class="led"></span> ARGUS CORE OPERATIVO</span><h2>Visibilidad con evidencia.<br><span>Sin inventar certezas.</span></h2><p>El núcleo está disponible. Los motores de evaluación y los conectores productivos siguen pendientes.</p></div>
+            <div><span class="hero-tag"><span class="led"></span> ARGUS CORE OPERATIVO</span><h2>Visibilidad con evidencia.<br><span>Sin inventar certezas.</span></h2><p>El núcleo está disponible. Control Health y Kubescape están disponibles desde Ejecuciones.</p></div>
             <div class="hero-visual" aria-hidden="true"><div class="hero-ring"><span>A</span></div></div>
           </div>
           <div class="metrics" id="metrics">
             <article class="metric-card"><span class="metric-caption">Observaciones registradas</span><strong id="metric-total">—</strong><small>Registros manuales</small></article>
             <article class="metric-card"><span class="metric-caption">Desviaciones declaradas</span><strong class="danger-text" id="metric-deviations">—</strong><small>No equivalen a hallazgos automatizados</small></article>
             <article class="metric-card"><span class="metric-caption">Sin evaluación / error</span><strong class="warning-text" id="metric-unknown">—</strong><small>Sin confirmar cumplimiento</small></article>
-            <article class="metric-card"><span class="metric-caption">Motores activos</span><strong id="metric-engines">0</strong><small>4 capacidades aún deshabilitadas</small></article>
+            <article class="metric-card"><span class="metric-caption">Motores activos</span><strong id="metric-engines">0</strong><small>Capacidades ejecutables</small></article>
           </div>
           <div class="columns two">
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ÚLTIMA ACTIVIDAD</p><h2>Observaciones recientes</h2></div><button class="text-button" type="button" data-view="controls">Ver todas →</button></div><div id="recent-observations" class="stack-list"><p class="empty-state">No se registraron observaciones.</p></div></article>
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ALCANCE REAL</p><h2>Capacidades del MVP</h2></div></div><div class="capability-list">
               <div class="capability"><span class="status-dot ready"></span><span><strong>ARGUS Core + API</strong><small>Disponible en el entorno actual</small></span><span class="tag good">Disponible</span></div>
-              <div class="capability"><span class="status-dot ready"></span><span><strong>Control Health manual</strong><small>Registro de observaciones y evidencia</small></span><span class="tag warn">Prototipo</span></div>
-              <div class="capability"><span class="status-dot off"></span><span><strong>Evaluación técnica</strong><small>OpenSCAP, Kubescape y Docker Bench</small></span><span class="tag neutral">Pendiente</span></div>
+              <div class="capability"><span class="status-dot ready"></span><span><strong>Control Health Kubernetes</strong><small>Ejecuciones y evidencia</small></span><span class="tag good">Disponible</span></div>
+              <div class="capability"><span class="status-dot off"></span><span><strong>Evaluación técnica</strong><small>OpenSCAP y controles de host</small></span><span class="tag neutral">Pendiente</span></div>
               <div class="capability"><span class="status-dot off"></span><span><strong>Certificados AD CS</strong><small>Emisión y renovación no habilitadas</small></span><span class="tag neutral">Pendiente</span></div>
             </div></article>
           </div>
@@ -110,17 +110,17 @@
         </section>
 
         <section class="page hidden" id="view-tools" aria-labelledby="title-tools">
-          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health de Kubernetes se ejecuta desde Ejecuciones. OpenSCAP, Kubescape, Docker Bench y certificados siguen deshabilitados hasta tener alcance y credenciales autorizados.</p></div><span class="phase-badge">1 CAPACIDAD EJECUTABLE</span></div>
+          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. OpenSCAP, Docker Bench y certificados siguen deshabilitados hasta tener alcance y credenciales autorizados.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>El catálogo describe intenciones de integración, no herramientas desplegadas ni evaluaciones efectuadas.</span></div>
           <div id="tool-cards" class="tool-grid"></div>
         </section>
 
         <section class="page hidden" id="view-jobs" aria-labelledby="title-jobs">
-          <div class="page-header"><div><p class="eyebrow">EJECUCIÓN CONTROLADA</p><h1 id="title-jobs">Trabajos y verificaciones</h1><p class="lead">Verificaciones reales, de solo lectura, sobre activos autorizados. Cada ejecución guarda evidencia con huella SHA-256 y quién la pidió.</p></div><span class="phase-badge">CONTROL HEALTH K8S ACTIVO</span></div>
+          <div class="page-header"><div><p class="eyebrow">EJECUCIÓN CONTROLADA</p><h1 id="title-jobs">Trabajos y verificaciones</h1><p class="lead">Verificaciones reales, de solo lectura, sobre activos autorizados. Cada ejecución guarda evidencia con huella SHA-256 y quién la pidió.</p></div><span class="phase-badge">KUBERNETES</span></div>
           <article class="panel admin-only hidden"><div class="panel-heading"><div><p class="eyebrow">ACTIVOS AUTORIZADOS</p><h2>Namespaces de Kubernetes en alcance</h2></div></div>
             <form id="asset-form" class="filter-row"><label class="sr-only" for="asset-name">Namespace</label><input id="asset-name" type="text" required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxlength="63" placeholder="namespace autorizado"><button class="button primary" type="submit">Autorizar</button></form>
             <div id="asset-list" class="stack-list"></div>
-            <form id="execution-form"><button class="button primary" type="submit">Ejecutar Control Health sobre los activos marcados</button></form></article>
+            <form id="execution-form"><label>Herramienta <select id="execution-tool"><option value="k8s-control-health">Control Health</option><option value="kubescape">Kubescape NSA · Pods</option></select></label><button class="button primary" type="submit">Ejecutar sobre los activos marcados</button></form></article>
           <article class="panel"><div class="panel-heading"><div><p class="eyebrow">HISTORIAL</p><h2>Ejecuciones <span id="executions-count" class="count">(0)</span></h2></div></div><div class="table-wrap"><table><thead><tr><th>Ejecución</th><th>Estado</th><th>Alcance</th><th>Pedido por</th><th>Inicio / fin</th><th>Resultado</th></tr></thead><tbody id="executions-tbody"><tr><td colspan="6" class="table-empty">Sin ejecuciones.</td></tr></tbody></table></div></article>
           <article id="execution-detail" class="panel hidden"><div class="panel-heading"><div><p class="eyebrow">DETALLE</p><h2 id="execution-title">Ejecución</h2></div><a id="execution-evidence" class="text-button" target="_blank" rel="noopener">Evidencia JSON →</a></div><div id="execution-changes"></div><div class="table-wrap"><table><thead><tr><th>Activo / control</th><th>Resultado</th><th>Esperado</th><th>Observado</th></tr></thead><tbody id="execution-obs"></tbody></table></div></article>
         </section>
@@ -139,11 +139,11 @@
           <div class="page-header"><div><p class="eyebrow">CONFIGURACIÓN DE LA PLATAFORMA</p><h1 id="title-administration">Administración</h1><p class="lead">Estado de acceso, integración y despliegue. No habilitar funciones sin backend ni autorización efectiva.</p></div></div>
           <div class="columns two">
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ACCESO</p><h2>Sesión y permisos</h2></div><span id="admin-role-tag" class="tag warn">Laboratorio</span></div><dl class="detail-list"><div><dt>Rol actual</dt><dd id="admin-role">—</dd></div><div><dt>Autenticación</dt><dd>Bearer Token · laboratorio</dd></div><div><dt>SSO / OIDC</dt><dd><span class="tag neutral">No implementado</span></dd></div><div><dt>Operaciones habilitadas</dt><dd id="allowed-actions">—</dd></div><div><dt>Almacenamiento de sesión</dt><dd>Memoria de la pestaña, no persistente</dd></div></dl></article>
-            <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SISTEMA</p><h2>Arquitectura operativa</h2></div></div><dl class="detail-list"><div><dt>Servicio</dt><dd>ARGUS Core</dd></div><div><dt>Namespace</dt><dd>argus-system</dd></div><div><dt>GitOps</dt><dd>Argo CD · Application ARGUS</dd></div><div><dt>Persistencia</dt><dd>SQLite independiente</dd></div><div><dt>Runtime de motores</dt><dd><span class="tag neutral">Deshabilitado</span></dd></div></dl></article>
+            <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SISTEMA</p><h2>Arquitectura operativa</h2></div></div><dl class="detail-list"><div><dt>Servicio</dt><dd>ARGUS Core</dd></div><div><dt>Namespace</dt><dd>argus-system</dd></div><div><dt>GitOps</dt><dd>Argo CD · Application ARGUS</dd></div><div><dt>Persistencia</dt><dd>SQLite independiente</dd></div><div><dt>Runtime de motores</dt><dd><span class="tag good">Control Health y Kubescape</span></dd></div></dl></article>
           </div>
           <article class="panel"><div class="panel-heading"><div><p class="eyebrow">CONECTIVIDAD</p><h2>Integraciones pendientes</h2></div></div><div class="integration-grid">
             <div class="integration"><strong>OpenSCAP</strong><small>Perfil SCAP y ejecución remota</small><span class="tag neutral">No conectado</span></div>
-            <div class="integration"><strong>Kubescape</strong><small>Kubernetes posture</small><span class="tag neutral">No conectado</span></div>
+            <div class="integration"><strong>Kubescape</strong><small>Pods de namespaces autorizados</small><span class="tag good">Disponible</span></div>
             <div class="integration"><strong>Docker Bench</strong><small>Hardening de hosts Docker</small><span class="tag neutral">No conectado</span></div>
             <div class="integration"><strong>Microsoft AD CS</strong><small>ACME / certificados</small><span class="tag neutral">No conectado</span></div>
           </div></article>

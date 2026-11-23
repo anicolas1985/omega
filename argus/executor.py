@@ -23,7 +23,8 @@ IMAGE = os.environ.get("ARGUS_IMAGE", "")
 IMAGE_RE = re.compile(r"^ghcr\.io/anicolas1985/argus(:digest-|@sha256:)[0-9a-f]{64}$")
 TIMEOUT = int(os.environ.get("ARGUS_EXECUTION_TIMEOUT", "600"))
 STOP = threading.Event()
-TOOLS = {"k8s-control-health": {"script": "/app/collector.py", "service_account": "argus-collector"}}
+TOOLS = {"k8s-control-health": {"script": "/app/collector.py", "service_account": "argus-collector"},
+         "kubescape": {"script": "/app/kubescape_scan.py", "service_account": "argus-collector"}}
 
 
 class Kube:

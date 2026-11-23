@@ -167,6 +167,20 @@ dev=[o for o in obs if o["status"]=="deviation"]
 print("ARGUS Control Health real: %d controles, %d conformes, %d desviaciones, evidencia sha256 %s" % (
   len(obs), sum(o["status"]=="ok" for o in obs), len(dev), v["evidence_sha256"][:16]))
 for o in dev: print("  desviación:", o["asset"], o["control_id"], "->", o["observed"][:120])'
+# Prueba del mismo recorrido que usa el panel, con el namespace del propio producto.
+KID="$(curl --noproxy '*' -fsS "${AUTH[@]}" -X POST "$BASE/api/v1/executions" \
+  -d "{\"tool\":\"kubescape\",\"assets\":[${IDS[0]}]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+for _ in $(seq 1 100); do
+  KRESULT="$(curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/executions/$KID")"
+  KSTATE="$(python3 -c 'import json,sys;print(json.load(sys.stdin)["state"])' <<< "$KRESULT")"
+  case "$KSTATE" in succeeded|failed|partial|timed_out) break ;; esac
+  sleep 3
+done
+python3 -c 'import json,sys
+v=json.load(sys.stdin)
+assert v["state"]=="succeeded", (v["state"], v["note"])
+assert v["evidence_sha256"] and any(o["status"] in ("ok","deviation") for o in v["observations"])
+print("Kubescape verificado:",v["id"], v["scope"],len(v["observations"]),"controles",v["evidence_sha256"])' <<< "$KRESULT"
 unset ADMIN VIEW
 
 # Verificar la restauración fuera del PVC activo antes de publicar el respaldo.
