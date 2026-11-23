@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import catalog, data, reporting
+from . import catalog, data, engines, reporting
 
 HERE = Path(__file__).parent
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
@@ -88,7 +88,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/version":
                 return self.json(200, {"product": "OMEGA", "major": 2,
                                        "release": os.getenv("OMEGA_RELEASE", "development"),
-                                       "ui": "security-workspace-v2"})
+                                       "ui": "security-workspace-v2",
+                                       "engines": engines.enabled_names(),
+                                       "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
             if path == "/api/catalog":
                 return self.json(200, {"nodes": catalog.nodes()})
             if path == "/":
