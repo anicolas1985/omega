@@ -155,6 +155,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             "priority_counts": {p: sum(f["priority"] == p for f in findings) for p in PRIORITIES},
             "risk_level": risk_level(findings), "risk_reason": risk_reason(findings),
             "intelligence": intel, "previous_evaluation": previous is not None,
+            "tools": tool_versions(evaluation),
             "new_findings": sum(f["nuevo"] for f in findings),
             "findings_count": len(findings), "components_count": len(components),
             "limitations": [
@@ -180,6 +181,20 @@ PRIORITY_RULES = [("P0", "CVE en el catálogo KEV de CISA: se explota activament
                   ("P4", "Severidad baja, informativa o indeterminada")]
 RISK_RULES = [("Crítico", "Hay al menos un P0"), ("Alto", "Hay P1 o severidad crítica"),
               ("Medio", "Hay severidad alta o media"), ("Bajo", "Solo baja o informativa; no implica ausencia de riesgo")]
+
+
+def tool_versions(evaluation: dict) -> list[dict]:
+    """Imagen exacta (digest) de cada motor y estado de su ejecución en esta evaluación."""
+    images = engines.enabled_images()
+    lock = engines.manifest().get("trivy") or {}
+    states = {}
+    for task in evaluation.get("tasks", []):
+        if task["stage"] == "scan":
+            states[task["motor"]] = task["state"]
+    return [{"motor": m, "label": engines.CONTRACTS[m]["label"], "capabilities": engines.CONTRACTS[m]["capabilities"],
+             "image": images.get(m, "no habilitado"), "estado": states.get(m, "sin ejecución registrada"),
+             "bases": (lock.get("created") or "") if m in ("trivy", "trivy-fs") else ""}
+            for m in engines.CONTRACTS]
 
 
 def prioritize(findings: list) -> dict:
@@ -319,6 +334,13 @@ def as_html(item: dict) -> bytes:
                          esc(f.get("line") or "")+"</td><td>"+
                          esc(f.get("message",f.get("treatment","Validación pendiente")))+"</td></tr>")
         parts.append("</tbody></table>")
+    if item.get("tools"):
+        parts.append("<h2>Herramientas y versiones</h2><table><thead><tr><th>Motor</th><th>Capacidades</th>"
+                     "<th>Imagen (digest)</th><th>Estado</th><th>Bases</th></tr></thead><tbody>")
+        for t in item["tools"]:
+            parts.append("<tr><td>" + esc(t["label"]) + "</td><td>" + esc(", ".join(t["capabilities"])) + "</td><td>" +
+                         esc(t["image"]) + "</td><td>" + esc(t["estado"]) + "</td><td>" + esc(t["bases"] or "—") + "</td></tr>")
+        parts.append("</tbody></table>")
     parts.append("<h2>Limitaciones</h2><div class='warning'><ul>")
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
@@ -385,6 +407,12 @@ def as_pdf(item: dict) -> bytes:
             where = str(row.get("path", row.get("location", ""))) + (":" + str(row["line"]) if row.get("line") else "")
             blocks.append(("p", "[" + str(row.get("severity", "")) + "] " + str(row.get("rule", "")) + " · " + where))
             blocks.append(("small", str(row.get("message", row.get("treatment", "")))))
+    if item.get("tools"):
+        blocks.append(("h2", "Herramientas y versiones"))
+        for t in item["tools"]:
+            blocks.append(("p", t["label"] + " · " + ", ".join(t["capabilities"]) + " · " + t["estado"] +
+                           (" · bases " + t["bases"] if t["bases"] else "")))
+            blocks.append(("mono", t["image"]))
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))

@@ -166,6 +166,8 @@ class IdentityAndReportsTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("APROBADO Y PUBLICADO POR SAE", html.decode())
         self.assertIn(draft["sha256"], html.decode())
+        self.assertIn("Herramientas y versiones", html.decode())
+        self.assertIn("omega-v2-semgrep@sha256:", html.decode())
         status, pdf = revisor.call("GET", f"/api/reports/{rid}/pdf", raw=True)
         self.assertEqual(status, 200)
         self.assertTrue(pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF"))
