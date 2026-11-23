@@ -62,9 +62,17 @@ jobs:
           curl -fsS -o "$RUNNER_TEMP/omega-v2-client.js" http://127.0.0.1:18888/v2/client.js
           grep -q 'renderDashboard' "$RUNNER_TEMP/omega-v2-client.js"
           curl -fsS http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] == 2'
-          curl -fsS -X POST http://127.0.0.1:18888/api/evaluations \
+          curl -fsS http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; assert json.load(sys.stdin)["major"] == 2'
+          ORG="$(curl -fsS -X POST http://127.0.0.1:18888/api/catalog \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
-            -d '{"input_id":"demo","priority":"normal"}' | grep -q '"queued"'
+            -d '{"kind":"institution","name":"Institución de prueba"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["node"]["id"])')"
+          test -n "$ORG"
+          curl -fsS http://127.0.0.1:18888/api/catalog | grep -q "Institución de prueba"
+          EID="$(curl -fsS -X POST http://127.0.0.1:18888/api/evaluations \
+            -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
+            -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+          curl -fsS http://127.0.0.1:18888/api/evaluations/"$EID"/normalized | grep -q 'findings_count'
+          curl -fsS http://127.0.0.1:18888/api/evaluations/"$EID"/reports/ejecutivo | grep -q 'BORRADOR NO APROBADO'
 
   publicar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -88,7 +96,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build --file Dockerfile.v2 --tag "$IMAGE" .
+          docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" --file Dockerfile.v2 --tag "$IMAGE" .
           docker push "$IMAGE"
           digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
