@@ -31,14 +31,14 @@ metadata:
   labels:
     app.kubernetes.io/part-of: omega-v2
     omega-evaluation: ev-aaaaaaaaaaaaaaaaaaaa
-    omega-role: scanner
+    omega-role: ${2:-transfer}
 spec:
   template:
     metadata:
       labels:
         app.kubernetes.io/part-of: omega-v2
         omega-evaluation: ev-aaaaaaaaaaaaaaaaaaaa
-        omega-role: scanner
+        omega-role: ${2:-transfer}
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -67,15 +67,40 @@ spec:
             limits: {cpu: 100m, memory: 128Mi}
 YAML
 }
-echo "== Admisión positiva: Job restringido, validado con ServiceAccount real =="
-mkjob "$IMAGE" | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
-echo "== Admisión negativa: imagen externa debe ser rechazada por la policy =="
-set +e
-denial="$(mkjob 'docker.io/library/alpine:latest' | "${KUBECTL[@]}" create --dry-run=server -f - 2>&1)"
-code=$?
-set -e
-[[ "$code" -ne 0 ]] || { echo "FALLO: imagen externa permitida" >&2; exit 2; }
-printf '%s' "$denial" | grep -q 'omega-v2-worker-jobs' || {
-  echo "Rechazo no atribuible a política de admisión: $denial" >&2; exit 2;
+# El digest es sintético para probar solo admisión (dry-run; no descarga imágenes).
+SCANNER="ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:$(printf '%064d' 0)"
+assert_denied() {
+  local label="$1" denial code
+  set +e
+  denial="$("${KUBECTL[@]}" create --dry-run=server -f - 2>&1)"
+  code=$?
+  set -e
+  [[ "$code" -ne 0 ]] || { echo "FALLO: $label permitido" >&2; exit 2; }
+  printf '%s' "$denial" | grep -q 'omega-v2-worker-jobs' || {
+    echo "Rechazo de $label no atribuible a la política: $denial" >&2; exit 2;
+  }
 }
-echo "Admisión validada: imagen fija permitida, imagen no autorizada rechazada."
+echo "== Admisión positiva por rol =="
+mkjob "$IMAGE" transfer | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
+mkjob "$SCANNER" scanner | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
+
+echo "== Casos negativos: identidad, imagen y secretos alternativos =="
+mkjob 'docker.io/library/alpine:latest' transfer | assert_denied imagen-externa
+mkjob "$SCANNER" transfer | assert_denied scanner-como-transfer
+mkjob "$IMAGE" scanner | assert_denied backend-como-scanner
+mkjob "$SCANNER" scanner |
+  sed 's/emptyDir: {sizeLimit: 64Mi}/projected: {sources: [{secret: {name: muestra}}]}/' |
+  assert_denied secret-proyectado
+mkjob "$SCANNER" scanner |
+  sed '/          volumeMounts:/i\
+          env:\
+            - name: TOKEN_PRUEBA\
+              valueFrom:\
+                secretKeyRef: {name: muestra, key: token}' |
+  assert_denied secret-env
+mkjob "$SCANNER" scanner |
+  sed '/          volumeMounts:/i\
+          envFrom:\
+            - secretRef: {name: muestra}' |
+  assert_denied secret-envFrom
+echo "Admisión verificada: rol correcto y rutas de secretos denegadas."
