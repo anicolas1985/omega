@@ -11,7 +11,21 @@ k get validatingadmissionpolicybinding omega-v2-worker-jobs >/dev/null
 
 TOKEN="$(k -n omega-system create token omega-v2-worker --duration=10m)"
 [[ -n "$TOKEN" ]] || exit 2
-KUBECTL=(kubectl --context "$CTX" --token "$TOKEN" -n omega-exec)
+# Kubeconfig aislado solo con el token: si se mezcla con el certificado de admin, el API server
+# autentica por x509 y la prueba correría como administrador.
+TMPKC="$(mktemp)"; trap 'rm -f "$TMPKC"' EXIT
+SERVER="$(k config view --minify -o jsonpath='{.clusters[0].cluster.server}')"
+CA_DATA="$(k config view --minify --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
+cat > "$TMPKC" <<KC
+apiVersion: v1
+kind: Config
+clusters: [{name: c, cluster: {server: "$SERVER", certificate-authority-data: "$CA_DATA"}}]
+users: [{name: worker, user: {token: "$TOKEN"}}]
+contexts: [{name: worker, context: {cluster: c, user: worker, namespace: omega-exec}}]
+current-context: worker
+KC
+chmod 600 "$TMPKC"
+KUBECTL=(kubectl --kubeconfig "$TMPKC" -n omega-exec)
 WHO="$("${KUBECTL[@]}" auth whoami -o json | python3 -c '
 import json,sys
 print(json.load(sys.stdin)["status"]["userInfo"]["username"])
