@@ -1,5 +1,8 @@
 import json, os, sys, tempfile, unittest
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app, collector, executor
 
@@ -57,6 +60,28 @@ class Ejecuciones(unittest.TestCase):
         changes = app.execution(ex2["id"], True)["changes"]
         self.assertEqual(changes[0]["control_id"], "ns-psa-restricted")
         self.assertEqual((changes[0]["before"], changes[0]["after"]), ("ok", "deviation"))
+
+    def test_entregas_concurrentes_consumen_una_sola_credencial(self):
+        ex, claimed, payload = self._run()
+        ready = Barrier(2)
+        original_loads = json.loads
+
+        def synchronize_payload(raw, *args, **kwargs):
+            if raw is payload:
+                ready.wait(timeout=5)
+            return original_loads(raw, *args, **kwargs)
+
+        def deliver():
+            try:
+                return app.ingest_result(ex["id"], claimed["token"], payload)
+            except PermissionError:
+                return "denied"
+
+        with patch.object(json, "loads", synchronize_payload), ThreadPoolExecutor(2) as pool:
+            futures = [pool.submit(deliver) for _ in range(2)]
+            self.assertCountEqual([f.result() for f in futures], ["succeeded", "denied"])
+        self.assertEqual(len(app.execution(ex["id"], True)["observations"]), 10)
+        self.assertEqual((app.EVIDENCE / (ex["id"] + ".json")).read_bytes(), payload)
 
     def test_alcance_y_activos_no_autorizados(self):
         ex, claimed, payload = self._run()
