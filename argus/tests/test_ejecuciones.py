@@ -80,6 +80,10 @@ class Ejecuciones(unittest.TestCase):
         self.assertEqual(c["command"], ["python3", "/app/collector.py", "exe-" + "a" * 20])
         self.assertTrue(c["securityContext"]["readOnlyRootFilesystem"])
         self.assertEqual(spec["metadata"]["namespace"], "argus-exec")
+        # El usuario del colector debe poder leer el Secret montado con modo 0440.
+        self.assertEqual(pod["securityContext"]["fsGroup"], pod["securityContext"]["runAsUser"])
+        cred = [v for v in pod["volumes"] if v["name"] == "credential"][0]
+        self.assertEqual(cred["secret"]["defaultMode"], 0o440)
 
 
 if __name__ == "__main__":
