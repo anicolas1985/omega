@@ -220,7 +220,13 @@ class OfflineTrivyTest(unittest.TestCase):
         pod=spec["spec"]["template"]["spec"]
         self.assertFalse(pod["automountServiceAccountToken"])
         self.assertNotIn("credential",[x["name"] for x in pod["volumes"]])
-        self.assertEqual(len(pod["initContainers"]),1)
+        # Sin copia de bases: el escaneo lee el snapshot de la imagen en solo lectura.
+        self.assertNotIn("initContainers",pod)
+        self.assertNotIn("cache",[x["name"] for x in pod["volumes"]])
+        command=pod["containers"][0]["command"]
+        self.assertEqual(command[command.index("--cache-dir")+1],"/opt/trivy-cache")
+        self.assertEqual(command[command.index("--cache-backend")+1],"memory")
+        self.assertTrue(pod["containers"][0]["securityContext"]["readOnlyRootFilesystem"])
         self.assertIn("--skip-db-update",pod["containers"][0]["command"])
         self.assertIn("--offline-scan",pod["containers"][0]["command"])
         self.assertIn("--skip-version-check",pod["containers"][0]["command"])
