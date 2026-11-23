@@ -34,7 +34,11 @@ function renderCatalogSelectors() {
   for(const item of options){const opt=node("option",item.name);opt.value=item.id;parent.append(opt);}
   parent.value=options.some(x=>x.id===old)?old:options[0].id;
 }
+let portfolioSnapshot="";
 function renderPortfolios(groups) {
+  const snapshot=JSON.stringify([groups,catalogNodes,currentUser?.role]);
+  if(snapshot===portfolioSnapshot)return;
+  portfolioSnapshot=snapshot;
   const selector=el("portfolio-component"),prev=selector.value;
   selector.replaceChildren();
   const nodes=new Map(catalogNodes.map(n=>[n.id,n]));
@@ -469,6 +473,7 @@ el("finding-evaluation").addEventListener("change",e=>evidence(e.target.value,"f
 el("reports-evaluation").addEventListener("change",e=>evidence(e.target.value,"reports"));
 /* Sesión: la UI no muestra datos hasta que el Core confirma identidad y rol. */
 function showLogin(message) {
+  portfolioSnapshot="";el("portfolio-list").replaceChildren();
   stopMonitor(); el("detail").classList.add("hidden");
   currentUser = null;
   el("login-screen").classList.remove("hidden");
