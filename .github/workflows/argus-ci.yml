@@ -68,7 +68,7 @@ jobs:
           test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
             -X POST -H 'Content-Type: application/json' \
             -H 'Authorization: Bearer local-only-viewer-token-12345678' \
-            -d '{}' http://127.0.0.1:18982/api/v1/controls)" = 401
+            -d '{}' http://127.0.0.1:18982/api/v1/controls)" = 403
           test "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' \
             -X POST -H 'Content-Type: application/json' \
             -H 'Authorization: Bearer local-only-admin-token-12345678' \
