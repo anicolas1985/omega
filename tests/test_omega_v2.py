@@ -390,6 +390,17 @@ class SecretosIacYDagTest(unittest.TestCase):
         finally:
             worker.MOTOR_IMAGES = original
 
+    def test_dependencia_sin_imagen_bloquea_solo_su_rama(self):
+        from unittest.mock import patch
+        from omega_v2 import worker
+        eid = data.create("demo", "normal")
+        data.set_state(eid, "running")
+        seen = []
+        with patch.object(worker, "MOTOR_IMAGES", {"trivy": "img", "semgrep": "img"}):
+            results = worker.run_dag(None, {"id": eid}, lambda k, e, m: seen.append(m) or "succeeded")
+        self.assertEqual(seen, ["semgrep"])
+        self.assertEqual(results, {"trivy": "blocked", "semgrep": "succeeded"})
+
     def test_dag_ejecuta_dependiente_despues_de_su_dependencia(self):
         from omega_v2 import worker
         original = worker.MOTOR_IMAGES
