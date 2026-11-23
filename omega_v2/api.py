@@ -23,6 +23,7 @@ PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
+PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconcile$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
 PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
 PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
@@ -186,7 +187,10 @@ class Handler(BaseHTTPRequestHandler):
                 diagram = architecture.get(m[1])
                 return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
             if path == "/api/evaluations":
-                return self.json(200, {"evaluations": data.list_evaluations()})
+                repo = (query.get("repository") or [None])[0]
+                if repo is not None and not re.fullmatch(r"cat-[a-f0-9]{20}", repo):
+                    return self.fail(400, "Repositorio inválido")
+                return self.json(200, {"evaluations": data.list_evaluations(repo)})
             if path == "/api/dashboard":
                 return self.json(200, data.dashboard())
             if path == "/api/reports":
@@ -324,12 +328,22 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 obj = self.json_body(256 * 1024)
                 try:
-                    saved = architecture.save(m[1], obj.get("revision"), obj)
+                    saved = architecture.save(m[1], obj.get("revision"), obj,
+                                              can_validate="aprobar" in user["permissions"])
                 except architecture.RevisionConflict as exc:
                     return self.fail(409, str(exc))
                 auth.audit(user["username"], "arquitectura.revision", m[1],
                            "revisión " + str(saved.get("revision")))
                 return self.json(200, saved)
+            if m := PATH_ARCH_RECONCILE.fullmatch(path):
+                user = self.require("arquitectura")
+                if not user:
+                    return
+                obj = self.json_body(1024)
+                try:
+                    return self.json(200, architecture.reconcile(m[1], str(obj.get("evaluation_id", "")), user["username"]))
+                except ValueError as exc:
+                    return self.fail(409, str(exc))
             if path == "/api/catalog":
                 user = self.require("catalogo")
                 if not user:

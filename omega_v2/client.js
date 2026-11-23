@@ -601,13 +601,16 @@ function diagramRender() {
   }
   for(const n of architectureDoc.nodes) {
     const group=svg("g",{"data-id":n.id,class:"arch-node"});
+    const colors={validado:"#50dca7",detectado:"#a69cff",inferido:"#f0ba72",no_determinado:"#71849d"};
     const rect=svg("rect",{x:n.x-70,y:n.y-28,width:140,height:56,rx:9,
-      fill:n.kind==="control"?"#2c4555":"#2a2b64",stroke:"#a69cff","stroke-width":1.5});
+      fill:n.kind==="control"?"#2c4555":(n.kind==="boundary"?"#1c2a3a":"#2a2b64"),stroke:colors[n.estado]||"#a69cff",
+      "stroke-width":n.estado==="validado"?2.5:1.5,"stroke-dasharray":["detectado","inferido"].includes(n.estado)?"6 4":"none",
+      opacity:n.vigente===false?0.45:1});
     const title=svg("text",{x:n.x,y:n.y-1,"text-anchor":"middle",fill:"#fafbff",
       "font-size":13,"font-weight":"600"});
     title.textContent=n.name.length>21?n.name.slice(0,19)+"…":n.name;
     const caption=svg("text",{x:n.x,y:n.y+17,"text-anchor":"middle",fill:"#b4bed8","font-size":10});
-    caption.textContent=n.kind+" · sin validar";
+    caption.textContent=n.kind+" · "+(n.estado||"no_determinado").replace("_"," ")+(n.vigente===false?" · no vigente":"");
     group.append(rect,title,caption);
     group.addEventListener("pointerdown",e=>{
       if(e.button!==0)return;
@@ -623,7 +626,14 @@ function diagramRender() {
   const target=el("architecture-node-list");target.replaceChildren();
   for(const n of architectureDoc.nodes) {
     const row=node("div","","arch-list-item");
-    row.append(node("span",n.name+" ("+n.kind+", manual, sin validar)"));
+    row.append(node("span",n.name+" ("+n.kind+" · origen "+(n.origin||"sae")+(n.evidence&&n.evidence.length?" · "+n.evidence.length+" evidencias":"")+
+      (n.vigente===false?" · no redetectado":"")+")"));
+    const state=node("select","","role-select");state.setAttribute("aria-label","Estado de "+n.name);
+    for(const [v,t] of [["no_determinado","No determinado"],["inferido","Inferido"],["detectado","Detectado"],["validado","Validado"]]){
+      const o=node("option",t);o.value=v;o.selected=(n.estado||"no_determinado")===v;
+      o.disabled=(v==="detectado"&&n.estado!=="detectado")||(v==="validado"&&!can("aprobar")&&n.estado!=="validado");state.append(o);}
+    state.addEventListener("change",()=>{n.estado=state.value;diagramChanged();diagramRender();});
+    row.append(state);
     const remove=node("button","Eliminar","mini danger");remove.type="button";
     remove.addEventListener("click",()=>{
       architectureDoc.nodes=architectureDoc.nodes.filter(x=>x.id!==n.id);
@@ -659,10 +669,16 @@ async function openArchitecture() {
   if(!repo){diagramStatus("Seleccioná un repositorio registrado");return;}
   if(architectureDirty&&!window.confirm("Hay cambios sin guardar. ¿Descartarlos?"))return;
   try{
-    architectureDoc=await api("/api/architectures/"+repo);
+    const [doc,evs]=await Promise.all([api("/api/architectures/"+repo),api("/api/evaluations?repository="+encodeURIComponent(repo))]);
+    architectureDoc=doc;
     architectureDirty=false;
+    const sel=el("architecture-evaluation");sel.replaceChildren();
+    const done=(evs.evaluations||[]).filter(x=>["succeeded","partial"].includes(x.state));
+    for(const x of done){const o=node("option",x.id+" · "+labelState(x.state)+" · "+when(x.created));o.value=x.id;sel.append(o);}
+    if(!done.length){const o=node("option","Sin evaluaciones finalizadas de este repositorio");o.value="";sel.append(o);}
+    el("architecture-reconcile").disabled=!done.length||!can("arquitectura");
     el("architecture-workspace").classList.remove("hidden");
-    diagramStatus("Versión guardada; sin validación SAE");
+    diagramStatus("Revisión "+doc.revision+" · "+Object.entries(doc.resumen||{}).map(([k,v])=>v+" "+k.replace("_"," ")).join(" · "));
     diagramRender();
   }catch(error){diagramStatus("Error: "+error.message);}
 }
@@ -690,6 +706,16 @@ el("architecture-edge-form").addEventListener("submit",e=>{
   architectureDoc.edges.push({id:uniqueDiagramId("e"),source,target,kind,
     provenance:"manual",validation:"sin_validar"});
   diagramChanged();diagramRender();
+});
+el("architecture-reconcile").addEventListener("click",async()=>{
+  const repo=el("architecture-repository").value, eid=el("architecture-evaluation").value;
+  if(!repo||!eid){alert("Elegí el repositorio y una evaluación finalizada.");return;}
+  if(architectureDirty&&!window.confirm("Hay cambios sin guardar que se perderán al reconciliar. ¿Continuar?"))return;
+  try{const r=await post("/api/architectures/"+repo+"/reconcile",{evaluation_id:eid});
+    architectureDirty=false;
+    await openArchitecture();
+    diagramStatus("Reconciliado: "+r.agregados+" agregados, "+r.actualizados+" con evidencia nueva, "+r.no_redetectados+" no redetectados ("+r.detectados+" detectados)");
+  }catch(e){alert("No se pudo reconciliar: "+e.message);}
 });
 el("architecture-save").addEventListener("click",async()=>{
   if(!architectureDoc)return;
