@@ -104,6 +104,7 @@ def _check_username(username: object) -> str:
 
 def public_user(row) -> dict:
     return {"username": row["username"], "display": row["display"], "role": row["role"],
+            "source": row["source"] if "source" in row.keys() else "local",
             "active": bool(row["active"]), "created": row["created"], "updated": row["updated"],
             "locked": bool(row["locked_until"] and row["locked_until"] > data.now())}
 
@@ -154,6 +155,8 @@ def update_user(actor: str, username: str, changes: dict) -> dict:
             raise AuthError("Estado inválido")
         fields.append("active=?"); values.append(int(changes["active"]))
         notes.append("activo=" + str(changes["active"]).lower())
+    if "password" in changes and current.get("source", "local") != "local":
+        raise AuthError("La contraseña de una cuenta de Entra ID se gestiona en Entra")
     if "password" in changes:
         salt = secrets.token_bytes(16)
         fields += ["salt=?", "pw_hash=?", "iterations=?", "failures=0", "locked_until=NULL"]
@@ -188,6 +191,13 @@ def login(username: object, password: object) -> tuple[str, dict]:
         _hash(password, b"omega-usuario-inexistente", ITERATIONS)
         audit(username[:32] or "-", "sesion.fallida", "login", "usuario inexistente")
         raise AuthError("Usuario o contraseña incorrectos")
+    if (row["source"] if "source" in row.keys() else "local") != "local":
+        _hash(password, b"omega-cuenta-sso", ITERATIONS)
+        audit(username, "sesion.fallida", "login", "cuenta de Entra ID: usar SSO")
+        raise AuthError("Usuario o contraseña incorrectos")
+    if sso_enforced() and row["role"] != "admin":
+        audit(username, "sesion.fallida", "login", "SSO activo: ingreso local solo para emergencia")
+        raise AuthError("Con SSO activo, ingresá con Microsoft Entra ID")
     if row["locked_until"] and row["locked_until"] > now:
         audit(username, "sesion.bloqueada", "login")
         raise AuthError("Usuario bloqueado temporalmente por intentos fallidos")
@@ -204,15 +214,34 @@ def login(username: object, password: object) -> tuple[str, dict]:
                         (failures, locked, username))
         audit(username, "sesion.fallida", "login", "inactivo" if valid else "credencial inválida")
         raise AuthError("Usuario o contraseña incorrectos")
-    token = secrets.token_urlsafe(32)
-    expires = (datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)).isoformat()
     with data.connect() as con:
         con.execute("UPDATE users SET failures=0,locked_until=NULL WHERE username=?", (username,))
-        con.execute("DELETE FROM sessions WHERE expires<?", (now,))
-        con.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",
-                    (_token_hash(token), username, now, expires, now))
-    audit(username, "sesion.inicio", "login")
+    token = open_session(username)
+    audit(username, "sesion.breakglass" if sso_enforced() else "sesion.inicio", "login")
     return token, session_info(row)
+
+
+def open_session(username: str) -> str:
+    token = secrets.token_urlsafe(32)
+    now = data.now()
+    expires = (datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)).isoformat()
+    with data.connect() as con:
+        con.execute("DELETE FROM sessions WHERE expires<?", (now,))
+        con.execute("INSERT INTO sessions VALUES(?,?,?,?,?)", (_token_hash(token), username, now, expires, now))
+    return token
+
+
+def user_session(username: str) -> dict:
+    with data.connect() as con:
+        return session_info(con.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone())
+
+
+def sso_enforced() -> bool:
+    try:
+        from . import oidc
+        return oidc.config()["listo"]
+    except Exception:
+        return False
 
 
 def _token_hash(token: str) -> str:
@@ -221,6 +250,7 @@ def _token_hash(token: str) -> str:
 
 def session_info(row) -> dict:
     return {"username": row["username"], "display": row["display"], "role": row["role"],
+            "source": row["source"] if "source" in row.keys() else "local",
             "permissions": sorted(permissions(row["role"]))}
 
 
