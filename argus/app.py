@@ -7,6 +7,7 @@ import uuid
 import json
 import os
 import sqlite3
+import tempfile
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -219,11 +220,22 @@ def ingest_result(eid, supplied, payload):
         records.append((o["asset"], str(o["control"])[:200], str(o["expected"])[:200], str(o.get("observed", ""))[:2000],
                         o["status"], str(o.get("evidence", ""))[:4096], "automatico:" + row["tool"], now(),
                         eid, str(o.get("control_id", ""))[:80], "automatico"))
-    EVIDENCE.mkdir(parents=True, exist_ok=True)
-    (EVIDENCE / (eid + ".json")).write_bytes(payload)
     sha = hashlib.sha256(payload).hexdigest()
     state = "partial" if data.get("errors") else "succeeded"
     with database() as con:
+        # El token debe seguir vigente al persistir, incluso con colectores concurrentes.
+        con.execute("BEGIN IMMEDIATE")
+        current = con.execute("SELECT state,token FROM executions WHERE id=?", (eid,)).fetchone()
+        if not current or current["state"] != "running" or not hmac.compare_digest(current["token"], supplied):
+            raise PermissionError("credencial de ejecución inválida")
+        EVIDENCE.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=EVIDENCE, delete=False) as tmp:
+            staged = Path(tmp.name)
+        try:
+            staged.write_bytes(payload)
+            staged.replace(EVIDENCE / (eid + ".json"))
+        finally:
+            staged.unlink(missing_ok=True)
         con.executemany("INSERT INTO controls (asset,control,expected,observed,status,evidence,source,observed_at,"
                         "execution_id,control_id,kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)", records)
         con.execute("UPDATE executions SET state=?,finished=?,tool_version=?,evidence_sha256=?,token='',note=? "
