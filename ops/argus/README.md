@@ -13,7 +13,7 @@ La workflow [`.github/workflows/argus-deploy.yml`](../../.github/workflows/argus
 5. Autentica temporalmente contra GHCR, descarga la imagen **por digest**, crea la etiqueta local `ghcr.io/anicolas1985/argus:digest-<sha256>` y la importa en los nodos de K3d. Kubernetes utiliza exactamente esa etiqueta con `imagePullPolicy: Never`; **no guarda tokens GHCR caducos como imagePullSecret**. La igualdad de contenido se verifica antes de importar. Se deberá reimportar la imagen si se reconstruyen nodos.
 6. Crea `argus-system`, con política PodSecurity restricted y Secret independiente de laboratorio `argus-auth`. Los dos tokens se generan aleatoriamente y quedan guardados con permisos de usuario en `~/.local/share/argus-auth` de Ganimede. Nunca se imprimen en el log ni se suben a GitHub.
 7. Registra AppProject `argus-blue` y Application `argus`, fija su `targetRevision` al **commit exacto** del manifiesto publicado, sincroniza sin prune y exige estado `Synced/Healthy`, revisión esperada y un Core `Ready`.
-8. Ejecuta pruebas HTTP: salud, catálogo de cinco casos, autenticación separada y rechazo a lectura de auditoría desde Viewer.
+8. Ejecuta pruebas HTTP: salud, consola HTML/CSS/JS, resumen de estado, catálogo de cinco casos, autenticación separada y rechazo a lectura de auditoría desde Viewer.
 9. Si existe systemd de usuario, habilita `argus-core-port-forward.service` en `127.0.0.1:18082` de Ganimede.
 
 ## Verificación manual desde Ganimede
@@ -21,7 +21,7 @@ La workflow [`.github/workflows/argus-deploy.yml`](../../.github/workflows/argus
 ```bash
 kubectl --context k3d-security-lab -n argocd get application argus
 kubectl --context k3d-security-lab -n argus-system get deploy,svc,pvc,networkpolicy
-curl --noproxy '*' http://127.0.0.1:18082/healthz
+curl --noproxy '*' http://127.0.0.1:18082/healthz\n# Panel web desde el navegador de Ganimede: http://127.0.0.1:18082/
 ```
 
 La API requiere Bearer Token independiente de OMEGA; quien tenga acceso autorizado a Ganimede puede consultar su token local de laboratorio bajo `~/.local/share/argus-auth/`. No copiarlo a repositorios ni registros.
