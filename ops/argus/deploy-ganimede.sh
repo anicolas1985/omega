@@ -169,6 +169,19 @@ print("ARGUS Control Health real: %d controles, %d conformes, %d desviaciones, e
 for o in dev: print("  desviación:", o["asset"], o["control_id"], "->", o["observed"][:120])'
 unset ADMIN VIEW
 
+# Verificar la restauración fuera del PVC activo antes de publicar el respaldo.
+backup_dir="$HOME/.local/share/argus-backups"
+install -d -m 0700 "$backup_dir"
+(
+  set -Eeuo pipefail
+  stage="$(mktemp -d "$backup_dir/.stage-XXXXXXXX")"
+  trap 'rm -rf -- "$stage"' EXIT
+  k -n argus-system exec -i deploy/argus-core -- python3 - snapshot /data/argus.sqlite \
+    < "$ROOT/ops/argus/respaldo.py" > "$stage/argus.tar.gz"
+  python3 "$ROOT/ops/argus/respaldo.py" restore "$stage/argus.tar.gz" "$stage/restored"
+  mv -f "$stage/argus.tar.gz" "$backup_dir/ultimo-verificado.tar.gz"
+)
+
 # Acceso permanente exclusivo sobre el loopback de Ganimede.
 if systemctl --user show-environment >/dev/null 2>&1; then
   UNITDIR="$HOME/.config/systemd/user"
