@@ -13,7 +13,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 k() { kubectl --context "$CTX" "$@"; }
 for cmd in kubectl k3d docker python3 curl base64; do command -v "$cmd" >/dev/null || { echo "Falta $cmd en Ganimede" >&2; exit 2; }; done
 [[ -f "$ROOT/ops/argus/argocd-app.yaml" ]] || exit 2
-grep -Fq "image: $IMAGE" "$ROOT/infra/k8s/argus-system/deployment.yaml" || {
+PIN="ghcr.io/anicolas1985/argus:digest-${IMAGE##*@sha256:}"
+grep -Fq "image: $PIN" "$ROOT/infra/k8s/argus-system/deployment.yaml" || {
   echo "El digest del manifest no coincide con la imagen publicada" >&2; exit 2;
 }
 
@@ -57,7 +58,9 @@ fi
 # Imagen descargada con token temporal de GH Actions; importar al runtime de k3d.
 # No dejamos credenciales de GHCR en Kubernetes. La imagen no usa pull del registro.
 docker pull "$IMAGE" >/dev/null
-k3d image import "$IMAGE" --cluster security-lab >/dev/null
+docker tag "$IMAGE" "$PIN"
+[[ "$(docker image inspect "$IMAGE" --format '{{.Id}}')" == "$(docker image inspect "$PIN" --format '{{.Id}}')" ]] || exit 2
+k3d image import "$PIN" --cluster security-lab >/dev/null
 
 # Registrar únicamente la Application ARGUS; NO habilitar sync automático ni prune.
 k apply -f "$ROOT/ops/argus/argocd-app.yaml" >/dev/null
@@ -82,7 +85,7 @@ if [[ "$READY" != yes ]]; then
   exit 2
 fi
 k -n argus-system rollout status deployment/argus-core --timeout=180s >/dev/null
-[[ "$(k -n argus-system get deploy argus-core -o jsonpath='{.spec.template.spec.containers[0].image}')" == "$IMAGE" ]] || exit 2
+[[ "$(k -n argus-system get deploy argus-core -o jsonpath='{.spec.template.spec.containers[0].image}')" == "$PIN" ]] || exit 2
 k -n argus-system get networkpolicy default-deny >/dev/null
 k -n argus-system get persistentvolumeclaim argus-state >/dev/null
 test "$(k -n argus-system get deploy argus-core -o jsonpath='{.status.readyReplicas}')" = 1
