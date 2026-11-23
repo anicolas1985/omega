@@ -89,7 +89,7 @@
         </section>
 
         <section class="page hidden" id="view-controls" aria-labelledby="title-controls">
-          <div class="page-header"><div><p class="eyebrow">CONTROL HEALTH</p><h1 id="title-controls">Observaciones y evidencias</h1><p class="lead">Registros manuales aportados por operadores. Todavía no son resultados verificados por conectores.</p></div><button id="new-observation-btn" class="button primary admin-only hidden" type="button">+ Nueva observación</button></div>
+          <div class="page-header"><div><p class="eyebrow">CONTROL HEALTH</p><h1 id="title-controls">Observaciones y evidencias</h1><p class="lead">Resultados automáticos del colector de Kubernetes y registros manuales complementarios; la columna Fuente los distingue.</p></div><button id="new-observation-btn" class="button primary admin-only hidden" type="button">+ Nueva observación</button></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>Una observación «Conforme» representa un dato declarado; no prueba por sí sola la efectividad del control.</span></div>
           <article id="observation-form-panel" class="panel form-panel hidden">
             <div class="panel-heading"><div><p class="eyebrow">REGISTRO MANUAL</p><h2>Agregar observación</h2></div><button id="close-observation-form" class="text-button" type="button">Cerrar ×</button></div>
@@ -110,14 +110,19 @@
         </section>
 
         <section class="page hidden" id="view-tools" aria-labelledby="title-tools">
-          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Catálogo de capacidades previstas. Ninguna puede ejecutarse desde esta versión.</p></div><span class="phase-badge">0 MOTORES HABILITADOS</span></div>
+          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health de Kubernetes se ejecuta desde Ejecuciones. OpenSCAP, Kubescape, Docker Bench y certificados siguen deshabilitados hasta tener alcance y credenciales autorizados.</p></div><span class="phase-badge">1 CAPACIDAD EJECUTABLE</span></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>El catálogo describe intenciones de integración, no herramientas desplegadas ni evaluaciones efectuadas.</span></div>
           <div id="tool-cards" class="tool-grid"></div>
         </section>
 
         <section class="page hidden" id="view-jobs" aria-labelledby="title-jobs">
-          <div class="page-header"><div><p class="eyebrow">EJECUCIÓN CONTROLADA</p><h1 id="title-jobs">Trabajos y verificaciones</h1><p class="lead">El ejecutor de herramientas comunitarias todavía no está habilitado.</p></div><span class="phase-badge">PENDIENTE</span></div>
-          <div class="placeholder-panel"><div class="placeholder-icon">▣</div><h2>Sin ejecutor activo</h2><p>La programación, la ejecución y la consulta de trabajos se habilitarán cuando estén implementados el control de alcance, los permisos de ejecución y el almacenamiento de resultados.</p><span class="tag neutral">No existen trabajos automatizados en ARGUS Core</span></div>
+          <div class="page-header"><div><p class="eyebrow">EJECUCIÓN CONTROLADA</p><h1 id="title-jobs">Trabajos y verificaciones</h1><p class="lead">Verificaciones reales, de solo lectura, sobre activos autorizados. Cada ejecución guarda evidencia con huella SHA-256 y quién la pidió.</p></div><span class="phase-badge">CONTROL HEALTH K8S ACTIVO</span></div>
+          <article class="panel admin-only hidden"><div class="panel-heading"><div><p class="eyebrow">ACTIVOS AUTORIZADOS</p><h2>Namespaces de Kubernetes en alcance</h2></div></div>
+            <form id="asset-form" class="filter-row"><label class="sr-only" for="asset-name">Namespace</label><input id="asset-name" type="text" required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxlength="63" placeholder="namespace autorizado"><button class="button primary" type="submit">Autorizar</button></form>
+            <div id="asset-list" class="stack-list"></div>
+            <form id="execution-form"><button class="button primary" type="submit">Ejecutar Control Health sobre los activos marcados</button></form></article>
+          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">HISTORIAL</p><h2>Ejecuciones <span id="executions-count" class="count">(0)</span></h2></div></div><div class="table-wrap"><table><thead><tr><th>Ejecución</th><th>Estado</th><th>Alcance</th><th>Pedido por</th><th>Inicio / fin</th><th>Resultado</th></tr></thead><tbody id="executions-tbody"><tr><td colspan="6" class="table-empty">Sin ejecuciones.</td></tr></tbody></table></div></article>
+          <article id="execution-detail" class="panel hidden"><div class="panel-heading"><div><p class="eyebrow">DETALLE</p><h2 id="execution-title">Ejecución</h2></div><a id="execution-evidence" class="text-button" target="_blank" rel="noopener">Evidencia JSON →</a></div><div id="execution-changes"></div><div class="table-wrap"><table><thead><tr><th>Activo / control</th><th>Resultado</th><th>Esperado</th><th>Observado</th></tr></thead><tbody id="execution-obs"></tbody></table></div></article>
         </section>
 
         <section class="page hidden" id="view-certificates" aria-labelledby="title-certificates">
