@@ -8,6 +8,7 @@ on:
       - 'omega_v2/**'
       - 'Dockerfile.v2'
       - 'tests/test_omega_v2.py'
+      - 'tests/politica_admision.py'
       - 'motores/trivy/**'
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
@@ -46,6 +47,12 @@ jobs:
             done
           fi
           for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/test-admission.sh ops/v2/probar-restauracion.sh ops/v2/auditar-y-limpiar-legacy.sh; do bash -n "$f"; done
+      - name: Política de admisión contra los Jobs reales del Worker
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/cel"
+          "$RUNNER_TEMP/cel/bin/pip" install --quiet 'cel-python==0.5.0' 'PyYAML==6.0.2'
+          "$RUNNER_TEMP/cel/bin/python" tests/politica_admision.py
       - name: Construcción local del Core
         run: |
           docker build --file Dockerfile.v2 --tag omega-v2-local .
