@@ -64,6 +64,19 @@ def initialize() -> None:
           name TEXT NOT NULL, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS evaluation_context(
           evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS run_labels(
+          evaluation_id TEXT PRIMARY KEY, source_name TEXT NOT NULL, branch TEXT NOT NULL);
+        CREATE VIEW IF NOT EXISTS evaluation_display AS
+          SELECT e.*, c.repository_id, repo.name AS repository, component.name AS component,
+                 product.name AS product, l.branch,
+                 coalesce(nullif(l.source_name,''), CASE WHEN e.input_id='demo' THEN 'Repositorio de demostración'
+                   ELSE coalesce(i.filename, 'Archivo ZIP') END) AS source_name
+          FROM evaluations e LEFT JOIN run_labels l ON l.evaluation_id=e.id
+          LEFT JOIN inputs i ON i.id=e.input_id
+          LEFT JOIN evaluation_context c ON c.evaluation_id=e.id
+          LEFT JOIN catalog_nodes repo ON repo.id=c.repository_id
+          LEFT JOIN catalog_nodes component ON component.id=repo.parent_id
+          LEFT JOIN catalog_nodes product ON product.id=component.parent_id;
         CREATE TABLE IF NOT EXISTS engine_tasks(
           evaluation_id TEXT NOT NULL, motor TEXT NOT NULL, stage TEXT NOT NULL,
           state TEXT NOT NULL, started TEXT NOT NULL, finished TEXT,
@@ -117,7 +130,10 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     return input_id
 
 
-def create(input_id: str, priority: str, repository_id: str | None = None) -> str:
+def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "") -> str:
+    for value in (source_name, branch):
+        if not isinstance(value, str) or len(value) > 160 or not all(ch.isprintable() for ch in value):
+            raise ValueError("Nombre de fuente o rama inválido")
     if priority not in PRIORITIES:
         raise ValueError("Prioridad inválida")
     if repository_id is not None:
@@ -130,9 +146,11 @@ def create(input_id: str, priority: str, repository_id: str | None = None) -> st
                 raise ValueError("Fuente no encontrada")
     eid = "ev-" + uuid.uuid4().hex[:20]
     with connect() as con:
+        con.execute("BEGIN IMMEDIATE")
         con.execute("INSERT INTO evaluations VALUES(?,?,?,?,?,?,?,?)",
                     (eid, input_id, priority, "queued", secrets.token_urlsafe(32),
                      "", now(), now()))
+        con.execute("INSERT INTO run_labels VALUES(?,?,?)", (eid, source_name.strip(), branch.strip()))
         if repository_id:
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
                         (eid, repository_id))
@@ -140,20 +158,18 @@ def create(input_id: str, priority: str, repository_id: str | None = None) -> st
 
 
 def public(row: sqlite3.Row) -> dict:
-    return {k: row[k] for k in ("id", "input_id", "priority", "state", "note", "created", "updated")}
+    return {k: row[k] for k in ("id", "input_id", "priority", "state", "note", "created", "updated",
+                                "repository_id", "repository", "component", "product", "source_name", "branch")}
 
 
 def get(eid: str) -> dict | None:
     with connect() as con:
-        r = con.execute("SELECT * FROM evaluations WHERE id=?", (eid,)).fetchone()
+        r = con.execute("SELECT * FROM evaluation_display WHERE id=?", (eid,)).fetchone()
         if r is None:
             return None
         arts = con.execute("SELECT motor,sha256,created FROM artifacts WHERE evaluation_id=?",
                            (eid,)).fetchall()
         result = public(r)
-        context = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?",
-                              (eid,)).fetchone()
-        result["repository_id"] = context["repository_id"] if context else None
         result["artifacts"] = [dict(a) for a in arts]
         tasks = con.execute("SELECT motor,stage,state,started,finished,detail,exit_code,heartbeat,job "
                             "FROM engine_tasks WHERE evaluation_id=? "
@@ -172,10 +188,10 @@ def get(eid: str) -> dict | None:
 def list_evaluations(repository_id: str | None = None) -> list[dict]:
     with connect() as con:
         if repository_id:
-            rows = con.execute("SELECT e.* FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
-                               "WHERE c.repository_id=? ORDER BY e.created DESC LIMIT 100", (repository_id,)).fetchall()
+            rows = con.execute("SELECT * FROM evaluation_display "
+                               "WHERE repository_id=? ORDER BY created DESC LIMIT 100", (repository_id,)).fetchall()
         else:
-            rows = con.execute("SELECT * FROM evaluations ORDER BY created DESC LIMIT 100").fetchall()
+            rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC LIMIT 100").fetchall()
         return [public(x) for x in rows]
 
 
@@ -360,8 +376,7 @@ def interrupt_tasks() -> None:
 def dashboard() -> dict:
     """Datos reales del Core; cobertura de dos motores, sin inferir riesgo."""
     with connect() as con:
-        rows = con.execute("SELECT id,input_id,priority,state,note,created,updated "
-                           "FROM evaluations ORDER BY created DESC LIMIT 100").fetchall()
+        rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC LIMIT 100").fetchall()
         artifacts = con.execute("SELECT evaluation_id,motor FROM artifacts "
                                 "WHERE evaluation_id IN "
                                 "(SELECT id FROM evaluations ORDER BY created DESC LIMIT 100)").fetchall()

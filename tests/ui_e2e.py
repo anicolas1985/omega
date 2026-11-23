@@ -39,7 +39,7 @@ inst = catalog.add("institution", "Institución E2E")
 prod = catalog.add("product", "Home Banking", inst["id"])
 comp = catalog.add("component", "API de pagos", prod["id"])
 repo = catalog.add("repository", "pagos-api", comp["id"])
-eid = data.create("demo", "alta", repository_id=repo["id"])
+eid = data.create("demo", "alta", repository_id=repo["id"], branch="release/pagos")
 data.store_result(eid, "semgrep", json.dumps({{"version": "2.1.0", "runs": [{{"results": [
   {{"ruleId": "omega.secreto", "level": "error", "message": {{"text": "Clave embebida"}},
    "locations": [{{"physicalLocation": {{"artifactLocation": {{"uri": "app/config.py"}},
@@ -73,7 +73,7 @@ def main():
                     break
                 except OSError:
                     time.sleep(0.2)
-            run(base, eid)
+            run(base, eid, tmp / "datos")
         finally:
             server.terminate()
             server.wait(10)
@@ -101,7 +101,7 @@ def logout(page):
     expect(page.locator("#login-screen")).to_be_visible()
 
 
-def run(base, eid):
+def run(base, eid, datadir):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True,
                                     args=["--no-proxy-server"])
@@ -120,6 +120,24 @@ def run(base, eid):
         expect(page.locator("#login-status")).to_contain_text("incorrectos")
         # Analista: prepara y envía el borrador.
         login(page, base, "ana.lista", USERS["ana.lista"][1])
+        page.goto(base + "/v2#evaluaciones")
+        finished = page.locator("#evaluations tr", has_text="release/pagos")
+        expect(finished).to_contain_text("Home Banking")
+        finished.get_by_role("button", name="Ver resultado").click()
+        expect(page.locator("#detail-body")).to_contain_text("pagos-api")
+        expect(page.locator("#detail-body a", has_text="Abrir informe técnico")).to_be_visible()
+        page.fill("#run-branch", "test/seguimiento")
+        page.click("#new-evaluation button[type=submit]")
+        expect(page.locator("#detail-body")).to_contain_text("test/seguimiento")
+        expect(page.locator("#detail-body")).to_contain_text("Esperando la primera etapa")
+        runtime_path = page.locator("#detail-body .meta").inner_text().split(" · ")[2]
+        import sqlite3
+        with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
+            con.execute("UPDATE evaluations SET state='running' WHERE id=?", (runtime_path,))
+            con.execute("INSERT INTO engine_tasks(evaluation_id,motor,stage,state,started) VALUES(?,?,?,?,?)",
+                        (runtime_path,"semgrep","scan","running","2026-01-01T12:00:00+00:00"))
+        expect(page.locator("#detail-body .run-stage", has_text="Analizar").filter(has_text="En ejecución")).to_be_visible(timeout=12000)
+        shot(page, "02-seguimiento")
         page.goto(base + "/v2#informes")
         page.select_option("#reports-evaluation", eid)
         row = page.locator(".report-row", has_text="Evaluación Técnica")

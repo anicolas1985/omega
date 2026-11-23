@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
-                         "default-src 'none'; style-src 'self'; script-src 'self'; "
+                         f"default-src 'none'; style-src 'self' 'sha256-{reporting.REPORT_STYLE_HASH}'; script-src 'self'; "
                          "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(content)
@@ -416,7 +416,8 @@ class Handler(BaseHTTPRequestHandler):
                 if repository_id is not None and not isinstance(repository_id, str):
                     return self.fail(400, "Identificador de repositorio inválido")
                 eid = data.create(str(obj.get("input_id", "")), str(obj.get("priority", "")),
-                                  repository_id=repository_id)
+                                  repository_id=repository_id, source_name=obj.get("source_name", ""),
+                                  branch=obj.get("branch", ""))
                 auth.audit(user["username"], "evaluacion.alta", eid,
                            "fuente=" + str(obj.get("input_id", "")) + " prioridad=" + str(obj.get("priority", "")))
                 return self.json(201, {"id": eid, "state": "queued"})
