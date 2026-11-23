@@ -1,0 +1,31 @@
+# Única salida a Internet de OMEGA: el Core consulta KEV (CISA) y EPSS (FIRST) para priorizar.
+# Los motores siguen sin red (omega-exec deny-all). DNS restringido a esos dos nombres.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-v2-core-inteligencia
+  namespace: omega-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app: omega-v2-core
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: www.cisa.gov
+              - matchName: api.first.org
+    - toFQDNs:
+        - matchName: www.cisa.gov
+        - matchName: api.first.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

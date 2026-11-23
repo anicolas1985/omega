@@ -7,3 +7,4 @@ resources:
   - service.yaml
   - worker-cilium-policy.yaml
   - resource-quota.yaml
+  - core-inteligencia-egress.yaml
