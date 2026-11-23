@@ -34,6 +34,7 @@ jobs:
         run: |
           python3 -m compileall -q omega_v2
           python3 -m unittest tests.test_omega_v2 -v
+          node --check omega_v2/client.js
           if command -v kubectl >/dev/null; then
             for ns in omega-system omega-exec omega-bases; do
               kubectl kustomize "infra/k8s/$ns" >/dev/null
@@ -56,6 +57,9 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:18888/v2 | grep -q 'Evaluaciones de seguridad'
+          curl -fsS http://127.0.0.1:18888/v2 | grep -q 'Panel de Seguridad'
+          curl -fsS http://127.0.0.1:18888/v2/client.js | grep -q 'renderDashboard'
+          curl -fsS http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] == 2'
           curl -fsS -X POST http://127.0.0.1:18888/api/evaluations \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
             -d '{"input_id":"demo","priority":"normal"}' | grep -q '"queued"'
