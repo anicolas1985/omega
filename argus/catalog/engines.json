@@ -6,8 +6,8 @@
       "id": "control-health",
       "kind": "argus-core",
       "enabled": true,
-      "capability": "Registro de observaciones; todavía no prueba controles automáticamente",
-      "execution": "embedded",
+      "capability": "Control Health automático de Kubernetes, solo lectura, por namespace autorizado",
+      "execution": "restricted-k8s-job",
       "image": null,
       "requires_authorized_target": false
     },

@@ -4,10 +4,10 @@
     {
       "id": "UC-01",
       "name": "Control Health",
-      "status": "prototype",
+      "status": "active",
       "engine": "argus-core",
-      "mode": "observations",
-      "description": "Registra estado esperado/observado y evidencia; no consulta plataformas aún."
+      "mode": "automated+observations",
+      "description": "Verificación automática de 10 controles de Kubernetes (solo lectura) por namespace autorizado, con evidencia y comparación entre ejecuciones; las observaciones manuales siguen como complemento."
     },
     {
       "id": "UC-02",
