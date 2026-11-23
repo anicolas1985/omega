@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/argus:digest-b9debcd50ffa784cd8b87a6af913e42aa38741dbc081371d8f4a8a3f2a6d1628
+          image: ghcr.io/anicolas1985/argus:digest-1ef14fbd218e9ae6706cbe0b48de9dca64be9bff72b1efa63fcf3bd20829896a
           imagePullPolicy: Never
           ports:
             - name: http
