@@ -98,7 +98,7 @@ class Ejecuciones(unittest.TestCase):
 
     def test_job_del_colector_acotado(self):
         spec = executor.job_spec("exe-" + "a" * 20, "k8s-control-health", ["argus-system"],
-                                 "ghcr.io/anicolas1985/argus:digest-" + "b" * 64)
+                                 "ghcr.io/anicolas1985/argus@sha256:" + "b" * 64)
         pod = spec["spec"]["template"]["spec"]
         c = pod["containers"][0]
         self.assertEqual(pod["serviceAccountName"], "argus-collector")

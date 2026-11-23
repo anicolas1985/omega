@@ -34,8 +34,8 @@ core = containers[0]
 assert core["securityContext"]["readOnlyRootFilesystem"] is True
 assert core["securityContext"]["allowPrivilegeEscalation"] is False
 assert core["securityContext"]["capabilities"]["drop"] == ["ALL"]
-assert core["image"].startswith("ghcr.io/anicolas1985/argus:digest-")
-assert re.fullmatch(r"[0-9a-f]{64}", core["image"].split("digest-")[1])
+assert core["image"].startswith("ghcr.io/anicolas1985/argus@sha256:")
+assert re.fullmatch(r"[0-9a-f]{64}", core["image"].split("@sha256:")[1])
 assert core["resources"]["requests"]["memory"]
 assert core["resources"]["limits"]["memory"]
 keys = {e["name"]: e for e in core["env"]}
@@ -54,6 +54,8 @@ assert {x["namespace"] for x in proj["spec"]["destinations"]} == {"argus-system"
 # Ejecutor: único con token; RBAC limitado a argus-exec. Colector: ClusterRole solo get/list, sin secrets.
 ex = kind_index[("Deployment", "argus-executor")]["spec"]["template"]["spec"]
 assert ex["serviceAccountName"] == "argus-executor" and ex["containers"][0]["securityContext"]["readOnlyRootFilesystem"]
+assert ex["containers"][0]["image"] == core["image"]
+assert next(e["value"] for e in ex["containers"][0]["env"] if e["name"] == "ARGUS_IMAGE") == core["image"]
 role = kind_index[("Role", "argus-executor")]
 assert role["metadata"]["namespace"] == "argus-exec"
 cr = kind_index[("ClusterRole", "argus-collector-readonly")]

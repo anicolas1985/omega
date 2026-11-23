@@ -114,9 +114,8 @@ jobs:
           git fetch origin main
           git checkout -B main origin/main
           MANIFEST=infra/k8s/argus-system/deployment.yaml
-          PIN="ghcr.io/anicolas1985/argus:digest-${IMAGE##*@sha256:}"
-          sed -i -E "s#ghcr.io/anicolas1985/argus(:digest-|@sha256:)[a-f0-9]{64}#$PIN#g" "$MANIFEST"
-          grep -Fq "image: $PIN" "$MANIFEST"
+          sed -i -E "s#ghcr.io/anicolas1985/argus(:digest-|@sha256:)[a-f0-9]{64}#$IMAGE#g" "$MANIFEST"
+          grep -Fq "image: $IMAGE" "$MANIFEST"
           git add "$MANIFEST"
           if ! git diff --cached --quiet; then
             git commit -m "build(argus): imagen comprobada por digest [skip ci]"
@@ -153,8 +152,7 @@ jobs:
             echo "No se recuperó el script ARGUS del commit de main" >&2
             exit 2
           }
-          PIN="ghcr.io/anicolas1985/argus:digest-${IMAGE##*@sha256:}"
-          grep -Fq "image: $PIN" "$SNAPSHOT/infra/k8s/argus-system/deployment.yaml"
+          grep -Fq "image: $IMAGE" "$SNAPSHOT/infra/k8s/argus-system/deployment.yaml"
           cd "$SNAPSHOT"
           export DOCKER_CONFIG="$RUNNER_TEMP/argus-docker-auth"
           mkdir -p "$DOCKER_CONFIG"

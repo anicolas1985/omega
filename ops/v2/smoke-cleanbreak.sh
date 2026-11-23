@@ -50,9 +50,13 @@ ensure_user smoke.revisor revisor
 as_user smoke.analista "$BASE/api/session" | python3 -c 'import json,sys; assert json.load(sys.stdin)["role"] == "analista"'
 as_user smoke.analista "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
 curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
+POD_RV="$(k -n omega-exec get pods -o jsonpath='{.metadata.resourceVersion}')"
 EID="$(post_as smoke.analista /api/evaluations '{"input_id":"demo","priority":"normal"}' \
   | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 echo "Smoke OMEGA v2: evaluación $EID"
+python3 "$(dirname "$0")/check-ephemeral-pods.py" "$EID" "$POD_RV" &
+CHECK_PID=$!
+trap 'kill "$CHECK_PID" 2>/dev/null || true; disable_smoke_users; kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 ENGINES="$(curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)["engines"]))')"
 EXPECTED="$(wc -w <<< "$ENGINES" | tr -d ' ')"
 [[ "$EXPECTED" -ge 2 ]] || { echo "El Core no publica motores habilitados" >&2; exit 2; }
@@ -78,6 +82,9 @@ for _ in $(seq 1 180); do
   sleep 5
 done
 [[ "$PASSED" == yes ]] || { echo "E2E agotó espera sin los $EXPECTED artefactos" >&2; exit 2; }
+
+wait "$CHECK_PID"
+trap 'disable_smoke_users; kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 echo "== Prueba de aislamiento real de egress en omega-exec =="
 CORE_IP="$(k -n omega-system get service omega-v2-core -o jsonpath='{.spec.clusterIP}')"

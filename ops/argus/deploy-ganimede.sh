@@ -13,8 +13,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 k() { kubectl --context "$CTX" "$@"; }
 for cmd in kubectl k3d docker python3 curl base64; do command -v "$cmd" >/dev/null || { echo "Falta $cmd en Ganimede" >&2; exit 2; }; done
 [[ -f "$ROOT/ops/argus/argocd-app.yaml" ]] || exit 2
-PIN="ghcr.io/anicolas1985/argus:digest-${IMAGE##*@sha256:}"
-grep -Fq "image: $PIN" "$ROOT/infra/k8s/argus-system/deployment.yaml" || {
+grep -Fq "image: $IMAGE" "$ROOT/infra/k8s/argus-system/deployment.yaml" || {
   echo "El digest del manifest no coincide con la imagen publicada" >&2; exit 2;
 }
 
@@ -55,12 +54,18 @@ PY
     --dry-run=client -o yaml | k apply -f - >/dev/null
 fi
 
-# Imagen descargada con token temporal de GH Actions; importar al runtime de k3d.
-# No dejamos credenciales de GHCR en Kubernetes. La imagen no usa pull del registro.
-docker pull "$IMAGE" >/dev/null
-docker tag "$IMAGE" "$PIN"
-[[ "$(docker image inspect "$IMAGE" --format '{{.Id}}')" == "$(docker image inspect "$PIN" --format '{{.Id}}')" ]] || exit 2
-k3d image import "$PIN" --cluster security-lab >/dev/null
+# Precargar la referencia canónica en CRI y verificarla en cada nodo.
+NODES="$(k get nodes -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')"
+[[ -n "$NODES" ]] || exit 2
+for node in $NODES; do
+  printf '%s\n' "$GITHUB_ACTOR:$TOKEN" | docker exec -i "$node" sh -ec '
+    IFS= read -r auth
+    k3s crictl pull --creds "$auth" "$1" >/dev/null
+  ' sh "$IMAGE"
+  docker exec "$node" k3s crictl inspecti "$IMAGE" | python3 -c '
+import json, sys
+assert sys.argv[1] in json.load(sys.stdin)["status"]["repoDigests"], sys.argv[1]' "$IMAGE"
+done
 
 # Registrar solo ARGUS, fijando el commit GitOps exacto que contiene la imagen publicada.
 # Así evitamos sincronizar una revisión en caché mientras main recibe otros commits.
@@ -82,7 +87,7 @@ for _ in $(seq 1 75); do
   # No tratar un Pod anterior, con imagen vieja, como fallo del release nuevo.
   ACTIVE_IMAGE="$(k -n argus-system get deployment argus-core -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
   POD_IMAGE="$(k -n argus-system get pods -l app=argus-core -o jsonpath='{.items[0].spec.containers[0].image}' 2>/dev/null || true)"
-  if [[ "$ACTIVE_IMAGE" == "$PIN" && "$POD_IMAGE" == "$PIN" ]]; then
+  if [[ "$ACTIVE_IMAGE" == "$IMAGE" && "$POD_IMAGE" == "$IMAGE" ]]; then
     IMAGE_ERR="$(k -n argus-system get pods -l app=argus-core -o jsonpath='{.items[0].status.containerStatuses[0].state.waiting.reason}' 2>/dev/null || true)"
     [[ "$IMAGE_ERR" == ErrImageNeverPull || "$IMAGE_ERR" == ImagePullBackOff || "$IMAGE_ERR" == InvalidImageName ]] && { echo "ARGUS: falla de imagen local $IMAGE_ERR" >&2; break; }
   fi
@@ -98,7 +103,7 @@ if [[ "$READY" != yes ]]; then
   exit 2
 fi
 k -n argus-system rollout status deployment/argus-core --timeout=180s >/dev/null
-[[ "$(k -n argus-system get deploy argus-core -o jsonpath='{.spec.template.spec.containers[0].image}')" == "$PIN" ]] || exit 2
+[[ "$(k -n argus-system get deploy argus-core -o jsonpath='{.spec.template.spec.containers[0].image}')" == "$IMAGE" ]] || exit 2
 k -n argus-system get networkpolicy default-deny >/dev/null
 k -n argus-system get persistentvolumeclaim argus-state >/dev/null
 test "$(k -n argus-system get deploy argus-core -o jsonpath='{.status.readyReplicas}')" = 1

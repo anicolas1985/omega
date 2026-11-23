@@ -8,9 +8,9 @@ La workflow [`.github/workflows/argus-deploy.yml`](../../.github/workflows/argus
 
 1. Ejecuta pruebas unitarias, valida manifiestos y construye una imagen local para smoke HTTP.
 2. Publica la imagen propia `ghcr.io/anicolas1985/argus` en GHCR con tag derivado del commit y obtiene su digest.
-3. Actualiza **solo** `infra/k8s/argus-system/deployment.yaml` con una etiqueta local `digest-<sha256>` derivada del digest verificado; realiza un commit GitOps sin reactivar workflows.
+3. Actualiza el manifiesto ARGUS con la referencia publicada por digest.
 4. En el runner Linux de Ganimede comprueba el clúster, Argo CD y OMEGA; no modifica OMEGA.
-5. Autentica temporalmente contra GHCR, descarga la imagen **por digest**, crea la etiqueta local `ghcr.io/anicolas1985/argus:digest-<sha256>` y la importa en los nodos de K3d. Kubernetes utiliza exactamente esa etiqueta con `imagePullPolicy: Never`; **no guarda tokens GHCR caducos como imagePullSecret**. La igualdad de contenido se verifica antes de importar. Se deberá reimportar la imagen si se reconstruyen nodos.
+5. Precarga la imagen por digest en el runtime CRI de cada nodo K3d con autenticación temporal y verifica sus repoDigests antes de sincronizar Argo CD.
 6. Crea `argus-system`, con política PodSecurity restricted y Secret independiente de laboratorio `argus-auth`. Los dos tokens se generan aleatoriamente y quedan guardados con permisos de usuario en `~/.local/share/argus-auth` de Ganimede. Nunca se imprimen en el log ni se suben a GitHub.
 7. Registra AppProject `argus-blue` y Application `argus`, fija su `targetRevision` al **commit exacto** del manifiesto publicado, sincroniza sin prune y exige estado `Synced/Healthy`, revisión esperada y un Core `Ready`.
 8. Ejecuta pruebas HTTP: salud, catálogo de cinco casos, autenticación separada y rechazo a lectura de auditoría desde Viewer.

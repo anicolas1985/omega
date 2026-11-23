@@ -6,6 +6,7 @@ nada: solo verbos get/list.
 """
 import json
 import os
+import re
 import ssl
 import sys
 import urllib.error
@@ -18,7 +19,7 @@ CONTROLS = json.loads((BASE / "catalog" / "k8s_controls.json").read_text(encodin
 SA_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 TOKEN_FILE = Path(os.environ.get("ARGUS_EXECUTION_TOKEN_FILE", "/run/argus-execution/token"))
 CORE = os.environ.get("ARGUS_CORE_URL", "http://argus-core.argus-system.svc.cluster.local:18082")
-VERSION = "argus-k8s-control-health/1"
+VERSION = "argus-k8s-control-health/2"
 
 
 def now():
@@ -73,6 +74,18 @@ def pod_security_ctx(pod):
     return pod.get("spec", {}).get("securityContext") or {}
 
 
+TOKEN_ACCOUNTS = {
+    ("argus-system", "argus-executor"),
+    ("argus-exec", "argus-collector"),
+    ("omega-system", "omega-v2-worker"),
+}
+
+
+def token_declared(ns, pod):
+    return (pod.get("metadata", {}).get("labels", {}).get("argus.io/requires-api-token") == "true"
+            and (ns, pod.get("spec", {}).get("serviceAccountName")) in TOKEN_ACCOUNTS)
+
+
 def evaluate_namespace(ns, namespace_obj, netpols, quotas, pods):
     """Devuelve las observaciones del namespace. Función pura para poder probarla sin clúster."""
     labels = namespace_obj.get("metadata", {}).get("labels") or {}
@@ -103,10 +116,10 @@ def evaluate_namespace(ns, namespace_obj, netpols, quotas, pods):
                 "hostPath" in v for v in spec.get("volumes") or []):
             host.append(pod_name(pod))
     observed["pod-no-host-access"] = summarize(host)
-    observed["image-pinned-digest"] = summarize(violators(pods, lambda p, c: "@sha256:" in c.get("image", "")))
+    observed["image-pinned-digest"] = summarize(violators(pods, lambda p, c: re.fullmatch(r"[^@\s]+@sha256:[0-9a-f]{64}", c.get("image", ""))))
     tokens = [pod_name(p) for p in running
               if p.get("spec", {}).get("automountServiceAccountToken") is not False
-              and p.get("metadata", {}).get("labels", {}).get("argus.io/requires-api-token") != "true"]
+              and not token_declared(ns, p)]
     observed["pod-no-sa-token"] = summarize(tokens)
     result = []
     for control in CONTROLS["controls"]:
