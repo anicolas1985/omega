@@ -1,0 +1,168 @@
+"""E2E de interfaz en navegador real (Chrome headless): sesión, informes y aprobación SAE.
+
+Uso: python3 tests/ui_e2e.py [directorio-de-capturas]
+Levanta el Core en un puerto local con datos temporales; no usa Kubernetes.
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+ADMIN = "clave-admin-e2e-navegador"
+USERS = {"ana.lista": ("analista", "clave-analista-e2e-01"), "rev.sae": ("revisor", "clave-revisor-e2e-01")}
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def prepare(datadir: Path, secret: Path) -> str:
+    code = f"""
+import json, sys
+sys.path.insert(0, {str(ROOT)!r})
+from omega_v2 import data, auth, approvals, catalog
+data.initialize(); auth.initialize(); approvals.initialize()
+for name, (role, pw) in {USERS!r}.items():
+    auth.create_user("e2e", name, name.title(), role, pw)
+inst = catalog.add("institution", "Institución E2E")
+prod = catalog.add("product", "Home Banking", inst["id"])
+comp = catalog.add("component", "API de pagos", prod["id"])
+repo = catalog.add("repository", "pagos-api", comp["id"])
+eid = data.create("demo", "alta", repository_id=repo["id"])
+data.store_result(eid, "semgrep", json.dumps({{"version": "2.1.0", "runs": [{{"results": [
+  {{"ruleId": "omega.secreto", "level": "error", "message": {{"text": "Clave embebida"}},
+   "locations": [{{"physicalLocation": {{"artifactLocation": {{"uri": "app/config.py"}},
+                                        "region": {{"startLine": 3}}}}}}]}}]}}]}}).encode())
+data.set_state(eid, "partial", "semgrep: succeeded, cdxgen: failed")
+print(eid)
+"""
+    env = dict(os.environ, OMEGA_V2_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
+    return subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip().splitlines()[-1]
+
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        secret = tmp / "admin-password"
+        secret.write_text(ADMIN)
+        eid = prepare(tmp / "datos", secret)
+        port = free_port()
+        env = dict(os.environ, OMEGA_V2_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret),
+                   PYTHONPATH=str(ROOT), OMEGA_PORT=str(port))
+        server = subprocess.Popen([sys.executable, "-m", "omega_v2.api"], env=env, cwd=ROOT,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        base = f"http://127.0.0.1:{port}"
+        try:
+            for _ in range(50):
+                try:
+                    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(base + "/salud", timeout=1)
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            run(base, eid)
+        finally:
+            server.terminate()
+            server.wait(10)
+    print("UI E2E: sesión, borrador, revisión con cuatro ojos, publicación y auditoría verificados")
+
+
+def shot(page, name):
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(SHOTS / f"{name}.png"), full_page=True)
+
+
+def login(page, base, user, password):
+    page.goto(base + "/v2")
+    expect(page.locator("#login-screen")).to_be_visible()
+    page.fill("#login-user", user)
+    page.fill("#login-password", password)
+    page.click("#login-form button[type=submit]")
+    expect(page.locator("#login-screen")).to_be_hidden()
+    expect(page.locator("#session-user")).to_contain_text(user.title() if user != "admin" else "Administración")
+
+
+def logout(page):
+    page.click("#logout")
+    expect(page.locator("#login-screen")).to_be_visible()
+
+
+def run(base, eid):
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True,
+                                    args=["--no-proxy-server"])
+        page = browser.new_page(viewport={"width": 1400, "height": 950})
+        page.on("dialog", lambda d: d.accept())
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
+        # Sin sesión: no hay datos, solo la pantalla de ingreso.
+        page.goto(base + "/v2")
+        expect(page.locator("#login-screen")).to_be_visible()
+        shot(page, "01-login")
+        page.fill("#login-user", "ana.lista")
+        page.fill("#login-password", "clave-incorrecta-xx")
+        page.click("#login-form button[type=submit]")
+        expect(page.locator("#login-status")).to_contain_text("incorrectos")
+        # Analista: prepara y envía el borrador.
+        login(page, base, "ana.lista", USERS["ana.lista"][1])
+        page.goto(base + "/v2#informes")
+        page.select_option("#reports-evaluation", eid)
+        row = page.locator(".report-row", has_text="Evaluación Técnica")
+        row.get_by_role("button", name="Crear borrador versionado").click()
+        page.goto(base + "/v2#aprobaciones")
+        page.select_option("#approvals-filter", "")
+        version_row = page.locator("#approvals-body tr", has_text="Evaluación Técnica")
+        expect(version_row).to_contain_text("Borrador")
+        version_row.get_by_role("button", name="Enviar a revisión").click()
+        expect(version_row).to_contain_text("En revisión")
+        expect(version_row).to_contain_text("Cuatro ojos")
+        expect(version_row.get_by_role("button", name="Aprobar")).to_have_count(0)
+        shot(page, "02-analista-en-revision")
+        logout(page)
+        # Revisor: parcial sin justificación falla; con justificación aprueba y publica.
+        login(page, base, "rev.sae", USERS["rev.sae"][1])
+        page.goto(base + "/v2#aprobaciones")
+        version_row = page.locator("#approvals-body tr", has_text="Evaluación Técnica")
+        version_row.get_by_role("button", name="Aprobar").click()
+        page.click("#approval-confirm")
+        expect(page.locator("#approval-status")).to_contain_text("parcial")
+        page.fill("#approval-justification", "Se acepta el resultado parcial: falta SBOM; SCA no se informa en esta versión.")
+        page.click("#approval-confirm")
+        expect(version_row).to_contain_text("Aprobado")
+        version_row.get_by_role("button", name="Publicar").click()
+        expect(version_row).to_contain_text("Publicado")
+        shot(page, "03-revisor-publicado")
+        href = version_row.get_by_role("link", name="HTML").get_attribute("href")
+        doc = browser.new_page()
+        doc.context.add_cookies(page.context.cookies())
+        doc.goto(base + href)
+        expect(doc.locator("body")).to_contain_text("APROBADO Y PUBLICADO POR SAE")
+        expect(doc.locator("body")).to_contain_text("rev.sae")
+        shot(doc, "04-informe-publicado")
+        doc.close()
+        logout(page)
+        # Administración: usuarios y auditoría visibles solo para admin.
+        login(page, base, "admin", ADMIN)
+        page.goto(base + "/v2#administracion")
+        expect(page.locator("#users-body")).to_contain_text("rev.sae")
+        expect(page.locator("#audit-body")).to_contain_text("informe.publicado")
+        shot(page, "05-admin-auditoria")
+        if errors:
+            raise SystemExit("Errores de consola: " + json.dumps(errors[:5], ensure_ascii=False))
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
