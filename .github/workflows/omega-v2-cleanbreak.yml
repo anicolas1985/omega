@@ -8,6 +8,7 @@ on:
       - 'omega_v2/**'
       - 'Dockerfile.v2'
       - 'tests/test_omega_v2.py'
+      - 'motores/trivy/**'
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
       - 'ops/v2/smoke-cleanbreak.sh'
