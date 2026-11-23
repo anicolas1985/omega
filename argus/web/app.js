@@ -149,6 +149,7 @@ async function reload() {
     events = Array.isArray(base[2].events) ? base[2].events : [];
     $("runtime-status-text").textContent = "Core accesible";
     renderAll();
+    await loadHostIntegrations();
   } catch (err) {
     $("runtime-status-text").textContent = "Error de lectura";
     if (err.status === 401) logout("La credencial dejó de ser válida.");
@@ -336,3 +337,46 @@ $("close-observation-form").addEventListener("click",()=>$("observation-form-pan
 $("observation-form").addEventListener("submit",saveObservation);
 $("control-search").addEventListener("input",renderControls);
 $("control-filter").addEventListener("change",renderControls);
+
+async function loadHostIntegrations() {
+  const list = $("host-integrations");
+  const {items} = await api("/api/v1/integrations");
+  clear(list);
+  if (!items.length) list.append(el("p","Disponible para configurar. Aún no hay hosts registrados."));
+  for (const item of items) {
+    const row = el("div");
+    row.append(el("strong", [item.host,item.kind,item.profile].filter(Boolean).join(" · ")),
+      el("p", item.imported_at ? "Informe procesado el " + fmtDate(item.imported_at) : "Configurado · pendiente de informe"));
+    if (session?.role === "admin") {
+      const file = el("input");
+      file.type = "file";
+      file.setAttribute("aria-label", "Informe de " + item.host);
+      const button = el("button","Procesar informe","button");
+      button.onclick = async () => {
+        try {
+          const report = file.files[0];
+          if (!report || report.size > 1048576) throw new Error("Elegí un informe de hasta 1 MiB.");
+          button.disabled = true;
+          const response = await fetch("/api/v1/integrations/"+item.id+"/report", {
+            method:"POST", credentials:"omit", redirect:"error",
+            headers:{Authorization:"Bearer "+token}, body:report
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error);
+          await reload();
+        } catch (err) { fail(err.message); } finally { button.disabled = false; }
+      };
+      row.append(file, button);
+    }
+    list.append(row);
+  }
+}
+$("host-config").onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  try {
+    await api("/api/v1/integrations",{method:"POST",data:Object.fromEntries(new FormData(form))});
+    form.reset();
+    await loadHostIntegrations();
+  } catch (err) { fail(err.message); }
+};

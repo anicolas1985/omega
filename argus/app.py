@@ -1,4 +1,5 @@
 """ARGUS MVP: consola web y observaciones Control Health manuales."""
+import integrations
 import hashlib
 import hmac
 import re
@@ -62,6 +63,7 @@ def database():
         id TEXT PRIMARY KEY, tool TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL,
         token TEXT NOT NULL, requested_by TEXT NOT NULL, created TEXT NOT NULL,
         started TEXT, finished TEXT, tool_version TEXT, evidence_sha256 TEXT, note TEXT NOT NULL DEFAULT '')""")
+    integrations.schema(conn)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(controls)")}
     for col, ddl in (("execution_id", "TEXT"), ("control_id", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'manual'")):
         if col not in cols:
@@ -299,6 +301,9 @@ class Handler(BaseHTTPRequestHandler):
         role = self.auth()
         if not role:
             return
+        if path == "/api/v1/integrations":
+            with database() as con:
+                return self.send_json(200, {"items": [dict(r) for r in con.execute("SELECT * FROM host_integrations ORDER BY host,kind,profile")]})
         if path == "/api/v1/session":
             return self.send_json(200, {
                 "role": role,
@@ -364,6 +369,18 @@ class Handler(BaseHTTPRequestHandler):
         if not role:
             return
         try:
+            if path == "/api/v1/integrations":
+                with database() as con:
+                    iid = integrations.configure(con, json.loads(self.body()))
+                    audit(con, "integration.configured", str(iid), role)
+                return self.send_json(201, {"id": iid})
+            if re.fullmatch(r"/api/v1/integrations/[0-9]+/report", path):
+                report = self.body()
+                with database() as con:
+                    con.execute("BEGIN IMMEDIATE")
+                    result = integrations.ingest(con, int(parts[4]), report, now())
+                    audit(con, "integration.report", parts[4], role)
+                return self.send_json(200, result)
             if path == "/api/v1/assets":
                 return self.send_json(201, add_asset(json.loads(self.body()).get("name"), role))
             if path.startswith("/api/v1/assets/") and parts[4].isdigit():
