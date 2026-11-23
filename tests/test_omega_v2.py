@@ -92,6 +92,8 @@ class DataTest(unittest.TestCase):
         self.assertEqual(first[0]["state"], "running")
         data.finish_task(eid, "semgrep", "prepare", "succeeded")
         data.start_task(eid, "semgrep", "scan")
+        data.start_task(eid, "cdxgen", "cleanup")
+        data.finish_task(eid, "cdxgen", "cleanup", "succeeded")
         data.interrupt_tasks()
         by_stage = {x["stage"]: x for x in data.get(eid)["tasks"]}
         self.assertEqual(by_stage["prepare"]["state"], "succeeded")
