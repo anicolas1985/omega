@@ -13,8 +13,12 @@ El workflow `omega-v2-bases.yml` es **independiente** del pipeline normal de OME
 Cuando existe una imagen Trivy con digest válido:
 1. cdxgen produce un SBOM CycloneDX.
 2. Un Job confiable recupera ese SBOM del Core y lo prepara en un PVC exclusivo de Trivy.
-3. Un initContainer sin red copia la DB empaquetada a un volumen temporal escribible.
-4. Trivy analiza el SBOM con flags `--skip-db-update`, `--skip-java-db-update`, `--offline-scan` y `--skip-check-update`.
+3. El scanner lee las bases directamente desde `/opt/trivy-cache` dentro de su propia imagen, con el sistema de archivos en solo lectura. No hay initContainer ni copia: Trivy 0.76.2 abre `trivy.db` con bbolt en modo `ReadOnly` y la base Java es SQLite, que se abre en lectura. El caché de artefactos usa `--cache-backend memory`.
+4. Trivy analiza el SBOM con `--offline-scan`, `--skip-db-update`, `--skip-java-db-update` y `--skip-version-check`, sin red.
+
+Antes de fusionar cualquier cambio, el job `probar` baja la imagen fijada en el lock y la ejecuta con los mismos argumentos que genera `omega_v2/kube.py`, con `--network none` y `--read-only`. La prueba exige vulnerabilidades sobre un SBOM sintético (lodash 4.17.20), para comprobar que la base se leyó de verdad. El workflow de bases hace la misma prueba antes de publicar una imagen nueva.
+
+Motivo del cambio (22/11/2026): el snapshot pesa ~3,2 GB y se copiaba en cada escaneo a un `emptyDir` limitado a 1 GiB. Eso tardaba ~2,5 minutos y dejaba el Pod expuesto a desalojo por exceder el límite.
 5. Un recolector confiable entrega JSON al Core.
 6. Si falta SBOM, el motor queda **blocked**. No se declara SCA cubierto por tener una imagen instalada.
 
