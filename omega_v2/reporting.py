@@ -20,7 +20,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     if not evaluation:
         return None
     available = sorted(item["motor"] for item in evaluation["artifacts"])
-    missing = sorted(set(data.enabled_motors()) - set(available))
+    validated = set()
     findings = []
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
@@ -31,6 +31,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
         except (ValueError, OSError, json.JSONDecodeError):
             issues.append("Artefacto " + motor + " no legible")
             continue
+        validated.add(motor)
         if motor == "semgrep":
             for run in artifact.get("runs", []):
                 if not isinstance(run, dict):
@@ -138,16 +139,17 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     previous = previous_ids(evaluation) if enrich else None
     for f in findings:
         f["nuevo"] = previous is not None and f["id"] not in previous
+    missing = sorted(set(data.enabled_motors()) - validated)
     coverage = {}
     for capability, motors in engines.coverage_plan().items():
-        with_evidence = [m for m in motors if m in available]
+        with_evidence = [m for m in motors if m in validated]
         coverage[capability] = {
             "motores": motors,
             "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     status = "parcial" if missing or evaluation["state"] != "succeeded" or issues else "completa"
     return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
-            "status": status, "context": context, "engines": available,
+            "status": status, "context": context, "engines": sorted(validated),
             "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
             "findings": sorted(findings, key=lambda x: (PRIORITIES.index(x["priority"]) if x["priority"] in PRIORITIES else 9,
                                                         SEV_ORDER.get(x["severity"], 9), x["rule"], x["path"])),

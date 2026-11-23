@@ -294,11 +294,15 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
     if motor not in MOTORS:
         raise ValueError("Motor desconocido")
     with connect() as con:
-        if not con.execute(
-            "SELECT 1 FROM artifacts WHERE evaluation_id=? AND motor=?", (eid, motor)
-        ).fetchone():
+        record = con.execute(
+            "SELECT sha256 FROM artifacts WHERE evaluation_id=? AND motor=?", (eid, motor)
+        ).fetchone()
+        if not record:
             raise ValueError("Resultado no encontrado")
-    return (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
+    raw = (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != record["sha256"]:
+        raise ValueError("La huella del artefacto difiere del registro")
+    return raw
 
 
 STAGES = {"prepare", "scan", "collect", "cleanup"}
