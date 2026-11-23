@@ -83,6 +83,24 @@ class DataTest(unittest.TestCase):
         self.assertEqual(details["semgrep"]["findings"][0]["path"], "src/example.py")
         self.assertEqual(details["not_evaluated"], [])
 
+    def test_task_lifecycle_and_recovery(self):
+        eid = data.create("demo", "normal")
+        data.start_task(eid, "semgrep", "prepare")
+        first = data.get(eid)["tasks"]
+        self.assertEqual(len(first), 1)
+        self.assertEqual(first[0]["state"], "running")
+        data.finish_task(eid, "semgrep", "prepare", "succeeded")
+        data.start_task(eid, "semgrep", "scan")
+        data.interrupt_tasks()
+        by_stage = {x["stage"]: x for x in data.get(eid)["tasks"]}
+        self.assertEqual(by_stage["prepare"]["state"], "succeeded")
+        self.assertEqual(by_stage["scan"]["state"], "interrupted")
+        self.assertTrue(by_stage["scan"]["finished"])
+        with self.assertRaises(ValueError):
+            data.start_task(eid, "arbitrario", "scan")
+        with self.assertRaises(ValueError):
+            data.finish_task(eid, "semgrep", "scan", "fake-success")
+
     def test_identity_is_not_leaked(self):
         eid = data.create("demo", "baja")
         self.assertNotIn("token", data.get(eid))
