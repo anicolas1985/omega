@@ -122,6 +122,34 @@ class CatalogAndReportsTest(unittest.TestCase):
         data.ROOT = self.original
         self.temp.cleanup()
 
+    def test_collection_import_is_idempotent(self):
+        from omega_v2 import catalog
+        inst = catalog.add("institution","Entidad")
+        prod = catalog.add("product","Producto",inst["id"])
+        comp = catalog.add("component","Componente",prod["id"])
+        for name in ["Principal","Principal","Secundaria"]:
+            catalog.import_portfolio(name,comp["id"],["Repo uno","Repo dos"])
+        groups = catalog.portfolios()
+        self.assertEqual(len(groups),2)
+        self.assertEqual(set(groups[0]["repositories"]),set(groups[1]["repositories"]))
+        self.assertEqual(len(groups[0]["repositories"]),2)
+
+    def test_inventory_uses_evaluated_zip(self):
+        from omega_v2 import reporting
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer,"w") as archive:
+            archive.writestr("backend/requirements.txt","")
+            archive.writestr("backend/app.py",'import requests\n@api.get("/pagos")\ndef submit():\n    requests.post("https://example.test/path?key=hidden",json={"cliente":"sensitive-value"})')
+            archive.writestr("openapi.json",json.dumps({"paths":{"/pagos":{"get":{}}}}))
+        eid = data.create(data.store_input(buffer.getvalue()),"normal")
+        inventory = reporting.report(eid,"tecnico")["source_inventory"]
+        self.assertEqual(inventory["destinations"][0]["fields"],["cliente"])
+        self.assertEqual(inventory["destinations"][0]["host"],"example.test")
+        self.assertNotIn("sensitive-value",str(inventory))
+        self.assertEqual(len(inventory["parts"]),1)
+        self.assertEqual({(e["origen"],e["ruta"]) for e in inventory["endpoints"]},
+                         {("FastAPI","/pagos"),("OpenAPI","/pagos")})
+
     def test_hierarchy_repository_link_and_duplicates(self):
         from omega_v2 import catalog
         org = catalog.add("institution", "Banco de Prueba")
@@ -166,7 +194,8 @@ class CatalogAndReportsTest(unittest.TestCase):
                          [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
         html = reporting.as_html(reporting.report(eid, "tecnico")).decode()
         self.assertIn("&lt;script&gt;", html)
-        self.assertNotIn("<script>", html)
+        self.assertEqual(html.count("<script"), 1)
+        self.assertIn("<script>"+reporting.FILTER_SCRIPT+"</script>", html)
         self.assertIn("BORRADOR NO APROBADO", html)
         self.assertNotIn("findings", reporting.report(eid, "ejecutivo"))
         self.assertEqual(len(reporting.report(eid, "remediacion")["actions"]), 1)
@@ -429,3 +458,4 @@ class SecretosIacYDagTest(unittest.TestCase):
         self.assertEqual(command[:4], ["trivy", "fs", "--scanners", "secret,misconfig"])
         self.assertIn("--skip-check-update", command)
         self.assertNotIn("credential", [v["name"] for v in pod["volumes"]])
+

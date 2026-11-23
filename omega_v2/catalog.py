@@ -86,3 +86,39 @@ def lineage(repo_id: str) -> dict | None:
         result[kind] = current["name"]
         result[kind + "_id"] = current["id"]
     return result
+
+
+def portfolio_schema(con):
+    con.execute("CREATE TABLE IF NOT EXISTS portfolio_groups (id TEXT PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE NOT NULL)")
+    con.execute("CREATE TABLE IF NOT EXISTS portfolio_members (group_id TEXT NOT NULL, repo_id TEXT NOT NULL, PRIMARY KEY(group_id,repo_id))")
+
+
+def portfolios():
+    with data.connect() as con:
+        portfolio_schema(con)
+        groups = {r["id"]: {**dict(r), "repositories": []} for r in
+                  con.execute("SELECT id,name FROM portfolio_groups ORDER BY name COLLATE NOCASE")}
+        for row in con.execute("SELECT group_id,repo_id FROM portfolio_members"):
+            groups[row["group_id"]]["repositories"].append(row["repo_id"])
+    return list(groups.values())
+
+
+def import_portfolio(name, component, repositories):
+    name = clean_name(name)
+    if not isinstance(component,str) or not isinstance(repositories,list) or not 1 <= len(repositories) <= 250:
+        raise ValueError("Se requieren un componente y entre 1 y 250 nombres de repositorios")
+    names = [clean_name(n) for n in repositories]
+    with data.connect() as con:
+        portfolio_schema(con)
+        con.execute("BEGIN IMMEDIATE")
+        if not con.execute("SELECT 1 FROM catalog_nodes WHERE id=? AND kind='component'",(component,)).fetchone():
+            raise ValueError("Seleccioná un componente existente")
+        con.execute("INSERT OR IGNORE INTO portfolio_groups VALUES(?,?)",("col-"+uuid.uuid4().hex[:20],name))
+        gid = con.execute("SELECT id FROM portfolio_groups WHERE name=?",(name,)).fetchone()[0]
+        for repo in names:
+            existing = con.execute("SELECT id FROM catalog_nodes WHERE parent_id=? AND name=? COLLATE NOCASE AND kind='repository'",(component,repo)).fetchone()
+            rid = existing[0] if existing else "cat-"+uuid.uuid4().hex[:20]
+            if not existing:
+                con.execute("INSERT INTO catalog_nodes VALUES(?,?,?,?,?)",(rid,"repository",component,repo,data.now()))
+            con.execute("INSERT OR IGNORE INTO portfolio_members VALUES(?,?)",(gid,rid))
+        return gid

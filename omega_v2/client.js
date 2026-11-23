@@ -34,6 +34,53 @@ function renderCatalogSelectors() {
   for(const item of options){const opt=node("option",item.name);opt.value=item.id;parent.append(opt);}
   parent.value=options.some(x=>x.id===old)?old:options[0].id;
 }
+let portfolioSnapshot="";
+function renderPortfolios(groups) {
+  const snapshot=JSON.stringify([groups,catalogNodes,currentUser?.role]);
+  if(snapshot===portfolioSnapshot)return;
+  portfolioSnapshot=snapshot;
+  const selector=el("portfolio-component"),prev=selector.value;
+  selector.replaceChildren();
+  const nodes=new Map(catalogNodes.map(n=>[n.id,n]));
+  for(const comp of catalogNodes.filter(n=>n.kind==="component")){
+    selector.add(new Option([nodes.get(comp.parent_id)?.name,comp.name].filter(Boolean).join(" / "),comp.id));
+  }
+  if(nodes.has(prev))selector.value=prev;
+  el("portfolio-form").hidden=!can("catalogo");
+  const root=el("portfolio-list");root.replaceChildren();
+  for(const group of groups){
+    const block=node("details");block.append(node("summary",group.name+" · "+group.repositories.length+" repositorios"));
+    for(const id of group.repositories){
+      const repo=nodes.get(id);
+      if(!repo)continue;
+      const line=node("div"),history=node("button","Ver historial","mini");
+      history.onclick=async()=>{
+        try{
+          const items=await api("/api/evaluations?repository="+encodeURIComponent(id));
+          line.querySelector("ul")?.remove();
+          const list=node("ul");
+          if(!items.evaluations.length)list.append(node("li","Sin evaluaciones registradas"));
+          for(const ev of items.evaluations){
+            const entry=node("li"),open=node("button",runBranch(ev)+" · "+when(ev.created)+" · "+labelState(ev.state),"mini");
+            open.onclick=()=>detail(ev.id);entry.append(open);list.append(entry);
+          }
+          line.append(list);
+        }catch(e){alert(e.message);}
+      };
+      line.append(node("strong",repo.name+" "),history);block.append(line);
+    }
+    root.append(block);
+  }
+  if(!groups.length)root.append(node("p","Sin colecciones registradas."));
+}
+el("portfolio-form").onsubmit=async event=>{
+  event.preventDefault();const form=event.currentTarget,status=form.querySelector("output");
+  try{
+    const repositories=form.elements.repositories.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    await post("/api/catalog/collections",{name:form.elements.namedItem("name").value,component:el("portfolio-component").value,repositories});
+    form.elements.repositories.value="";status.textContent="Colección guardada";await refresh();
+  }catch(e){status.textContent=e.message;}
+};
 function renderCatalog() {
   el("catalog-count").textContent=catalogNodes.length+" entidades";
   const area=el("catalog-tree");area.replaceChildren();
@@ -197,6 +244,7 @@ async function refresh() {
     el("release-footer").textContent=release;
     renderCatalogSelectors();
     renderCatalog();
+    renderPortfolios(catalog.collections||[]);
     populateArchitectureRepositories();
     cached=r.evaluations;
     table(cached);
@@ -350,6 +398,7 @@ el("new-evaluation").addEventListener("submit",async event=>{
 });
 async function evidence(eid,mode) {
   const target= mode==="findings" ? el("findings-body") : el("reports-body");
+  if(mode==="findings") el("finding-filters").hidden=true;
   if(!eid){
     if(mode==="findings")emptyRow(target,4,"Seleccioná una evaluación.");
     else target.textContent="Seleccioná una evaluación para consultar artefactos.";
@@ -392,6 +441,7 @@ async function evidence(eid,mode) {
       target.append(node("p","Documentos de trabajo: sin firma SAE. Para aprobarlos, creá un borrador versionado. El informe parcial no cierra hallazgos previos.","helper"));
       return;
     }
+    if(el("finding-evaluation").value!==eid)return;
     const sum=el("finding-summary");
     target.replaceChildren();
     const uncovered=Object.entries(normalized.coverage||{}).filter(([,v])=>v.estado!=="cubierta").map(([k,v])=>k+" ("+v.estado.replace("_"," ")+")");
@@ -401,7 +451,13 @@ async function evidence(eid,mode) {
       " · Prioridad de negocio: pendiente de contexto SAE. Motores sin evidencia: "+
       (normalized.not_evaluated.join(", ")||"ninguno")+".";
     if(!normalized.findings.length){emptyRow(target,4,"Sin hallazgos únicos en los artefactos disponibles. No prueba ausencia de riesgo.");return;}
-    for(const finding of normalized.findings.slice(0,300)){
+    const form=el("finding-filters");
+    form.hidden=false;
+    const records=normalized.findings.map(f=>({...f,text:[f.rule,f.path,f.message,f.remediation].filter(Boolean).join(" ")}));
+    bindFindingsFilter(form,records,page=>{
+      target.replaceChildren();
+      if(!page.length)emptyRow(target,4,"Sin coincidencias.");
+      for(const finding of page){
       const tr=node("tr");
       addField(tr,"td","["+(finding.capability||finding.engine)+"] "+finding.rule+" · "+finding.id.slice(0,8));
       addField(tr,"td",(finding.priority||"")+" · severidad "+finding.severity+
@@ -409,13 +465,15 @@ async function evidence(eid,mode) {
       addField(tr,"td",finding.path+(finding.line?":"+finding.line:""));
       addField(tr,"td",finding.message);
       target.append(tr);
-    }
+      }
+    });
   }catch(e){if(mode==="findings")emptyRow(target,4,"Error al recuperar evidencia: "+e.message);else target.textContent="Error: "+e.message;}
 }
 el("finding-evaluation").addEventListener("change",e=>evidence(e.target.value,"findings"));
 el("reports-evaluation").addEventListener("change",e=>evidence(e.target.value,"reports"));
 /* Sesión: la UI no muestra datos hasta que el Core confirma identidad y rol. */
 function showLogin(message) {
+  portfolioSnapshot="";el("portfolio-list").replaceChildren();
   stopMonitor(); el("detail").classList.add("hidden");
   currentUser = null;
   el("login-screen").classList.remove("hidden");

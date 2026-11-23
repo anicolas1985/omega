@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
-                         f"default-src 'none'; style-src 'self' 'sha256-{reporting.REPORT_STYLE_HASH}'; script-src 'self'; "
+                         f"default-src 'none'; style-src 'self' 'sha256-{reporting.REPORT_STYLE_HASH}'; script-src 'self' 'sha256-{reporting.FILTER_HASH}'; "
                          "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(content)
@@ -144,8 +144,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/v2")
                 self.end_headers()
                 return
-            if path in ("/v2", "/v2/client.js", "/v2/style.css", "/v2/report.css"):
-                name = {"/v2": "index.html", "/v2/client.js": "client.js",
+            if path in ("/v2", "/v2/client.js", "/v2/findings-filter.js", "/v2/style.css", "/v2/report.css"):
+                name = {"/v2": "index.html", "/v2/client.js": "client.js", "/v2/findings-filter.js": "findings-filter.js",
                         "/v2/style.css": "style.css", "/v2/report.css": "report.css"}[path]
                 mime = "text/html; charset=utf-8" if name.endswith(".html") else (
                     "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8")
@@ -229,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require("leer"):
                 return
             if path == "/api/catalog":
-                return self.json(200, {"nodes": catalog.nodes()})
+                return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios()})
             if m := PATH_ARCH.fullmatch(path):
                 diagram = architecture.get(m[1])
                 return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
@@ -399,6 +399,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, architecture.reconcile(m[1], str(obj.get("evaluation_id", "")), user["username"]))
                 except ValueError as exc:
                     return self.fail(409, str(exc))
+            if path == "/api/catalog/collections":
+                user = self.require("catalogo")
+                if not user:
+                    return
+                obj = self.json_body(65536)
+                gid = catalog.import_portfolio(obj.get("name"),obj.get("component"),obj.get("repositories"))
+                auth.audit(user["username"], "coleccion.importar", gid, "repositorios="+str(len(obj["repositories"])))
+                return self.json(200, {"id":gid})
             if path == "/api/catalog":
                 user = self.require("catalogo")
                 if not user:
