@@ -8,6 +8,7 @@ import json
 import os
 import ssl
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -147,15 +148,28 @@ def main():
     execution = sys.argv[1]
     namespaces = [n for n in os.environ.get("ARGUS_SCOPE", "").split(",") if n]
     started = now()
-    observations, errors = collect(namespaces)
+    try:
+        observations, errors = collect(namespaces)
+    except Exception as exc:  # p. ej. sin token o sin acceso al API server: se informa como error
+        print("Colección fallida:", type(exc).__name__, str(exc)[:200], flush=True)
+        observations, errors = [], [{"asset": "*", "error": type(exc).__name__ + ": " + str(exc)[:200]}]
     payload = json.dumps({"execution": execution, "tool": "k8s-control-health", "tool_version": VERSION,
                           "started": started, "finished": now(), "scope": namespaces,
                           "observations": observations, "errors": errors}, ensure_ascii=False).encode()
     req = urllib.request.Request(CORE + f"/internal/v1/executions/{execution}/result", data=payload,
                                  method="POST", headers={"Content-Type": "application/json",
                                  "Authorization": "Bearer " + TOKEN_FILE.read_text().strip()})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        print("Resultado entregado:", resp.status, len(observations), "observaciones,", len(errors), "errores")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            print("Resultado entregado:", resp.status, len(observations), "observaciones,", len(errors), "errores")
+    except urllib.error.HTTPError as exc:
+        print("Core rechazó el resultado: HTTP", exc.code, exc.read()[:200].decode("utf-8", "replace"), flush=True)
+        raise SystemExit(3)
+    except OSError as exc:
+        print("Sin conexión con ARGUS Core:", type(exc).__name__, str(exc)[:200], flush=True)
+        raise SystemExit(4)
+    for err in errors:
+        print("Error de colección:", err["asset"], err["error"][:200], flush=True)
 
 
 if __name__ == "__main__":
