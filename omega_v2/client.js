@@ -6,7 +6,61 @@ const safeState = {queued:"En cola",running:"En ejecución",cancelling:"Cancelan
 const priorities = {critica:"Crítica",alta:"Alta",normal:"Normal",baja:"Baja"};
 const pages = ["panel","evaluaciones","hallazgos","productos","informes","arquitectura","controles","aprobaciones","administracion"];
 let cached = [];
+let catalogNodes = [];
 let latestDashboard = null;
+
+const parentType = {institution:null,product:"institution",component:"product",repository:"component"};
+function renderCatalogSelectors() {
+  const repo = el("evaluation-repository");
+  const previous = repo.value;
+  repo.replaceChildren(node("option","Sin asociar"));
+  repo.options[0].value="";
+  for(const item of catalogNodes.filter(x=>x.kind==="repository")) {
+    const opt=node("option",item.name+" ("+item.id.slice(0,11)+")");
+    opt.value=item.id;repo.append(opt);
+  }
+  repo.value=catalogNodes.some(x=>x.id===previous)?previous:"";
+
+  const parent = el("catalog-parent");
+  const old = parent.value;
+  parent.replaceChildren();
+  const required = parentType[el("catalog-kind").value];
+  if(!required){const opt=node("option","Sin padre"); opt.value="";parent.append(opt);parent.disabled=true;return;}
+  parent.disabled=false;
+  const options=catalogNodes.filter(x=>x.kind===required);
+  if(!options.length){const opt=node("option","Primero registrá una entidad superior");opt.value="";parent.append(opt);return;}
+  for(const item of options){const opt=node("option",item.name);opt.value=item.id;parent.append(opt);}
+  parent.value=options.some(x=>x.id===old)?old:options[0].id;
+}
+function renderCatalog() {
+  el("catalog-count").textContent=catalogNodes.length+" entidades";
+  const area=el("catalog-tree");area.replaceChildren();
+  if(!catalogNodes.length){area.append(node("p","Sin entidades. Creá primero una institución."));return;}
+  const treeOrder={institution:0,product:1,component:2,repository:3};
+  const names=new Map(catalogNodes.map(x=>[x.id,x]));
+  for(const item of catalogNodes.slice().sort((a,b)=>treeOrder[a.kind]-treeOrder[b.kind]||a.name.localeCompare(b.name))) {
+    const row=node("div","","catalog-row depth-"+treeOrder[item.kind]);
+    row.append(node("strong",item.name));
+    row.append(node("small",item.kind.toUpperCase()+" · "+(item.parent_id?(names.get(item.parent_id)?.name||"Padre no encontrado"):"RAÍZ")));
+    area.append(row);
+  }
+}
+el("catalog-kind").addEventListener("change",renderCatalogSelectors);
+el("catalog-form").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const status=el("catalog-status");status.textContent="Registrando…";
+  const kind=el("catalog-kind").value;
+  const parent_id=parentType[kind]?el("catalog-parent").value:null;
+  try {
+    const result=await api("/api/catalog",{method:"POST",
+      headers:{"Content-Type":"application/json","X-OMEGA-CSRF":"1"},
+      body:JSON.stringify({kind,name:el("catalog-name").value,parent_id})});
+    status.textContent="Registrado: "+result.node.name;
+    el("catalog-name").value="";
+    await refresh();
+  }catch(error){status.textContent="Error: "+error.message;}
+});
+
 
 function node(tag, textValue = "", className = "") {
   const item = document.createElement(tag);
@@ -107,7 +161,14 @@ function populateSelect(id,items) {
 }
 async function refresh() {
   try {
-    const [r,stats] = await Promise.all([api("/api/evaluations"),api("/api/dashboard")]);
+    const [r,stats,catalog,version] = await Promise.all([
+      api("/api/evaluations"),api("/api/dashboard"),api("/api/catalog"),api("/api/version")]);
+    catalogNodes=catalog.nodes||[];
+    const release=String(version.release||"unknown").slice(0,12);
+    el("release-label").textContent="Build "+release;
+    el("release-footer").textContent=release;
+    renderCatalogSelectors();
+    renderCatalog();
     cached=r.evaluations;
     table(cached);
     renderDashboard(stats);
@@ -174,7 +235,8 @@ el("new-evaluation").addEventListener("submit",async event=>{
     }
     const result=await api("/api/evaluations",{method:"POST",
       headers:{"X-OMEGA-CSRF":"1","Content-Type":"application/json"},
-      body:JSON.stringify({input_id,priority:el("priority").value})});
+      body:JSON.stringify({input_id,priority:el("priority").value,
+        repository_id:el("evaluation-repository").value||null})});
     output.textContent="Registrada: "+result.id+" ("+labelState(result.state)+")";
     await refresh();
   }catch(e){output.textContent="Error: "+e.message;}
@@ -188,28 +250,39 @@ async function evidence(eid,mode) {
     return;
   }
   try{
-    const [ins,ev]=await Promise.all([api("/api/evaluations/"+eid+"/insights"),api("/api/evaluations/"+eid)]);
+    const [ins,ev,normalized]=await Promise.all([
+      api("/api/evaluations/"+eid+"/insights"),
+      api("/api/evaluations/"+eid),
+      api("/api/evaluations/"+eid+"/normalized")]);
     if(mode==="reports"){
       target.replaceChildren(insightSummary(ins));
       if(!ev.artifacts.length)target.append(node("p","Sin artefactos de motor recuperados."));
       for(const art of ev.artifacts)target.append(downloadLink(eid,art));
-      target.append(node("p","Estos archivos son evidencia técnica. No constituyen informes SAE aprobados.","helper"));
+      target.append(node("h3","Informes de trabajo (sin aprobación)"));
+      for(const [kind,label] of [
+        ["ejecutivo","Informe Ejecutivo"],["tecnico","Evaluación Técnica"],
+        ["remediacion","Plan de Remediación"]]) {
+        const a=node("a",label+" · HTML imprimible","artifact-link");
+        a.href="/api/evaluations/"+eid+"/reports/"+kind;
+        a.target="_blank";a.rel="noopener noreferrer";target.append(a);
+        const json=node("a",label+" · JSON","artifact-link");
+        json.href="/api/evaluations/"+eid+"/reports/"+kind+"?format=json";
+        json.download=eid+"-"+kind+".json";target.append(json);
+      }
+      target.append(node("p","Documentos de trabajo, sin firma SAE ni publicación inmutable. El informe parcial no cierra hallazgos previos.","helper"));
       return;
     }
     const sum=el("finding-summary");
     target.replaceChildren();
-    if(!ins.semgrep){
-      sum.textContent="Semgrep no produjo un artefacto para esta evaluación. No se pueden interpretar ausencias.";
-      emptyRow(target,4,"Sin evidencia Semgrep.");
-      return;
-    }
-    sum.textContent="Semgrep registró "+ins.semgrep.count+" resultados. Se muestran "+ins.semgrep.shown+
-      ". Estado: "+labelState(ins.state)+". Esta información no está validada como riesgo.";
-    if(!ins.semgrep.findings.length){emptyRow(target,4,"El artefacto Semgrep no contiene resultados SARIF.");return;}
-    for(const finding of ins.semgrep.findings){
+    sum.textContent="Hallazgos únicos normalizados: "+normalized.findings_count+
+      " · Estado: "+normalized.status+
+      " · Prioridad de negocio: pendiente de contexto SAE. Motores sin evidencia: "+
+      (normalized.not_evaluated.join(", ")||"ninguno")+".";
+    if(!normalized.findings.length){emptyRow(target,4,"Sin hallazgos únicos en los artefactos disponibles. No prueba ausencia de riesgo.");return;}
+    for(const finding of normalized.findings.slice(0,300)){
       const tr=node("tr");
-      addField(tr,"td",finding.rule);
-      addField(tr,"td",finding.level);
+      addField(tr,"td",finding.rule+" · "+finding.id.slice(0,8));
+      addField(tr,"td",finding.severity+" (prioridad pendiente)");
       addField(tr,"td",finding.path+(finding.line?":"+finding.line:""));
       addField(tr,"td",finding.message);
       target.append(tr);

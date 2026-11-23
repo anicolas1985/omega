@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import data
+from . import catalog, data, reporting
 
 HERE = Path(__file__).parent
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
@@ -18,6 +19,8 @@ PATH_INSIGHTS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/insights$")
 PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/(cdxgen|semgrep)$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/(cdxgen|semgrep)$")
+PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
+PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -79,7 +82,14 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             if path == "/salud":
-                return self.json(200, {"status": "ok", "component": "omega-v2-core"})
+                return self.json(200, {"status": "ok", "component": "omega-v2-core",
+                                       "release": os.getenv("OMEGA_RELEASE", "development")})
+            if path == "/api/version":
+                return self.json(200, {"product": "OMEGA", "major": 2,
+                                       "release": os.getenv("OMEGA_RELEASE", "development"),
+                                       "ui": "security-workspace-v2"})
+            if path == "/api/catalog":
+                return self.json(200, {"nodes": catalog.nodes()})
             if path == "/":
                 self.send_response(302)
                 self.send_header("Location", "/v2")
@@ -98,6 +108,16 @@ class Handler(BaseHTTPRequestHandler):
             if m := PATH_INSIGHTS.fullmatch(path):
                 result = data.insights(m[1])
                 return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
+            if m := PATH_NORMALIZED.fullmatch(path):
+                result = reporting.analyze(m[1])
+                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
+            if m := PATH_REPORT.fullmatch(path):
+                result = reporting.report(m[1], m[2])
+                if not result:
+                    return self.fail(404, "Evaluación no encontrada")
+                if urlsplit(self.path).query == "format=json":
+                    return self.json(200, result)
+                return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
             if m := PATH_EVAL.fullmatch(path):
                 result = data.get(m[1])
                 return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
@@ -132,13 +152,26 @@ class Handler(BaseHTTPRequestHandler):
                 payload = self.read_body(data.MAX_ZIP)
                 src = data.store_input(payload)
                 return self.json(201, {"input_id": src})
+            if path == "/api/catalog":
+                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                    return self.fail(415, "Se espera JSON")
+                obj = json.loads(self.read_body(4096))
+                if not isinstance(obj, dict):
+                    return self.fail(400, "Solicitud inválida")
+                item = catalog.add(str(obj.get("kind", "")), obj.get("name"),
+                                   obj.get("parent_id"))
+                return self.json(201, {"node": item})
             if path == "/api/evaluations":
                 if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                     return self.fail(415, "Se espera JSON")
                 obj = json.loads(self.read_body(8192))
                 if not isinstance(obj, dict):
                     return self.fail(400, "Solicitud inválida")
-                eid = data.create(str(obj.get("input_id", "")), str(obj.get("priority", "")))
+                repository_id = obj.get("repository_id")
+                if repository_id is not None and not isinstance(repository_id, str):
+                    return self.fail(400, "Identificador de repositorio inválido")
+                eid = data.create(str(obj.get("input_id", "")), str(obj.get("priority", "")),
+                                  repository_id=repository_id)
                 return self.json(201, {"id": eid, "state": "queued"})
             if m := PATH_CANCEL.fullmatch(path):
                 if data.get(m[1]) is None:

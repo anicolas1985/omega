@@ -16,7 +16,9 @@ for _ in $(seq 1 20); do
   sleep 2
 done
 BASE="http://127.0.0.1:$LOCAL_PORT"
-curl --noproxy '*' -fsS "$BASE/v2" >/dev/null
+curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'catalog-form'
+curl --noproxy '*' -fsS "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
+curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
 EID="$(curl --noproxy '*' -fsS -X POST "$BASE/api/evaluations" \
   -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
   -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
@@ -107,4 +109,8 @@ if ! k -n omega-exec wait --for=condition=complete "job/$PROBE" --timeout=150s; 
 fi
 k -n omega-exec logs "job/$PROBE" --tail=15
 k -n omega-exec delete job "$PROBE" --wait=true
-echo "OMEGA v2: E2E y denegación de red verificados"
+curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa"'
+for report in ejecutivo tecnico remediacion; do
+  curl --noproxy '*' -fsS "$BASE/api/evaluations/$EID/reports/$report" | grep -q 'BORRADOR NO APROBADO'
+done
+echo "OMEGA v2: E2E, catálogo, informes y denegación de red verificados"

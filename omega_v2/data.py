@@ -52,6 +52,12 @@ def initialize() -> None:
           evaluation_id TEXT NOT NULL, motor TEXT NOT NULL, sha256 TEXT NOT NULL,
           filename TEXT NOT NULL, created TEXT NOT NULL,
           PRIMARY KEY(evaluation_id,motor));
+        CREATE TABLE IF NOT EXISTS catalog_nodes(
+          id TEXT PRIMARY KEY, kind TEXT NOT NULL, parent_id TEXT,
+          name TEXT NOT NULL, created TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS evaluation_context(
+          evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS ix_catalog_parent ON catalog_nodes(parent_id);
         """)
 
 
@@ -91,9 +97,13 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     return input_id
 
 
-def create(input_id: str, priority: str) -> str:
+def create(input_id: str, priority: str, repository_id: str | None = None) -> str:
     if priority not in PRIORITIES:
         raise ValueError("Prioridad inválida")
+    if repository_id is not None:
+        from . import catalog
+        if not catalog.lineage(repository_id):
+            raise ValueError("Repositorio de catálogo inexistente")
     if input_id != "demo":
         with connect() as con:
             if con.execute("SELECT 1 FROM inputs WHERE id=?", (input_id,)).fetchone() is None:
@@ -103,6 +113,9 @@ def create(input_id: str, priority: str) -> str:
         con.execute("INSERT INTO evaluations VALUES(?,?,?,?,?,?,?,?)",
                     (eid, input_id, priority, "queued", secrets.token_urlsafe(32),
                      "", now(), now()))
+        if repository_id:
+            con.execute("INSERT INTO evaluation_context VALUES(?,?)",
+                        (eid, repository_id))
     return eid
 
 
@@ -118,6 +131,9 @@ def get(eid: str) -> dict | None:
         arts = con.execute("SELECT motor,sha256,created FROM artifacts WHERE evaluation_id=?",
                            (eid,)).fetchall()
         result = public(r)
+        context = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?",
+                              (eid,)).fetchone()
+        result["repository_id"] = context["repository_id"] if context else None
         result["artifacts"] = [dict(a) for a in arts]
         return result
 
