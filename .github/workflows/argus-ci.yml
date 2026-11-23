@@ -1,0 +1,28 @@
+name: ARGUS checks (independent)
+on:
+  push:
+    branches: [feature/argus]
+    paths:
+      - 'argus/**'
+      - '.github/workflows/argus-ci.yml'
+  pull_request:
+    paths:
+      - 'argus/**'
+      - '.github/workflows/argus-ci.yml'
+permissions:
+  contents: read
+jobs:
+  test-argus:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m unittest discover -s argus/tests -v
+      - name: Validar catálogo JSON
+        run: python3 -m json.tool argus/catalog/cases.json > /dev/null
+      - name: Compilar sin generar bytecode persistente
+        run: python3 -c "import ast,pathlib; [ast.parse(p.read_text()) for p in pathlib.Path('argus').rglob('*.py')]"
