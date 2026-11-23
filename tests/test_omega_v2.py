@@ -122,6 +122,18 @@ class CatalogAndReportsTest(unittest.TestCase):
         data.ROOT = self.original
         self.temp.cleanup()
 
+    def test_collection_import_is_idempotent(self):
+        from omega_v2 import catalog
+        inst = catalog.add("institution","Entidad")
+        prod = catalog.add("product","Producto",inst["id"])
+        comp = catalog.add("component","Componente",prod["id"])
+        for name in ["Principal","Principal","Secundaria"]:
+            catalog.import_portfolio(name,comp["id"],["Repo uno","Repo dos"])
+        groups = catalog.portfolios()
+        self.assertEqual(len(groups),2)
+        self.assertEqual(set(groups[0]["repositories"]),set(groups[1]["repositories"]))
+        self.assertEqual(len(groups[0]["repositories"]),2)
+
     def test_inventory_uses_evaluated_zip(self):
         from omega_v2 import reporting
         buffer = io.BytesIO()

@@ -229,7 +229,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require("leer"):
                 return
             if path == "/api/catalog":
-                return self.json(200, {"nodes": catalog.nodes()})
+                return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios()})
             if m := PATH_ARCH.fullmatch(path):
                 diagram = architecture.get(m[1])
                 return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
@@ -399,6 +399,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, architecture.reconcile(m[1], str(obj.get("evaluation_id", "")), user["username"]))
                 except ValueError as exc:
                     return self.fail(409, str(exc))
+            if path == "/api/catalog/collections":
+                user = self.require("catalogo")
+                if not user:
+                    return
+                obj = self.json_body(65536)
+                gid = catalog.import_portfolio(obj.get("name"),obj.get("component"),obj.get("repositories"))
+                auth.audit(user["username"], "coleccion.importar", gid, "repositorios="+str(len(obj["repositories"])))
+                return self.json(200, {"id":gid})
             if path == "/api/catalog":
                 user = self.require("catalogo")
                 if not user:

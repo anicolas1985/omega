@@ -34,6 +34,49 @@ function renderCatalogSelectors() {
   for(const item of options){const opt=node("option",item.name);opt.value=item.id;parent.append(opt);}
   parent.value=options.some(x=>x.id===old)?old:options[0].id;
 }
+function renderPortfolios(groups) {
+  const selector=el("portfolio-component"),prev=selector.value;
+  selector.replaceChildren();
+  const nodes=new Map(catalogNodes.map(n=>[n.id,n]));
+  for(const comp of catalogNodes.filter(n=>n.kind==="component")){
+    selector.add(new Option([nodes.get(comp.parent_id)?.name,comp.name].filter(Boolean).join(" / "),comp.id));
+  }
+  if(nodes.has(prev))selector.value=prev;
+  el("portfolio-form").hidden=!can("catalogo");
+  const root=el("portfolio-list");root.replaceChildren();
+  for(const group of groups){
+    const block=node("details");block.append(node("summary",group.name+" · "+group.repositories.length+" repositorios"));
+    for(const id of group.repositories){
+      const repo=nodes.get(id);
+      if(!repo)continue;
+      const line=node("div"),history=node("button","Ver historial","mini");
+      history.onclick=async()=>{
+        try{
+          const items=await api("/api/evaluations?repository="+encodeURIComponent(id));
+          line.querySelector("ul")?.remove();
+          const list=node("ul");
+          if(!items.evaluations.length)list.append(node("li","Sin evaluaciones registradas"));
+          for(const ev of items.evaluations){
+            const entry=node("li"),open=node("button",runBranch(ev)+" · "+when(ev.created)+" · "+labelState(ev.state),"mini");
+            open.onclick=()=>detail(ev.id);entry.append(open);list.append(entry);
+          }
+          line.append(list);
+        }catch(e){alert(e.message);}
+      };
+      line.append(node("strong",repo.name+" "),history);block.append(line);
+    }
+    root.append(block);
+  }
+  if(!groups.length)root.append(node("p","Sin colecciones registradas."));
+}
+el("portfolio-form").onsubmit=async event=>{
+  event.preventDefault();const form=event.currentTarget,status=form.querySelector("output");
+  try{
+    const repositories=form.elements.repositories.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    await post("/api/catalog/collections",{name:form.elements.namedItem("name").value,component:el("portfolio-component").value,repositories});
+    form.elements.repositories.value="";status.textContent="Colección guardada";await refresh();
+  }catch(e){status.textContent=e.message;}
+};
 function renderCatalog() {
   el("catalog-count").textContent=catalogNodes.length+" entidades";
   const area=el("catalog-tree");area.replaceChildren();
@@ -197,6 +240,7 @@ async function refresh() {
     el("release-footer").textContent=release;
     renderCatalogSelectors();
     renderCatalog();
+    renderPortfolios(catalog.collections||[]);
     populateArchitectureRepositories();
     cached=r.evaluations;
     table(cached);
