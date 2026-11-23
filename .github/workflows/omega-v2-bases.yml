@@ -69,7 +69,7 @@ jobs:
             --tmpfs /tmp:rw,nosuid,nodev,mode=1777 --entrypoint trivy \
             -v "$SMOKE/cache:/cache" -v "$SMOKE/repo:/repo:ro" \
             -v "$SMOKE/out:/salida" "$OUTPUT" sbom --offline-scan \
-            --skip-db-update --skip-java-db-update --skip-check-update \
+            --skip-db-update --skip-java-db-update --skip-version-check \
             --disable-telemetry --cache-dir /cache --format json \
             --output /salida/trivy.json /repo/sbom.cdx.json
           python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert isinstance(x.get("SchemaVersion"),int)' "$SMOKE/out/trivy.json"

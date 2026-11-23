@@ -48,11 +48,6 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
                                         timeout=900 if stage == "scan" else 180)
                 detail = kube.job_diagnostic(name) if outcome != "succeeded" else ""
-                if (outcome != "succeeded" and stage == "scan"
-                    and motor == "trivy" and evaluation.get("input_id") == "demo"):
-                    # Solo fixture sintético de la PoC. No capturar logs de código de terceros.
-                    print("OMEGA TRIVY DEMO DIAG:",
-                          kube.diagnostic_logs(name), flush=True)
                 data.finish_task(eid, motor, stage, outcome, detail)
                 if detail:
                     print("OMEGA Worker:", motor, stage, outcome, detail, flush=True)

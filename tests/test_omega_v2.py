@@ -223,6 +223,8 @@ class OfflineTrivyTest(unittest.TestCase):
         self.assertEqual(len(pod["initContainers"]),1)
         self.assertIn("--skip-db-update",pod["containers"][0]["command"])
         self.assertIn("--offline-scan",pod["containers"][0]["command"])
+        self.assertIn("--skip-version-check",pod["containers"][0]["command"])
+        self.assertNotIn("--skip-check-update",pod["containers"][0]["command"])
 
 class ArchitectureTest(unittest.TestCase):
     def setUp(self):
