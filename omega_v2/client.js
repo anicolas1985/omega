@@ -130,6 +130,10 @@ function renderDashboard(r) {
   el("metric-complete-label").textContent="FINALIZADAS CON "+r.engine_count+" ARTEFACTOS";
   el("metric-complete-detail").textContent=(r.engines||[]).join(" + ");
   document.querySelector(".sidebar-pill").textContent=r.engine_count+" motores integrados";
+  el("sca-status").textContent=(r.engines||[]).includes("trivy")?"Integrado · offline":"Pendiente de snapshot";
+  el("database-status").textContent=(r.engines||[]).includes("trivy")
+    ?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git."
+    :"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
   activity(r.latest||[]);
 }
 function table(items) {
