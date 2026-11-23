@@ -13,6 +13,9 @@ on:
       - 'ops/v2/activar-core-local.sh'
       - 'ops/v2/smoke-cleanbreak.sh'
       - 'ops/v2/test-admission.sh'
+      - 'ops/v2/probar-restauracion.sh'
+      - 'infra/k8s/omega-exec/**'
+      - 'ops/v2/argocd-applicationset-next.yaml'
       - 'ops/v2/auditar-y-limpiar-legacy.sh'
       - '.github/workflows/omega-v2-cleanbreak.yml'
   workflow_dispatch:
@@ -42,7 +45,7 @@ jobs:
               kubectl kustomize "infra/k8s/$ns" >/dev/null
             done
           fi
-          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/test-admission.sh ops/v2/auditar-y-limpiar-legacy.sh; do bash -n "$f"; done
+          for f in ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/smoke-cleanbreak.sh ops/v2/test-admission.sh ops/v2/probar-restauracion.sh ops/v2/auditar-y-limpiar-legacy.sh; do bash -n "$f"; done
       - name: Construcción local del Core
         run: |
           docker build --file Dockerfile.v2 --tag omega-v2-local .
