@@ -286,7 +286,7 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
     return (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
 
 
-STAGES = {"prepare", "scan", "collect"}
+STAGES = {"prepare", "scan", "collect", "cleanup"}
 TASK_STATES = {"running", "succeeded", "failed", "cancelled", "timed_out",
                "missing", "cleanup_failed", "interrupted", "blocked"}
 
