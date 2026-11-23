@@ -9,6 +9,8 @@ on:
       - 'Dockerfile.v2'
       - 'tests/test_omega_v2.py'
       - 'tests/politica_admision.py'
+      - 'tests/test_identidad_informes.py'
+      - 'tests/ui_e2e.py'
       - 'motores/trivy/**'
       - 'ops/v2/bootstrap-cleanbreak.sh'
       - 'ops/v2/activar-core-local.sh'
@@ -42,7 +44,7 @@ jobs:
       - name: Probar contratos Python
         run: |
           python3 -m compileall -q omega_v2
-          python3 -m unittest tests.test_omega_v2 -v
+          python3 -m unittest tests.test_omega_v2 tests.test_identidad_informes -v
           node --check omega_v2/client.js
           if command -v kubectl >/dev/null; then
             for ns in omega-system omega-exec omega-bases; do
@@ -102,7 +104,14 @@ jobs:
       - name: HTTP smoke sin Kubernetes
         run: |
           set -Eeuo pipefail
+          AUTH="$RUNNER_TEMP/omega-auth"; mkdir -p "$AUTH"
+          python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$AUTH/admin-password"
+          chmod 0644 "$AUTH/admin-password"
+          python3 -c 'import json,sys; print(json.dumps({"username":"admin","password":open(sys.argv[1]).read().strip()}))' "$AUTH/admin-password" > "$AUTH/login.json"
+          JAR="$RUNNER_TEMP/omega.jar"
           docker run -d --name omega-v2-http-smoke -p 127.0.0.1:18888:8080 \
+            -v "$AUTH/admin-password:/run/omega-auth/admin-password:ro" \
+            -e OMEGA_BOOTSTRAP_ADMIN_FILE=/run/omega-auth/admin-password \
             --read-only --tmpfs /datos:rw,nosuid,nodev,mode=1777,size=128m \
             --tmpfs /tmp:rw,nosuid,nodev,size=128m \
             --security-opt no-new-privileges --cap-drop ALL omega-v2-local
@@ -117,18 +126,37 @@ jobs:
           grep -q 'architecture-canvas' "$RUNNER_TEMP/omega-v2.html"
           curl -fsS -o "$RUNNER_TEMP/omega-v2-client.js" http://127.0.0.1:18888/v2/client.js
           grep -q 'renderDashboard' "$RUNNER_TEMP/omega-v2-client.js"
-          curl -fsS http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] >= 2'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18888/api/dashboard)" = 401
+          curl -fsS -c "$JAR" -X POST http://127.0.0.1:18888/api/session \
+            -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$AUTH/login.json" >/dev/null
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] >= 2'
           curl -fsS http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; assert json.load(sys.stdin)["major"] == 2'
-          ORG="$(curl -fsS -X POST http://127.0.0.1:18888/api/catalog \
+          ORG="$(curl -fsS -b "$JAR" -X POST http://127.0.0.1:18888/api/catalog \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
             -d '{"kind":"institution","name":"Institución de prueba"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["node"]["id"])')"
           test -n "$ORG"
-          curl -fsS http://127.0.0.1:18888/api/catalog | grep -q "Institución de prueba"
-          EID="$(curl -fsS -X POST http://127.0.0.1:18888/api/evaluations \
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/catalog | grep -q "Institución de prueba"
+          EID="$(curl -fsS -b "$JAR" -X POST http://127.0.0.1:18888/api/evaluations \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
             -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
-          curl -fsS http://127.0.0.1:18888/api/evaluations/"$EID"/normalized | grep -q 'findings_count'
-          curl -fsS http://127.0.0.1:18888/api/evaluations/"$EID"/reports/ejecutivo | grep -q 'BORRADOR NO APROBADO'
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/evaluations/"$EID"/normalized | grep -q 'findings_count'
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/evaluations/"$EID"/reports/ejecutivo | grep -q 'BORRADOR NO APROBADO'
+
+      - name: E2E de interfaz en Chrome (sesión, informes y aprobación SAE)
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/ui"
+          "$RUNNER_TEMP/ui/bin/pip" install --quiet 'playwright==1.63.0'
+          test -x /usr/bin/google-chrome
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
+      - name: Capturas de la E2E de interfaz
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: omega-ui-e2e
+          path: ${{ runner.temp }}/ui-capturas
+          retention-days: 7
+          if-no-files-found: ignore
 
   publicar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
