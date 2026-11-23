@@ -25,8 +25,8 @@ curl -H "Authorization: Bearer $ARGUS_API_TOKEN" http://127.0.0.1:18082/api/v1/c
 El modo local escucha loopback (127.0.0.1). En Kubernetes el Core escucha en el ClusterIP y el acceso desde Ganimede se limita a un port-forward por loopback. No publicar por Internet.
 
 ## Panel web
-- En el propio Ganimede: abrir `http://127.0.0.1:18082/` con un navegador.
-- Desde otro equipo con SSH autorizado: crear un túnel local `ssh -L 18082:127.0.0.1:18082 andy@ganimede` y luego abrir `http://127.0.0.1:18082/`. El nombre del host debe resolver y el túnel requiere acceso SSH ya existente.
+- En el propio Ganimede: abrir `http://127.0.0.1:8083/` con un navegador.
+- Desde otro equipo con SSH autorizado: crear un túnel local `ssh -L 8083:127.0.0.1:8083 andy@ganimede` y luego abrir `http://127.0.0.1:8083/`. El nombre del host debe resolver y el túnel requiere acceso SSH ya existente.
 - Se solicita token Viewer o Admin de ARGUS. En Ganimede se generaron en `~/.local/share/argus-auth/viewer-token` y `admin-token`, con permisos restringidos. **Nunca incluirlos en tickets, navegador compartido, comandos que persistan en historia ni documentación.**
 - El token permanece solo en memoria JavaScript: cerrar o recargar pestaña exige ingresar nuevamente.
 - Viewer: lectura de controles y catálogo; Admin: registro manual de observaciones y lectura de auditoría.

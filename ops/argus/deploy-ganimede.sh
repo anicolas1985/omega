@@ -196,22 +196,23 @@ Wants=network-online.target
 [Service]
 Type=simple
 Environment="KUBECONFIG=$CONFIG"
-ExecStart=$KUBECTL_BIN --context $CTX -n argus-system port-forward --address 127.0.0.1 svc/argus-core 18082:18082
+ExecStart=$KUBECTL_BIN --context $CTX -n argus-system port-forward --address 127.0.0.1 svc/argus-core 8083:18082
 Restart=always
 RestartSec=5
 [Install]
 WantedBy=default.target
 EOF
   systemctl --user daemon-reload
-  systemctl --user enable --now argus-core-port-forward.service >/dev/null
+  systemctl --user enable argus-core-port-forward.service >/dev/null
+  systemctl --user restart argus-core-port-forward.service
   for _ in $(seq 1 15); do
-    if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:18082/healthz >/dev/null 2>&1; then break; fi
+    if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:8083/healthz >/dev/null 2>&1; then break; fi
     sleep 2
   done
-  curl --noproxy '*' -fsS --max-time 4 http://127.0.0.1:18082/healthz >/dev/null || {
+  curl --noproxy '*' -fsS --max-time 4 http://127.0.0.1:8083/healthz >/dev/null || {
     echo "Core Ready, pero port-forward persistente no disponible" >&2; exit 2;
   }
-  echo "ARGUS: Argo Synced/Healthy, Core Ready, Panel HTML/JS y API validados en 127.0.0.1:18082."
+  echo "ARGUS: Argo Synced/Healthy, Core Ready, Panel HTML/JS y API validados en 127.0.0.1:8083."
 else
   echo "ARGUS: Argo Synced/Healthy y API validada, sin systemd --user; acceso por port-forward manual."
 fi
