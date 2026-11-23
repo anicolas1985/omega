@@ -24,13 +24,13 @@
     {
       "id": "kubescape",
       "kind": "community",
-      "enabled": false,
+      "enabled": true,
       "capability": "Postura de recursos y workloads Kubernetes",
       "execution": "restricted-k8s-job",
-      "image": "quay.io/kubescape/kubescape",
-      "digest": null,
+      "image": "ARGUS_IMAGE",
+      "digest": "sha256:7a997a0d46ea37f83fa33d318e615721f569f3721b36a96f7f2c0254b6570fae",
       "source": "https://github.com/kubescape/kubescape",
-      "notes": "Necesita RBAC acotado y políticas de red; fijar digest antes de habilitar"
+      "notes": "Binario y política NSA verificados por SHA-256 dentro de la imagen ARGUS publicada por digest."
     },
     {
       "id": "docker-bench",

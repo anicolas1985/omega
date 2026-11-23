@@ -210,7 +210,7 @@ $("asset-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   catch (err) { fail(err.message); } });
 $("execution-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   const ids = [...document.querySelectorAll(".asset-check:checked")].map(b => Number(b.value));
-  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: "k8s-control-health", assets: ids}});
+  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: $("execution-tool").value, assets: ids}});
     showNotice("Ejecución " + x.id + " en cola."); await loadExecutions(); }
   catch (err) { fail(err.message); } });
 function renderAll() {
@@ -224,7 +224,7 @@ function renderSummary() {
   $("metric-total").textContent = observations.length.toLocaleString("es-AR");
   $("metric-deviations").textContent = observations.filter(o=>o.status==="deviation").length.toLocaleString("es-AR");
   $("metric-unknown").textContent = observations.filter(o=>o.status==="error"||o.status==="not_evaluated").length.toLocaleString("es-AR");
-  $("metric-engines").textContent = cases.filter(c => c.engine!=="argus-core" && c.status==="enabled").length.toLocaleString("es-AR");
+  $("metric-engines").textContent = cases.filter(c => c.status==="active").length.toLocaleString("es-AR");
   const node = $("recent-observations");
   clear(node);
   if (!observations.length) { empty(node, "Aún no hay observaciones registradas."); return; }
@@ -271,7 +271,7 @@ function renderTools() {
     const card=el("article",null,"tool-card");
     const top=el("div",null,"tool-top");
     top.append(el("span",item.id,"tool-id"));
-    const state=item.status==="prototype"?["Prototipo","warn"]:item.status==="enabled"?["Habilitado","good"]:["Deshabilitado","neutral"];
+    const state=item.status==="prototype"?["Prototipo","warn"]:item.status==="active"?["Habilitado","good"]:["Deshabilitado","neutral"];
     top.append(tag(...state));card.append(top);
     card.append(el("h2",item.name));
     card.append(el("p",item.description));
