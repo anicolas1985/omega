@@ -238,7 +238,10 @@ async function detail(eid) {
       const row=node("div","","activity-row");
       const name=node("div");
       name.append(node("strong",task.motor+" · "+task.stage));
-      name.append(node("small","Inicio: "+when(task.started)+" · Fin: "+when(task.finished)));
+      name.append(node("small","Inicio: "+when(task.started)+" · Fin: "+when(task.finished)+
+        (task.duration_s!=null?" · "+task.duration_s+" s":"")+
+        (task.exit_code!=null?" · salida "+task.exit_code:"")+
+        (task.heartbeat&&task.state==="running"?" · último latido "+when(task.heartbeat):"")));
       if(task.detail)name.append(node("small",task.detail));
       row.append(name,badge(task.state));
       box.append(row);
