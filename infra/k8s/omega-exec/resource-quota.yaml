@@ -1,0 +1,18 @@
+# Tope de seguridad para Jobs de evaluación: el Worker admite hasta 4 evaluaciones con 3 motores
+# simultáneos cada una (12 Pods). Evita que un Worker defectuoso agote el nodo. Desviación detectada
+# por ARGUS Control Health (ns-resourcequota).
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: omega-exec-budget
+  namespace: omega-exec
+spec:
+  hard:
+    pods: "16"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.cpu: "32"
+    limits.memory: 48Gi
+    persistentvolumeclaims: "16"
+    requests.storage: 16Gi
+    secrets: "12"

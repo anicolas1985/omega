@@ -3,4 +3,5 @@ kind: Kustomization
 resources:
   - network-policy.yaml
   - worker-role.yaml
+  - resource-quota.yaml
   - job-admission.yaml
