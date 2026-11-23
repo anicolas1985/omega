@@ -29,6 +29,7 @@ jobs:
       - name: Probar ARGUS
         run: |
           python3 -m unittest discover -s argus/tests -v
+          node --check argus/web/app.js
           python3 -m json.tool argus/catalog/cases.json > /dev/null
           python3 -c "import ast,pathlib; [ast.parse(p.read_text()) for p in pathlib.Path('argus').rglob('*.py')]"
       - name: Validar manifiestos de Kubernetes
