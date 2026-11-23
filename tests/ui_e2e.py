@@ -35,6 +35,7 @@ from omega_v2 import data, auth, approvals, catalog
 data.initialize(); auth.initialize(); approvals.initialize()
 for name, (role, pw) in {USERS!r}.items():
     auth.create_user("e2e", name, name.title(), role, pw)
+auth.create_user("e2e", "ssh.local", "Acceso SSH", "admin", {ADMIN!r})
 inst = catalog.add("institution", "Institución E2E")
 prod = catalog.add("product", "Home Banking", inst["id"])
 comp = catalog.add("component", "API de pagos", prod["id"])
@@ -226,6 +227,32 @@ def run(base, eid, datadir):
         with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
             assert con.execute("SELECT motors FROM run_selection ORDER BY rowid DESC LIMIT 1").fetchone()[0] == '["semgrep"]'
         shot(page, "06-v3-ejecucion")
+        # Probar el formulario contra el adaptador SSH y el Core, con una sesión vacía.
+        import importlib.util, socketserver, threading
+        spec = importlib.util.spec_from_file_location("ssh_gateway", ROOT / "ops/v2/acceso-ssh.py")
+        gateway = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gateway)
+        gateway.ROOT = datadir.parent
+        gateway.ROOT.joinpath("omega-password").write_text(ADMIN)
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), gateway.Handler) as server:
+            server.app = "omega3"
+            port = server.server_address[1]
+            gateway.TARGETS["omega3"] = (port, int(base.rsplit(":", 1)[1]))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            guest = browser.new_page()
+            try:
+                url = f"http://127.0.0.1:{port}/v3"
+                guest.goto("data:text/html,<a href='" + url + "'>OMEGA</a>")
+                guest.get_by_role("link", name="OMEGA").click()
+                guest.locator("#login [name=username]").fill("admin")
+                guest.locator("#login [name=password]").fill("admin")
+                guest.locator("#login button").click()
+                expect(guest.locator("#metrics")).to_contain_text("Hallazgos")
+                guest.reload()
+                expect(guest.locator("#workspace")).to_be_visible()
+            finally:
+                guest.close()
+                server.shutdown()
         if errors:
             raise SystemExit("Errores de consola: " + json.dumps(errors[:5], ensure_ascii=False))
         browser.close()

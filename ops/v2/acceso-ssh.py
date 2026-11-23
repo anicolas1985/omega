@@ -64,7 +64,10 @@ class Handler(BaseHTTPRequestHandler):
         local, upstream = TARGETS[app]
         host = self.headers.get("Host","")
         origin = self.headers.get("Origin")
-        if host not in {f"127.0.0.1:{local}", f"localhost:{local}"} or (origin and origin != "http://"+host) or self.headers.get("Sec-Fetch-Site")=="cross-site":
+        public_entry = (self.command == "GET" and self.path in ("/", "/v3", "/v2")
+                        and self.headers.get("Sec-Fetch-Mode") == "navigate"
+                        and self.headers.get("Sec-Fetch-Dest") == "document")
+        if host not in {f"127.0.0.1:{local}", f"localhost:{local}"} or (origin and origin != "http://"+host) or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not public_entry):
             return self.send_error(403)
         if not self.path.startswith("/") or self.path.startswith("//") or self.headers.get("Transfer-Encoding"):
             return self.send_error(400)
