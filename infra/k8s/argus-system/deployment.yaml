@@ -21,8 +21,6 @@ spec:
         app.kubernetes.io/part-of: argus
     spec:
       automountServiceAccountToken: false
-      imagePullSecrets:
-        - name: argus-ghcr
       securityContext:
         runAsNonRoot: true
         runAsUser: 12002
@@ -33,7 +31,7 @@ spec:
       containers:
         - name: core
           image: ghcr.io/anicolas1985/argus@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Never
           ports:
             - name: http
               containerPort: 18082

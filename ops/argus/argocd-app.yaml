@@ -24,7 +24,7 @@ spec:
   project: argus-blue
   source:
     repoURL: https://github.com/anicolas1985/omega.git
-    targetRevision: feature/argus
+    targetRevision: main
     path: infra/k8s/argus-system
   destination:
     server: https://kubernetes.default.svc

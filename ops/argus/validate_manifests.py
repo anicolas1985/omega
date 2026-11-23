@@ -46,7 +46,7 @@ argo = [d for d in yaml.safe_load_all((ROOT / "ops/argus/argocd-app.yaml").read_
 proj = next(d for d in argo if d["kind"] == "AppProject")
 app = next(d for d in argo if d["kind"] == "Application")
 assert app["spec"]["project"] == proj["metadata"]["name"] == "argus-blue"
-assert app["spec"]["source"]["targetRevision"] == "feature/argus"
+assert app["spec"]["source"]["targetRevision"] == "main"
 assert app["spec"]["source"]["path"] == "infra/k8s/argus-system"
 assert app["spec"]["destination"]["namespace"] == "argus-system"
 assert "automated" not in app["spec"].get("syncPolicy", {})
