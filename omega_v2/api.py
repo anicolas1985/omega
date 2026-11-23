@@ -237,7 +237,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"providers": allowed_providers()})
             if path == "/api/v3/overview":
                 from .v3.portfolio import overview
-                return self.json(200, overview(query.get("scope", [""])[0]))
+                period = query.get("days", ["30"])[0]
+                if period not in ("7","30","90"):
+                    return self.fail(400, "Período inválido")
+                return self.json(200, overview(query.get("scope", [""])[0], int(period)))
             if path == "/api/catalog":
                 return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios(),"production_branches":catalog.production_branches()})
             if m := PATH_ARCH.fullmatch(path):
