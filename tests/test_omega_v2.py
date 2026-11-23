@@ -224,6 +224,56 @@ class OfflineTrivyTest(unittest.TestCase):
         self.assertIn("--skip-db-update",pod["containers"][0]["command"])
         self.assertIn("--offline-scan",pod["containers"][0]["command"])
 
+class ArchitectureTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.original = data.ROOT
+        data.ROOT = Path(self.temp.name)
+        data.initialize()
+
+    def tearDown(self):
+        data.ROOT = self.original
+        self.temp.cleanup()
+
+    def _repo(self):
+        from omega_v2 import catalog
+        inst=catalog.add("institution","Organización de prueba")
+        prod=catalog.add("product","Producto demo",inst["id"])
+        comp=catalog.add("component","Componente API",prod["id"])
+        return catalog.add("repository","Repo demo",comp["id"])["id"]
+
+    def test_versioned_manual_diagram_and_conflict(self):
+        from omega_v2 import architecture
+        repo=self._repo()
+        self.assertEqual(architecture.get(repo)["revision"],0)
+        node1={"id":"n-"+("a"*16),"name":"Servicio de acceso","kind":"api","x":200,"y":120}
+        node2={"id":"n-"+("b"*16),"name":"Base de usuarios","kind":"database","x":500,"y":120}
+        edge={"id":"e-"+("a"*16),"source":node1["id"],"target":node2["id"],"kind":"consume"}
+        saved=architecture.save(repo,0,{"nodes":[node1,node2],"edges":[edge]})
+        self.assertEqual(saved["revision"],1)
+        self.assertEqual(saved["nodes"][0]["validation"],"sin_validar")
+        self.assertTrue(saved["sha256"])
+        self.assertEqual(architecture.save(repo,1,{"nodes":[node1,node2],"edges":[edge]})["revision"],1)
+        with self.assertRaises(architecture.RevisionConflict):
+            architecture.save(repo,0,{"nodes":[],"edges":[]})
+        self.assertEqual(architecture.save(repo,1,{"nodes":[],"edges":[]})["revision"],2)
+
+    def test_reject_dangling_nodes_and_client_approval(self):
+        from omega_v2 import architecture
+        repo=self._repo()
+        n={"id":"n-"+("a"*16),"name":"Mi API","kind":"api","x":100,"y":100,
+           "validation":"validado","provenance":"detectado"}
+        invalid={"id":"e-"+("b"*16),"source":n["id"],"target":"n-"+("b"*16),"kind":"conecta"}
+        with self.assertRaises(ValueError):
+            architecture.save(repo,0,{"nodes":[n],"edges":[invalid]})
+        valid=architecture.save(repo,0,{"nodes":[n],"edges":[]})
+        self.assertEqual(valid["nodes"][0]["validation"],"sin_validar")
+        self.assertEqual(valid["nodes"][0]["provenance"],"manual")
+        with self.assertRaises(ValueError):
+            architecture.save(repo,1,{"nodes":[{"id":"n-"+("b"*16),
+               "name":"X","kind":"api","x":100,"y":100}],"edges":[]})
+
+
 class JobTest(unittest.TestCase):
     def test_scanner_has_no_secret_or_token_or_network_exception(self):
         eid = "ev-" + "a" * 20
