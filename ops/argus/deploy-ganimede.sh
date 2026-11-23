@@ -131,6 +131,39 @@ curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/cases" \
   | python3 -c 'import json,sys;v=json.load(sys.stdin);assert len(v["cases"])==5'
 curl --noproxy '*' -fsS -H "Authorization: Bearer $ADMIN" "$BASE/api/v1/audit" \
   | python3 -c 'import json,sys;assert "events" in json.load(sys.stdin)'
+# Verificación real: Control Health automático, solo lectura, sobre namespaces de laboratorio autorizados.
+k -n argus-system rollout status deployment/argus-executor --timeout=180s >/dev/null
+k -n argus-exec get serviceaccount argus-collector >/dev/null
+AUTH=(-H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json')
+IDS=()
+for ns in argus-system argus-exec omega-system omega-exec; do
+  IDS+=("$(curl --noproxy '*' -fsS "${AUTH[@]}" -X POST "$BASE/api/v1/assets" -d "{\"name\":\"$ns\"}" \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')")
+done
+EXE="$(curl --noproxy '*' -fsS "${AUTH[@]}" -X POST "$BASE/api/v1/executions" \
+  -d "{\"tool\":\"k8s-control-health\",\"assets\":[$(IFS=,; echo "${IDS[*]}")]}" \
+  | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+echo "ARGUS: ejecución $EXE sobre ${#IDS[@]} namespaces autorizados"
+STATE=queued
+for _ in $(seq 1 60); do
+  STATE="$(curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/executions/$EXE" \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin)["state"])')"
+  [[ "$STATE" == succeeded || "$STATE" == partial || "$STATE" == failed || "$STATE" == timed_out ]] && break
+  sleep 5
+done
+[[ "$STATE" == succeeded ]] || {
+  echo "ARGUS: la verificación real terminó en $STATE" >&2
+  k -n argus-exec get jobs,pods || true
+  k -n argus-system logs deployment/argus-executor --tail=40 || true
+  exit 2; }
+curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/executions/$EXE" | python3 -c '
+import json,sys
+v=json.load(sys.stdin); obs=v["observations"]
+assert len(obs)==40 and v["evidence_sha256"], (len(obs), v.get("evidence_sha256"))
+dev=[o for o in obs if o["status"]=="deviation"]
+print("ARGUS Control Health real: %d controles, %d conformes, %d desviaciones, evidencia sha256 %s" % (
+  len(obs), sum(o["status"]=="ok" for o in obs), len(dev), v["evidence_sha256"][:16]))
+for o in dev: print("  desviación:", o["asset"], o["control_id"], "->", o["observed"][:120])'
 unset ADMIN VIEW
 
 # Acceso permanente exclusivo sobre el loopback de Ganimede.

@@ -13,7 +13,7 @@ for path in paths:
     f = BASE / path
     assert f.is_file(), f"Falta recurso {f}"
     docs.extend(d for d in yaml.safe_load_all(f.read_text(encoding="utf-8")) if d)
-assert all(d.get("metadata", {}).get("namespace", "argus-system") == "argus-system" for d in docs)
+assert all(d.get("metadata", {}).get("namespace", "argus-system") in ("argus-system", "argus-exec") for d in docs)
 kind_index = {(d["kind"], d["metadata"]["name"]): d for d in docs}
 assert ("Namespace", "argus-system") in kind_index
 assert ("NetworkPolicy", "default-deny") in kind_index
@@ -50,7 +50,15 @@ assert app["spec"]["source"]["targetRevision"] == "main"
 assert app["spec"]["source"]["path"] == "infra/k8s/argus-system"
 assert app["spec"]["destination"]["namespace"] == "argus-system"
 assert "automated" not in app["spec"].get("syncPolicy", {})
-assert all(x["namespace"] == "argus-system" for x in proj["spec"]["destinations"])
+assert {x["namespace"] for x in proj["spec"]["destinations"]} == {"argus-system", "argus-exec"}
+# Ejecutor: único con token; RBAC limitado a argus-exec. Colector: ClusterRole solo get/list, sin secrets.
+ex = kind_index[("Deployment", "argus-executor")]["spec"]["template"]["spec"]
+assert ex["serviceAccountName"] == "argus-executor" and ex["containers"][0]["securityContext"]["readOnlyRootFilesystem"]
+role = kind_index[("Role", "argus-executor")]
+assert role["metadata"]["namespace"] == "argus-exec"
+cr = kind_index[("ClusterRole", "argus-collector-readonly")]
+assert all(set(r["verbs"]) <= {"get", "list"} and "secrets" not in r["resources"] for r in cr["rules"])
+assert ("NetworkPolicy", "default-deny") in kind_index
 assert all("omega-" not in str(d) for d in docs)
 print("ARGUS: validación estática de Kustomize/ArgoCD/seguridad OK.")
 if core["image"].endswith("0" * 64):
