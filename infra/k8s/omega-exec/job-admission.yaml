@@ -75,7 +75,7 @@ spec:
         variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
           c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
           c.command[2] == 'omega_v2.transfer' && c.command[3] in ['prepare', 'collect'] &&
-          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy'])
+          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs'])
       message: "La transferencia solo ejecuta omega_v2.transfer para su propia evaluación."
     - expression: >-
         variables.role != 'scanner' ||
@@ -90,7 +90,8 @@ spec:
           (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName in [
             'omega-' + variables.suffix + '-cdxgen',
             'omega-' + variables.suffix + '-semgrep',
-            'omega-' + variables.suffix + '-trivy']) ||
+            'omega-' + variables.suffix + '-trivy',
+            'omega-' + variables.suffix + '-trivy-fs']) ||
           (variables.role == 'transfer' && has(v.secret) &&
            v.secret.secretName == 'omega-cred-' + variables.suffix))
       message: "Solo se montan el PVC y la credencial de la propia evaluación; los scanners no reciben secretos."

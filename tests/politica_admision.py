@@ -45,7 +45,8 @@ EID = "ev-" + "a" * 20
 BACK = "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "c" * 64
 IMG = {"cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:" + "2" * 64,
-       "trivy": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64}
+       "trivy": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64,
+       "trivy-fs": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64}
 errors = 0
 for motor in IMG:
     for stage in ("prepare", "scan", "collect"):
