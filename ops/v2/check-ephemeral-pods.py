@@ -12,6 +12,7 @@ scope = "/api/v1/namespaces/omega-exec/pods"
 url = f"{scope}?watch=true&resourceVersion={revision}&labelSelector=omega-evaluation%3D{evaluation}&timeoutSeconds=840"
 controls = {item["id"] for item in CONTROLS["controls"] if item["scope"] == "pods"}
 seen = set()
+admitted = {}
 with subprocess.Popen(["kubectl", "--context", "k3d-security-lab", "get", "--raw", url],
                       stdout=subprocess.PIPE, text=True) as watch:
     try:
@@ -20,15 +21,21 @@ with subprocess.Popen(["kubectl", "--context", "k3d-security-lab", "get", "--raw
             pod = event["object"]
             if event["type"] == "ERROR":
                 raise RuntimeError(pod.get("reason"))
-            if pod.get("status", {}).get("phase") != "Running":
-                continue
             stage = pod["spec"]["containers"][0]["name"]
             if stage in seen or stage not in {"prepare", "scan", "collect"}:
                 continue
-            results = evaluate_namespace("omega-exec", {}, [], [], [pod])
-            statuses = {r["control_id"]: r["status"] for r in results if r["control_id"] in controls}
+            uid = pod["metadata"]["uid"]
+            phase = pod.get("status", {}).get("phase", "")
+            # A short job can transition straight from Pending to Succeeded in the API.
+            # Keep controls observed on the admitted pod and confirm execution by the same UID.
+            if phase in ("", "Pending", "Running"):
+                results = evaluate_namespace("omega-exec", {}, [], [], [pod])
+                admitted[uid] = {r["control_id"]: r["status"] for r in results if r["control_id"] in controls}
+            if phase not in ("Running", "Succeeded") or uid not in admitted:
+                continue
+            statuses = admitted.pop(uid)
             print(json.dumps({"evaluation": evaluation, "pod": pod["metadata"]["name"],
-                              "uid": pod["metadata"]["uid"], "stage": stage, "controls": statuses}), flush=True)
+                              "uid": uid, "stage": stage, "phase": phase, "controls": statuses}), flush=True)
             if set(statuses) != controls or any(v != "ok" for v in statuses.values()):
                 raise SystemExit("Controles pendientes o desviados en " + stage)
             seen.add(stage)
