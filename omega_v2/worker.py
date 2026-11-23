@@ -183,34 +183,38 @@ def reconcile(kube: Kubernetes) -> int:
     """
     removed = 0
     selector = "app.kubernetes.io/part-of=omega-v2"
+    jobs_pending = set()
     for collection in (API, PVC, SECRET):
         for item in kube.list(collection, selector):
             meta = item.get("metadata", {})
-            eid = (meta.get("labels") or {}).get("omega-evaluation", "")
-            if not re.fullmatch(r"ev-[a-f0-9]{20}", eid) or data.state(eid) in ("queued", "running", "cancelling"):
+            labels = meta.get("labels") or {}
+            eid = labels.get("omega-evaluation", "")
+            name = meta.get("name", "")
+            if labels.get("app.kubernetes.io/part-of") != "omega-v2" or not re.fullmatch(r"ev-[a-f0-9]{20}", eid):
+                continue
+            if eid in jobs_pending and collection != API:
+                continue
+            if data.state(eid) in ("queued", "running", "cancelling"):
+                continue
+            if collection == SECRET:
+                names = {credential_name(eid): "credential"}
+            elif collection == PVC:
+                names = {volume_name(eid, motor): "workspace" for motor in CONTRACTS}
+            else:
+                names = {f"{volume_name(eid, motor)}-{stage}": "scanner" if stage == "scan" else "transfer"
+                         for motor in CONTRACTS for stage in ("prepare", "scan", "collect")}
+            if name not in names or labels.get("omega-role") != names[name]:
                 continue
             try:
-                kube.delete(collection, meta["name"])
-                removed += 1
-                print("OMEGA Worker: reconciliador retiró", collection.rsplit("/", 1)[-1], meta["name"], flush=True)
-            except Exception as exc:
-                print("OMEGA Worker: reconciliador no pudo retirar", meta.get("name"), type(exc).__name__, flush=True)
-    return removed
-
-
-def cleanup_orphans(kube: Kubernetes) -> None:
-    # Un Worker durante la PoC; al reiniciar, no dejar Jobs o volúmenes olvidados.
-    selector = "app.kubernetes.io/part-of=omega-v2"
-    for item in kube.list(API, selector):
-        name = item.get("metadata", {}).get("name")
-        if name:
-            kube.delete(API, name)
-            kube.wait_deleted(name, timeout=90)
-    for collection in (PVC, SECRET):
-        for item in kube.list(collection, selector):
-            name = item.get("metadata", {}).get("name")
-            if name:
                 kube.delete(collection, name)
+                if collection == API:
+                    kube.wait_deleted(name, timeout=90)
+                removed += 1
+            except Exception as exc:
+                if collection == API:
+                    jobs_pending.add(eid)
+                print("OMEGA Worker: limpieza pendiente", name, type(exc).__name__, flush=True)
+    return removed
 
 
 def main() -> None:
@@ -218,7 +222,7 @@ def main() -> None:
         raise SystemExit("OMEGA_V2_IMAGE debe estar fijada por digest")
     data.initialize()
     recover_stale()
-    cleanup_orphans(Kubernetes())
+    reconcile(Kubernetes())
     signal.signal(signal.SIGTERM, lambda *_: STOP.set())
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
     threads: dict[str, threading.Thread] = {}

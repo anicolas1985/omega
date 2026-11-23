@@ -138,14 +138,21 @@ class ResilienciaTest(unittest.TestCase):
         data.set_state(terminada["id"], "failed", "x")
         kube = FakeKube()
         for eid in (activa["id"], terminada["id"]):
-            for coll in (API, PVC, SECRET):
-                kube.objects[(coll, coll + eid)] = {"metadata": {"name": coll + eid, "labels": {"omega-evaluation": eid}}}
-        kube.objects[(API, "ajeno")] = {"metadata": {"name": "ajeno", "labels": {}}}
-        self.assertEqual(worker.reconcile(kube), 3)
-        restantes = {k[1] for k in kube.objects}
-        self.assertTrue(all(terminada["id"] not in n for n in restantes))
-        self.assertIn("ajeno", restantes)
-        self.assertEqual(sum(activa["id"] in n for n in restantes), 3)
+            base = worker.volume_name(eid, "semgrep")
+            for coll, name, role in ((API, base + "-scan", "scanner"), (PVC, base, "workspace"),
+                                     (SECRET, worker.credential_name(eid), "credential")):
+                labels = {"app.kubernetes.io/part-of": "omega-v2", "omega-evaluation": eid, "omega-role": role}
+                kube.objects[(coll, name)] = {"metadata": {"name": name, "labels": labels}}
+        labels = {"app.kubernetes.io/part-of": "omega-v2", "omega-evaluation": terminada["id"],
+                  "omega-role": "workspace"}
+        kube.objects[(PVC, "ajeno")] = {"metadata": {"name": "ajeno", "labels": labels}}
+        kube.fail_delete = True
+        self.assertEqual(worker.reconcile(kube), 0)
+        self.assertIn((PVC, worker.volume_name(terminada["id"], "semgrep")), kube.objects)
+        kube.fail_delete = False
+        self.assertEqual(worker.reconcile(kube), 2)
+        self.assertIn((PVC, "ajeno"), kube.objects)
+        self.assertEqual(sum(activa["id"][3:] in name for _, name in kube.objects), 3)
 
 
 if __name__ == "__main__":
