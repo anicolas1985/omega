@@ -105,8 +105,13 @@ def run(kube, execution):
             # Si el Job terminó sin entregar resultado, la ejecución no se da por buena.
             app.finish_execution(eid, "timed_out" if outcome == "timed_out" else "failed",
                                  "El colector no entregó resultado (" + outcome + ")")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read()[:300].decode("utf-8", "replace")
+        print("ARGUS ejecutor:", eid, "HTTP", exc.code, detail, flush=True)
+        app.finish_execution(eid, "failed", f"API Kubernetes HTTP {exc.code}: {detail[:200]}")
     except Exception as exc:
-        app.finish_execution(eid, "failed", "Fallo del ejecutor: " + type(exc).__name__)
+        print("ARGUS ejecutor:", eid, type(exc).__name__, str(exc)[:300], flush=True)
+        app.finish_execution(eid, "failed", "Fallo del ejecutor: " + type(exc).__name__ + ": " + str(exc)[:200])
     finally:
         for path in (f"/apis/batch/v1/namespaces/{NS}/jobs/{name}?propagationPolicy=Background",
                      f"/api/v1/namespaces/{NS}/secrets/{name}"):

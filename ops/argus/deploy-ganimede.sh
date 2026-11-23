@@ -153,6 +153,9 @@ for _ in $(seq 1 60); do
 done
 [[ "$STATE" == succeeded ]] || {
   echo "ARGUS: la verificación real terminó en $STATE" >&2
+  curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/executions/$EXE" \
+    | python3 -c 'import json,sys; print("Motivo:", json.load(sys.stdin).get("note"))' >&2 || true
+  k -n argus-exec get events --sort-by=.lastTimestamp | tail -15 || true
   k -n argus-exec get jobs,pods || true
   k -n argus-system logs deployment/argus-executor --tail=40 || true
   exit 2; }
