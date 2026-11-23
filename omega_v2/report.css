@@ -1,0 +1,8 @@
+body{font:15px/1.5 system-ui,Arial,sans-serif;max-width:960px;margin:35px auto;padding:0 20px;color:#182b43}
+h1{border-bottom:3px solid #3a3e96;padding-bottom:15px}
+.status{font-size:14px;padding:10px 14px;border-radius:6px;background:#eef0ff;border-left:4px solid #3a3e96}
+table{width:100%;border-collapse:collapse;margin:12px 0}
+td,th{text-align:left;border:1px solid #ccd4dd;padding:9px;overflow-wrap:anywhere;vertical-align:top}
+th{background:#f3f5f9}
+.warning{background:#fff4e3;border-left:4px solid #c97900;padding:14px}
+@media print{body{margin:0}h1,h2{break-after:avoid}tr{break-inside:avoid}}

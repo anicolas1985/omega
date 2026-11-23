@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 
 from . import catalog, data
 
+TITLES = {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
+          "remediacion": "Plan de Remediación"}
 SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
 
@@ -97,7 +99,7 @@ def analyze(eid: str) -> dict | None:
             "findings": sorted(findings, key=lambda x:(x["severity"],x["rule"],x["path"])),
             "findings_count": len(findings), "components_count": len(components),
             "limitations": [
-                "Informe generado automáticamente, pendiente de revisión y aprobación SAE.",
+                "Contenido generado automáticamente desde la evidencia de los motores; el estado editorial SAE figura en el encabezado.",
                 "La severidad técnica no equivale a prioridad de remediación ni riesgo de negocio.",
                 "No hay enriquecimiento KEV/EPSS ni evaluación de explotabilidad en este informe.",
                 "Una evaluación es una fotografía fechada: su vigencia cambia con el código y las amenazas.",
@@ -134,7 +136,7 @@ def report(eid: str, kind: str) -> dict | None:
 
 def as_html(item: dict) -> bytes:
     esc = lambda x: html.escape(str(x), quote=True)
-    typ = item["report_type"].capitalize()
+    typ = TITLES.get(item["report_type"], "Informe")
     context = item.get("context") or {}
     context_str = " / ".join(str(context.get(x) or "Sin asignar")
                              for x in ("institution", "product", "component", "repository"))
@@ -142,13 +144,9 @@ def as_html(item: dict) -> bytes:
         "<!doctype html><html lang='es-AR'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>OMEGA v2 - " + esc(typ) + "</title>",
-        "<style>body{font:15px/1.5 system-ui,Arial;max-width:960px;margin:35px auto;padding:0 20px;color:#182b43}",
-        "h1{border-bottom:3px solid #3a3e96;padding-bottom:15px}table{width:100%;border-collapse:collapse}",
-        "td,th{text-align:left;border:1px solid #ccd4dd;padding:9px;overflow-wrap:anywhere}",
-        ".warning{background:#fff4e3;border-left:4px solid #c97900;padding:14px}",
-        "@media print{body{margin:0}h1{break-after:avoid}}</style></head><body>",
-        "<h1>OMEGA v2 | Informe " + esc(typ) + "</h1>",
-        "<p><strong>BORRADOR NO APROBADO</strong> · " + esc(item["id"]) + "</p>",
+        "<link rel='stylesheet' href='/v2/report.css'></head><body>",
+        "<h1>OMEGA | " + esc(typ) + "</h1>",
+        "<p class='status'><strong>" + esc(approval_banner(item)) + "</strong> · " + esc(item["id"]) + "</p>",
         "<p>Contexto: " + esc(context_str) + "</p>",
         "<p>Evaluación: " + esc(item["created"]) + " · Estado: " + esc(item["state"]) + "</p>",
         "<p>Hallazgos únicos: " + esc(item["findings_count"]) + " · Componentes SBOM: " +
@@ -169,6 +167,76 @@ def as_html(item: dict) -> bytes:
     parts.append("<h2>Limitaciones</h2><div class='warning'><ul>")
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
-    parts.append("</ul></div><p>Para obtener PDF de trabajo, imprimí esta vista. "
-                 "No equivale a un documento publicado o aprobado por SAE.</p></body></html>")
+    parts.append("</ul></div>")
+    record = item.get("approval_record")
+    if record and record.get("state") in ("aprobado", "publicado"):
+        parts.append("<h2>Registro editorial</h2><table><tbody>")
+        for label, value in approval_rows(item):
+            parts.append("<tr><th>" + esc(label) + "</th><td>" + esc(value) + "</td></tr>")
+        parts.append("</tbody></table>")
+    else:
+        parts.append("<p>Documento de trabajo. No equivale a un informe aprobado o publicado por SAE.</p>")
+    parts.append("</body></html>")
     return "".join(parts).encode("utf-8")
+
+
+def approval_banner(item: dict) -> str:
+    record = item.get("approval_record")
+    if not record:
+        return "BORRADOR NO APROBADO"
+    label = {"borrador": "BORRADOR VERSIONADO NO APROBADO", "en_revision": "EN REVISIÓN SAE",
+             "aprobado": "APROBADO POR SAE · PENDIENTE DE PUBLICACIÓN",
+             "rechazado": "RECHAZADO POR SAE", "publicado": "APROBADO Y PUBLICADO POR SAE"}
+    text = label.get(record["state"], "ESTADO DESCONOCIDO") + " · versión " + str(record["version"])
+    if not item.get("integrity_ok", True):
+        text += " · HUELLA SHA-256 NO COINCIDE: NO USAR"
+    return text
+
+
+def approval_rows(item: dict) -> list[tuple[str, str]]:
+    record = item["approval_record"]
+    return [("Versión", str(record["version"])),
+            ("Huella SHA-256 del contenido", record["sha256"]),
+            ("Preparado por", f"{record['created_by']} · {record['created']}"),
+            ("Enviado a revisión", f"{record.get('submitted_by') or '-'} · {record.get('submitted') or '-'}"),
+            ("Decisión SAE", f"{record.get('reviewed_by') or '-'} · {record.get('reviewed') or '-'}"),
+            ("Justificación", record.get("justification") or "-"),
+            ("Publicado", f"{record.get('published_by') or '-'} · {record.get('published') or '-'}"),
+            ("Resultado parcial", "sí" if record.get("partial") else "no")]
+
+
+def as_pdf(item: dict) -> bytes:
+    from . import pdf
+    context = item.get("context") or {}
+    blocks = [("h1", "OMEGA | " + {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
+                                   "remediacion": "Plan de Remediación"}.get(item["report_type"], "Informe")),
+              ("warn", approval_banner(item)),
+              ("p", "Evaluación: " + item["id"] + " · " + str(item["created"]) + " · estado " + str(item["state"])),
+              ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
+                                             for x in ("institution", "product", "component", "repository"))),
+              ("p", "Cobertura: " + str(item.get("status", ""))),
+              ("p", "Motores con evidencia: " + (", ".join(item["engines"]) or "ninguno")),
+              ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno")),
+              ("p", "Hallazgos únicos: " + str(item["findings_count"]) +
+                    " · Componentes SBOM: " + str(item["components_count"]))]
+    summary = item.get("summary")
+    if summary:
+        blocks.append(("h2", "Resumen"))
+        blocks.append(("p", str(summary.get("mensaje", ""))))
+    rows = item.get("findings") or item.get("actions") or []
+    if rows:
+        blocks.append(("h2", "Hallazgos" if item.get("findings") else "Acciones de remediación"))
+        for row in rows:
+            where = str(row.get("path", row.get("location", ""))) + (":" + str(row["line"]) if row.get("line") else "")
+            blocks.append(("p", "[" + str(row.get("severity", "")) + "] " + str(row.get("rule", "")) + " · " + where))
+            blocks.append(("small", str(row.get("message", row.get("treatment", "")))))
+    blocks.append(("h2", "Limitaciones"))
+    for note in item["limitations"]:
+        blocks.append(("p", "- " + str(note)))
+    record = item.get("approval_record")
+    if record and record.get("state") in ("aprobado", "publicado"):
+        blocks.append(("h2", "Registro editorial"))
+        for label, value in approval_rows(item):
+            blocks.append(("mono" if label.startswith("Huella") else "p", label + ": " + value))
+    footer = "OMEGA · " + approval_banner(item)
+    return pdf.build(blocks, footer)
