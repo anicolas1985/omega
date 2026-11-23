@@ -35,7 +35,7 @@ jobs:
           set -Eeuo pipefail
           [[ "$SOURCE" == "docker.io/aquasec/trivy:0.76.2" ]] || exit 2
           docker pull "$SOURCE"
-          SOURCE_DIGEST="$(docker image inspect "$SOURCE" --format '{{index .RepoDigests 0}}' | sed -E 's/^.*@(sha256:[a-f0-9]{64})$/\\1/')"
+          SOURCE_DIGEST="$(docker image inspect "$SOURCE" --format '{{index .RepoDigests 0}}' | cut -d@ -f2)"
           [[ "$SOURCE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Digest de proveedor inválido o inaccesible" >&2; exit 2; }
           echo "TRIVY_SOURCE=docker.io/aquasec/trivy@$SOURCE_DIGEST" >> "$GITHUB_ENV"
           echo "Imagen comunitaria resuelta por digest: $SOURCE_DIGEST"
