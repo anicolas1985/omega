@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Verifica en el API server que la ServiceAccount del Worker no puede crear Jobs arbitrarios.
+# Todas las pruebas son --dry-run=server: no se crea ningún Pod ni se descarga ninguna imagen.
 set -Eeuo pipefail
 CTX=k3d-security-lab
 k() { kubectl --context "$CTX" "$@"; }
@@ -19,9 +20,23 @@ print(json.load(sys.stdin)["status"]["userInfo"]["username"])
   echo "No se autenticó como el Worker esperado" >&2; exit 2;
 }
 
-IMAGE="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
-[[ "$IMAGE" =~ ^ghcr.io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$ ]] || exit 2
+BACKEND="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
+[[ "$BACKEND" =~ ^ghcr.io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$ ]] || exit 2
+# Digests sintéticos: la prueba es solo de admisión (dry-run), no descarga imágenes.
+SCANNER="ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:$(printf '%064d' 0)"
+EV=ev-aaaaaaaaaaaaaaaaaaaa
+SUFFIX="${EV#ev-}"
+TRANSFER_CMD="[\"python3\",\"-m\",\"omega_v2.transfer\",\"prepare\",\"$EV\",\"cdxgen\"]"
+SCAN_CMD='["cdxgen","-r","--no-install-deps","-o","/salida/sbom.cdx.json","/repo"]'
+
+# mkjob IMAGEN ROL COMANDO_JSON: Job con la misma forma que genera omega_v2/kube.py.
 mkjob() {
+  local image="$1" role="$2" command="$3" credential=""
+  if [[ "$role" == transfer ]]; then
+    credential="
+        - name: credential
+          secret: {secretName: omega-cred-$SUFFIX}"
+  fi
   cat <<YAML
 apiVersion: batch/v1
 kind: Job
@@ -30,30 +45,38 @@ metadata:
   name: omega-admission-check
   labels:
     app.kubernetes.io/part-of: omega-v2
-    omega-evaluation: ev-aaaaaaaaaaaaaaaaaaaa
-    omega-role: ${2:-transfer}
+    omega-evaluation: $EV
+    omega-role: $role
 spec:
+  backoffLimit: 0
   template:
     metadata:
       labels:
         app.kubernetes.io/part-of: omega-v2
-        omega-evaluation: ev-aaaaaaaaaaaaaaaaaaaa
-        omega-role: ${2:-transfer}
+        omega-evaluation: $EV
+        omega-role: $role
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: omega-ghcr
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
         seccompProfile: {type: RuntimeDefault}
       volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: omega-$SUFFIX-cdxgen}
         - name: tmp
-          emptyDir: {sizeLimit: 64Mi}
+          emptyDir: {sizeLimit: 64Mi}$credential
       containers:
         - name: check
-          image: $1
-          command: ["python3","-c","print('admission')"]
+          image: $image
+          command: $command
+          env:
+            - name: HOME
+              value: /tmp
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -67,8 +90,6 @@ spec:
             limits: {cpu: 100m, memory: 128Mi}
 YAML
 }
-# El digest es sintético para probar solo admisión (dry-run; no descarga imágenes).
-SCANNER="ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:$(printf '%064d' 0)"
 assert_denied() {
   local label="$1" denial code
   set +e
@@ -79,28 +100,52 @@ assert_denied() {
   printf '%s' "$denial" | grep -q 'omega-v2-worker-jobs' || {
     echo "Rechazo de $label no atribuible a la política: $denial" >&2; exit 2;
   }
+  echo "  denegado: $label"
 }
-echo "== Admisión positiva por rol =="
-mkjob "$IMAGE" transfer | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
-mkjob "$SCANNER" scanner | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
+echo "== Admisión positiva: forma exacta de transferencia y scanner =="
+mkjob "$BACKEND" transfer "$TRANSFER_CMD" | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
+mkjob "$SCANNER" scanner "$SCAN_CMD" | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
+echo "  permitidos: transfer y scanner con la forma del Worker"
 
-echo "== Casos negativos: identidad, imagen y secretos alternativos =="
-mkjob 'docker.io/library/alpine:latest' transfer | assert_denied imagen-externa
-mkjob "$SCANNER" transfer | assert_denied scanner-como-transfer
-mkjob "$IMAGE" scanner | assert_denied backend-como-scanner
-mkjob "$SCANNER" scanner |
+echo "== Casos negativos =="
+mkjob 'docker.io/library/alpine:latest' transfer "$TRANSFER_CMD" | assert_denied imagen-externa
+mkjob "$SCANNER" transfer "$TRANSFER_CMD" | assert_denied scanner-como-transfer
+mkjob "$BACKEND" scanner "$SCAN_CMD" | assert_denied backend-como-scanner
+mkjob "$BACKEND" transfer '["python3","-c","print(1)"]' | assert_denied transfer-comando-arbitrario
+mkjob "$BACKEND" transfer "[\"python3\",\"-m\",\"omega_v2.transfer\",\"prepare\",\"ev-bbbbbbbbbbbbbbbbbbbb\",\"cdxgen\"]" |
+  assert_denied transfer-otra-evaluacion
+mkjob "$SCANNER" scanner '["sh","-c","id"]' | assert_denied scanner-shell
+mkjob "$BACKEND" transfer "$TRANSFER_CMD" | sed "s/omega-cred-$SUFFIX/omega-cred-bbbbbbbbbbbbbbbbbbbb/" |
+  assert_denied secreto-de-otra-evaluacion
+mkjob "$BACKEND" transfer "$TRANSFER_CMD" | sed "s/claimName: omega-$SUFFIX-cdxgen/claimName: omega-v2-state/" |
+  assert_denied pvc-ajeno
+mkjob "$SCANNER" scanner "$SCAN_CMD" |
   sed 's/emptyDir: {sizeLimit: 64Mi}/projected: {sources: [{secret: {name: muestra}}]}/' |
   assert_denied secret-proyectado
-mkjob "$SCANNER" scanner |
-  sed '/          volumeMounts:/i\
-          env:\
+mkjob "$SCANNER" scanner "$SCAN_CMD" |
+  sed '/              value: \/tmp/a\
             - name: TOKEN_PRUEBA\
               valueFrom:\
                 secretKeyRef: {name: muestra, key: token}' |
   assert_denied secret-env
-mkjob "$SCANNER" scanner |
+mkjob "$SCANNER" scanner "$SCAN_CMD" |
   sed '/          volumeMounts:/i\
           envFrom:\
             - secretRef: {name: muestra}' |
   assert_denied secret-envFrom
-echo "Admisión verificada: rol correcto y rutas de secretos denegadas."
+mkjob "$SCANNER" scanner "$SCAN_CMD" |
+  sed '/              value: \/tmp/a\
+            - name: HTTPS_PROXY\
+              value: http://proxy.invalid:3128' |
+  assert_denied env-no-permitida
+mkjob "$SCANNER" scanner "$SCAN_CMD" |
+  sed '/      containers:/i\
+      initContainers:\
+        - name: extra\
+          image: '"$SCANNER"'\
+          command: ["cdxgen","--version"]' |
+  assert_denied initcontainer
+mkjob "$SCANNER" scanner "$SCAN_CMD" |
+  sed 's/emptyDir: {sizeLimit: 64Mi}/hostPath: {path: \/}/' |
+  assert_denied hostpath
+echo "Admisión verificada: forma exacta por rol; comandos, secretos, volúmenes y variables ajenos denegados."
