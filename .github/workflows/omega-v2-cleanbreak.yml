@@ -56,9 +56,11 @@ jobs:
             if curl -fsS http://127.0.0.1:18888/salud >/dev/null; then break; fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:18888/v2 | grep -q 'Evaluaciones de seguridad'
-          curl -fsS http://127.0.0.1:18888/v2 | grep -q 'Panel de Seguridad'
-          curl -fsS http://127.0.0.1:18888/v2/client.js | grep -q 'renderDashboard'
+          curl -fsS -o "$RUNNER_TEMP/omega-v2.html" http://127.0.0.1:18888/v2
+          grep -q 'Evaluaciones de seguridad' "$RUNNER_TEMP/omega-v2.html"
+          grep -q 'Panel de Seguridad' "$RUNNER_TEMP/omega-v2.html"
+          curl -fsS -o "$RUNNER_TEMP/omega-v2-client.js" http://127.0.0.1:18888/v2/client.js
+          grep -q 'renderDashboard' "$RUNNER_TEMP/omega-v2-client.js"
           curl -fsS http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] == 2'
           curl -fsS -X POST http://127.0.0.1:18888/api/evaluations \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
