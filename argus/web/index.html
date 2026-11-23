@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="ARGUS | Consola operativa y administrativa de Blue">
+  <title>ARGUS · Blue Security Operations</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-symbol" aria-hidden="true">A</div>
+      <div class="brand-copy"><strong>ARGUS<span class="brand-dot">.</span></strong><small>BLUE SECURITY OPERATIONS</small></div>
+    </div>
+    <div class="sidebar-divider"></div>
+    <p class="nav-label">ESPACIO DE TRABAJO</p>
+    <nav id="main-nav" aria-label="Navegación principal">
+      <button type="button" class="nav-item selected" data-view="overview"><span class="nav-glyph">▦</span><span>Vista general</span></button>
+      <button type="button" class="nav-item" data-view="controls"><span class="nav-glyph">▤</span><span>Control Health</span></button>
+      <button type="button" class="nav-item" data-view="tools"><span class="nav-glyph">◈</span><span>Herramientas</span></button>
+      <p class="nav-label nav-spaced">GOBIERNO DE LA PLATAFORMA</p>
+      <button type="button" class="nav-item" data-view="audit"><span class="nav-glyph">≣</span><span>Auditoría</span><span class="nav-lock" id="audit-lock">ADMIN</span></button>
+      <button type="button" class="nav-item" data-view="settings"><span class="nav-glyph">⚙</span><span>Administración</span></button>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="env-chip"><span class="live-pulse"></span> ENTORNO DE LABORATORIO</div>
+      <p>Aplicación independiente de OMEGA<br>Namespace <code>argus-system</code></p>
+      <p class="footer-version">ARGUS Console · v0.2</p>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div class="breadcrumb"><span>BLUE</span><span class="crumb-sep">/</span><strong id="breadcrumb-current">Vista general</strong></div>
+      <div class="top-actions">
+        <span class="top-status" id="top-status"><span class="status-dot"></span> Sin sesión</span>
+        <span class="role-chip" id="role-chip" hidden></span>
+        <button class="top-button" id="refresh-btn" type="button" hidden>↻ Actualizar</button>
+        <button class="top-button" id="logout-btn" type="button" hidden>Salir</button>
+      </div>
+    </header>
+
+    <main class="page-content">
+      <section id="auth-panel" class="auth-stage" aria-labelledby="auth-heading">
+        <div class="auth-card">
+          <div class="eyebrow"><span class="small-pulse"></span> ACCESO RESTRINGIDO</div>
+          <h1 id="auth-heading">Consola ARGUS</h1>
+          <p>Monitoreo y administración de controles de Blue. Ingresá con un token local de laboratorio, independiente de las credenciales de OMEGA.</p>
+          <form id="login-form">
+            <label for="token-input">Token de acceso</label>
+            <input id="token-input" name="token" type="password" minlength="20" autocomplete="off" spellcheck="false" required placeholder="Ingresar token de Viewer o Admin">
+            <button class="button-primary button-wide" type="submit">Ingresar al espacio de trabajo <span aria-hidden="true">→</span></button>
+          </form>
+          <div class="auth-note"><strong>Protección de sesión.</strong> El token se mantiene solo en la memoria de esta pestaña; no se almacena en el navegador. La consola está destinada exclusivamente a conexiones locales protegidas.</div>
+        </div>
+        <div class="auth-side">
+          <div class="auth-number">01<span> / 05</span></div>
+          <div class="auth-side-copy"><span>ARGUS SECURITY FABRIC</span><h2>Una visión operativa de cada control.</h2><p>Inventario esperado. Estado declarado. Evidencia. Auditoría. Sin confundir observaciones con controles técnicamente verificados.</p></div>
+          <div class="line-grid" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </section>
+
+      <div id="workspace" hidden>
+        <section id="view-overview" class="view-panel" aria-labelledby="overview-heading">
+          <div class="page-heading"><div><p class="eyebrow">PANEL OPERATIVO / BLUE</p><h1 id="overview-heading">Estado de controles</h1><p>Último estado <strong>declarado</strong> de los controles registrados. No constituye una validación automática de cobertura.</p></div><div class="heading-detail"><span>FUENTE ACTUAL</span><strong>Registro manual</strong></div></div>
+          <div class="notice notice-amber"><span class="notice-icon">!</span><span><strong>Alcance de laboratorio.</strong> Las evaluaciones automáticas y conexiones con plataformas están deshabilitadas. “Conforme” significa únicamente que se registró una observación manual.</span></div>
+          <div class="metric-grid">
+            <article class="metric-card"><span>CONTROLES ACTIVOS</span><strong id="metric-active">0</strong><small>Baselines registrados</small></article>
+            <article class="metric-card metric-good"><span>CONFORMES DECLARADOS</span><strong id="metric-ok">0</strong><small>Sin validación automática</small></article>
+            <article class="metric-card metric-warn"><span>DESVIACIONES DECLARADAS</span><strong id="metric-deviation">0</strong><small>Última observación por control</small></article>
+            <article class="metric-card metric-neutral"><span>SIN EVALUACIÓN / ERROR</span><strong id="metric-unknown">0</strong><small>No implica conformidad</small></article>
+          </div>
+          <div class="content-columns">
+            <article class="card">
+              <div class="card-header"><div><span class="eyebrow">DISTRIBUCIÓN</span><h2>Estado del inventario</h2></div><span class="small-muted">Sobre baselines activos</span></div>
+              <div class="distribution"><div class="bar-track" id="status-bar"><span></span></div><div class="legend" id="status-legend"></div></div>
+              <p class="card-footnote">Los controles sin observación permanecen como <strong>No evaluado</strong>. La ausencia de hallazgos no equivale a seguridad demostrada.</p>
+            </article>
+            <article class="card">
+              <div class="card-header"><div><span class="eyebrow">ACTIVIDAD</span><h2>Registro de evidencias</h2></div></div>
+              <div class="activity-stat"><strong id="metric-observations">0</strong><span>observaciones registradas históricamente</span></div>
+              <div class="separator"></div>
+              <div class="activity-row"><span>Herramientas habilitadas</span><strong>0 de 5</strong></div>
+              <div class="activity-row"><span>Motor de evaluación</span><strong class="text-muted">Deshabilitado</strong></div>
+              <div class="activity-row"><span>Integraciones externas</span><strong class="text-muted">No configuradas</strong></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="view-controls" class="view-panel" hidden aria-labelledby="controls-heading">
+          <div class="page-heading"><div><p class="eyebrow">INVENTARIO Y EVIDENCIA</p><h1 id="controls-heading">Control Health</h1><p>Administrá el estado esperado y registrá observaciones manuales con evidencia.</p></div><span class="tag-soft" id="baseline-count">0 controles</span></div>
+          <div class="notice notice-blue"><span class="notice-icon">i</span><span>La comparación es informativa: los datos son declarados. No se realizan consultas automáticas sobre activos.</span></div>
+          <div class="card">
+            <div class="card-header"><div><span class="eyebrow">REFERENCIA</span><h2>Controles esperados</h2></div><button id="show-baseline-form" class="button-secondary admin-only" type="button" hidden>+ Registrar control</button></div>
+            <form id="baseline-form" class="form-box" hidden>
+              <h3>Nuevo control esperado</h3>
+              <div class="form-grid">
+                <label>Activo <input name="asset" maxlength="200" required placeholder="Ej.: servidor-linux-01"></label>
+                <label>Control <input name="control" maxlength="200" required placeholder="Ej.: EDR / Endpoint activo"></label>
+                <label>Estado esperado <input name="expected" maxlength="200" required placeholder="Ej.: Agente reportando"></label>
+                <label>Responsable <input name="owner" maxlength="200" required placeholder="Equipo responsable"></label>
+                <label>Criticidad <select name="criticality"><option value="high">Alta</option><option value="critical">Crítica</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
+              </div>
+              <div class="form-actions"><button class="button-primary" type="submit">Guardar control</button><button class="button-secondary" type="button" id="cancel-baseline">Cancelar</button></div>
+            </form>
+            <div class="table-scroller"><table><thead><tr><th>Activo / Control</th><th>Esperado</th><th>Responsable</th><th>Criticidad</th><th>Observación</th><th>Administración</th></tr></thead><tbody id="baselines-body"></tbody></table></div>
+          </div>
+          <div class="card card-spaced">
+            <div class="card-header"><div><span class="eyebrow">TRAZABILIDAD</span><h2>Observaciones declaradas</h2></div><button class="button-secondary admin-only" id="show-observation-form" hidden type="button">+ Nueva observación</button></div>
+            <form id="observation-form" class="form-box" hidden>
+              <h3>Registrar observación</h3>
+              <div class="form-grid">
+                <label>Activo <input name="asset" maxlength="200" required placeholder="Identificador exacto del activo"></label>
+                <label>Control <input name="control" maxlength="200" required placeholder="Identificador exacto del control"></label>
+                <label>Estado esperado <input name="expected" maxlength="200" required></label>
+                <label>Estado observado <input name="observed" maxlength="2000" placeholder="Valor observado"></label>
+                <label>Resultado <select name="status"><option value="ok">Conforme declarado</option><option value="deviation">Desviación declarada</option><option value="error">Error de comprobación</option><option value="not_evaluated">No evaluado</option></select></label>
+                <label>Origen <input name="source" maxlength="200" value="manual" required></label>
+                <label class="form-full">Referencia de evidencia <textarea name="evidence" maxlength="4096" rows="3" placeholder="Enlace, identificador de ticket o descripción verificable"></textarea></label>
+              </div>
+              <div class="form-actions"><button class="button-primary" type="submit">Registrar observación</button><button class="button-secondary" type="button" id="cancel-observation">Cancelar</button></div>
+            </form>
+            <div class="table-scroller"><table><thead><tr><th>Fecha UTC</th><th>Activo</th><th>Control</th><th>Resultado declarado</th><th>Fuente</th><th>Evidencia</th></tr></thead><tbody id="observations-body"></tbody></table></div>
+          </div>
+        </section>
+
+        <section id="view-tools" class="view-panel" hidden aria-labelledby="tools-heading">
+          <div class="page-heading"><div><p class="eyebrow">CATÁLOGO DE EJECUCIÓN</p><h1 id="tools-heading">Herramientas y casos</h1><p>Inventario funcional. Una herramienta catalogada no implica que esté habilitada o desplegada.</p></div></div>
+          <div class="notice notice-amber"><span class="notice-icon">!</span><span><strong>Ejecución deshabilitada.</strong> ARGUS no lanza todavía Jobs de OpenSCAP, Kubescape ni Docker Bench, ni emite certificados.</span></div>
+          <div id="tools-grid" class="tools-grid"></div>
+        </section>
+
+        <section id="view-audit" class="view-panel" hidden aria-labelledby="audit-heading">
+          <div class="page-heading"><div><p class="eyebrow">REGISTRO DE ACCIONES</p><h1 id="audit-heading">Auditoría</h1><p>Historial de cambios en el inventario y las observaciones. Disponible para Admin.</p></div></div>
+          <div class="notice notice-blue"><span class="notice-icon">i</span><span>La auditoría actual identifica el <strong>rol del token</strong>, no a una persona. No constituye todavía un registro inmutable ni autenticación corporativa.</span></div>
+          <div class="card"><div class="table-scroller"><table><thead><tr><th>Fecha UTC</th><th>Acción</th><th>Recurso</th><th>Rol</th></tr></thead><tbody id="audit-body"></tbody></table></div></div>
+        </section>
+
+        <section id="view-settings" class="view-panel" hidden aria-labelledby="settings-heading">
+          <div class="page-heading"><div><p class="eyebrow">CONFIGURACIÓN DE LA PLATAFORMA</p><h1 id="settings-heading">Administración</h1><p>Estado de habilitaciones e identidad. Las operaciones que todavía no están implementadas se muestran expresamente como pendientes.</p></div></div>
+          <div class="settings-grid">
+            <article class="card settings-card"><div class="settings-icon">ID</div><h2>Identidad y acceso</h2><p>Dos roles de laboratorio: Viewer (consulta) y Admin (registro y cambios). La identidad individual no está autenticada.</p><span class="settings-badge">SSO / OIDC pendiente</span></article>
+            <article class="card settings-card"><div class="settings-icon">DB</div><h2>Persistencia</h2><p>SQLite en volumen persistente exclusivo de ARGUS. No comparte datos, ServiceAccounts ni secretos con OMEGA.</p><span class="settings-badge">Backups y restauración pendientes</span></article>
+            <article class="card settings-card"><div class="settings-icon">EX</div><h2>Motor de ejecuciones</h2><p>No hay ejecución remota habilitada. Los controles registrados se mantienen como declaraciones manuales.</p><span class="settings-badge">Ejecutor aislado pendiente</span></article>
+            <article class="card settings-card"><div class="settings-icon">PK</div><h2>Integraciones y certificados</h2><p>AWS, plataformas de controles y Microsoft AD CS requieren conectores y autorizaciones técnicas verificadas.</p><span class="settings-badge">Integraciones pendientes</span></article>
+          </div>
+          <div class="card card-spaced"><div class="card-header"><div><span class="eyebrow">ESTADO DE SERVICIO</span><h2>Capacidades efectivas</h2></div></div><div id="capability-list" class="capability-list"></div></div>
+        </section>
+      </div>
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+  </div>
+</div>
+</body>
+</html>
