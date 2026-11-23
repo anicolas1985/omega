@@ -123,6 +123,14 @@ curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/cases" \
   | python3 -c 'import json,sys;v=json.load(sys.stdin);assert len(v["cases"])==5'
 curl --noproxy '*' -fsS -H "Authorization: Bearer $ADMIN" "$BASE/api/v1/audit" \
   | python3 -c 'import json,sys;assert "events" in json.load(sys.stdin)'
+# El deploy no se considera aprobado sin entregar la interfaz web completa.
+curl --noproxy '*' -fsS "$BASE/" | grep -q 'Consola ARGUS'
+curl --noproxy '*' -fsS "$BASE/assets/app.js" | grep -q 'renderOverview'
+curl --noproxy '*' -fsS "$BASE/assets/app.css" | grep -q '.sidebar'
+curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/session" \
+  | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="viewer"'
+curl --noproxy '*' -fsS -H "Authorization: Bearer $VIEW" "$BASE/api/v1/summary" \
+  | python3 -c 'import json,sys;assert "by_status" in json.load(sys.stdin)'
 unset ADMIN VIEW
 
 # Acceso permanente exclusivo sobre el loopback de Ganimede.
