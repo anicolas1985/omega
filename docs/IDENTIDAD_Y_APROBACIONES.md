@@ -103,7 +103,7 @@ Flujo OIDC *Authorization Code* con PKCE. El Core es un cliente confidencial.
 
 ### Alta en Entra ID
 
-1. Registrar una aplicación web con la URI de redirección `http://localhost:18081/api/oidc/callback`, o la que muestre **Administración → SSO**.
+1. Registrar una aplicación web con la URI de redirección `http://localhost:8082/api/oidc/callback`, o la que muestre **Administración → SSO**.
 2. Crear los cuatro app roles y asignarlos a usuarios o grupos.
 3. Crear un secreto de cliente y cargarlo en Ganimede:
 

@@ -57,7 +57,7 @@ def initialize() -> None:
 def config() -> dict:
     with data.connect() as con:
         row = con.execute("SELECT * FROM oidc_config WHERE id=1").fetchone()
-    cfg = dict(row) if row else {"tenant": "", "client_id": "", "redirect_base": "http://localhost:18081",
+    cfg = dict(row) if row else {"tenant": "", "client_id": "", "redirect_base": "http://localhost:8082",
                                   "roles": json.dumps(DEFAULT_ROLES), "enabled": 0}
     cfg.pop("id", None)
     cfg["roles"] = json.loads(cfg["roles"])
@@ -81,7 +81,7 @@ def save_config(actor: str, obj: dict) -> dict:
     if client and not UUID.fullmatch(client):
         raise ValueError("El client ID debe ser el GUID de la aplicación registrada")
     parts = urllib.parse.urlsplit(base)
-    if parts.scheme not in ("https", "http") or not parts.hostname or parts.path or parts.query:
+    if parts.scheme not in ("https", "http") or not parts.hostname or parts.username is not None or parts.password is not None or parts.path or parts.query or parts.fragment:
         raise ValueError("La URL base debe ser esquema://host[:puerto], sin ruta")
     if parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1"):
         raise ValueError("Solo se admite http para localhost; en otro host, https")
@@ -181,6 +181,7 @@ def complete(state: str, code: str, fetch=_http) -> tuple[str, dict]:
     if not cfg["listo"]:
         raise OidcError("SSO no configurado")
     with data.connect() as con:
+        con.execute("BEGIN IMMEDIATE")
         row = con.execute("SELECT * FROM oidc_pending WHERE state=?", (state,)).fetchone()
         con.execute("DELETE FROM oidc_pending WHERE state=?", (state,))  # un solo uso
     if row is None or time.time() - row["created"] > 600:

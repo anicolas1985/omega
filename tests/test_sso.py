@@ -98,7 +98,7 @@ class SsoTest(unittest.TestCase):
         oidc._jwks_cache.clear()
         data.initialize(); auth.initialize(); oidc.initialize()
         auth.create_user("t", "ana.lista", "Ana", "analista", "clave-analista-local")
-        oidc.save_config("admin", {"tenant": TENANT, "client_id": CLIENT, "redirect_base": "http://localhost:18081",
+        oidc.save_config("admin", {"tenant": TENANT, "client_id": CLIENT, "redirect_base": "http://localhost:8082",
                                    "enabled": True})
         self.entra = FakeEntra(self.key)
 
@@ -110,7 +110,7 @@ class SsoTest(unittest.TestCase):
         url = urllib.parse.urlsplit(oidc.authorize_url())
         q = urllib.parse.parse_qs(url.query)
         self.assertEqual(q["code_challenge_method"], ["S256"])
-        self.assertEqual(q["redirect_uri"], ["http://localhost:18081/api/oidc/callback"])
+        self.assertEqual(q["redirect_uri"], ["http://localhost:8082/api/oidc/callback"])
         now = int(time.time())
         self.entra.claims = {"iss": f"https://login.microsoftonline.com/{TENANT}/v2.0", "aud": CLIENT, "tid": TENANT,
                              "oid": OID, "preferred_username": "Gabriela@Ejemplo.com", "name": "Gabriela",

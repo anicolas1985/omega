@@ -1,6 +1,7 @@
 """Core HTTP de la PoC. Acceso solo por port-forward local; NO publicar en Internet."""
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -172,11 +173,19 @@ class Handler(BaseHTTPRequestHandler):
                 except oidc.OidcError as exc:
                     return self.sso_page(str(exc))
                 self.send_response(302)
+                state = parse_qs(urlsplit(target).query)["state"][0]
+                secure = "; Secure" if urlsplit(oidc.config()["redirect_base"]).scheme == "https" else ""
+                self.send_header("Set-Cookie", f"omega_oidc_state={state}; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=600{secure}")
                 self.send_header("Location", target)
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 return
             if path == "/api/oidc/callback":
+                state = (query.get("state") or [""])[0]
+                cookies = [part.strip().partition("=")[2] for part in self.headers.get("Cookie", "").split(";")
+                           if part.strip().partition("=")[0] == "omega_oidc_state"]
+                if len(cookies) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{32}", state) or not hmac.compare_digest(cookies[0].encode(), state.encode()):
+                    return self.sso_page("La solicitud de ingreso no corresponde a esta sesión")
                 if "error" in query:
                     return self.sso_page("Entra ID rechazó el ingreso: " + (query.get("error") or [""])[0][:80])
                 try:
@@ -186,6 +195,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.sso_page(message)
                 self.send_response(302)
                 self.send_header("Location", "/v2")
+                self.send_header("Set-Cookie", "omega_oidc_state=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0")
                 self.send_header("Set-Cookie", auth.cookie_header(token, os.getenv("OMEGA_COOKIE_SECURE") == "1"))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
