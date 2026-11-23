@@ -12,10 +12,9 @@ from functools import partial
 from . import data
 from .kube import API, PVC, SECRET, Kubernetes, credential_name, job_spec, secret_spec, volume_name, volume_spec
 
-MOTOR_IMAGES = {
-    "cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
-    "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:11f450048faa0a609d6e0648b60fc4a2879b18aff2bba22546d4bd47a59120e4",
-}
+from .engines import enabled_images
+MOTOR_IMAGES = enabled_images()
+
 IMAGE = os.environ.get("OMEGA_V2_IMAGE", "")
 DIGEST_IMAGE = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}$")
 STOP = threading.Event()
@@ -95,9 +94,19 @@ def evaluate(evaluation: dict) -> None:
         created = True
         # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
         with ThreadPoolExecutor(max_workers=2) as pool:
-            futures = {m: pool.submit(process_engine, kube, evaluation, m) for m in MOTOR_IMAGES}
+            futures = {m: pool.submit(process_engine, kube, evaluation, m)
+                       for m in ("cdxgen", "semgrep")}
             for motor, future in futures.items():
                 results[motor] = future.result()
+        # DAG: Trivy SCA necesita SBOM validado de cdxgen y una DB offline.
+        if "trivy" in MOTOR_IMAGES:
+            if results.get("cdxgen") == "succeeded" and data.state(eid) == "running":
+                results["trivy"] = process_engine(kube, evaluation, "trivy")
+            else:
+                data.start_task(eid, "trivy", "scan")
+                data.finish_task(eid, "trivy", "scan", "blocked",
+                                 "Sin SBOM válido, cancelado o etapa anterior fallida")
+                results["trivy"] = "blocked"
         failed_cleanup = any(status == "cleanup_failed" for status in results.values())
         if data.state(eid) == "cancelling" or STOP.is_set():
             if failed_cleanup:

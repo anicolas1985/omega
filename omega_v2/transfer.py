@@ -1,6 +1,7 @@
 """Pods confiables de transferencia: nunca se ejecutan dentro del Pod del motor."""
 from __future__ import annotations
 
+import json
 import io
 import os
 import sys
@@ -24,7 +25,9 @@ def request(method: str, path: str, body: bytes | None = None) -> bytes:
         return resp.read(MAX_ZIP + 1)
 
 
-def prepare(eid: str) -> None:
+def prepare(eid: str, motor: str) -> None:
+    if motor not in MOTORS:
+        raise ValueError("Motor desconocido")
     data = request("GET", "/internal/input/" + eid)
     validate_zip(data)
     repo = WORK / "repo"
@@ -40,6 +43,12 @@ def prepare(eid: str) -> None:
                 with z.open(member) as src, path.open("xb") as dst:
                     while chunk := src.read(1024 * 1024):
                         dst.write(chunk)
+    if motor == "trivy":
+        sbom = request("GET", "/internal/artifact/" + eid + "/cdxgen")
+        manifest = json.loads(sbom)
+        if manifest.get("bomFormat") != "CycloneDX" or not isinstance(manifest.get("components"), list):
+            raise ValueError("SBOM generado inválido para Trivy")
+        (repo / "omega-generated-sbom.cdx.json").write_bytes(sbom)
     # Permitir lectura del repositorio con usuario no privilegiado; nunca escribir en él.
     for path in repo.rglob("*"):
         if path.is_dir():
@@ -64,9 +73,9 @@ def collect(eid: str, motor: str) -> None:
 
 def main() -> None:
     if len(sys.argv) < 3:
-        raise SystemExit("Uso: prepare EID | collect EID MOTOR")
-    if sys.argv[1] == "prepare" and len(sys.argv) == 3:
-        prepare(sys.argv[2])
+        raise SystemExit("Uso: prepare EID MOTOR | collect EID MOTOR")
+    if sys.argv[1] == "prepare" and len(sys.argv) == 4:
+        prepare(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == "collect" and len(sys.argv) == 4:
         collect(sys.argv[2], sys.argv[3])
     else:

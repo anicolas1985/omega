@@ -114,16 +114,21 @@ def secret_spec(eid: str, token: str) -> dict:
 
 
 def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -> dict:
-    if motor not in ("cdxgen", "semgrep") or stage not in ("prepare", "scan", "collect"):
+    if motor not in ("cdxgen", "semgrep", "trivy") or stage not in ("prepare", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
     name = "omega-" + eid[3:] + "-" + motor + "-" + stage
     if stage == "scan":
         if motor == "cdxgen":
             cmd = ["cdxgen", "-r", "--no-install-deps", "-o", "/salida/sbom.cdx.json", "/repo"]
-        else:
+        elif motor == "semgrep":
             cmd = ["semgrep", "scan", "--config", "/reglas/omega.yml",
                    "--sarif", "--output", "/salida/semgrep.sarif",
                    "--metrics", "off", "--disable-version-check", "--quiet", "/repo"]
+        else:
+            cmd = ["trivy", "sbom", "--offline-scan", "--skip-db-update",
+                   "--skip-java-db-update", "--skip-check-update", "--disable-telemetry",
+                   "--cache-dir", "/opt/trivy-cache", "--format", "json",
+                   "--output", "/salida/trivy.json", "/repo/omega-generated-sbom.cdx.json"]
         labels = tags(eid, "scanner")
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/salida", "subPath": "out"},
@@ -133,7 +138,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str) -
                {"name": "TMPDIR", "value": "/tmp"},
                {"name": "SEMGREP_SEND_METRICS", "value": "off"}]
     else:
-        cmd = ["python3", "-m", "omega_v2.transfer", stage, eid] + ([motor] if stage == "collect" else [])
+        cmd = ["python3", "-m", "omega_v2.transfer", stage, eid, motor]
         labels = tags(eid, "transfer")
         mounts = [{"name": "data", "mountPath": "/work"},
                   {"name": "credential", "mountPath": "/run/omega", "readOnly": True},

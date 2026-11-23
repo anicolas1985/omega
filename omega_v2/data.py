@@ -16,7 +16,14 @@ from pathlib import Path
 
 ROOT = Path(os.getenv("OMEGA_V2_DATA", "/datos"))
 FIXTURE = Path("/opt/omega-v2/fixture")
-MOTORS = {"cdxgen": "sbom.cdx.json", "semgrep": "semgrep.sarif"}
+MOTORS = {"cdxgen": "sbom.cdx.json", "semgrep": "semgrep.sarif",
+          "trivy": "trivy.json"}
+
+
+def enabled_motors() -> list[str]:
+    from .engines import enabled_names
+    return enabled_names()
+
 PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
 MAX_ZIP = 20 * 1024 * 1024
 MAX_UNZIPPED = 100 * 1024 * 1024
@@ -250,6 +257,9 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor == "semgrep" and (obj.get("version") != "2.1.0"
                                 or not isinstance(obj.get("runs"), list)):
         raise ValueError("SARIF no válido")
+    if motor == "trivy" and (not isinstance(obj.get("SchemaVersion"), int)
+                             or not isinstance(obj.get("Results", []), list)):
+        raise ValueError("Resultado Trivy no válido")
     target = ROOT / "results" / eid
     target.mkdir(mode=0o700, exist_ok=True)
     path = target / MOTORS[motor]
@@ -278,7 +288,7 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
 
 STAGES = {"prepare", "scan", "collect"}
 TASK_STATES = {"running", "succeeded", "failed", "cancelled", "timed_out",
-               "missing", "cleanup_failed", "interrupted"}
+               "missing", "cleanup_failed", "interrupted", "blocked"}
 
 
 def start_task(eid: str, motor: str, stage: str) -> None:
@@ -324,12 +334,12 @@ def dashboard() -> dict:
     for item in rows:
         states[item["state"]] = states.get(item["state"], 0) + 1
     complete = sum(1 for item in rows if item["state"] == "succeeded"
-                   and all(engine in mapping.get(item["id"], set()) for engine in MOTORS))
+                   and all(engine in mapping.get(item["id"], set()) for engine in enabled_motors()))
     return {"window": "ultimas_100", "total": len(rows), "states": states,
-            "complete_two_engines": complete,
+            "complete_enabled": complete, "complete_two_engines": complete,
             "active": sum(states.get(s, 0) for s in ("queued", "running", "cancelling")),
-            "engine_count": len(MOTORS),
-            "engines": list(MOTORS),
+            "engine_count": len(enabled_motors()),
+            "engines": enabled_motors(),
             "latest": [public(item) for item in rows[:6]]}
 
 
@@ -341,9 +351,9 @@ def insights(eid: str) -> dict | None:
     result: dict = {
         "id": eid, "state": evaluation["state"],
         "available": [a["motor"] for a in evaluation["artifacts"]],
-        "not_evaluated": [name for name in MOTORS if name not in
+        "not_evaluated": [name for name in enabled_motors() if name not in
                           {a["motor"] for a in evaluation["artifacts"]}],
-        "semgrep": None, "sbom": None, "limitations": [
+        "semgrep": None, "sbom": None, "sca": None, "limitations": [
             "Resultado técnico de una fotografía, no evaluación de riesgo.",
             "Los hallazgos no están normalizados ni validados por SAE.",
             "No se ejecuta el catálogo completo de herramientas."
@@ -389,4 +399,20 @@ def insights(eid: str) -> dict | None:
                                for c in comps[:80]],
                 "truncated": len(comps) > 80,
                 "specVersion": str(value.get("specVersion", ""))}
+        elif motor == "trivy":
+            findings = []
+            for group in value.get("Results", []):
+                if not isinstance(group, dict):
+                    continue
+                for vuln in group.get("Vulnerabilities") or []:
+                    if isinstance(vuln, dict):
+                        findings.append({
+                            "id": str(vuln.get("VulnerabilityID", ""))[:80],
+                            "severity": str(vuln.get("Severity", "UNKNOWN"))[:25],
+                            "package": str(vuln.get("PkgName", ""))[:120],
+                            "target": str(group.get("Target", ""))[:220]
+                        })
+            result["sca"] = {"count": len(findings), "shown": min(80, len(findings)),
+                             "vulnerabilities": findings[:80],
+                             "truncated": len(findings) > 80}
     return result
