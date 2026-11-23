@@ -17,6 +17,7 @@ for _ in $(seq 1 20); do
 done
 BASE="http://127.0.0.1:$LOCAL_PORT"
 curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'catalog-form'
+curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'architecture-canvas'
 curl --noproxy '*' -fsS "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
 curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
 EID="$(curl --noproxy '*' -fsS -X POST "$BASE/api/evaluations" \
