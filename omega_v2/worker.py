@@ -45,8 +45,11 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE)
                 kube.create(API, job)
                 created.append(name)
+                data.heartbeat(eid, motor, stage, name)
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
-                                        timeout=900 if stage == "scan" else 180)
+                                        timeout=900 if stage == "scan" else 180,
+                                        tick=lambda: data.heartbeat(eid, motor, stage))
+                data.set_exit_code(eid, motor, stage, kube.exit_code(name) if outcome in ("succeeded", "failed") else None)
                 detail = kube.job_diagnostic(name) if outcome != "succeeded" else ""
                 data.finish_task(eid, motor, stage, outcome, detail)
                 if detail:
@@ -170,6 +173,29 @@ def recover_stale() -> None:
                     ("Worker reiniciado: revisar Jobs huérfanos antes de repetir", data.now()))
 
 
+def reconcile(kube: Kubernetes) -> int:
+    """Borra Jobs, PVC y Secrets de evaluaciones que ya no están activas.
+
+    Solo actúa sobre recursos con las etiquetas de OMEGA en omega-exec y nunca sobre el PVC de estado
+    (omega-system), donde vive la evidencia. Devuelve la cantidad de recursos retirados.
+    """
+    removed = 0
+    selector = "app.kubernetes.io/part-of=omega-v2"
+    for collection in (API, PVC, SECRET):
+        for item in kube.list(collection, selector):
+            meta = item.get("metadata", {})
+            eid = (meta.get("labels") or {}).get("omega-evaluation", "")
+            if not re.fullmatch(r"ev-[a-f0-9]{20}", eid) or data.state(eid) in ("queued", "running", "cancelling"):
+                continue
+            try:
+                kube.delete(collection, meta["name"])
+                removed += 1
+                print("OMEGA Worker: reconciliador retiró", collection.rsplit("/", 1)[-1], meta["name"], flush=True)
+            except Exception as exc:
+                print("OMEGA Worker: reconciliador no pudo retirar", meta.get("name"), type(exc).__name__, flush=True)
+    return removed
+
+
 def cleanup_orphans(kube: Kubernetes) -> None:
     # Un Worker durante la PoC; al reiniciar, no dejar Jobs o volúmenes olvidados.
     selector = "app.kubernetes.io/part-of=omega-v2"
@@ -195,7 +221,15 @@ def main() -> None:
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
     threads: dict[str, threading.Thread] = {}
     print("OMEGA v2 Worker: aceptando evaluaciones", flush=True)
+    kube = Kubernetes()
+    last_reconcile = time.monotonic()
     while not STOP.is_set():
+        if time.monotonic() - last_reconcile > 300:
+            last_reconcile = time.monotonic()
+            try:
+                reconcile(kube)
+            except Exception as exc:
+                print("OMEGA Worker: reconciliador falló", type(exc).__name__, flush=True)
         threads = {eid: t for eid, t in threads.items() if t.is_alive()}
         if len(threads) < 4:
             row = data.claim()
