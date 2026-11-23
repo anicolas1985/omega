@@ -19,7 +19,7 @@ Wants=network-online.target
 Type=simple
 Environment="HOME=$HOME"
 Environment="KUBECONFIG=$KCFG"
-ExecStart=$BIN --context $CTX -n omega-system port-forward --address 127.0.0.1 svc/omega-v2-core 18081:8080
+ExecStart=$BIN --context $CTX -n omega-system port-forward --address 127.0.0.1 svc/omega-v2-core 8082:8080
 Restart=always
 RestartSec=5
 [Install]
@@ -30,7 +30,7 @@ systemctl --user enable omega-v2-port-forward.service
 systemctl --user restart omega-v2-port-forward.service
 ok=no
 for _ in $(seq 1 30); do
-  if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:18081/salud | grep -q omega-v2-core; then
+  if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:8082/salud | grep -q omega-v2-core; then
     ok=yes;break
   fi
   sleep 2
@@ -45,9 +45,9 @@ if [[ "$ok" != yes ]]; then
   exit 2
 fi
 # Verificar que el puerto del host entregue la UX integrada, no solamente una respuesta /salud.
-HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:18081/v2)"
+HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:8082/v2)"
 [[ "$HTML" == *"Panel de Seguridad"* && "$HTML" == *"SECURITY WORKSPACE"* && "$HTML" == *"login-form"* ]] || {
-  echo "ERROR: el puerto 18081 responde, pero no entrega la UX integrada" >&2
+  echo "ERROR: el puerto 8082 responde, pero no entrega la UX integrada" >&2
   exit 2
 }
 # La cantidad de motores sale del Core (lock de imágenes), no de un número fijo en el script.
@@ -55,7 +55,7 @@ python3 - <<'PY'
 import json, urllib.error, urllib.request
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def get(path):
-    return json.load(opener.open("http://127.0.0.1:18081" + path, timeout=10))
+    return json.load(opener.open("http://127.0.0.1:8082" + path, timeout=10))
 version = get("/api/version")
 assert len(version["engines"]) >= 2, version["engines"]
 try:
@@ -66,4 +66,35 @@ except urllib.error.HTTPError as exc:
 print("Motores habilitados:", ", ".join(version["engines"]), "· datos protegidos por sesión")
 PY
 echo "UX integrada verificada vía HTTP del host: Panel de Seguridad, Security Workspace y API de métricas."
-echo "OMEGA v2 Core disponible en http://127.0.0.1:18081/v2, no público."
+echo "OMEGA v2 Core disponible en http://127.0.0.1:8082/v2, no público."
+
+# Acceso local de Argo CD con el mismo contexto de Kubernetes.
+ARGO_UNIT="$HOME/.config/systemd/user/argocd-port-forward.service"
+cat > "$ARGO_UNIT" <<EOF
+[Unit]
+Description=Argo CD UI en Ganimede
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+Environment="KUBECONFIG=$KCFG"
+ExecStart=$BIN --context $CTX -n argocd port-forward --address 127.0.0.1 svc/argocd-server 8081:443
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable argocd-port-forward.service
+systemctl --user restart argocd-port-forward.service
+# Argo CD usa certificado de laboratorio autofirmado sobre loopback.
+for _ in $(seq 1 20); do
+  if curl --noproxy '*' -kfsS --max-time 3 https://127.0.0.1:8081/api/version |
+     python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("Version") else 1)'; then
+    echo "Argo CD disponible en https://127.0.0.1:8081/"
+    exit 0
+  fi
+  sleep 2
+done
+echo "No se pudo validar Argo CD en el puerto 8081" >&2
+exit 2

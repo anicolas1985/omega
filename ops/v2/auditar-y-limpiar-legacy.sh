@@ -99,7 +99,7 @@ k -n omega-system get deployments
 k -n argocd get applications omega-system omega-exec omega-bases
 echo "== Auditoría del host: rutas que podrían mostrar interfaces antiguas =="
 if command -v ss >/dev/null 2>&1; then
-  ss -lntp '( sport = :8080 or sport = :18081 )' || true
+  ss -lntp '( sport = :8080 or sport = :8082 )' || true
 fi
 if command -v docker >/dev/null 2>&1; then
   docker ps --format '{{.Names}}|{{.Image}}|{{.Ports}}' | grep -i omega || true

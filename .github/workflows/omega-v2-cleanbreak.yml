@@ -257,4 +257,4 @@ jobs:
           echo "- Auditoría de legacy: sin workloads residuales; PVC histórico y backup preservados." >> "$GITHUB_STEP_SUMMARY"
           echo "- Aplicaciones Argo CD: omega-system, omega-exec y omega-bases." >> "$GITHUB_STEP_SUMMARY"
           echo "- E2E: fuente demo, motores offline, resultados en Core." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Acceso local: http://127.0.0.1:18081/v2 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Acceso local: http://127.0.0.1:8082/v2 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"

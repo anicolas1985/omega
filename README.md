@@ -20,7 +20,19 @@ Todo dato y toda acción requieren sesión. Hay cuatro roles (lector, analista, 
 
 ## Acceso inicial
 
-`http://127.0.0.1:18081/v2` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. **Hay identidad local con roles, pero sin TLS ni SSO: está prohibido publicarla en la LAN o en Internet.** La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.
+| Interfaz en Ganimede | URL |
+| --- | --- |
+| Argo CD | https://127.0.0.1:8081/ |
+| OMEGA | http://127.0.0.1:8082/v2 |
+| ARGUS | http://127.0.0.1:8083/ |
+
+Desde otro equipo con acceso SSH a Ganimede:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8082:127.0.0.1:8082 -L 8083:127.0.0.1:8083 andy@ganimede
+```
+
+`http://127.0.0.1:8082/v2` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. **Hay identidad local con roles, pero sin TLS ni SSO: está prohibido publicarla en la LAN o en Internet.** La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.
 
 Admite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 20 MiB comprimidos, 100 MiB descomprimidos). No clona todavía repositorios privados ni usa credenciales Git. Los motores no tienen red ni acceso a credenciales.
 
