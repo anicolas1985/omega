@@ -48,6 +48,16 @@ function filterDates(){
   const today=new Date(Date.now()-3*3600000).toISOString().slice(0,10);
   return {to:today,from:new Date(Date.parse(today)-(Number(period)-1)*86400000).toISOString().slice(0,10)};
 }
+function alertContext(f){
+  const observed=f.date?new Date(f.date).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"})+" (AR)":"Sin fecha registrada";
+  return ["Producto · "+(f.product||"Sin asignar"),"Rama · "+(f.branch||"Sin registrar"),"Fuente · "+f.source,"Detectado · "+observed];
+}
+function exploitSignal(f){
+  const signals=[];
+  if(f.en_kev)signals.push("Explotación conocida · CISA KEV");
+  if(f.epss!=null)signals.push("EPSS "+new Intl.NumberFormat("es-AR",{style:"percent",maximumFractionDigits:3}).format(f.epss));
+  return signals.join(" · ")||"Explotabilidad sin evaluar";
+}
 async function overview(){
   const scope=el("view-scope").value,seq=++generation,dates=filterDates();
   el("run-picker").hidden=scope!=="selected";
@@ -59,9 +69,9 @@ async function overview(){
   el("scope").textContent="Consultando evidencia…";
   let d;
   try{d=await post("/api/v3/dashboard",{scope,ids:selected,...dates});}
-  catch(err){if(seq!==generation)return;el("scope").textContent=err.message;el("metrics").replaceChildren();el("latest-scan").hidden=true;el("dash-panels").hidden=true;el("findings").replaceChildren();return;}
+  catch(err){if(seq!==generation)return;el("scope").textContent=err.message;el("metrics").replaceChildren();el("latest-scan").hidden=true;el("priority-panel").hidden=true;el("dash-panels").hidden=true;el("findings").replaceChildren();return;}
   if(seq!==generation)return;
-  el("dash-panels").hidden=false;
+  el("priority-panel").hidden=false;el("dash-panels").hidden=false;
   el("scope").textContent=note+". Los hallazgos se cuentan por evaluación. Un hallazgo recurrente puede aparecer en varias.";
   el("findings-scope").textContent=note;
   el("metrics").replaceChildren();el("findings").replaceChildren();
@@ -76,9 +86,19 @@ async function overview(){
     latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#historial"));}
   el("alerts").replaceChildren();
   for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
-    detail.append(node("summary",title),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Abrir informe",report(f.run)));
+    detail.append(node("summary",title),node("p",exploitSignal(f)),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Abrir informe",report(f.run)));
     el("findings").append(detail);
-    if(el("alerts").childElementCount<3){const row=node("div","");row.className="event";row.append(node("b",f.priority),link(f.rule,report(f.run)),node("small",f.source+" · "+dateLabel(f.date)));el("alerts").append(row);summary+="\n"+title+" · "+f.source;}}
+    if(el("alerts").childElementCount<3){
+      const row=node("div",""),signal=node("strong",exploitSignal(f));
+      row.className="priority-alert";
+      signal.className=f.en_kev?"signal kev":f.epss!=null?"signal epss":"signal";
+      const meta=node("div","");meta.className="alert-meta";
+      meta.append(...alertContext(f).map(value=>node("span",value)));
+      row.append(node("b",f.priority),link(f.rule,report(f.run)),signal,meta);
+      el("alerts").append(row);
+      summary+="\n"+[title,signal.textContent,...alertContext(f)].join(" | ");
+    }
+  }
   if(!d.top.length){const msg=d.with_evidence?"Sin hallazgos en la evidencia del alcance.":d.runs?"Las evaluaciones seleccionadas todavía no tienen evidencia finalizada.":"No hay evaluaciones para esta selección.";
     el("alerts").textContent=el("findings").textContent=msg;}
   el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[["succeeded","partial"].includes(e.state)?link(e.repository||e.source_name,report(e.id)):link(e.repository||e.source_name,"#historial"),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));

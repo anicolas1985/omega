@@ -35,6 +35,27 @@ class PriorizacionTest(unittest.TestCase):
         data.ROOT = self.original
         self.temp.cleanup()
 
+    def test_alertas_por_explotabilidad_y_origen_de_la_evidencia(self):
+        from omega_v2.v3.dashboard import dashboard
+        institution = catalog.add("institution", "Banco")["id"]
+        product = catalog.add("product", "Pagos", institution)["id"]
+        component = catalog.add("component", "Backend", product)["id"]
+        repo = catalog.add("repository", "api", component)["id"]
+        eid = data.create("demo", "normal", repository_id=repo, branch="release")
+        data.store_result(eid, "trivy", trivy(("CVE-2021-44228", "a", "LOW", "2"),
+                                              ("CVE-2023-0001", "b", "MEDIUM", "2"),
+                                              ("CVE-2023-0003", "c", "CRITICAL", "2")))
+        data.set_state(eid, "succeeded", "")
+        with data.connect() as con:
+            con.execute("UPDATE artifacts SET created=? WHERE evaluation_id=?",
+                        ("2026-11-23T01:50:00+00:00", eid))
+        known, predicted, unknown = dashboard({})["top"]
+        self.assertTrue(known["en_kev"])
+        self.assertEqual(predicted["epss"], 0.42)
+        self.assertIsNone(unknown["epss"])
+        self.assertEqual((known["product"], known["branch"], known["source"], known["date"]),
+                         ("Pagos", "release", "api", "2026-11-23T01:50:00+00:00"))
+
     def test_prioridades_y_nivel_de_riesgo(self):
         eid = data.create("demo", "normal")
         data.store_result(eid, "trivy", trivy(("CVE-2021-44228", "log4j", "LOW", "2.17.1"),

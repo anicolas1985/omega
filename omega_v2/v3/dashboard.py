@@ -5,6 +5,12 @@ from .. import catalog, data, reporting
 
 LOCAL = timezone(timedelta(hours=-3))
 
+def alert_order(f):
+    score = f.get("epss")
+    return (f["priority"], -(score if score is not None else -1),
+            reporting.SEV_ORDER.get(f["severity"], 9), f["rule"])
+
+
 def dashboard(filters):
     scope = filters.get("scope","")
     ids = filters.get("ids",[])
@@ -64,8 +70,11 @@ def dashboard(filters):
         for f in findings:
             counts[f["severity"]]+=1
             point["counts"][f["severity"]]+=1
-        ranked=sorted(findings,key=lambda f:(f["priority"],reporting.SEV_ORDER.get(f["severity"],9),f["rule"]))
-        found.extend({**f,"run":r["id"],"source":r["repository"] or r["source_name"],"date":r["created"]} for f in ranked[:10])
-        found.sort(key=lambda f:(f["priority"],reporting.SEV_ORDER.get(f["severity"],9),f["rule"]))
+        evidence_dates = {a["motor"]: a["created"] for a in doc["artifacts"]}
+        for f in sorted(findings, key=alert_order)[:10]:
+            found.append({**f, "run": r["id"], "source": r["repository"] or r["source_name"],
+                          "product": r["product"], "branch": r["branch"],
+                          "date": evidence_dates.get(f["engine"])})
+        found.sort(key=alert_order)
         del found[10:]
     return {"runs":len(runs),"with_evidence":with_evidence,"counts":counts,"latest":latest,"total":sum(counts.values()),"top":found[:10],"series":series,"recent":runs[:5]}
