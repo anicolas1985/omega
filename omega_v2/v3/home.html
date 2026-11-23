@@ -16,7 +16,7 @@
 <label>Período<select id="period"><option value="all">Todo el historial</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="custom">Elegir fechas</option></select></label>
 <label id="from-label" hidden>Desde<input id="from-date" type="date"></label><label id="to-label" hidden>Hasta<input id="to-date" type="date"></label>
 <button id="copy">Copiar resumen para comité</button></div><details id="run-picker" hidden><summary>Elegir evaluaciones</summary><div id="reference" class="run-checks"></div></details>
-<article id="priority-panel" class="panel alerts" hidden><div class="card-head"><h2>Alertas prioritarias</h2><a href="#hallazgos">Ver hallazgos →</a></div><div id="alerts"></div></article>
+<article id="priority-panel" class="panel" hidden><div class="card-head"><h2>Alertas prioritarias</h2><a href="#hallazgos">Ver hallazgos →</a></div><div id="alerts"></div></article>
 <article id="latest-scan" class="panel" hidden></article><div class="metrics" id="metrics"></div><p class="helper" id="scope"></p>
 <div class="dash-grid" id="dash-panels">
 <article class="panel trend"><div class="card-head"><h2>Hallazgos por período</h2></div><canvas id="trend-chart" width="700" height="225" aria-label="Hallazgos por período por severidad"></canvas><div id="trend-key" class="legend"></div><details><summary>Ver datos por fecha</summary><div id="trend-data"></div></details></article>
