@@ -38,7 +38,7 @@ Los casos 2-5 quedan descritos y **deshabilitados**, no se simula haber ejecutad
 - `GET /api/v1/cases`: catálogo de cinco casos.
 - `GET /api/v1/controls`: registros de Control Health.
 - `POST /api/v1/controls`: registrar observación con estado y evidencia, requiere token admin de laboratorio.
-- `GET /api/v1/audit`: auditoría, requiere token admin.
+- `GET /api/v1/audit`: auditoría, requiere token admin.\n- `GET /api/v1/session`: rol de laboratorio.\n- `GET /api/v1/summary`: recuentos basados en observaciones manuales.\n- `GET /api/v1/baselines`: inventario esperado y última observación.\n- `POST /api/v1/baselines`: alta de control esperado para Admin.\n- `PUT /api/v1/baselines/{id}`: activar/desactivar control esperado para Admin.\n- `GET /api/v1/system`: capacidades realmente habilitadas.
 
 Se evita presentar el registro manual de observaciones como monitoreo automatizado.
 
