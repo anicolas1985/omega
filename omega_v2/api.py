@@ -231,8 +231,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self.require("leer"):
                 return
+            if path == "/api/v3/overview":
+                from .v3.portfolio import overview
+                return self.json(200, overview(query.get("scope", [""])[0]))
             if path == "/api/catalog":
-                return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios()})
+                return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios(),"production_branches":catalog.production_branches()})
             if m := PATH_ARCH.fullmatch(path):
                 diagram = architecture.get(m[1])
                 return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
@@ -407,6 +410,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, architecture.reconcile(m[1], str(obj.get("evaluation_id", "")), user["username"]))
                 except ValueError as exc:
                     return self.fail(409, str(exc))
+            if path == "/api/v3/production-branch":
+                user = self.require("catalogo")
+                if not user:
+                    return
+                obj = self.json_body(4096)
+                catalog.set_production_branch(obj.get("repo"),obj.get("branch"))
+                auth.audit(user["username"],"rama.productiva",obj["repo"],obj["branch"])
+                return self.json(200, {"saved":True})
             if path == "/api/catalog/collections":
                 user = self.require("catalogo")
                 if not user:

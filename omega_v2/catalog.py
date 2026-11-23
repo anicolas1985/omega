@@ -90,6 +90,7 @@ def lineage(repo_id: str) -> dict | None:
 
 def portfolio_schema(con):
     con.execute("CREATE TABLE IF NOT EXISTS portfolio_groups (id TEXT PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE NOT NULL)")
+    con.execute("CREATE TABLE IF NOT EXISTS production_branches (repo_id TEXT PRIMARY KEY, branch TEXT NOT NULL)")
     con.execute("CREATE TABLE IF NOT EXISTS portfolio_members (group_id TEXT NOT NULL, repo_id TEXT NOT NULL, PRIMARY KEY(group_id,repo_id))")
 
 
@@ -115,6 +116,12 @@ def import_portfolio(name, component, repositories):
             raise ValueError("Seleccioná un componente existente")
         con.execute("INSERT OR IGNORE INTO portfolio_groups VALUES(?,?)",("col-"+uuid.uuid4().hex[:20],name))
         gid = con.execute("SELECT id FROM portfolio_groups WHERE name=?",(name,)).fetchone()[0]
+        product = con.execute("SELECT parent_id FROM catalog_nodes WHERE id=?", (component,)).fetchone()[0]
+        other = con.execute("""SELECT 1 FROM portfolio_members m JOIN catalog_nodes r ON r.id=m.repo_id
+                               JOIN catalog_nodes c ON c.id=r.parent_id
+                               WHERE m.group_id=? AND c.parent_id!=? LIMIT 1""", (gid, product)).fetchone()
+        if other:
+            raise ValueError("La colección contiene repositorios de otro producto")
         for repo in names:
             existing = con.execute("SELECT id FROM catalog_nodes WHERE parent_id=? AND name=? COLLATE NOCASE AND kind='repository'",(component,repo)).fetchone()
             rid = existing[0] if existing else "cat-"+uuid.uuid4().hex[:20]
@@ -122,3 +129,18 @@ def import_portfolio(name, component, repositories):
                 con.execute("INSERT INTO catalog_nodes VALUES(?,?,?,?,?)",(rid,"repository",component,repo,data.now()))
             con.execute("INSERT OR IGNORE INTO portfolio_members VALUES(?,?)",(gid,rid))
         return gid
+
+def set_production_branch(repo_id, branch):
+    if not isinstance(repo_id, str) or not lineage(repo_id):
+        raise ValueError("Elegí un repositorio del catálogo")
+    if not isinstance(branch, str) or len(branch) > 160 or (branch and not branch.isprintable()):
+        raise ValueError("Rama inválida")
+    with data.connect() as con:
+        portfolio_schema(con)
+        con.execute("INSERT OR REPLACE INTO production_branches VALUES(?,?)", (repo_id, branch.strip()))
+
+
+def production_branches():
+    with data.connect() as con:
+        portfolio_schema(con)
+        return dict(con.execute("SELECT repo_id,branch FROM production_branches"))

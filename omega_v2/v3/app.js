@@ -31,6 +31,76 @@ async function selectReport(){
   if(!d.findings.length)el("findings").append(node("p","Sin hallazgos en la evidencia disponible."));
   el("findings").append(link("Abrir informe técnico",report(id)));el("copy").disabled=false;
 }
+let catalogData;
+function fullName(id){
+  const names=[];
+  for(let n=catalogData.nodes.find(x=>x.id===id);n;n=catalogData.nodes.find(x=>x.id===n.parent_id))names.unshift(n.name);
+  return names.join(" / ");
+}
+function setOptions(id,options){
+  const select=el(id),old=select.value;
+  select.replaceChildren(...options.map(([name,value])=>new Option(name,value)));
+  if(options.some(([,value])=>value===old))select.value=old;
+}
+function parents(){
+  const parent={product:"institution",component:"product",repository:"component"}[el("node-kind").value];
+  el("parent-label").hidden=!parent;
+  setOptions("node-parent",catalogData.nodes.filter(n=>n.kind===parent).map(n=>[fullName(n.id),n.id]));
+}
+function branchValue(){el("production").value=catalogData.production_branches[el("branch-repo").value]||"";}
+async function loadCatalog(){
+  catalogData=await api("/api/catalog");
+  const options=kind=>catalogData.nodes.filter(n=>n.kind===kind).map(n=>[fullName(n.id),n.id]);
+  setOptions("repo",[["Sin asociar",""],...options("repository")]);
+  setOptions("branch-repo",options("repository"));setOptions("member-component",options("component"));parents();branchValue();
+  const groups=catalogData.collections;
+  el("group-names").replaceChildren(...groups.map(g=>new Option(g.name,g.name)));
+  setOptions("view-scope",[["Todos los productos",""],...options("product").map(([name,id])=>["Producto · "+name,id]),...groups.map(g=>["Colección · "+g.name,g.id]),["Una evaluación","evaluation"]]);
+}
+async function overview(){
+  const scope=el("view-scope").value;
+  el("run-picker").hidden=scope!=="evaluation";
+  if(scope==="evaluation"){el("portfolio-inventory").textContent="Elegí un producto o colección para consultar su cobertura.";return selectReport();}
+  const seq=++generation;
+  summary="";el("copy").disabled=true;el("metrics").replaceChildren();el("findings").replaceChildren();el("portfolio-inventory").replaceChildren();
+  el("scope").textContent="Consultando evidencia…";
+  const d=await api("/api/v3/overview?scope="+encodeURIComponent(scope));
+  if(seq!==generation)return;
+  const repos=d.repositories,covered=repos.filter(r=>Object.keys(r.evidence).length);
+  const scopeName=el("view-scope").selectedOptions[0].text;
+  const note="Última evidencia por motor en la rama productiva declarada. El despliegue efectivo está sin confirmar.";
+  el("scope").textContent=note;
+  const stats=[["Repositorios con evidencia",covered.length+" / "+repos.length],["Hallazgos",d.findings_count],["Críticos",d.critical],["Altos",d.high]];
+  for(const [k,v] of stats){const box=node("div","");box.className="tarjeta compacta";box.append(node("span",k),node("h2",v));el("metrics").append(box);}
+  summary=[scopeName,note,...stats.map(([k,v])=>k+" · "+v)].join("\n");el("copy").disabled=false;
+  const byId=new Map(repos.map(r=>[r.id,r]));
+  for(const f of d.top){
+    const r=byId.get(f.repo),title=[f.priority,r.product,r.component,f.rule].join(" · "),box=node("details","");
+    const signal=f.en_kev?"Explotación conocida (KEV)":f.epss!=null?"EPSS "+(100*f.epss).toFixed(1)+" %":"Sin dato de explotabilidad";
+    box.append(node("summary",title),node("p",f.message),node("p",[r.name,r.branch,f.path,f.line,f.engine,f.date].filter(Boolean).join(" · ")),node("p",signal),node("p",f.remediation||"La herramienta no informó una remediación."),link("Abrir evidencia e informe técnico",report(f.run)));
+    el("findings").append(box);summary+="\n"+title+" · "+signal;
+  }
+  if(!d.top.length)el("findings").append(node("p",covered.length?"Sin hallazgos en la evidencia recuperada.":"Todavía no hay evidencia para este alcance. Configurá la rama productiva y analizá el repositorio."));
+  for(const r of repos){
+    const box=node("details",""),engines=Object.entries(r.evidence);
+    box.append(node("summary",[r.product,r.component,r.name,r.branch||"Sin rama declarada",engines.length+" motores con evidencia"].join(" · ")));
+    for(const [motor,e] of engines)box.append(link(motor+" · "+e.date,report(e.run)),node("br",""));
+    if(!el("nuevo").hidden){const btn=node("button","Analizar este repositorio");btn.onclick=()=>{el("repo").value=r.id;el("branch").value=r.branch;el("nuevo").scrollIntoView();};box.append(btn);}
+    el("portfolio-inventory").append(box);
+  }
+  if(!repos.length)el("portfolio-inventory").textContent="Este alcance todavía no tiene repositorios registrados.";
+}
+el("view-scope").onchange=()=>overview().catch(error);
+el("node-kind").onchange=parents;el("branch-repo").onchange=branchValue;
+el("repo").onchange=()=>{el("branch").value=catalogData.production_branches[el("repo").value]||"";};
+function saveForm(id,save){
+  el(id).onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;
+    try{await save(new FormData(e.target));await loadCatalog();await overview();el("catalog-status").textContent="Cambios guardados.";}
+    catch(err){el("catalog-status").textContent=err.message;}finally{btn.disabled=false;}};
+}
+saveForm("node-form",d=>post("/api/catalog",{kind:el("node-kind").value,name:d.get("name"),parent_id:el("node-kind").value==="institution"?null:el("node-parent").value}));
+saveForm("collection-form",d=>post("/api/catalog/collections",{name:d.get("name"),component:el("member-component").value,repositories:d.get("repos").split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}));
+saveForm("branch-form",()=>post("/api/v3/production-branch",{repo:el("branch-repo").value,branch:el("production").value.trim()}));
 async function refresh(){
   runs=(await api("/api/evaluations")).evaluations;
   const selected=el("reference").value;el("reference").replaceChildren();el("history").replaceChildren();
@@ -40,14 +110,13 @@ async function refresh(){
     el("history").append(row);}
   if(!runs.length)el("history").textContent="Sin ejecuciones registradas.";
   if([...el("reference").options].some(o=>o.value===selected))el("reference").value=selected;
-  await selectReport();
+  await overview();
 }
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   el("nuevo").hidden=!user.permissions.includes("evaluar");
-  const [v,c]=await Promise.all([api("/api/version"),api("/api/catalog")]);engines=v.engines;
-  el("repo").replaceChildren(new Option("Sin asociar",""));
-  for(const r of c.nodes.filter(x=>x.kind==="repository")){const comp=c.nodes.find(x=>x.id===r.parent_id),prod=c.nodes.find(x=>x.id===comp?.parent_id);el("repo").add(new Option([prod?.name,comp?.name,r.name].filter(Boolean).join(" / "),r.id));}
+  el("catalog-edit").hidden=!user.permissions.includes("catalogo");
+  const [version]=await Promise.all([api("/api/version"),loadCatalog()]);engines=version.engines;
   await refresh();
 }
 
