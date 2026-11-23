@@ -1,0 +1,34 @@
+# Instalación manual y separada de OMEGA. No hay auto-sync ni prune.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: argus-blue
+  namespace: argocd
+spec:
+  description: ARGUS de Blue, aislado de OMEGA
+  sourceRepos:
+    - https://github.com/anicolas1985/omega.git
+  destinations:
+    - namespace: argus-system
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argus
+  namespace: argocd
+spec:
+  project: argus-blue
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: feature/argus
+    path: infra/k8s/argus-system
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argus-system
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
