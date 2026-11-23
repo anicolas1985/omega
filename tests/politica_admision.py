@@ -1,0 +1,88 @@
+"""Evalúa la ValidatingAdmissionPolicy del Worker contra los Jobs reales de kube.py y variantes hostiles.
+
+Requiere cel-python (fijado en CI). La prueba definitiva sigue siendo test-admission.sh contra el API server.
+"""
+import copy, json, re, subprocess, sys
+import yaml, celpy
+from celpy import celtypes
+
+ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
+policy_file = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "infra/k8s/omega-exec/job-admission.yaml")
+kube_dir = sys.argv[2] if len(sys.argv) > 2 else str(ROOT)
+policy = list(yaml.safe_load_all(open(policy_file)))[0]["spec"]
+sys.path.insert(0, kube_dir)
+from omega_v2.kube import job_spec
+
+def substring(s, start, end=None):
+    return celtypes.StringType(str(s)[int(start):] if end is None else str(s)[int(start):int(end)])
+env = celpy.Environment()
+FUNCS = {"substring": substring}
+
+def run(expr, act):
+    ast = env.compile(expr)
+    prog = env.program(ast, functions=FUNCS)
+    return prog.evaluate(act)
+
+def evaluate(job):
+    obj = celpy.json_to_cel(json.loads(json.dumps(job)))
+    act = {"object": obj, "request": celpy.json_to_cel({"userInfo": {"username": "system:serviceaccount:omega-system:omega-v2-worker"}})}
+    variables = {}
+    for v in policy["variables"]:
+        variables[v["name"]] = run(v["expression"], {**act, "variables": celtypes.MapType(variables)})
+    act["variables"] = celtypes.MapType({celtypes.StringType(k): val for k, val in variables.items()})
+    failed = []
+    for i, val in enumerate(policy["validations"]):
+        try:
+            res = run(val["expression"], act)
+            ok = (res is True) or (isinstance(res, celtypes.BoolType) and bool(res))
+        except Exception as exc:
+            ok = False
+        if not ok:
+            failed.append(val["message"])
+    return failed
+
+EID = "ev-" + "a" * 20
+BACK = "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "c" * 64
+IMG = {"cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:" + "1" * 64,
+       "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:" + "2" * 64,
+       "trivy": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64}
+errors = 0
+for motor in IMG:
+    for stage in ("prepare", "scan", "collect"):
+        f = evaluate(job_spec(EID, motor, stage, IMG[motor], BACK))
+        status = "PERMITIDO" if not f else "DENEGADO " + str(f)
+        print("real", motor, stage, "->", status)
+        errors += bool(f)
+
+def variant(name, motor, stage, mutate):
+    global errors
+    job = copy.deepcopy(job_spec(EID, motor, stage, IMG[motor], BACK))
+    mutate(job, job["spec"]["template"]["spec"])
+    f = evaluate(job)
+    print("ataque", name, "->", "DENEGADO" if f else "PERMITIDO (FALLA)", (f[:1] if f else ""))
+    errors += not f
+
+c0 = lambda p: p["containers"][0]
+variant("transfer-comando-arbitrario", "cdxgen", "prepare", lambda j, p: c0(p).update(command=["python3", "-c", "import os"]))
+variant("transfer-otra-evaluacion", "cdxgen", "prepare", lambda j, p: c0(p)["command"].__setitem__(4, "ev-" + "b" * 20))
+variant("transfer-args-extra", "cdxgen", "collect", lambda j, p: c0(p).update(args=["--x"]))
+variant("transfer-secreto-ajeno", "semgrep", "prepare", lambda j, p: [v for v in p["volumes"] if v["name"] == "credential"][0]["secret"].update(secretName="omega-cred-" + "b" * 20))
+variant("transfer-pvc-ajeno", "semgrep", "collect", lambda j, p: p["volumes"][0]["persistentVolumeClaim"].update(claimName="omega-" + "b" * 20 + "-semgrep"))
+variant("scanner-imagen-backend", "trivy", "scan", lambda j, p: c0(p).update(image=BACK))
+variant("scanner-con-secreto", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))
+variant("scanner-proyectado", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "projected": {"sources": [{"secret": {"name": "x"}}]}}))
+variant("scanner-shell", "cdxgen", "scan", lambda j, p: c0(p).update(command=["sh", "-c", "id"]))
+variant("scanner-binario-de-otra-imagen", "cdxgen", "scan", lambda j, p: c0(p).update(command=["trivy", "fs", "/"]))
+variant("env-desde-secret", "semgrep", "scan", lambda j, p: c0(p)["env"].append({"name": "HOME", "valueFrom": {"secretKeyRef": {"name": "x", "key": "y"}}}))
+variant("env-no-permitida", "semgrep", "scan", lambda j, p: c0(p)["env"].append({"name": "HTTPS_PROXY", "value": "http://x"}))
+variant("envFrom", "semgrep", "scan", lambda j, p: c0(p).update(envFrom=[{"secretRef": {"name": "x"}}]))
+variant("initContainer", "trivy", "scan", lambda j, p: p.update(initContainers=[dict(c0(p), name="i")]))
+variant("hostPath", "cdxgen", "scan", lambda j, p: p["volumes"].append({"name": "h", "hostPath": {"path": "/"}}))
+variant("segundo-contenedor", "cdxgen", "scan", lambda j, p: p["containers"].append(dict(c0(p), name="x")))
+variant("serviceaccount", "cdxgen", "scan", lambda j, p: p.update(serviceAccountName="omega-v2-worker"))
+variant("hostNetwork", "cdxgen", "scan", lambda j, p: p.update(hostNetwork=True))
+variant("sin-limites", "cdxgen", "scan", lambda j, p: c0(p)["resources"].pop("limits"))
+variant("pull-secret-ajeno", "cdxgen", "scan", lambda j, p: p.update(imagePullSecrets=[{"name": "otro"}]))
+variant("etiqueta-pod-distinta", "cdxgen", "scan", lambda j, p: j["spec"]["template"]["metadata"]["labels"].update({"omega-role": "transfer"}))
+print("ERRORES:", errors)
+sys.exit(1 if errors else 0)
