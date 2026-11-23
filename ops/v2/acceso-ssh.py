@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path.home() / ".local/share/omega-acceso"
 KEY = secrets.token_bytes(32)
-TARGETS = {"omega2": (18082, 8082), "omega3": (18085, 8085), "argus": (18083, 8083)}
+PUBLIC_PORTS = {"omega2": 8082, "omega3": 8085, "argus": 8083}
+TARGETS = {"omega2": (18082, 28082), "omega3": (18085, 28082), "argus": (18083, 28083)}
 HOP = {"connection","keep-alive","transfer-encoding","content-length","host","upgrade","proxy-authorization","accept-encoding"}
 ARGUS_JS = b"""const form = document.getElementById("login-form");
 form.addEventListener("submit", async function(event) {
@@ -67,7 +68,7 @@ class Handler(BaseHTTPRequestHandler):
         public_entry = (self.command == "GET" and self.path in ("/", "/v3", "/v2")
                         and self.headers.get("Sec-Fetch-Mode") == "navigate"
                         and self.headers.get("Sec-Fetch-Dest") == "document")
-        ports = {local, 8085} if app == "omega3" else {local}
+        ports = {local, PUBLIC_PORTS[app]}
         hosts = {f"{name}:{port}" for name in ("localhost", "127.0.0.1") for port in ports}
         if host not in hosts or (origin and origin != "http://"+host) or (self.headers.get("Sec-Fetch-Site")=="cross-site" and not public_entry):
             return self.send_error(403)
@@ -82,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
             headers["Host"] = f"127.0.0.1:{upstream}"
             if origin:
                 headers["Origin"] = "http://"+headers["Host"]
-            path = self.path
+            path = "/v3" if app == "omega3" and self.path == "/" else self.path
             if self.command=="POST" and path in ("/api/session","/ssh/session") and (app=="argus") == (path=="/ssh/session"):
                 if self.headers.get("X-OMEGA-CSRF")!="1" or length>2048:
                     return self.send_error(403)
@@ -98,9 +99,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body(200,ARGUS_JS,[("Content-Type","text/javascript"),("Cache-Control","no-store")])
             if app=="argus" and path.startswith("/api/"):
                 token=self.headers.get("Authorization","").removeprefix("Bearer ")
-                if not valid(token):
-                    return self.send_error(401)
-                headers["Authorization"]="Bearer "+(Path.home()/".local/share/argus-auth/admin-token").read_text().strip()
+                if valid(token):
+                    headers["Authorization"]="Bearer "+(Path.home()/".local/share/argus-auth/admin-token").read_text().strip()
             conn=http.client.HTTPConnection("127.0.0.1",upstream,timeout=90)
             try:
                 conn.request(self.command,path,body=body,headers=headers)
@@ -127,11 +127,39 @@ class Handler(BaseHTTPRequestHandler):
 class Server(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
     daemon_threads=True
 
+class LocalServer(socketserver.ThreadingTCPServer):
+    """El cliente TCP debe pertenecer al mismo usuario que el socket Unix privado."""
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def verify_request(self, request, client_address):
+        if client_address[0] != "127.0.0.1":
+            return False
+        # El reenvío SSH abre el extremo cliente en el host como el usuario autenticado.
+        # Leer ambos extremos de la conexión establecida. Un puerto solo no identifica al cliente.
+        for family, address in (("tcp", "0100007F"), ("tcp6", "0000000000000000FFFF00000100007F")):
+            local = f"{address}:{client_address[1]:04X}"
+            remote = f"{address}:{request.getsockname()[1]:04X}"
+            try:
+                with open("/proc/net/" + family, encoding="ascii") as sockets:
+                    for line in sockets:
+                        fields = line.split()
+                        if fields[1:4] == [local, remote, "01"]:
+                            return int(fields[7]) == os.getuid()
+            except (OSError, ValueError):
+                continue
+        return False
+
 if __name__=="__main__":
     app=sys.argv[1]
     if app not in TARGETS:
         sys.exit(2)
     os.umask(0o077)
+    if sys.argv[2:] == ["--local"]:
+        with LocalServer(("127.0.0.1", PUBLIC_PORTS[app]), Handler) as server:
+            server.app = app
+            server.serve_forever()
+        sys.exit(0)
     path=ROOT/(app+".sock")
     path.unlink(missing_ok=True)
     with Server(str(path),Handler) as server:
