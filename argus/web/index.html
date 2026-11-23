@@ -110,7 +110,7 @@
         </section>
 
         <section class="page hidden" id="view-tools" aria-labelledby="title-tools">
-          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. OpenSCAP, Docker Bench y certificados siguen deshabilitados hasta tener alcance y credenciales autorizados.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
+          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. OpenSCAP y Podman admiten informes desde Administración.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>El catálogo describe intenciones de integración, no herramientas desplegadas ni evaluaciones efectuadas.</span></div>
           <div id="tool-cards" class="tool-grid"></div>
         </section>
@@ -128,9 +128,9 @@
         <section class="page hidden" id="view-certificates" aria-labelledby="title-certificates">
           <div class="page-header"><div><p class="eyebrow">GESTIÓN DE IDENTIDADES DE MÁQUINA</p><h1 id="title-certificates">Certificados y PKI</h1><p class="lead">Integración prevista con Microsoft AD CS mediante acme2certifier.</p></div><span class="phase-badge">INTEGRACIÓN PENDIENTE</span></div>
           <div class="columns three">
-            <article class="panel mini-panel"><span class="mini-symbol">◇</span><h2>Inventario</h2><p>No conectado a la autoridad certificante.</p><span class="tag neutral">No disponible</span></article>
+            <article class="panel mini-panel"><span class="mini-symbol">◇</span><h2>Inventario</h2><p>Importá un certificado público PEM desde Administración.</p><span class="tag good">Carga disponible</span></article>
             <article class="panel mini-panel"><span class="mini-symbol">↻</span><h2>Emisión y renovación</h2><p>Sin conector ACME/AD CS habilitado.</p><span class="tag neutral">No disponible</span></article>
-            <article class="panel mini-panel"><span class="mini-symbol">◷</span><h2>Vencimientos</h2><p>No se consultan certificados reales todavía.</p><span class="tag neutral">No disponible</span></article>
+            <article class="panel mini-panel"><span class="mini-symbol">◷</span><h2>Vencimientos</h2><p>La vigencia queda registrada en Control Health al importar.</p><span class="tag good">Fecha del informe</span></article>
           </div>
           <div class="info-strip"><span class="info-symbol">i</span><span>Microsoft AD CS se mantiene como CA objetivo. Este panel no emite, renueva ni revoca certificados.</span></div>
         </section>
@@ -141,13 +141,10 @@
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ACCESO</p><h2>Sesión y permisos</h2></div><span id="admin-role-tag" class="tag warn">Laboratorio</span></div><dl class="detail-list"><div><dt>Rol actual</dt><dd id="admin-role">—</dd></div><div><dt>Autenticación</dt><dd>Bearer Token · laboratorio</dd></div><div><dt>SSO / OIDC</dt><dd><span class="tag neutral">No implementado</span></dd></div><div><dt>Operaciones habilitadas</dt><dd id="allowed-actions">—</dd></div><div><dt>Almacenamiento de sesión</dt><dd>Memoria de la pestaña, no persistente</dd></div></dl></article>
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SISTEMA</p><h2>Arquitectura operativa</h2></div></div><dl class="detail-list"><div><dt>Servicio</dt><dd>ARGUS Core</dd></div><div><dt>Namespace</dt><dd>argus-system</dd></div><div><dt>GitOps</dt><dd>Argo CD · Application ARGUS</dd></div><div><dt>Persistencia</dt><dd>SQLite independiente</dd></div><div><dt>Runtime de motores</dt><dd><span class="tag good">Control Health y Kubescape</span></dd></div></dl></article>
           </div>
-          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">CONECTIVIDAD</p><h2>Integraciones pendientes</h2></div></div><div class="integration-grid">
-            <div class="integration"><strong>OpenSCAP</strong><small>Perfil SCAP y ejecución remota</small><span class="tag neutral">No conectado</span></div>
-            <div class="integration"><strong>Kubescape</strong><small>Pods de namespaces autorizados</small><span class="tag good">Disponible</span></div>
-            <div class="integration"><strong>Docker Bench</strong><small>Hardening de hosts Docker</small><span class="tag neutral">No conectado</span></div>
-            <div class="integration"><strong>Microsoft AD CS</strong><small>ACME / certificados</small><span class="tag neutral">No conectado</span></div>
-          </div></article>
-          <div class="info-strip"><span class="info-symbol">i</span><span>La edición de usuarios, conectores, motores, trabajos y políticas estará disponible después de desarrollar las APIs y el RBAC correspondientes.</span></div>
+          <article class="panel"><h2>Integraciones de host y TLS</h2>
+          <p>Registrá cada host cuando conozcas su nombre. Podman admite la salida de <code>podman info --format json</code>. OpenSCAP admite un resultado XCCDF 1.2 del host y perfil elegidos. TLS admite un certificado público PEM para evaluar su nombre y vigencia al importar.</p>
+          <form id="host-config" class="filter-row admin-only hidden"><label>Motor<select name="kind"><option value="podman">Podman</option><option value="openscap">OpenSCAP</option><option value="tls">Certificado TLS</option></select></label><label>Hostname<input required name="host" maxlength="253"></label><label>Perfil XCCDF (OpenSCAP)<input name="profile" maxlength="200"></label><button class="button primary">Guardar</button></form>
+          <div id="host-integrations" class="stack-list"></div></article>
         </section>
 
         <section class="page hidden" id="view-audit" aria-labelledby="title-audit">
