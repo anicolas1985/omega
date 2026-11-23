@@ -24,7 +24,8 @@
 ## Backlog ordenado
 - P0: estabilizar E2E, timeouts/cancelación, limpieza de PVC y reconciliación tras reinicio, tests de aislamiento real Cilium y autorización de Jobs en admisión.
 - P1: Trivy SCA y bases `omega-bases` offline; Grype, OSV y resto del catálogo; conectores Git/ZIP con Fetcher restringido; persistencia y reportes normalizados; DefectDojo.
-- P1 para publicación pública: autenticación OIDC/SSO, HTTPS Let's Encrypt/cert-manager administrados por nombre y dominio. DNS explícitamente fuera del alcance actual.
+- Identidad local con roles, sesiones y auditoría append-only; circuito editorial con cuatro ojos y versiones inmutables (ver `IDENTIDAD_Y_APROBACIONES.md`): **implementado**.
+- P1 para publicación pública: autenticación OIDC/SSO (reemplaza la identidad local), HTTPS Let's Encrypt/cert-manager administrados por nombre y dominio. DNS explícitamente fuera del alcance actual.
 - P2: UX de retención configurable, matriz de comunicaciones aplicada/validada, actualización de bases «ahora», logging y auditoría.
 - Backlog posterior a PoC: almacenamiento compatible con S3, namespace temporal por evaluación, HA y mejoras visuales.
 

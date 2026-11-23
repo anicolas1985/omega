@@ -1,0 +1,54 @@
+# OMEGA v2 · Identidad, roles y aprobación de informes
+
+## Identidad local
+
+OMEGA exige sesión para todo dato y toda acción. Solo quedan abiertos `/salud`, `/api/version` y los archivos de la interfaz, que muestra la pantalla de ingreso.
+
+- **Contraseñas:** PBKDF2-HMAC-SHA256 con sal aleatoria por usuario. Mínimo 12 caracteres.
+- **Sesiones:** cookie `omega_sesion` con `HttpOnly` y `SameSite=Strict`. En la base solo queda el hash del token. Vencen a las 8 horas o después de 60 minutos sin uso.
+- **Bloqueo:** 5 intentos fallidos bloquean el usuario por 10 minutos. Un usuario inexistente responde igual que una contraseña incorrecta.
+- **Cambios en la cuenta:** cambiar el rol, desactivar o restablecer la contraseña cierra todas las sesiones de ese usuario. Siempre tiene que quedar un administrador activo.
+- **CSRF:** toda escritura exige la cabecera `X-OMEGA-CSRF: 1` y el mismo origen.
+
+| Rol | Puede |
+| --- | --- |
+| lector | Consultar tablero, evaluaciones, hallazgos, evidencias, arquitectura e informes |
+| analista | Lo anterior, más crear y cancelar evaluaciones, cargar fuentes, administrar el catálogo, editar arquitectura, crear borradores y enviarlos a revisión |
+| revisor | Lo anterior, más aprobar, rechazar y publicar informes (SAE) |
+| admin | Lo anterior, más administrar usuarios y roles, y consultar la auditoría |
+
+La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cualquier `UPDATE` o `DELETE`.
+
+### Alta inicial y recuperación
+
+- La primera vez, `ops/v2/bootstrap-cleanbreak.sh` genera una contraseña aleatoria en Ganimede, en `~/.local/share/omega-auth/admin-password` (permisos `0600`), y crea el Secret `omega-auth`. El Core lo monta en solo lectura. El script nunca imprime la contraseña ni la sube a Git.
+- El Core crea el usuario `admin` desde ese Secret solo si la base no tiene usuarios. Después la contraseña se cambia desde **Administración → Usuarios y roles**.
+- Si se pierde el acceso, desde Ganimede:
+
+  ```bash
+  read -rs NUEVA && printf '%s\n' "$NUEVA" | kubectl --context k3d-security-lab -n omega-system \
+    exec -i deploy/omega-v2-core -- python3 -m omega_v2.auth restablecer admin; unset NUEVA
+  ```
+
+### Usuarios del smoke de despliegue
+
+El smoke de Ganimede crea o reactiva `smoke.analista` y `smoke.revisor`, cada uno con una contraseña aleatoria por corrida que entra por stdin. Los desactiva al terminar. Así el smoke no depende de la contraseña de `admin`.
+
+## Circuito editorial de informes
+
+**Evaluación → Resultados → Borrador → Revisión SAE → Aprobación → Publicación**
+
+1. **Borrador** (analista): congela el Informe Ejecutivo, la Evaluación Técnica o el Plan de Remediación de una evaluación finalizada o parcial. Guarda el contenido JSON canónico con su SHA-256 y numera versiones por evaluación y tipo.
+2. **Enviar a revisión** (analista).
+3. **Aprobar o rechazar** (revisor), con control de **cuatro ojos**: quien preparó o envió la versión no puede decidirla. Un resultado **parcial** solo se aprueba con una justificación de al menos 20 caracteres. Un rechazo exige motivo.
+4. **Publicar** (revisor) una versión aprobada.
+
+SQLite impide por trigger modificar el contenido o la huella, borrar versiones y cambiar una versión publicada o rechazada. Cualquier corrección genera una versión nueva. Los informes publicados se descargan en HTML y PDF con el registro editorial completo (quién, cuándo, justificación y huella). El PDF se genera sin dependencias externas y no lleva metadatos de autor ni de herramienta.
+
+La aprobación editorial es independiente del envío de hallazgos a DefectDojo.
+
+## Límites actuales
+
+- Identidad local, sin OIDC/SSO ni MFA. El modelo de permisos por rol está pensado para pasar a OIDC sin cambios en la API.
+- Sin TLS: el acceso sigue siendo por port-forward en loopback. Con HTTPS hay que definir `OMEGA_COOKIE_SECURE=1`.
+- El PDF es de texto (Helvetica) y no lleva firma digital. La integridad se acredita con la huella SHA-256 registrada.
