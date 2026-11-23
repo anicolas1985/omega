@@ -59,8 +59,9 @@ def job_spec(execution_id, tool, scope, image):
                      "restartPolicy": "Never",
                      "serviceAccountName": spec["service_account"],
                      "automountServiceAccountToken": True,
+                     # fsGroup: sin él, el Secret montado queda root:root 0440 y el colector no lee su credencial.
                      "securityContext": {"runAsNonRoot": True, "runAsUser": 12002, "runAsGroup": 12002,
-                                         "seccompProfile": {"type": "RuntimeDefault"}},
+                                         "fsGroup": 12002, "seccompProfile": {"type": "RuntimeDefault"}},
                      "containers": [{
                          "name": "collector", "image": image, "imagePullPolicy": "Never",
                          "command": ["python3", spec["script"], execution_id],
@@ -84,6 +85,23 @@ def secret_spec(execution_id, token):
             "data": {"token": base64.b64encode(token.encode()).decode()}}
 
 
+def collector_log(kube, job_name):
+    """Últimas líneas del colector (no imprime credenciales) para diagnosticar fallas."""
+    try:
+        pods = kube.call("GET", f"/api/v1/namespaces/{NS}/pods?labelSelector=job-name%3D{job_name}").get("items", [])
+        if not pods:
+            return "sin Pod"
+        name = pods[0]["metadata"]["name"]
+        req = urllib.request.Request(kube.base + f"/api/v1/namespaces/{NS}/pods/{name}/log?tailLines=8",
+                                     headers={"Authorization": "Bearer " + (SA_DIR / "token").read_text().strip()})
+        with urllib.request.urlopen(req, context=kube.ctx, timeout=15) as resp:
+            text = resp.read()[-600:].decode("utf-8", "replace")
+        print("ARGUS ejecutor: log de", name, text, flush=True)
+        return " | ".join(line.strip() for line in text.splitlines() if line.strip())[-250:]
+    except Exception as exc:
+        return "log no disponible: " + type(exc).__name__
+
+
 def run(kube, execution):
     eid, name = execution["id"], "argus-" + execution["id"]
     try:
@@ -104,7 +122,7 @@ def run(kube, execution):
         if outcome != "reported":
             # Si el Job terminó sin entregar resultado, la ejecución no se da por buena.
             app.finish_execution(eid, "timed_out" if outcome == "timed_out" else "failed",
-                                 "El colector no entregó resultado (" + outcome + ")")
+                                 "El colector no entregó resultado (" + outcome + "): " + collector_log(kube, name))
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:300].decode("utf-8", "replace")
         print("ARGUS ejecutor:", eid, "HTTP", exc.code, detail, flush=True)
