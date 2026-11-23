@@ -2,7 +2,7 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, editor visual de arquitectura con revisiones no aprobadas, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Actualmente se ejecutan cdxgen (SBOM) y Semgrep (SAST) desde imágenes inmutables. Trivy SCA se habilita tras refrescar la imagen offline y su lock mediante un workflow independiente. Los demás motores siguen pendientes. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
+**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, editor visual de arquitectura con revisiones no aprobadas, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Motores en ejecución, todos sin red y desde imágenes fijadas por digest: cdxgen (SBOM), Semgrep (SAST), Trivy SCA (sobre el SBOM de cdxgen) y Trivy fs (secretos e IaC con checks embebidos). El contrato de cada motor (comando, salida, capacidades y dependencias) vive en `omega_v2/engines.py`, y el Worker lo ejecuta como un DAG. Las capacidades sin motor (datos sensibles y flujo de datos) se informan como «sin cobertura» en el tablero y en los informes. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
 
 ## Diseño
 
@@ -38,4 +38,4 @@ El workflow `.github/workflows/omega-v2-bases.yml` refresca la imagen Trivy offl
 
 ## Límites pendientes
 
-Actualización independiente de bases, Trivy/Grype/OSV y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, controles de admisión de Jobs, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
+Actualización independiente de bases, Grype, OSV, Checkov, Bearer, Presidio y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, controles de admisión de Jobs, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.

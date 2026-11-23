@@ -10,7 +10,7 @@
 - Retención configurable desde UX: **decisión de producto pendiente de implementación**.
 - Arquitectura visual manual por repositorio (nodos/relaciones, SHA-256, revisiones append-only): implementada como declaración no aprobada, sin reconciliación automática ni validación SAE.
 - Código fuente por ZIP o fixture sintético. Fetcher GitHub/GitLab/Git interno y fuentes autorizadas: **backlog**.
-- Solo cdxgen y Semgrep están integrados al nuevo recorrido E2E; Trivy SCA y el resto del catálogo permanecen pendientes.
+- Integrados al recorrido E2E: cdxgen, Semgrep, Trivy SCA (depende del SBOM) y Trivy fs (secretos e IaC). Contrato único en `omega_v2/engines.py` y DAG genérico en el Worker. Pendientes: Grype, OSV, Checkov, Bearer y Bearer Dataflow, Presidio, Scorecard, zizmor y GuardDog.
 
 ## Reglas de seguridad
 1. Los motores no tienen red, acceso a Kubernetes, secretos, ni almacenamiento de otras evaluaciones.
