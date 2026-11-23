@@ -49,48 +49,10 @@ spec:
     - expression: >-
         (object.metadata.labels['omega-role'] == 'transfer' &&
          object.spec.template.spec.containers.all(c,
-           c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}    - expression: >-
-        !has(object.spec.template.spec.initContainers) ||
-        object.spec.template.spec.initContainers.all(c,
-          c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$') &&
-          c.securityContext.allowPrivilegeEscalation == false &&
-          c.securityContext.readOnlyRootFilesystem == true)
-      message: "Solo se admite el initContainer del snapshot Trivy offline."
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: omega-v2-worker-jobs
-spec:
-  policyName: omega-v2-worker-jobs
-  validationActions: ["Deny"]
-  matchResources:
-    namespaceSelector:
-      matchLabels:
-        kubernetes.io/metadata.name: omega-exec
-))) ||
+           c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$'))) ||
         (object.metadata.labels['omega-role'] == 'scanner' &&
          object.spec.template.spec.containers.all(c,
-           c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline)@sha256:[a-f0-9]{64}    - expression: >-
-        !has(object.spec.template.spec.initContainers) ||
-        object.spec.template.spec.initContainers.all(c,
-          c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$') &&
-          c.securityContext.allowPrivilegeEscalation == false &&
-          c.securityContext.readOnlyRootFilesystem == true)
-      message: "Solo se admite el initContainer del snapshot Trivy offline."
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: omega-v2-worker-jobs
-spec:
-  policyName: omega-v2-worker-jobs
-  validationActions: ["Deny"]
-  matchResources:
-    namespaceSelector:
-      matchLabels:
-        kubernetes.io/metadata.name: omega-exec
-)))
+           c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline)@sha256:[a-f0-9]{64}$')))
       message: "Los Jobs de transferencia y scanner requieren las imágenes de su rol."
     - expression: >-
         object.spec.template.spec.volumes.all(v, !has(v.hostPath)) &&
