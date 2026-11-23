@@ -73,6 +73,8 @@ for _ in $(seq 1 75); do
   HEALTH="$(k -n argocd get application argus -o jsonpath='{.status.health.status}' 2>/dev/null || true)"
   SYNC="$(k -n argocd get application argus -o jsonpath='{.status.sync.status}' 2>/dev/null || true)"
   [[ "$PHASE" == Failed || "$PHASE" == Error ]] && break
+  IMAGE_ERR="$(k -n argus-system get pods -l app=argus-core -o jsonpath='{.items[0].status.containerStatuses[0].state.waiting.reason}' 2>/dev/null || true)"
+  [[ "$IMAGE_ERR" == ErrImageNeverPull || "$IMAGE_ERR" == ImagePullBackOff || "$IMAGE_ERR" == InvalidImageName ]] && { echo "ARGUS: falla de imagen local $IMAGE_ERR" >&2; break; }
   if [[ "$PHASE" == Succeeded && "$SYNC" == Synced && "$HEALTH" == Healthy ]]; then
     READY=yes; break
   fi
