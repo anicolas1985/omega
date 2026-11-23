@@ -24,10 +24,11 @@ STOP = threading.Event()
 def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
     eid = evaluation["id"]
     pvc = volume_name(eid, motor)
-    created = []
+    created: list[str] = []
     pvc_created = False
     outcome = "failed"
     clean = True
+    current_stage: str | None = None
     cancel_requested = lambda: data.state(eid) == "cancelling" or STOP.is_set()
     try:
         if cancel_requested():
@@ -39,24 +40,36 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 if cancel_requested():
                     outcome = "cancelled"
                     break
+                current_stage = stage
+                data.start_task(eid, motor, stage)
                 name = "omega-" + eid[3:] + "-" + motor + "-" + stage
                 job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE)
                 kube.create(API, job)
                 created.append(name)
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
                                         timeout=900 if stage == "scan" else 180)
+                data.finish_task(eid, motor, stage, outcome)
+                current_stage = None
                 if outcome != "succeeded":
                     break
     except Exception as exc:
         print("OMEGA Worker: error en", motor, type(exc).__name__, flush=True)
+        if current_stage:
+            try:
+                data.finish_task(eid, motor, current_stage, "failed",
+                                 "Fallo de orquestación del Job")
+            except Exception:
+                pass
         outcome = "failed"
     finally:
+        # Un Job solo termina de forma segura cuando todos sus Pods desaparecen.
+        data.start_task(eid, motor, "cleanup")
         for name in reversed(created):
             try:
                 kube.delete(API, name)
                 kube.wait_deleted(name, timeout=90)
             except Exception as exc:
-                print("OMEGA Worker: no se confirmó limpieza de Job", name,
+                print("OMEGA Worker: limpieza no confirmada de", name,
                       type(exc).__name__, flush=True)
                 clean = False
         if pvc_created and clean:
@@ -66,6 +79,8 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 print("OMEGA Worker: PVC pendiente de limpieza", pvc,
                       type(exc).__name__, flush=True)
                 clean = False
+        data.finish_task(eid, motor, "cleanup",
+                         "succeeded" if clean else "cleanup_failed")
     return outcome if clean else "cleanup_failed"
 
 
@@ -107,7 +122,8 @@ def evaluate(evaluation: dict) -> None:
 
 
 def recover_stale() -> None:
-    # Un único Worker durante la PoC. Un reinicio no debe dejar evaluaciones eternamente running.
+    # Interrupción explícita. El runtime NO reintenta ni duplica evaluaciones tras reinicio.
+    data.interrupt_tasks()
     with data.connect() as con:
         con.execute("UPDATE evaluations SET state='failed',note=?,updated=? "
                     "WHERE state IN ('running','cancelling')",

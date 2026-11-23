@@ -210,6 +210,18 @@ async function detail(eid) {
     box.append(node("p",ev.id+" · "+labelState(ev.state)+" · "+when(ev.created),"meta"));
     if(ev.note) box.append(node("p","Observación técnica: "+ev.note));
     box.append(insightSummary(ins));
+    box.append(node("h3","Estados por motor y etapa"));
+    const tasks = ev.tasks || [];
+    if(!tasks.length)box.append(node("p","Sin tareas registradas para esta evaluación.","helper"));
+    for(const task of tasks){
+      const row=node("div","","activity-row");
+      const name=node("div");
+      name.append(node("strong",task.motor+" · "+task.stage));
+      name.append(node("small","Inicio: "+when(task.started)+" · Fin: "+when(task.finished)));
+      if(task.detail)name.append(node("small",task.detail));
+      row.append(name,badge(task.state));
+      box.append(row);
+    }
     box.append(node("h3","Artefactos originales"));
     if(!ev.artifacts.length)box.append(node("p","Todavía no hay evidencia recuperada de los motores."));
     for(const art of ev.artifacts)box.append(downloadLink(ev.id,art));
