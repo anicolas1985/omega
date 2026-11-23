@@ -1,21 +1,113 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OMEGA v2 | Seguridad de software</title><link rel="stylesheet" href="/v2/style.css"></head>
-<body><header><div class="brand"><span class="omega">Ω</span><div><b>OMEGA <small>v2</small></b><p>Plataforma de evaluación de seguridad</p></div></div>
-<div class="badge">PoC local · Acceso no publicado</div></header>
-<div class="layout"><nav><strong>SEGURIDAD</strong><a class="active" href="/v2">Evaluaciones</a>
-<p>Los resultados son fotografías técnicas. La ausencia de hallazgos no equivale a ausencia de riesgo.</p>
-<strong>ADMINISTRACIÓN</strong><span>Políticas de red: pendiente</span><span>Certificados: pendiente</span></nav>
-<main><div class="intro"><p class="eyebrow">OMEGA v2 · Kubernetes</p><h1>Evaluaciones de seguridad</h1>
-<p>Ejecutá motores aislados, sin conectividad de red, y consultá la evidencia que producen.</p></div>
-<section class="card"><h2>Nueva evaluación</h2><form id="new-evaluation">
-<div class="grid"><label>Fuente de código<select id="source"><option value="demo">Repositorio de demostración</option><option value="zip">Subir ZIP</option></select></label>
-<label>Prioridad<select id="priority"><option value="normal">Normal</option><option value="critica">Crítica</option><option value="alta">Alta</option><option value="baja">Baja</option></select></label></div>
-<label id="zip-wrap" class="hidden">Archivo ZIP<input type="file" id="zip" accept=".zip,application/zip"></label>
-<button type="submit">Iniciar evaluación</button><span id="new-status" aria-live="polite"></span></form></section>
-<section class="card"><div class="heading"><h2>Historial de ejecuciones</h2><button type="button" id="refresh" class="secondary">Actualizar</button></div>
-<div class="scroll"><table><thead><tr><th>Evaluación</th><th>Prioridad</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="evaluations">
-<tr><td colspan="5">Cargando evaluaciones…</td></tr></tbody></table></div></section>
-<section id="detail" class="card hidden"><h2>Detalle y evidencia</h2><div id="detail-body"></div></section>
-<footer>OMEGA v2 · PoC de ejecución controlada · Sin exposición pública</footer>
-</main></div><script src="/v2/client.js" defer></script></body></html>
+<meta name="theme-color" content="#0a1123">
+<title>OMEGA v2 · Security Workspace</title>
+<link rel="stylesheet" href="/v2/style.css"></head>
+<body>
+<header class="topbar">
+  <div class="identity"><span class="sigil">Ω</span><span><strong>OMEGA <em>v2</em></strong><small>SECURITY WORKSPACE</small></span></div>
+  <div class="workspace-toggle"><button type="button" data-top="seguridad" class="top-active">Seguridad</button><button type="button" data-top="administracion">Administración</button></div>
+  <div class="environment"><span class="signal"></span> GANIMEDE <span class="mode">POC · LOCAL</span></div>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="navblock"><p class="nav-label">VISIÓN DE SEGURIDAD</p>
+      <a href="#panel" data-page="panel" class="nav-active"><span>◈</span> Panel de Seguridad</a>
+      <a href="#evaluaciones" data-page="evaluaciones"><span>▷</span> Evaluaciones</a>
+      <a href="#hallazgos" data-page="hallazgos"><span>◎</span> Hallazgos</a>
+      <a href="#productos" data-page="productos"><span>▦</span> Productos y componentes</a>
+      <a href="#informes" data-page="informes"><span>▤</span> Informes y evidencia</a>
+      <a href="#arquitectura" data-page="arquitectura"><span>◇</span> Arquitectura</a>
+      <a href="#controles" data-page="controles"><span>⬡</span> Controles</a>
+      <a href="#aprobaciones" data-page="aprobaciones"><span>✓</span> Aprobaciones</a>
+    </div>
+    <div class="navblock"><p class="nav-label">OPERACIÓN</p>
+      <a href="#administracion" data-page="administracion"><span>⚙</span> Administración</a>
+    </div>
+    <div class="sidebar-note"><span class="sidebar-pill">2 motores integrados</span><p>Una evaluación es una fotografía técnica. Ningún resultado acredita por sí solo ausencia de riesgo.</p></div>
+  </aside>
+  <main id="main">
+    <section class="view" id="panel" data-view="panel">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / ESTADO DE LA PLATAFORMA</p><h1>Panel de Seguridad</h1><p>Evaluaciones reales procesadas por OMEGA v2. Ventana: últimas 100 evaluaciones.</p></div><button class="action" type="button" data-goto="evaluaciones">+ Nueva evaluación</button></div>
+      <div class="metrics"><article class="metric"><small>EVALUACIONES REGISTRADAS</small><strong id="metric-total">—</strong><span>Últimas 100</span></article>
+        <article class="metric"><small>EN CURSO Y EN COLA</small><strong id="metric-active">—</strong><span>Estados operativos</span></article>
+        <article class="metric"><small>FINALIZADAS CON 2 ARTEFACTOS</small><strong id="metric-complete">—</strong><span>cdxgen + Semgrep</span></article>
+        <article class="metric"><small>MOTORES INTEGRADOS</small><strong id="metric-engines">2</strong><span>Otros en backlog</span></article></div>
+      <div class="columns"><article class="card"><div class="card-head"><h2>Actividad reciente</h2><button class="ghost" type="button" data-goto="evaluaciones">Todas las evaluaciones →</button></div><div id="recent-activity" class="activity">Consultando el Core...</div></article>
+      <article class="card"><div class="card-head"><h2>Cobertura técnica disponible</h2><span class="chip">PARCIAL</span></div>
+      <div class="coverage"><div><b>SBOM</b><span>cdxgen · componentes inventariados</span><strong class="green-text">Integrado</strong></div><div><b>SAST</b><span>Semgrep · análisis estático</span><strong class="green-text">Integrado</strong></div><div><b>SCA</b><span>Trivy, Grype, OSV</span><strong class="muted-text">Pendiente</strong></div><div><b>IaC / secretos / supply chain</b><span>Catálogo ampliado</span><strong class="muted-text">Pendiente</strong></div></div>
+      <p class="callout">El número de artefactos no indica cobertura completa. No hay correlación ni valoración de riesgo de negocio implementada.</p></article></div>
+    </section>
+
+    <section class="view hidden" id="evaluaciones" data-view="evaluaciones">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / EJECUCIÓN</p><h1>Evaluaciones de seguridad</h1><p>Solicitá un análisis real. Los scanners se ejecutan en Jobs aislados de Kubernetes.</p></div><button id="refresh" type="button" class="ghost bordered">Actualizar</button></div>
+      <article class="card"><div class="card-head"><h2>Nueva evaluación</h2><span class="chip">EJECUCIÓN REAL</span></div>
+      <form id="new-evaluation"><div class="input-grid">
+        <label>Fuente del código<select id="source"><option value="demo">Repositorio sintético de demostración</option><option value="zip">Subir archivo ZIP</option></select></label>
+        <label>Prioridad de ejecución<select id="priority"><option value="normal">Normal</option><option value="critica">Crítica</option><option value="alta">Alta</option><option value="baja">Baja</option></select></label></div>
+        <label id="zip-wrap" class="hidden">Archivo ZIP (máximo 20 MiB)<input id="zip" type="file" accept=".zip,application/zip"></label>
+        <div class="form-row"><button type="submit" class="action">Iniciar evaluación</button><span id="new-status" role="status" aria-live="polite"></span></div></form>
+      <p class="helper">Los Jobs ejecutan cdxgen y Semgrep, sin conectividad saliente. El resto de las capacidades no se ejecuta en esta PoC.</p></article>
+      <article class="card"><div class="card-head"><h2>Historial v2</h2><span class="chip" id="evaluation-count">—</span></div><div class="table-scroll"><table><thead><tr><th>Evaluación</th><th>Prioridad</th><th>Estado</th><th>Creación</th><th>Acciones</th></tr></thead><tbody id="evaluations"><tr><td colspan="5">Consultando...</td></tr></tbody></table></div></article>
+      <article id="detail" class="card hidden"><div class="card-head"><h2>Detalle y evidencia</h2><button class="ghost" type="button" id="close-detail">Cerrar ✕</button></div><div id="detail-body"></div></article>
+    </section>
+
+    <section class="view hidden" id="hallazgos" data-view="hallazgos">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / EVIDENCIA TÉCNICA</p><h1>Hallazgos</h1><p>Datos extraídos de SARIF por evaluación, sin normalización ni aprobación SAE.</p></div></div>
+      <article class="card"><div class="card-head"><h2>Seleccionar evaluación</h2><span class="chip">SEMgrep · SAST</span></div>
+      <label class="short-label">Evaluación con evidencia disponible<select id="finding-evaluation"><option value="">Seleccionar...</option></select></label>
+      <p class="helper" id="finding-summary">Solo se muestran hallazgos provenientes del motor Semgrep. Sin resultado no significa sin hallazgos.</p>
+      <div class="table-scroll"><table><thead><tr><th>Regla</th><th>Severidad técnica</th><th>Ubicación</th><th>Descripción</th></tr></thead><tbody id="findings-body"><tr><td colspan="4">Seleccioná una evaluación</td></tr></tbody></table></div></article>
+    </section>
+
+    <section class="view hidden" id="productos" data-view="productos">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / CONTEXTO</p><h1>Productos y componentes</h1><p>Jerarquía objetivo: institución → producto digital → componente → repositorio → hallazgo.</p></div></div>
+      <article class="card empty-state"><span class="empty-icon">▦</span><h2>Catálogo funcional pendiente</h2><p>El Core actual identifica evaluaciones por ID y fuente ZIP o demo. No existe todavía una relación institucional de productos y componentes. No la inventamos a partir de nombres de archivos.</p><span class="chip">Backlog · issue #9</span></article>
+    </section>
+
+    <section class="view hidden" id="informes" data-view="informes">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / RESULTADOS</p><h1>Informes y evidencia</h1><p>Artefactos originales verificables, separados de los informes ejecutivos futuros.</p></div></div>
+      <article class="card"><h2>Seleccionar evaluación</h2><label class="short-label">Evaluación<select id="reports-evaluation"><option value="">Seleccionar...</option></select></label>
+        <div id="reports-body" class="evidence-area">Seleccioná una evaluación para ver los artefactos disponibles.</div></article>
+      <div class="callout">Los informes Ejecutivo, Técnico y Plan de Remediación con aprobación SAE y PDF son funciones pendientes. Descargar evidencia JSON no equivale a publicar un informe.</div>
+    </section>
+
+    <section class="view hidden" id="arquitectura" data-view="arquitectura">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / DISEÑO</p><h1>Arquitectura de OMEGA</h1><p>Topología declarada en GitOps, no inventario dinámico del clúster.</p></div></div>
+      <article class="card"><div class="architecture"><div class="architecture-box"><small>omega-system</small><strong>CORE · UX · WORKER</strong><p>Persistencia y control de evaluaciones</p></div><span class="arrow">→</span><div class="architecture-box purple"><small>omega-exec</small><strong>JOBS EFÍMEROS</strong><p>Scanners sin red, PVC por motor</p></div><span class="arrow">←</span><div class="architecture-box"><small>omega-bases</small><strong>ACTUALIZADOR</strong><p>Namespace reservado; sin servicio activo</p></div></div>
+      <p class="callout">Este diagrama representa el diseño desplegado de la PoC, no un descubrimiento automático. El editor visual de arquitectura y la reconciliación requieren implementar persistencia y validación SAE.</p></article>
+    </section>
+
+    <section class="view hidden" id="controles" data-view="controles">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / MEDIDAS TÉCNICAS</p><h1>Controles</h1><p>Separación entre controles configurados, pruebas realizadas y funcionalidad pendiente.</p></div></div>
+      <article class="card"><div class="coverage">
+        <div><b>NetworkPolicy default-deny</b><span>omega-exec, omega-system y omega-bases</span><strong class="green-text">GitOps</strong></div>
+        <div><b>Prueba negativa de red</b><span>Scanner → Core e IP externa</span><strong class="green-text">Probada en CI</strong></div>
+        <div><b>Credenciales de motores</b><span>Jobs sin secretos y sin token ServiceAccount</span><strong class="green-text">Declarado en Jobs</strong></div>
+        <div><b>Políticas de admisión Kubernetes</b><span>Evitar Jobs arbitrarios del Worker</span><strong class="muted-text">Pendiente</strong></div>
+        <div><b>Auditoría de seguridad de red</b><span>Comprobación continua y matriz aplicada</span><strong class="muted-text">Pendiente</strong></div></div>
+      <p class="helper">Los resultados de CI son históricos, no un monitoreo en vivo de Cilium.</p></article>
+    </section>
+
+    <section class="view hidden" id="aprobaciones" data-view="aprobaciones">
+      <div class="page-head"><div><p class="eyebrow">SEGURIDAD / GOBIERNO</p><h1>Aprobaciones</h1><p>Separación entre resultados técnicos, revisión editorial y decisiones de riesgo.</p></div></div>
+      <article class="card empty-state"><span class="empty-icon">✓</span><h2>Flujo SAE aún no implementado</h2><p>Los hallazgos y artefactos disponibles son evidencia técnica sin aprobación. El flujo borrador → revisión → aprobación → publicación requiere controles de identidad, versionado inmutable y auditoría.</p><span class="chip">Backlog · issue #9</span></article>
+    </section>
+
+    <section class="view hidden" id="administracion" data-view="administracion">
+      <div class="page-head"><div><p class="eyebrow">OPERACIÓN / CONFIGURACIÓN</p><h1>Administración</h1><p>Estado declarado de la PoC y límites de operación.</p></div></div>
+      <div class="columns"><article class="card"><h2>Componentes actuales</h2><div class="coverage">
+        <div><b>Core HTTP</b><span>API y UX</span><strong class="green-text">Integrado</strong></div>
+        <div><b>Worker</b><span>Kubernetes Jobs</span><strong class="green-text">Integrado</strong></div>
+        <div><b>Almacenamiento</b><span>local-path en Ganimede</span><strong class="green-text">PoC</strong></div>
+        <div><b>Acceso</b><span>Port-forward loopback, sin SSO</span><strong class="muted-text">Local</strong></div>
+        <div><b>Retención configurable</b><span>Política elegida, falta implementación</span><strong class="muted-text">Pendiente</strong></div>
+        </div></article>
+        <article class="card"><h2>Modelo de ejecución</h2><div class="pipeline"><span>EN COLA</span><span>EN EJECUCIÓN</span><span>FINALIZADA / PARCIAL / FALLIDA</span></div>
+        <p>Prioridad seleccionada por quien inicia la evaluación. Capacidad efectiva sujeta a los recursos solicitados por Jobs y a los límites del Worker.</p>
+        <p class="callout">La PoC no tiene autenticación de usuarios. No publicar en la LAN o Internet hasta implementar identidad, TLS y autorización.</p></article></div>
+    </section>
+    <footer>OMEGA v2 · Fuente: Core local / GitOps · Evidencia técnica ≠ aceptación del riesgo</footer>
+  </main>
+</div>
+<script src="/v2/client.js" defer></script></body></html>

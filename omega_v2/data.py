@@ -249,3 +249,86 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
         ).fetchone():
             raise ValueError("Resultado no encontrado")
     return (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
+
+
+def dashboard() -> dict:
+    """Datos reales del Core; cobertura de dos motores, sin inferir riesgo."""
+    with connect() as con:
+        rows = con.execute("SELECT id,input_id,priority,state,note,created,updated "
+                           "FROM evaluations ORDER BY created DESC LIMIT 100").fetchall()
+        artifacts = con.execute("SELECT evaluation_id,motor FROM artifacts "
+                                "WHERE evaluation_id IN "
+                                "(SELECT id FROM evaluations ORDER BY created DESC LIMIT 100)").fetchall()
+    mapping: dict[str, set[str]] = {}
+    for item in artifacts:
+        mapping.setdefault(item["evaluation_id"], set()).add(item["motor"])
+    states: dict[str, int] = {}
+    for item in rows:
+        states[item["state"]] = states.get(item["state"], 0) + 1
+    complete = sum(1 for item in rows if item["state"] == "succeeded"
+                   and all(engine in mapping.get(item["id"], set()) for engine in MOTORS))
+    return {"window": "ultimas_100", "total": len(rows), "states": states,
+            "complete_two_engines": complete,
+            "active": sum(states.get(s, 0) for s in ("queued", "running", "cancelling")),
+            "engine_count": len(MOTORS),
+            "engines": list(MOTORS),
+            "latest": [public(item) for item in rows[:6]]}
+
+
+def insights(eid: str) -> dict | None:
+    """Extrae evidencia limitada de artefactos v2; no genera informes aprobados."""
+    evaluation = get(eid)
+    if evaluation is None:
+        return None
+    result: dict = {
+        "id": eid, "state": evaluation["state"],
+        "available": [a["motor"] for a in evaluation["artifacts"]],
+        "not_evaluated": [name for name in MOTORS if name not in
+                          {a["motor"] for a in evaluation["artifacts"]}],
+        "semgrep": None, "sbom": None, "limitations": [
+            "Resultado técnico de una fotografía, no evaluación de riesgo.",
+            "Los hallazgos no están normalizados ni validados por SAE.",
+            "No se ejecuta el catálogo completo de herramientas."
+        ]
+    }
+    for motor in result["available"]:
+        try:
+            value = json.loads(artifact_bytes(eid, motor))
+        except (OSError, ValueError, json.JSONDecodeError):
+            result["limitations"].append("Artefacto " + motor + " ilegible")
+            continue
+        if motor == "semgrep":
+            all_findings = []
+            for run in value.get("runs", []):
+                if isinstance(run, dict):
+                    all_findings.extend(x for x in run.get("results", [])
+                                        if isinstance(x, dict))
+            findings = []
+            for item in all_findings[:80]:
+                locations = item.get("locations", [])
+                physical = (locations[0].get("physicalLocation", {}) if locations
+                            and isinstance(locations[0], dict) else {})
+                artifact = physical.get("artifactLocation", {})
+                region = physical.get("region", {})
+                msg = item.get("message", {})
+                findings.append({
+                    "rule": str(item.get("ruleId", "Sin regla"))[:140],
+                    "level": str(item.get("level", "warning"))[:30],
+                    "message": str(msg.get("text", "") if isinstance(msg, dict) else msg)[:500],
+                    "path": str(artifact.get("uri", ""))[:300],
+                    "line": region.get("startLine")
+                })
+            result["semgrep"] = {
+                "count": len(all_findings), "shown": len(findings),
+                "findings": findings, "truncated": len(all_findings) > len(findings)}
+        elif motor == "cdxgen":
+            comps = [c for c in value.get("components", []) if isinstance(c, dict)]
+            result["sbom"] = {
+                "count": len(comps), "shown": min(80, len(comps)),
+                "components": [{"name": str(c.get("name", ""))[:180],
+                                "version": str(c.get("version", ""))[:100],
+                                "type": str(c.get("type", ""))[:40]}
+                               for c in comps[:80]],
+                "truncated": len(comps) > 80,
+                "specVersion": str(value.get("specVersion", ""))}
+    return result
