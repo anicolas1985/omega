@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "default_enabled": false,
+  "engines": [
+    {
+      "id": "control-health",
+      "kind": "argus-core",
+      "enabled": true,
+      "capability": "Registro de observaciones; todavía no prueba controles automáticamente",
+      "execution": "embedded",
+      "image": null,
+      "requires_authorized_target": false
+    },
+    {
+      "id": "openscap",
+      "kind": "community",
+      "enabled": false,
+      "capability": "XCCDF/OVAL hardening del sistema operativo",
+      "execution": "target-local-authorized",
+      "image": null,
+      "source": "https://github.com/OpenSCAP/openscap",
+      "notes": "Utilizar paquetes y contenido SCAP de distribución; la ejecución desde un contenedor no sustituye acceso al host evaluado"
+    },
+    {
+      "id": "kubescape",
+      "kind": "community",
+      "enabled": false,
+      "capability": "Postura de recursos y workloads Kubernetes",
+      "execution": "restricted-k8s-job",
+      "image": "quay.io/kubescape/kubescape",
+      "digest": null,
+      "source": "https://github.com/kubescape/kubescape",
+      "notes": "Necesita RBAC acotado y políticas de red; fijar digest antes de habilitar"
+    },
+    {
+      "id": "docker-bench",
+      "kind": "community",
+      "enabled": false,
+      "capability": "Hardening de Docker host y daemon",
+      "execution": "host-restricted",
+      "image": null,
+      "source": "https://github.com/docker/docker-bench-security",
+      "notes": "Imagen Docker Hub docker/docker-bench-security no mantenida; no montar socket al Core ni ejecutar en hosts Podman sin adaptar controles"
+    },
+    {
+      "id": "acme2certifier",
+      "kind": "community",
+      "enabled": false,
+      "capability": "ACME para emisión/renovación desde Microsoft AD CS",
+      "execution": "independent-persistent-service",
+      "image": "grindsa/acme2certifier",
+      "digest": null,
+      "source": "https://github.com/grindsa/acme2certifier",
+      "notes": "La selección de conector MS-ICPR/CES/WebEnrollment y CA/plantilla no está validada; revocación por conector separado"
+    }
+  ]
+}
