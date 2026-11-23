@@ -127,10 +127,13 @@ class CatalogAndReportsTest(unittest.TestCase):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer,"w") as archive:
             archive.writestr("backend/requirements.txt","")
-            archive.writestr("backend/app.py",'@api.get("/pagos")')
+            archive.writestr("backend/app.py",'import requests\n@api.get("/pagos")\ndef submit():\n    requests.post("https://example.test/path?key=hidden",json={"cliente":"sensitive-value"})')
             archive.writestr("openapi.json",json.dumps({"paths":{"/pagos":{"get":{}}}}))
         eid = data.create(data.store_input(buffer.getvalue()),"normal")
         inventory = reporting.report(eid,"tecnico")["source_inventory"]
+        self.assertEqual(inventory["destinations"][0]["fields"],["cliente"])
+        self.assertEqual(inventory["destinations"][0]["host"],"example.test")
+        self.assertNotIn("sensitive-value",str(inventory))
         self.assertEqual(len(inventory["parts"]),1)
         self.assertEqual({(e["origen"],e["ruta"]) for e in inventory["endpoints"]},
                          {("FastAPI","/pagos"),("OpenAPI","/pagos")})

@@ -416,6 +416,27 @@ def as_html(item: dict) -> bytes:
                 parts.append("</tbody></table>")
             else:
                 parts.append("<p>Sin rutas reconocidas por los patrones analizados.</p>")
+            parts.append("<h3>Cómo viajan los datos</h3><p>Destinos HTTP literales reconocidos en llamadas Python a requests y httpx. Los campos provienen de claves explícitas de la llamada.</p>")
+            flows = inventory.get("destinations", [])
+            if not flows:
+                parts.append("<p>Sin destinos identificados en las llamadas compatibles.</p>")
+            for flow in flows:
+                parts.append("<p><strong>"+esc(flow["file"])+":"+esc(flow["line"])+"</strong> → "+
+                             esc(", ".join(flow["fields"]) or "Campos sin identificar")+" → <strong>"+
+                             esc(flow["method"])+" "+esc(flow["host"])+"</strong></p>")
+            sensitive_types = {"pan-hardcodeado":"Tarjeta","cbu-hardcodeado":"CBU",
+                               "log-dato-sensible":"Dato sensible en log","log-request-completo":"Pedido registrado en log",
+                               "token-en-url":"Token en URL"}
+            parts.append("<h3>Ubicaciones con datos sensibles o secretos</h3><ul>")
+            locations = 0
+            for f in item.get("findings",[]):
+                label = "Secreto" if f["capability"] == "Secretos" else sensitive_types.get(f["rule"].rsplit(".",1)[-1])
+                if label:
+                    parts.append("<li>"+esc(label)+" · "+esc(f["path"])+":"+esc(f.get("line") or "—")+" · "+esc(f["engine"])+"</li>")
+                    locations += 1
+            if not locations:
+                parts.append("<li>Sin ubicaciones informadas por las reglas disponibles.</li>")
+            parts.append("</ul>")
             parts.append("<h3>Higiene del repositorio</h3><ul>")
             for path, check, observed in inventory.get("hygiene", []):
                 parts.append("<li>"+esc(path)+" · "+esc(check)+" · "+esc(observed)+"</li>")

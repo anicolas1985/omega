@@ -13,7 +13,7 @@ from pathlib import PurePosixPath
 from zipfile import ZipFile
 from io import BytesIO
 
-from . import data
+from . import data, flow_evidence
 
 LIMITE_BYTES_ARCHIVO = 1024 * 1024
 LIMITE_ARCHIVOS = 50_000
@@ -193,6 +193,7 @@ def inventory(eid: str) -> dict:
         files = [f for f in source.infolist() if not f.is_dir()]
         paths = [f.filename for f in files]
         endpoints = []
+        destinations = []
         paths_set = {PurePosixPath(name) for name in paths}
         hygiene = []
         for path in sorted(paths_set):
@@ -219,6 +220,8 @@ def inventory(eid: str) -> dict:
                 skipped += 1
                 continue
             text = source.read(f).decode("utf-8", errors="replace")
+            if path.suffix.lower() == ".py" and len(destinations) < LIMITE_ENDPOINTS:
+                destinations.extend(flow_evidence.destinations(text, f.filename)[:LIMITE_ENDPOINTS-len(destinations)])
             if spec and path.suffix.lower() == ".json":
                 try:
                     parsed = extraer_de_openapi_json(json.loads(text), f.filename)
@@ -233,4 +236,4 @@ def inventory(eid: str) -> dict:
             skipped += int(len(parsed) > free)
             endpoints.extend(parsed[:free])
     return {"parts": detectar_partes(paths), "endpoints": [asdict(ep) for ep in endpoints],
-            "skipped": skipped, "hygiene": hygiene, "crypto_files": cert_paths}
+            "skipped": skipped, "hygiene": hygiene, "destinations": destinations, "crypto_files": cert_paths}
