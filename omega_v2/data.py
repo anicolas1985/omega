@@ -176,8 +176,7 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
                      "", now(), now()))
         if checks is not None:
             con.execute("INSERT INTO run_checks VALUES(?,?)", (eid,json.dumps(checks)))
-        if motors is not None:
-            con.execute("INSERT INTO run_selection VALUES(?,?)", (eid, json.dumps(motors)))
+        con.execute("INSERT INTO run_selection VALUES(?,?)", (eid, json.dumps(motors if motors is not None else enabled_motors())))
         con.execute("INSERT INTO run_labels VALUES(?,?,?)", (eid, source_name.strip(), branch.strip()))
         if repository_id:
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
@@ -203,7 +202,13 @@ def get(eid: str) -> dict | None:
                             "FROM engine_tasks WHERE evaluation_id=? "
                             "ORDER BY motor,started", (eid,)).fetchall()
         selected = con.execute("SELECT motors FROM run_selection WHERE evaluation_id=?", (eid,)).fetchone()
-        result["motors"] = json.loads(selected[0]) if selected else enabled_motors()
+        historical = sorted({task["motor"] for task in tasks} | {art["motor"] for art in arts})
+        if selected:
+            result["motors"] = json.loads(selected[0])
+        elif r["state"] == "succeeded" and historical:
+            result["motors"] = historical
+        else:
+            result["motors"] = enabled_motors()
         row = con.execute("SELECT checks FROM run_checks WHERE evaluation_id=?", (eid,)).fetchone()
         result["checks"] = json.loads(row[0]) if row else None
         result["dependencies"] = {m: CONTRACTS[m]["depends"] for m in result["motors"]}
@@ -224,7 +229,8 @@ def list_evaluations(repository_id: str | None = None) -> list[dict]:
             rows = con.execute("SELECT * FROM evaluation_display "
                                "WHERE repository_id=? ORDER BY created DESC LIMIT 100", (repository_id,)).fetchall()
         else:
-            rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC LIMIT 100").fetchall()
+            rows = con.execute("""SELECT e.*, s.motors AS planned FROM evaluation_display e
+            LEFT JOIN run_selection s ON s.evaluation_id=e.id ORDER BY e.created DESC LIMIT 100""").fetchall()
         return [public(x) for x in rows]
 
 
@@ -425,7 +431,8 @@ def interrupt_tasks() -> None:
 def dashboard() -> dict:
     """Datos reales del Core; cobertura de dos motores, sin inferir riesgo."""
     with connect() as con:
-        rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC LIMIT 100").fetchall()
+        rows = con.execute("""SELECT e.*, s.motors AS planned FROM evaluation_display e
+            LEFT JOIN run_selection s ON s.evaluation_id=e.id ORDER BY e.created DESC LIMIT 100""").fetchall()
         artifacts = con.execute("SELECT evaluation_id,motor FROM artifacts "
                                 "WHERE evaluation_id IN "
                                 "(SELECT id FROM evaluations ORDER BY created DESC LIMIT 100)").fetchall()
@@ -436,7 +443,8 @@ def dashboard() -> dict:
     for item in rows:
         states[item["state"]] = states.get(item["state"], 0) + 1
     complete = sum(1 for item in rows if item["state"] == "succeeded"
-                   and all(engine in mapping.get(item["id"], set()) for engine in enabled_motors()))
+                   and mapping.get(item["id"])
+                   and (not item["planned"] or set(json.loads(item["planned"])) <= mapping[item["id"]]))
     return {"window": "ultimas_100", "total": len(rows), "states": states,
             "complete_enabled": complete, "complete_two_engines": complete,
             "capabilities": [{"name": cap, "engines": motors}
