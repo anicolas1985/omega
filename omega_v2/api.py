@@ -422,6 +422,31 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 from .v3.dashboard import dashboard
                 return self.json(200, dashboard(self.json_body(1024*1024)))
+            if m := re.fullmatch(r"/api/v3/controls/([a-z0-9-]+)/(test|command)", path):
+                control, action = m.groups()
+                user = self.require("evaluar" if action == "test" else "ajustes")
+                if not user:
+                    return
+                from .control_commands import parse, descriptor
+                obj = self.json_body(8192)
+                try:
+                    value = parse(control, obj.get("command"))
+                    if action == "test":
+                        eid = data.create("demo", "normal", source_name="Prueba de control · "+control,
+                                          checks=[control], trial=(control,value))
+                        auth.audit(user["username"], "evaluacion.alta", eid, "prueba de comando "+control)
+                        return self.json(201, {"id":eid})
+                    with data.connect() as con:
+                        con.execute("BEGIN IMMEDIATE")
+                        row = con.execute("SELECT value FROM control_commands WHERE control=?", (control,)).fetchone()
+                        if obj.get("previous") != descriptor(control, row[0] if row else "")["command"]:
+                            return self.fail(409, "El comando cambió. Recargá la biblioteca antes de guardar.")
+                        con.execute("INSERT OR REPLACE INTO control_commands VALUES(?,?)", (control,value))
+                        con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
+                                    (data.now(),user["username"],"control.comando",control,descriptor(control,value)["command"]))
+                    return self.json(200, descriptor(control,value))
+                except ValueError as exc:
+                    return self.fail(400,str(exc))
             if path == "/api/v3/controls":
                 user = self.require("ajustes")
                 if not user:

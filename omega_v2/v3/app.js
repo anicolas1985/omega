@@ -351,21 +351,78 @@ function executionCard(title,d,command){
   for(const [key,value] of fields)dl.append(node("dt",key),node("dd",value));
   card.append(dl);return card;
 }
-function drawRecipes(recipes){
-  const selected=new Set([...el("control-list").querySelectorAll(":checked")].map(box=>box.value));
-  const target=el("recipe-list");target.replaceChildren();
-  for(const [motor,r] of Object.entries(recipes)){
-    const checks=r.checks.filter(c=>selected.has(c)).sort();
-    const command=r.variants[checks.join(",")];
-    const card=executionCard(motor,r.details,command||"Sin controles marcados para este motor.");
-    card.append(node("p","Artefacto de salida: /salida/"+r.output));
-    if(r.inner.length){
-      card.append(node("strong","Sintaxis interna del lanzador"));
-      for(const line of r.inner)card.append(node("pre",line));
-      if(r.inner.some(line=>line.includes("{")))card.append(node("small","Los valores entre llaves se resuelven durante el análisis del repositorio."));
-    }
-    target.append(card);
+function controlCard(c,r){
+  const card=executionCard("Comando de "+c.label,r.details,c.command);
+  card.dataset.control=c.id;
+  const syntax=card.querySelector("pre");
+  card.append(node("p","Artefacto: /salida/"+r.output));
+  if(r.inner.length){
+    card.append(node("strong","Sintaxis interna del lanzador"));
+    for(const line of r.inner)card.append(node("pre",line));
   }
+  if(r.checks.length>1){
+    card.append(node("strong","Comando con los controles marcados"));
+    const combined=node("pre","");combined.dataset.combined=c.motor;card.append(combined);
+  }
+  const actions=node("div","");actions.className="row";card.append(actions);
+  const status=node("output","");status.setAttribute("role","status");
+  const editor=node("textarea","");editor.rows=3;editor.hidden=true;
+  editor.setAttribute("aria-label","Editar comando de "+c.label);
+  const help=node("small",c.hint);help.hidden=true;
+  card.append(editor,help,status);
+  function button(label,action){
+    const b=node("button",label);b.type="button";b.onclick=action;actions.append(b);return b;
+  }
+  function editing(on){
+    editor.hidden=help.hidden=save.hidden=cancel.hidden=!on;
+    edit.hidden=on;editor.value=c.command;
+    if(on)editor.focus();
+  }
+  const edit=button("Editar comando",()=>editing(true));
+  const save=button("Guardar comando",async()=>{
+    save.disabled=true;
+    try{
+      const next=await post("/api/v3/controls/"+c.id+"/command",{command:editor.value,previous:c.command});
+      c.command=next.command;syntax.textContent=c.command;editing(false);
+      status.textContent="Guardado para las próximas ejecuciones.";
+      const updated=await api("/api/v3/controls");previewCommands(updated.recipes);
+    }catch(err){status.textContent=err.message;}finally{save.disabled=false;}
+  });
+  const cancel=button("Cancelar edición",()=>editing(false));
+  edit.hidden=!canConfigure;save.hidden=cancel.hidden=true;
+  const test=button("Probar comando",async()=>{
+    test.disabled=true;status.textContent="Encolando prueba…";
+    try{
+      const ev=await post("/api/v3/controls/"+c.id+"/test",{command:editor.hidden?c.command:editor.value});
+      const view=node("button","Ver ejecución");view.type="button";view.onclick=()=>monitor(ev.id,false);
+      const result=node("span","Prueba en cola sobre el repositorio de demostración. ");
+      status.replaceChildren(result,view);
+      while(card.isConnected){
+        const run=await api("/api/evaluations/"+ev.id);
+        result.textContent="Prueba "+ev.id+" · "+(states[run.state]||run.state)+
+          (run.artifacts?.some(a=>a.motor===c.motor)?" · artefacto recibido":"")+" ";
+        if(!["queued","running","cancelling"].includes(run.state))break;
+        await new Promise(resolve=>setTimeout(resolve,3000));
+      }
+    }catch(err){status.textContent=err.message;}finally{test.disabled=false;}
+  });
+  test.hidden=!canScan;return card;
+}
+function previewCommands(recipes){
+  const list=el("control-list"),selected=new Set([...list.querySelectorAll(":checked")].map(box=>box.value));
+  function refreshPreview(){
+    for(const output of list.querySelectorAll("[data-combined]")){
+      const r=recipes[output.dataset.combined];
+      const key=r.checks.filter(id=>selected.has(id)).sort().join(",");
+      output.textContent=r.variants[key]||"Motor fuera de la selección.";
+    }
+  }
+  refreshPreview();
+  list.onchange=e=>{
+    if(e.target.type!=="checkbox")return;
+    if(e.target.checked)selected.add(e.target.value);else selected.delete(e.target.value);
+    refreshPreview();
+  };
 }
 async function loadControls(){
   const d=await api("/api/v3/controls"),list=el("control-list");list.replaceChildren();
@@ -374,11 +431,11 @@ async function loadControls(){
     for(const c of d.controls.filter(c=>c.group===group)){
       const field=node("label",c.label),box=document.createElement("input");
       box.type="checkbox";box.value=c.id;box.checked=c.default;box.disabled=!canConfigure;field.prepend(box);
-      section.append(field,node("p",c.description+" Motor: "+c.motor+"."));
+      section.append(field,node("p",c.description+" Motor: "+c.motor+"."),controlCard(c,d.recipes[c.motor]));
     }list.append(section);
   }
   if (d.pending_images?.length) list.append(node("p","Pendientes de imagen offline verificada: "+d.pending_images.join(", ")));
-  list.onchange=()=>drawRecipes(d.recipes);drawRecipes(d.recipes);
+  previewCommands(d.recipes);
   el("save-controls").hidden=!canConfigure;
 }
 el("controls-form").onsubmit=async e=>{

@@ -20,8 +20,10 @@ def controls(defaults=None):
                 raise ValueError("Selección de controles inválida")
             con.execute("INSERT OR REPLACE INTO v3_check_defaults VALUES(1,?)",(json.dumps(sorted(set(defaults))),))
         row=con.execute("SELECT value FROM v3_check_defaults WHERE id=1").fetchone()
+        from ..control_commands import settings, descriptor
+        configured = settings(con)
     chosen=set(json.loads(row[0])) if row else set(INFO)
-    return [{"id":k,"label":engines.CHECKS[k][0],"motor":engines.CHECKS[k][1],"group":group,"description":description,"default":k in chosen}
+    return [{"id":k,"label":engines.CHECKS[k][0],"motor":engines.CHECKS[k][1],"group":group,"description":description,"default":k in chosen, **descriptor(k, configured.get(k,""))}
             for k,(group,description) in INFO.items() if engines.CHECKS[k][1] in engines.enabled_names()]
 
 
@@ -42,6 +44,10 @@ INNER = {
 
 def recipes():
     from itertools import combinations
+    from ..control_commands import settings, configured_command
+    import shlex
+    with data.connect() as con:
+        configured = settings(con)
     from ..kube import job_spec, execution_details
     result = {}
     for motor, image in engines.enabled_images().items():
@@ -51,7 +57,8 @@ def recipes():
             for selection in combinations(ids, size):
                 job = job_spec("ev-preview", motor, "scan", image, "", selection)
                 detail = execution_details(job)
-                variants[",".join(sorted(selection))] = detail["command"]
+                override = configured_command(motor, selection, configured)
+                variants[",".join(sorted(selection))] = shlex.join(override) if override else detail["command"]
         result[motor] = {"checks": ids, "variants": variants, "details": detail,
                          "output": engines.CONTRACTS[motor]["output"],
                          "inner": INNER.get(motor, [])}
