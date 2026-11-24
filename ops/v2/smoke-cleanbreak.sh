@@ -156,7 +156,7 @@ k -n omega-exec logs "job/$PROBE" --tail=15
 k -n omega-exec delete job "$PROBE" --wait=true
 as_user smoke.analista "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa"'
 for report in ejecutivo tecnico remediacion; do
-  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep -q 'BORRADOR NO APROBADO'
+  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep 'BORRADOR NO APROBADO' >/dev/null
 done
 
 echo "== Circuito editorial: borrador → revisión → aprobación (cuatro ojos) → publicación =="
@@ -168,7 +168,7 @@ post_as smoke.analista "/api/reports/$RID/submit" | python3 -c 'import json,sys;
 post_as smoke.revisor "/api/reports/$RID/review" '{"decision":"aprobar","justification":"Smoke de despliegue sobre fixture sintético"}' \
   | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["state"] == "aprobado" and v["reviewed_by"] == "smoke.revisor"'
 post_as smoke.revisor "/api/reports/$RID/publish" | python3 -c 'import json,sys; assert json.load(sys.stdin)["state"] == "publicado"'
-as_user smoke.revisor "$BASE/api/reports/$RID/html" | grep -q 'APROBADO Y PUBLICADO POR SAE'
+as_user smoke.revisor "$BASE/api/reports/$RID/html" | grep 'APROBADO Y PUBLICADO POR SAE' >/dev/null
 as_user smoke.revisor -o "$WORK/informe.pdf" "$BASE/api/reports/$RID/pdf"
 [[ "$(head -c 8 "$WORK/informe.pdf")" == "%PDF-1.4" ]] || { echo "ERROR: PDF inválido" >&2; exit 2; }
 echo "Informe $RID publicado con huella inmutable; PDF y HTML entregados"
