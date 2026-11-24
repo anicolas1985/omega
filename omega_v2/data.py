@@ -136,7 +136,7 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     return input_id
 
 
-def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None) -> str:
+def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None, frozen=None, on_create=None) -> str:
     if checks is not None:
         if motors is not None or not isinstance(checks,list) or not checks or any(not isinstance(c,str) or c not in CHECKS for c in checks):
             raise ValueError("Selección de capacidades inválida")
@@ -182,11 +182,13 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         selected_motors = motors if motors is not None else enabled_motors()
         con.execute("INSERT INTO run_selection VALUES(?,?)", (eid, json.dumps(selected_motors)))
         con.execute("INSERT INTO run_commands VALUES(?,?,?)",
-                    (eid, snapshot(con, selected_motors, checks, trial), int(trial is not None)))
+                    (eid, json.dumps(frozen) if frozen is not None else snapshot(con, selected_motors, checks, trial), int(trial is not None)))
         con.execute("INSERT INTO run_labels VALUES(?,?,?)", (eid, source_name.strip(), branch.strip()))
         if repository_id:
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
                         (eid, repository_id))
+        if on_create:
+            on_create(con, eid)
     return eid
 
 

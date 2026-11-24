@@ -235,6 +235,15 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v3/git-providers":
                 from .v3.git_source import allowed_providers
                 return self.json(200, {"providers": allowed_providers()})
+            if path == "/api/v3/schedules":
+                from .v3 import schedules
+                user=self.require("evaluar")
+                if user:
+                    return self.json(200,{"items":schedules.listing(user["username"])})
+                return
+            if path == "/api/v3/findings-search":
+                from .v3.findings_search import search
+                return self.json(200,search(query))
             if path == "/api/v3/controls":
                 from .v3.control_library import controls, recipes
                 return self.json(200, {"controls":controls(),"recipes":recipes(),"pending_images":[label for motor,(label,_) in engines.extended.CATALOG.items() if motor not in engines.enabled_names()]})
@@ -316,6 +325,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(404, "Evaluación no encontrada")
                 with data.connect() as con:
                     created = con.execute("SELECT actor FROM audit_log WHERE resource=? AND action='evaluacion.alta' ORDER BY id LIMIT 1", (m[1],)).fetchone()
+                from .v3.schedules import source_info
+                result["revision"] = source_info(result["input_id"])
                 result["requested_by"] = created["actor"] if created else None
                 return self.json(200, result)
             if m := PATH_ART.fullmatch(path):
@@ -445,6 +456,32 @@ class Handler(BaseHTTPRequestHandler):
                         con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
                                     (data.now(),user["username"],"control.comando",control,descriptor(control,value)["command"]))
                     return self.json(200, descriptor(control,value))
+                except ValueError as exc:
+                    return self.fail(400,str(exc))
+            if path in ("/api/v3/schedules","/api/v3/schedule-pause","/api/v3/repeat"):
+                user=self.require("evaluar")
+                if not user:
+                    return
+                from .v3 import schedules
+                obj=self.json_body(16384)
+                try:
+                    if path.endswith("/schedules"):
+                        return self.json(200,{"id":schedules.save(obj,user["username"])})
+                    if path.endswith("/schedule-pause"):
+                        with data.connect() as con:
+                            changed=con.execute("UPDATE schedules SET state='paused',version=version+1 WHERE id=? AND owner=? AND version=?",
+                                                (obj.get("id"),user["username"],obj.get("version")))
+                        if not changed.rowcount:
+                            raise ValueError("Recargá las programaciones.")
+                        return self.json(200,{"paused":True})
+                    ev=data.get(str(obj.get("id","")))
+                    if not ev or obj.get("policy") not in ("branch","snapshot"):
+                        raise ValueError("Evaluación o revisión inválida.")
+                    src=schedules.latest(ev["input_id"],obj.get("token","")) if obj["policy"]=="branch" else ev["input_id"]
+                    opts={"checks":ev["checks"]} if ev["checks"] else {"motors":ev["motors"]}
+                    eid=data.create(src,"normal",ev["repository_id"],source_name=ev["source_name"],branch=ev["branch"],**opts)
+                    auth.audit(user["username"],"evaluacion.alta",eid,"Repetición de "+ev["id"])
+                    return self.json(201,{"id":eid})
                 except ValueError as exc:
                     return self.fail(400,str(exc))
             if path == "/api/v3/controls":
@@ -596,6 +633,9 @@ def main() -> None:
     oidc.initialize()
     import threading
     stop = threading.Event()
+    from .v3 import schedules
+    schedules.initialize()
+    threading.Thread(target=schedules.background,args=(stop,),daemon=True,name="agenda").start()
     if os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1":
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
