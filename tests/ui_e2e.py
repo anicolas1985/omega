@@ -204,7 +204,10 @@ def run(base, eid, datadir):
         login(page, base, "admin", ADMIN)
         page.goto(base + "/v2#panel")
         expect(page.locator("#capability-coverage")).to_contain_text("Datos sensibles")
-        expect(page.locator("#capability-coverage")).to_contain_text("Sin cobertura")
+        if json.loads((ROOT / "omega_v2" / "extended_lock.json").read_text()).get("presidio"):
+            expect(page.locator("#capability-coverage")).to_contain_text("presidio", ignore_case=True)
+        else:
+            expect(page.locator("#capability-coverage")).to_contain_text("Sin cobertura")
         shot(page, "05a-panel-cobertura")
         page.goto(base + "/v2#administracion")
         expect(page.locator("#users-body")).to_contain_text("rev.sae")
@@ -290,7 +293,11 @@ def run(base, eid, datadir):
         page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
 
         expect(page.locator("#profile")).to_contain_text("python")
-        expect(page.locator("#motors input")).to_have_count(7)
+        for check in ("sbom","cbom","sca","sast","data-rules","secrets","iac"):
+            expect(page.locator(f'#motors input[value="{check}"]')).to_have_count(1)
+        for engine in ("presidio","scorecard","grype","osv","bearer","guarddog"):
+            if engine in json.loads((ROOT / "omega_v2" / "extended_lock.json").read_text()):
+                expect(page.locator(f'#motors input[value="{engine}"]')).to_have_count(1)
         expect(page.locator('#motors input[value="cbom"]')).not_to_be_checked()
         for box in page.locator("#motors input").all():
             box.set_checked(box.get_attribute("value") == "sast")
