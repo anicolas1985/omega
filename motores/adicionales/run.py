@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Ejecuta una receta local de la distribución OMEGA contra una fuente de solo lectura."""
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -17,8 +18,6 @@ def main(engine):
     if engine != Path("/opt/omega-engine").read_text().strip() or engine not in GROUPS:
         raise ValueError("La receta no corresponde a la imagen")
     repo = Path("/repo")
-    if engine == "bearer":
-        (Path(tempfile.gettempdir()) / "bearer-rules").symlink_to("/opt/omega-bearer-rules", target_is_directory=True)
     profile, _ = deteccion.detectar_repo(repo)
     with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
         out = Path(temporary)
@@ -32,6 +31,8 @@ def main(engine):
                    OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY="/opt/omega-offline/osv")
         context = ejecucion.crear_entorno(None,env,out,False)
         def execute(task):
+            if engine == "bearer":
+                task = replace(task, argv=(*task.argv, "--disable-default-rules", "--external-rule-dir", "/opt/omega-bearer-rules"))
             result = ejecucion.ejecutar_carril(task,context)
             if result.estado != "ok" or not task.salida.is_file():
                 if os.getenv("OMEGA_FIXTURE_DIAGNOSTICS") == "1":
