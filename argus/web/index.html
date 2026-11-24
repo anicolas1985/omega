@@ -38,6 +38,13 @@
       <nav id="nav">
         <button class="nav-item active" data-view="overview">Panel de Seguridad</button>
         <button class="nav-item" data-view="jobs">Evaluaciones</button>
+        <button class="nav-item" data-view="controls">Observaciones</button>
+        <button class="nav-item" data-view="openscap">Hardening Linux</button>
+        <button class="nav-item" data-view="podman">Contenedores</button>
+        <button class="nav-item" data-view="akamai">Akamai AppSec</button>
+        <button class="nav-item" data-view="certificates">Certificados y PKI</button>
+        <button class="nav-item" data-view="inventory">Inventario y conciliación</button>
+        <button class="nav-item" data-view="tools">Biblioteca de comandos</button>
         <button class="nav-item" data-view="administration">Ajustes</button>
       </nav>
       <div class="sidebar-bottom">
@@ -73,12 +80,7 @@
           </div>
           <div class="columns two">
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ÚLTIMA ACTIVIDAD</p><h2>Observaciones recientes</h2></div><button class="text-button" type="button" data-view="controls">Ver todas →</button></div><div id="recent-observations" class="stack-list"><p class="empty-state">No se registraron observaciones.</p></div></article>
-            <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ALCANCE REAL</p><h2>Capacidades del MVP</h2></div></div><div class="capability-list">
-              <div class="capability"><span class="status-dot ready"></span><span><strong>ARGUS Core + API</strong><small>Disponible en el entorno actual</small></span><span class="tag good">Disponible</span></div>
-              <div class="capability"><span class="status-dot ready"></span><span><strong>Control Health Kubernetes</strong><small>Ejecuciones y evidencia</small></span><span class="tag good">Disponible</span></div>
-              <div class="capability"><span class="status-dot off"></span><span><strong>Evaluación técnica</strong><small>OpenSCAP y controles de host</small></span><span class="tag neutral">Pendiente</span></div>
-              <div class="capability"><span class="status-dot off"></span><span><strong>Certificados AD CS</strong><small>Emisión y renovación no habilitadas</small></span><span class="tag neutral">Pendiente</span></div>
-            </div></article>
+            <article class="panel"><h2>Qué querés revisar</h2><div class="domain-links"><button class="button" data-view="jobs">Evaluaciones de Kubernetes</button><button class="button" data-view="openscap">Hardening Linux</button><button class="button" data-view="podman">Contenedores</button><button class="button" data-view="akamai">Akamai AppSec</button><button class="button" data-view="certificates">Certificados y PKI</button><button class="button" data-view="inventory">Inventario y conciliación</button><button class="button" data-view="tools">Biblioteca de comandos</button></div></article>
           </div>
         </section>
 
@@ -104,7 +106,7 @@
         </section>
 
         <section class="page hidden" id="view-tools" aria-labelledby="title-tools"><nav class="filter-row"><button type="button" class="text-button" data-view="administration">Configuración</button><button type="button" class="text-button" data-view="tools">Funciones y comandos</button></nav>
-          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Biblioteca de funciones y comandos</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. Podman, OpenSCAP, TLS y Akamai reciben evidencia de colectores configurados en Administración.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
+          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Biblioteca de funciones y comandos</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. Podman, OpenSCAP, TLS y Akamai reciben evidencia de colectores configurados en sus respectivas secciones.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>Las funciones de Kubernetes se prueban sobre un namespace. Los colectores de host permiten validar un informe antes de incorporarlo al historial.</span></div>
           <div class="panel" id="function-library"></div><div id="tool-cards" class="tool-grid"></div>
         </section>
@@ -122,11 +124,11 @@
         <section class="page hidden" id="view-certificates" aria-labelledby="title-certificates"><nav class="filter-row"><button type="button" class="text-button" data-view="jobs">Evaluaciones</button><button type="button" class="text-button" data-view="controls">Observaciones</button><button type="button" class="text-button" data-view="certificates">Certificados</button></nav>
           <div class="page-header"><div><p class="eyebrow">GESTIÓN DE IDENTIDADES DE MÁQUINA</p><h1 id="title-certificates">Certificados y PKI</h1><p class="lead">Integración prevista con Microsoft AD CS mediante acme2certifier.</p></div><span class="phase-badge">INTEGRACIÓN PENDIENTE</span></div>
           <div class="columns three">
-            <article class="panel mini-panel"><span class="mini-symbol">◇</span><h2>Inventario</h2><p>Importá un certificado público PEM desde Administración.</p><span class="tag good">Carga disponible</span></article>
+            <article class="panel mini-panel"><span class="mini-symbol">◇</span><h2>Inventario</h2><p>Registrá el host e importá su certificado público PEM en esta página.</p><span class="tag good">Carga disponible</span></article>
             <article class="panel mini-panel"><span class="mini-symbol">↻</span><h2>Emisión y renovación</h2><p>Sin conector ACME/AD CS habilitado.</p><span class="tag neutral">No disponible</span></article>
             <article class="panel mini-panel"><span class="mini-symbol">◷</span><h2>Vencimientos</h2><p>La vigencia queda registrada en Control Health al importar.</p><span class="tag good">Fecha del informe</span></article>
           </div>
-          <div class="info-strip"><span class="info-symbol">i</span><span>Microsoft AD CS se mantiene como CA objetivo. Este panel no emite, renueva ni revoca certificados.</span></div>
+          <div id="mount-certificates"></div><div class="info-strip"><span class="info-symbol">i</span><span>Microsoft AD CS se mantiene como CA objetivo. Este panel no emite, renueva ni revoca certificados.</span></div>
         </section>
 
         <section class="page hidden" id="view-administration" aria-labelledby="title-administration"><nav class="filter-row"><button type="button" class="text-button" data-view="administration">Configuración</button><button type="button" class="text-button" data-view="tools">Funciones y comandos</button></nav><button class="admin-only hidden text-button" data-view="audit">Auditoría</button>
@@ -135,12 +137,13 @@
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ACCESO</p><h2>Sesión y permisos</h2></div><span id="admin-role-tag" class="tag warn">Laboratorio</span></div><dl class="detail-list"><div><dt>Rol actual</dt><dd id="admin-role">—</dd></div><div><dt>Autenticación</dt><dd>Bearer Token · laboratorio</dd></div><div><dt>SSO / OIDC</dt><dd><span id="sso-config-status" class="tag neutral">Sin verificar</span></dd></div><div><dt>Operaciones habilitadas</dt><dd id="allowed-actions">—</dd></div><div><dt>Almacenamiento de sesión</dt><dd>Memoria de la pestaña, no persistente</dd></div></dl></article>
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SISTEMA</p><h2>Arquitectura operativa</h2></div></div><dl class="detail-list"><div><dt>Servicio</dt><dd>ARGUS Core</dd></div><div><dt>Namespace</dt><dd>argus-system</dd></div><div><dt>GitOps</dt><dd>Argo CD · Application ARGUS</dd></div><div><dt>Persistencia</dt><dd>SQLite independiente</dd></div><div><dt>Runtime de motores</dt><dd><span class="tag good">Control Health y Kubescape</span></dd></div></dl></article>
           </div>
-          <article class="panel"><h2>Integraciones de host y TLS</h2>
-          <p>Registrá cada host cuando conozcas su nombre. Podman admite la salida de <code>podman info --format json</code>. OpenSCAP admite un resultado XCCDF 1.2 del host y perfil elegidos. TLS admite un certificado público PEM para evaluar su nombre y vigencia al importar.</p>
-          <form id="host-config" class="filter-row admin-only hidden"><label>Motor<select name="kind"><option value="podman">Podman</option><option value="openscap">OpenSCAP</option><option value="tls">Certificado TLS</option><option value="akamai">Akamai AppSec</option></select></label><label>Hostname<input required name="host" maxlength="253"></label><label>Perfil XCCDF o ID de configuración Akamai<input name="profile" maxlength="200"></label><button class="button primary">Guardar</button></form>
-          <h2>Inventario esperado</h2><label class="admin-only hidden">Actualizar desde JSON <input type="file" id="inventory-file" accept=".json"></label><p id="inventory-result"></p><h2>Conciliación con OMEGA</h2><div id="runtime-traces"></div><h2>Integraciones por host</h2><div id="host-integrations" class="stack-list"></div></article>
+
         </section>
 
+<section class="page hidden" id="view-openscap" aria-labelledby="title-openscap"><div class="page-header"><div><h1 id="title-openscap">Hardening Linux</h1><p class="lead">Registrá un host y su perfil OpenSCAP para probar o importar el informe XCCDF.</p></div></div><div id="mount-openscap"><article id="integration-workspace" class="panel"><h2>Fuentes de evidencia</h2><form id="host-config" class="filter-row admin-only hidden"><input type="hidden" name="kind"><label>Hostname<input required name="host" maxlength="253"></label><label id="profile-label"><span id="profile-caption">Perfil</span><input name="profile" maxlength="200"></label><button class="button primary">Guardar</button></form><div id="host-integrations" class="stack-list"></div></article></div></section>
+<section class="page hidden" id="view-podman" aria-labelledby="title-podman"><div class="page-header"><div><h1 id="title-podman">Contenedores</h1><p class="lead">Importá la configuración de Podman para revisar el host. Docker Bench figura en el catálogo y su ejecución está deshabilitada.</p></div></div><div id="mount-podman"></div></section>
+<section class="page hidden" id="view-akamai" aria-labelledby="title-akamai"><div class="page-header"><div><h1 id="title-akamai">Akamai AppSec</h1><p class="lead">Registrá la configuración de AppSec para recibir evidencia del colector EdgeGrid.</p></div></div><div id="mount-akamai"></div></section>
+<section class="page hidden" id="view-inventory"><div class="page-header"><h1>Inventario y conciliación</h1></div><article class="panel"><h2>Inventario esperado</h2><label class="admin-only hidden">Actualizar desde JSON <input type="file" id="inventory-file" accept=".json"></label><p id="inventory-result"></p></article><article class="panel"><h2>Conciliación con OMEGA</h2><div id="runtime-traces"></div></article></section>
         <section class="page hidden" id="view-audit" aria-labelledby="title-audit"><nav class="filter-row"><button type="button" class="text-button" data-view="administration">Configuración</button><button type="button" class="text-button" data-view="tools">Funciones y comandos</button></nav>
           <div class="page-header"><div><p class="eyebrow">TRAZABILIDAD</p><h1 id="title-audit">Auditoría de acciones</h1><p class="lead">Registro de operaciones de escritura realizadas a través de ARGUS Core.</p></div><span class="phase-badge">SOLO ADMIN · LABORATORIO</span></div>
           <article class="panel"><div class="panel-heading"><div><p class="eyebrow">EVENTOS REGISTRADOS</p><h2>Actividad de la API <span id="audit-count" class="count">(0)</span></h2></div></div><div class="table-wrap"><table><thead><tr><th>Evento</th><th>Recurso</th><th>Actor</th><th>Momento</th></tr></thead><tbody id="audit-tbody"><tr><td colspan="4" class="table-empty">Sin eventos registrados.</td></tr></tbody></table></div></article>
