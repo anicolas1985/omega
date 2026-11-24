@@ -503,14 +503,20 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 from .v3.git_source import inspect_git
                 try:
-                    return self.json(201, inspect_git(self.json_body(8192)))
+                    from .v3.backlog import desired_functions
+                    with data.connect() as con:
+                        desired=desired_functions(con)
+                    return self.json(201, inspect_git(self.json_body(8192),desired))
                 except ValueError as exc:
                     return self.fail(400, str(exc))
             if path == "/api/v3/inspect":
                 if not self.require("evaluar"):
                     return
                 from .v3 import source
-                return self.json(201, source.inspect(self.read_body(data.MAX_ZIP), self.headers.get("Content-Type", "")))
+                from .v3.backlog import desired_functions
+                with data.connect() as con:
+                    desired=desired_functions(con)
+                return self.json(201, source.inspect(self.read_body(data.MAX_ZIP), self.headers.get("Content-Type", ""),desired))
             if path == "/api/upload":
                 user = self.require("evaluar")
                 if not user:

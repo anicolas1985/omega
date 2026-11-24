@@ -145,6 +145,10 @@ curl --noproxy '*' -fsS -H "Authorization: Bearer $ADMIN" "$BASE/api/v1/audit" \
 k -n argus-system rollout status deployment/argus-executor --timeout=180s >/dev/null
 k -n argus-exec get serviceaccount argus-collector >/dev/null
 AUTH=(-H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json')
+curl --noproxy '*' -fsS "${AUTH[@]}" "$BASE/api/v1/setup-profiles" | python3 -c 'import sys,json
+fields=json.load(sys.stdin)["fields"]
+assert set(fields)=={"openscap","tls","acme","podman","docker-bench","akamai","entra"}
+print("Fichas configurables verificadas:", ", ".join(sorted(fields)))'
 IDS=()
 for ns in argus-system argus-exec omega-system omega-exec; do
   IDS+=("$(curl --noproxy '*' -fsS "${AUTH[@]}" -X POST "$BASE/api/v1/assets" -d "{\"name\":\"$ns\"}" \

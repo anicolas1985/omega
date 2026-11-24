@@ -225,3 +225,15 @@ td small{display:block;color:var(--muted);margin-top:4px}
 #view-jobs #asset-list label:has(:checked) {background:var(--cyan-soft);border-color:var(--cyan)}
 
 .domain-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.sidebar{min-width:0}.domain-links .button{text-align:left}#integration-workspace [hidden]{display:none!important}
+
+.setup-panel form{gap:16px;margin-block:18px}.setup-panel label{display:grid;gap:5px}.setup-panel{margin-block:16px}#kube-settings{display:grid;gap:16px}
+
+#menu-toggle{display:none}
+@media(max-width:880px){
+  #menu-toggle{display:block;margin:0 12px;text-align:left}
+  #menu-toggle[aria-expanded="false"]+#nav{display:none}
+  #menu-toggle[aria-expanded="true"]+#nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px 12px}
+  #nav .nav-item{white-space:normal;text-align:left}
+}
+
+.setup-panel summary{cursor:pointer;font-size:1.05rem;font-weight:650}.setup-panel details[open]>div{margin-top:16px}

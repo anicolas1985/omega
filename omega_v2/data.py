@@ -194,9 +194,7 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
                         (eid, repository_id))
         if profile:
-            defaults = con.execute("SELECT value FROM v3_check_defaults WHERE id=1").fetchone()
-            desired = set(json.loads(defaults[0]) if defaults else CHECKS)
-            desired.update(checks or ())
+            desired = backlog.desired_functions(con, checks or ())
             con.executemany("INSERT INTO coverage_backlog VALUES(?,?,?)",
                             [(eid, group, technology) for group, technology in backlog.missing(*profile, desired)])
         if on_create:

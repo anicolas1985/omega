@@ -26,7 +26,7 @@ const toolHints = {
 const titles = {
   overview: "Panel de Seguridad", controls: "Control Health", tools: "Herramientas",
   jobs: "Evaluaciones", certificates: "Certificados",
-  openscap:"Hardening Linux", podman:"Contenedores", akamai:"Akamai AppSec", inventory:"Inventario y conciliación", administration: "Ajustes", audit: "Auditoría"
+  kubernetes:"Seguridad Kubernetes", openscap:"Hardening Linux", podman:"Contenedores", akamai:"Akamai AppSec", inventory:"Inventario y conciliación", administration: "Ajustes", audit: "Auditoría"
 };
 
 function el(tag, text, className) {
@@ -80,6 +80,7 @@ async function api(path, {method="GET", data, authToken=token}={}) {
 }
 function logout(message="") {
   clearTimeout(detailTimer); detailGeneration++; selectedExecution=null; $("execution-detail").classList.add("hidden");
+  document.querySelectorAll(".setup-panel").forEach(panel=>panel.replaceChildren());
   token = null; session = null; cases=[]; observations=[]; events=[];
   $("app-shell").classList.add("hidden");
   $("login-screen").classList.remove("hidden");
@@ -111,7 +112,8 @@ async function login(event) {
       node.classList.toggle("hidden", who.role !== "admin"));
     $("app-shell").classList.remove("hidden");
     $("login-screen").classList.add("hidden");
-    goTo("overview");
+    const requested=location.hash.slice(1);
+    goTo(Object.hasOwn(titles,requested) && (requested!=="audit"||who.role==="admin") ? requested : "overview",false);
     await reload();
   } catch (err) {
     token = null; session = null;
@@ -121,9 +123,11 @@ async function login(event) {
     $("app-shell").classList.add("hidden");
   } finally { btn.disabled = false; }
 }
-function goTo(view) {
-  if (!(view in titles)) return;
+function goTo(view,remember=true) {
+  if (!Object.hasOwn(titles,view)) return;
   if (view === "audit" && (!session || session.role !== "admin")) return;
+  if(remember && location.hash!=="#"+view)history.pushState(null,"","#"+view);
+  $("menu-toggle").setAttribute("aria-expanded","false");
   activeView = view;
   clearTimeout(detailTimer); detailGeneration++;
   document.querySelectorAll(".page").forEach(node =>
@@ -167,6 +171,7 @@ async function reload() {
     renderAll();
     await loadFunctions();
     await loadHostIntegrations();
+    await loadSetupProfiles();
   } catch (err) {
     $("runtime-status-text").textContent = "Error de lectura";
     if (err.status === 401) logout("La credencial dejó de ser válida.");
@@ -375,6 +380,10 @@ async function saveObservation(event) {
 $("login-form").addEventListener("submit",login);
 $("logout-button").addEventListener("click",()=>logout());
 $("refresh-button").addEventListener("click",reload);
+$("menu-toggle").onclick=()=>{
+  const toggle=$("menu-toggle");toggle.setAttribute("aria-expanded",String(toggle.getAttribute("aria-expanded")!=="true"));
+};
+window.addEventListener("popstate",()=>{if(session)goTo(location.hash.slice(1)||"overview",false);});
 $("nav").addEventListener("click",event=>{
   const button=event.target.closest("button[data-view]");
   if(button)goTo(button.dataset.view);
@@ -496,7 +505,7 @@ $("reschedule").onsubmit=async event=>{
 async function loadFunctions(){
   const {items}=await api("/api/v1/functions");
   const list=$("function-library");clear(list);
-  for(const f of items){
+  function functionCard(f){
     const card=el("article","","panel");
     card.append(el("h2",f.name),el("pre",f.argv.join(" ")),el("p","ServiceAccount "+f.service_account+" · UID "+f.uid+" · límite "+f.timeout+" s · alcance: namespaces autorizados"));
     if(session.role==="admin"){
@@ -510,8 +519,10 @@ async function loadFunctions(){
       edit.append(summary,form);card.append(edit);
       const test=el("button","Probar comando");test.onclick=()=>{goTo("jobs");$("execution-tool").value=f.tool;$("execution-due").value="";$("execution-cadence").value="once";showNotice("Seleccioná el namespace autorizado y creá la evaluación.");$("asset-list").scrollIntoView();};card.append(test);
     }
-    list.append(card);
+    return card;
   }
+  $("kube-settings").replaceChildren(...items.map(functionCard));
+  items.forEach(f=>list.append(functionCard(f)));
   const adapters=[
     ["Podman","podman info --format json","Hostname y parámetros de seguridad del host."],
     ["OpenSCAP","oscap xccdf eval --profile <perfil> --results <informe> <datastream>","El colector requiere perfil XCCDF y datastream en el host."],
@@ -526,3 +537,76 @@ async function loadFunctions(){
 }
 
 $("print-report").onclick=()=>window.print();
+
+const setupTitles={entra:"Acceso con Microsoft Entra ID",openscap:"OpenSCAP",tls:"Colector de certificados TLS",acme:"acme2certifier y Microsoft AD CS",podman:"Colector Podman","docker-bench":"Docker Bench Security",akamai:"Colector Akamai AppSec"};
+async function loadSetupProfiles(){
+  const {fields,items}=await api("/api/v1/setup-profiles");
+  for(const [kind,defs] of Object.entries(fields)){
+    const container=$("setup-"+kind),saved=items.filter(i=>i.kind===kind);
+    const details=el("details"),panel=el("div"),heading=el("summary",setupTitles[kind]+" · "+(session?.role==="admin"?(saved.length?saved.length+" perfiles":"Configurar"):"Parámetros"));
+    details.open=kind==="openscap"||kind==="akamai";
+    details.append(heading,panel);container.replaceChildren(details);
+    const status=kind==="entra"?"Perfil de despliegue. El estado efectivo de SSO se muestra en Sesión y permisos.":kind==="acme"?"Perfil para preparar ACME y AD CS. La CA externa requiere instalación y validación.":
+      kind==="docker-bench"?"Perfil de planificación. El ejecutor Docker Bench está deshabilitado.":
+      "Parámetros del colector externo. La recepción de evidencia se verifica por fuente.";
+    panel.append(el("p",status));
+    if(session?.role!=="admin"){panel.append(el("p","Parámetros: "+defs.map(d=>d[1]).join(" · ")),el("p","La edición de perfiles requiere administración."));continue;}
+    const chooser=el("select"), newProfile=el("option","Nuevo perfil");newProfile.value="";chooser.append(newProfile);
+    for(const p of saved){const option=el("option",p.name);option.value=p.name;chooser.append(option);}
+    const pick=el("label","Perfil guardado");pick.append(chooser);panel.append(pick);
+    const form=el("form",null,"form-grid"),name=el("input"),nameLabel=el("label","Nombre del perfil");
+    name.required=true;name.maxLength=80;nameLabel.append(name);form.append(nameLabel);
+    const inputs={};
+    for(const [key,label,typ] of defs){
+      const input=el("input");input.name=key;input.maxLength=400;
+      input.type=({url:"url",email:"email",port:"number",seconds:"number",number:"text"})[typ]||"text";
+      const field=el("label",label);field.append(input);inputs[key]=input;form.append(field);
+    }
+    const submit=el("button","Guardar perfil","button primary"),feedback=el("output");feedback.setAttribute("role","status");
+    form.append(submit,feedback);panel.append(form);
+    let current=null;
+    function fill(){
+      current=saved.find(p=>p.name===chooser.value)||null;
+      name.value=current?.name||"";name.readOnly=Boolean(current);
+      for(const [k,input] of Object.entries(inputs))input.value=current?.values[k]||"";
+      feedback.textContent=current?"Perfil guardado · versión "+current.revision:"";
+    }
+    chooser.onchange=fill;
+    if(saved.length)chooser.value=saved[0].name;
+    fill();
+    form.onsubmit=async ev=>{
+      ev.preventDefault();submit.disabled=true;
+      try{
+        const values=Object.fromEntries(Object.entries(inputs).map(([k,input])=>[k,input.value.trim()]));
+        const next=await api("/api/v1/setup-profiles",{method:"POST",data:{kind,name:name.value,values,revision:current?.revision||0}});
+        const index=saved.findIndex(p=>p.name===next.name);
+        if(index<0){saved.push(next);const o=el("option",next.name);o.value=next.name;chooser.append(o);}else saved[index]=next;
+        chooser.value=next.name;fill();heading.textContent=setupTitles[kind]+" · "+saved.length+" perfil(es)";
+      }catch(err){feedback.textContent=err.message;}finally{submit.disabled=false;}
+    };
+    if(["akamai","podman","tls","openscap"].includes(kind)){
+      const use=el("button","Registrar fuente y descargar JSON para el colector","button");
+      use.onclick=async()=>{
+        if(!current){feedback.textContent="Guardá el perfil primero.";return;}
+        try{
+          const required=["host","argus_url","token_file",...({akamai:["profile","edgerc"],openscap:["profile","datastream"]}[kind]||[])];
+          const missing=defs.filter(([k])=>required.includes(k)&&!current.values[k]);
+          if(missing.length)throw Error("Completá y guardá: "+missing.map(d=>d[1]).join(", "));
+          const obj={kind,host:current.values.host,profile:current.values.profile||""};
+          const result=await api("/api/v1/integrations",{method:"POST",data:obj});
+          await loadHostIntegrations();
+          feedback.textContent="Fuente registrada. Podés probar su informe debajo.";
+          const config={...current.values,...obj,integration_id:result.id};
+          downloadProfile(current.name,config);
+        }catch(err){feedback.textContent=err.message;}
+      };panel.append(use);
+    }else{
+      const download=el("button","Exportar parámetros guardados","button");
+      download.onclick=()=>{if(current)downloadProfile(current.name,current.values);else feedback.textContent="Guardá el perfil primero.";};panel.append(download);
+    }
+  }
+}
+function downloadProfile(name,values){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(values,null,2)],{type:"application/json"}));
+  const a=el("a");a.href=url;a.download=name+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

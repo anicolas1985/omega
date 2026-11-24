@@ -1,4 +1,5 @@
 """Brechas de planificación por evaluación, función y tecnología detectada."""
+import json
 from .. import data, engines
 from . import deteccion, source
 from .control_library import INFO
@@ -10,6 +11,11 @@ def profile_for(input_id):
             return deteccion.detectar_repo(data.FIXTURE)
         return None
     return source.profile_archive((data.ROOT / "inputs" / (input_id + ".zip")).read_bytes())
+
+
+def desired_functions(con, extra=()):
+    row = con.execute("SELECT value FROM v3_check_defaults WHERE id=1").fetchone()
+    return set(json.loads(row[0]) if row else engines.CHECKS).union(extra)
 
 
 def missing(profile, paths, desired):

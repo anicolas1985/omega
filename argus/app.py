@@ -1,4 +1,5 @@
 """ARGUS MVP: consola web y observaciones Control Health manuales."""
+import profiles
 import recipes
 import inventory
 import integrations
@@ -71,6 +72,7 @@ def database():
     conn.execute("CREATE TABLE IF NOT EXISTS function_settings (tool TEXT PRIMARY KEY, timeout INTEGER NOT NULL, unbuffered INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS execution_settings (id TEXT PRIMARY KEY, timeout INTEGER NOT NULL, due TEXT, unbuffered INTEGER NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS recurrence (eid TEXT PRIMARY KEY, series TEXT NOT NULL, cadence TEXT NOT NULL, anchor TEXT NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS setup_profiles(kind TEXT,name TEXT,params TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(kind,name))")
     integrations.schema(conn)
     runtime_trace.schema(conn)
     inventory.schema(conn)
@@ -358,6 +360,11 @@ class Handler(BaseHTTPRequestHandler):
         role = self.auth()
         if not role:
             return
+        if path == "/api/v1/setup-profiles":
+            with database() as con:
+                items = [{"kind":r["kind"],"name":r["name"],"revision":r["revision"],"values":json.loads(r["params"])}
+                         for r in con.execute("SELECT * FROM setup_profiles ORDER BY kind,name")] if role=="admin" else []
+            return self.send_json(200, {"fields":profiles.FIELDS,"items":items})
         if path == "/api/v1/inventory":
             with database() as con:
                 return self.send_json(200,inventory.compare(con))
@@ -455,6 +462,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         role = getattr(self,"principal",role)
         try:
+            if path == "/api/v1/setup-profiles":
+                obj = json.loads(self.body())
+                with database() as con:
+                    con.execute("BEGIN IMMEDIATE")
+                    item = profiles.save(con,obj)
+                    audit(con,"profile.saved",item["kind"]+"/"+item["name"],role)
+                return self.send_json(200,item)
             if path == "/api/v1/functions":
                 data = json.loads(self.body())
                 item = recipes.recipe(data.get("tool"), data.get("timeout"), data.get("unbuffered", False))
