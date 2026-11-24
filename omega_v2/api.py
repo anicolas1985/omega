@@ -241,6 +241,8 @@ class Handler(BaseHTTPRequestHandler):
                 if user:
                     return self.json(200,{"items":schedules.listing(user["username"])})
                 return
+            if path == "/api/v3/decisions":
+                return self.json(200, {"items":approvals.decisions()})
             if path == "/api/v3/backlog":
                 from .v3.backlog import listing
                 return self.json(200, {"items":listing()})

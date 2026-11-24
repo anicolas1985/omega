@@ -20,11 +20,11 @@ def applicability(check):
     if check == "checkov":
         return ", ".join(value for key, value in QUE_REVISA.items() if key != "secrets")
     return {
-        "sbom":"Repositorios con código reconocido o manifiestos de dependencias",
+        "sbom":"Código reconocido o manifiestos como package.json, pom.xml, go.mod, Cargo.toml o requirements.txt",
         "cbom":"Repositorios con código reconocido o manifiestos. El inventario depende del analizador de cdxgen.",
-        "sca":"SBOM CycloneDX generado por cdxgen",
-        "grype":"Directorio del repositorio con paquetes identificables por Grype",
-        "osv":"Manifiestos y archivos de bloqueo reconocidos por OSV-Scanner",
+        "sca":"SBOM CycloneDX generado por cdxgen desde código o manifiestos (npm, Maven, Go, Cargo, Python, entre otros)",
+        "grype":"Se programa sobre el directorio del repo. Grype identifica los paquetes a partir de la evidencia presente.",
+        "osv":"Se programa sobre el repo y busca manifiestos y archivos de bloqueo reconocidos por OSV-Scanner.",
         "data-rules":"Archivos de texto, reglas genéricas",
         "secrets":"Archivos del repositorio",
         "iac":"Archivos de configuración compatibles con Trivy, por ejemplo Dockerfile, Kubernetes y Terraform",

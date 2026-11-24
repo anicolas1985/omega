@@ -24,6 +24,8 @@ def missing(profile, paths, desired):
         if group == "IaC" and not profile.marcos_iac:
             continue
         if group in {"SAST", "Flujo de datos", "Paquetes sospechosos"}:
+            if not profile.lenguajes:
+                gaps.append((group, "Lenguaje sin identificar"))
             for language in profile.lenguajes:
                 if not any(engines.CHECKS[k][1] in candidates and language in
                            engines.extended.LANGUAGES.get(engines.CHECKS[k][1], ()) for k in checks):

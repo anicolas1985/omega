@@ -82,6 +82,13 @@ def listing(evaluation_id: str | None = None, state: str | None = None) -> list[
     return [_public(r) for r in rows]
 
 
+def decisions() -> list[dict]:
+    with data.connect() as con:
+        rows = con.execute("SELECT * FROM report_versions WHERE reviewed IS NOT NULL "
+                           "ORDER BY reviewed DESC, id DESC LIMIT 300")
+        return [_public(row) for row in rows]
+
+
 def create_draft(actor: str, eid: str, kind: str) -> dict:
     if kind not in KINDS:
         raise ApprovalError("Tipo de informe inválido")

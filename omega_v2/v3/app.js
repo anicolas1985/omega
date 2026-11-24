@@ -612,8 +612,7 @@ el("coverage-backlog").ontoggle=async()=>{
 el("decision-history").ontoggle=async()=>{
   if(!el("decision-history").open)return;
   try {
-    const {reports}=await api("/api/reports");
-    const items=reports.filter(r=>r.reviewed);
+    const {items}=await api("/api/v3/decisions");
     el("decisions").replaceChildren(items.length?table(["Informe","Estado","Revisor","Fecha","Justificación"],items.map(r=>[link(r.title+" v"+r.version,"/api/reports/"+r.id+"/html?format=v3"),r.state,r.reviewed_by,dateLabel(r.reviewed),r.justification])):node("p","Sin decisiones registradas."));
   } catch(e){error(e);}
 };
