@@ -200,7 +200,7 @@ td small{display:block;color:var(--muted);margin-top:4px}
   .result-band[data-state=deviation] {--band:#ff9290}.result-band[data-state=ok] {--band:#79ddc4}.result-band[data-state=error] {--band:#ffc072}
   .result-band meter {width:100%;grid-column:1/-1}.result-band meter::-webkit-meter-bar {background:#344958;border:0}.result-band meter::-webkit-meter-optimum-value {background:var(--band)}.result-band meter::-moz-meter-bar {background:var(--band)}
   #view-jobs>.panel,#view-administration>.panel,#view-tools>.panel {margin-block:22px;padding:clamp(18px,2.6vw,34px)}
-  #view-jobs #execution-form,#view-administration #host-config {display:flex;flex-wrap:wrap;gap:18px;align-items:end;padding-block:18px}
+  #view-jobs #execution-form,#integration-workspace #host-config {display:flex;flex-wrap:wrap;gap:18px;align-items:end;padding-block:18px}
   #executions-tbody td {padding:14px 12px}#executions-tbody td:first-child strong {display:block;white-space:nowrap}
   #executions-tbody tr[data-state=succeeded] td:nth-child(2) {color:var(--good)}#executions-tbody tr:is([data-state=failed],[data-state=partial]) td:nth-child(2) {color:var(--amber)}
   #function-library {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:20px}
@@ -223,3 +223,5 @@ td small{display:block;color:var(--muted);margin-top:4px}
 #view-jobs #asset-list {display:flex;flex-wrap:wrap;gap:10px;margin-block:10px 14px}
 #view-jobs #asset-list label {border:1px solid var(--border);border-radius:9px;padding:10px 14px}
 #view-jobs #asset-list label:has(:checked) {background:var(--cyan-soft);border-color:var(--cyan)}
+
+.domain-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.sidebar{min-width:0}.domain-links .button{text-align:left}#integration-workspace [hidden]{display:none!important}

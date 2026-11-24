@@ -20,6 +20,13 @@ with sync_playwright() as driver:
     page.locator("#login-form button").click()
     page.locator("#nav [data-view=administration]").click()
     capture(page,"ajustes")
+    for view,kind in [("openscap","openscap"),("podman","podman"),("certificates","tls"),("akamai","akamai")]:
+        page.locator(f"#nav [data-view={view}]").click()
+        expect(page.locator(f"#view-{view} #host-config")).to_be_visible()
+        expect(page.locator("#host-config [name=kind]")).to_have_value(kind)
+    page.locator("#nav [data-view=inventory]").click()
+    expect(page.locator("#inventory-result")).to_be_visible()
+    page.locator("#nav [data-view=administration]").click()
     page.get_by_role("button", name="Funciones y comandos").click()
     card = page.locator("#function-library article").first
     card.locator("summary").click()

@@ -17,7 +17,7 @@ const stateLabels = {
   not_evaluated: ["No evaluado", "neutral"]
 };
 const toolHints = {
-  "argus-core": "Registro manual",
+  "argus-core": "Colector Kubernetes de solo lectura",
   openscap: "Hardening Linux",
   kubescape: "Kubernetes posture",
   "docker-bench": "Hardening Docker",
@@ -26,7 +26,7 @@ const toolHints = {
 const titles = {
   overview: "Panel de Seguridad", controls: "Control Health", tools: "Herramientas",
   jobs: "Evaluaciones", certificates: "Certificados",
-  administration: "Ajustes", audit: "Auditoría"
+  openscap:"Hardening Linux", podman:"Contenedores", akamai:"Akamai AppSec", inventory:"Inventario y conciliación", administration: "Ajustes", audit: "Auditoría"
 };
 
 function el(tag, text, className) {
@@ -129,11 +129,22 @@ function goTo(view) {
   document.querySelectorAll(".page").forEach(node =>
     node.classList.toggle("hidden", node.id !== "view-" + view));
   document.querySelectorAll(".nav-item").forEach(node => {
-    const group = ["controls","certificates"].includes(view) ? "jobs" : ["tools","audit"].includes(view) ? "administration" : view;
-    const selected = node.dataset.view === group;
+    const selected = node.dataset.view === (view === "audit" ? "administration" : view);
     node.classList.toggle("active", selected);
     node.setAttribute("aria-current", selected ? "page" : "false");
   });
+  if (Object.hasOwn(integrationKinds, view)) {
+    const form = $("host-config");
+    const kind = integrationKinds[view];
+    if (form.elements.kind.value !== kind) form.reset();
+    form.elements.kind.value = kind;
+    const profile = kind === "openscap" || kind === "akamai";
+    $("profile-label").hidden = !profile;
+    $("profile-caption").textContent = kind === "akamai" ? "ID de configuración Akamai" : "Perfil XCCDF";
+    form.elements.profile.disabled = !profile;
+    $("mount-"+view).append($("integration-workspace"));
+    renderHostIntegrations();
+  }
   if(view==="jobs" && selectedExecution)showExecution(selectedExecution);
   $("breadcrumb-current").textContent = titles[view];
   hideNotice();
@@ -317,7 +328,7 @@ function renderTools() {
     const card=el("article",null,"tool-card");
     const top=el("div",null,"tool-top");
     top.append(el("span",item.id,"tool-id"));
-    const state=item.status==="prototype"?["Prototipo","warn"]:item.status==="active"?["Habilitado","good"]:["Deshabilitado","neutral"];
+    const state=item.status==="prototype"?["Prototipo","warn"]:item.status==="active"?["Habilitado","good"]:["Ejecución deshabilitada","neutral"];
     top.append(tag(...state));card.append(top);
     card.append(el("h2",item.name));
     card.append(el("p",item.description));
@@ -383,6 +394,8 @@ $("observation-form").addEventListener("submit",saveObservation);
 $("control-search").addEventListener("input",renderControls);
 $("control-filter").addEventListener("change",renderControls);
 
+const integrationKinds = {openscap:"openscap", podman:"podman", certificates:"tls", akamai:"akamai"};
+let hostIntegrations = [];
 async function loadHostIntegrations() {
   const inventory = await api("/api/v1/inventory");
   $("inventory-result").textContent = inventory.configured ? inventory.items.map(x=>x.host+" · "+x.kind+" · "+x.status).join(" | ") || "Inventario vacío" : "Pendiente de inventario esperado";
@@ -391,8 +404,12 @@ async function loadHostIntegrations() {
   history.replaceChildren(...traces.items.map(r => el("p",[r.contract.product,r.contract.evaluation,
     r.runtime.environment,r.runtime.namespace,r.runtime.workload,r.status,r.execution].filter(Boolean).join(" · "))));
   if (!traces.items.length) history.append(el("p","Aún no se recibió evidencia de despliegue."));
+  hostIntegrations = (await api("/api/v1/integrations")).items;
+  renderHostIntegrations();
+}
+function renderHostIntegrations() {
   const list = $("host-integrations");
-  const {items} = await api("/api/v1/integrations");
+  const items = hostIntegrations.filter(item => item.kind === integrationKinds[activeView]);
   clear(list);
   if (!items.length) list.append(el("p","Disponible para configurar. Aún no hay hosts registrados."));
   for (const item of items) {
@@ -450,6 +467,7 @@ $("host-config").onsubmit = async event => {
   try {
     await api("/api/v1/integrations",{method:"POST",data:Object.fromEntries(new FormData(form))});
     form.reset();
+    form.elements.kind.value = integrationKinds[activeView];
     await loadHostIntegrations();
   } catch (err) { fail(err.message); }
 };
@@ -502,7 +520,7 @@ async function loadFunctions(){
   ];
   for(const [name,syntax,requirements] of adapters){
     const card=el("article","","panel");card.append(el("h2",name),el("pre",syntax),el("p",requirements+" · Identidad: usuario del proceso en el host."));
-    const settings=el("button","Configurar o probar informe");settings.onclick=()=>{goTo("administration");$("host-integrations").scrollIntoView();};
+    const settings=el("button","Configurar o probar informe");settings.onclick=()=>{goTo(name==="TLS" ? "certificates" : name.toLowerCase());};
     card.append(settings);list.append(card);
   }
 }
