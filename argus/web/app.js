@@ -17,7 +17,7 @@ const stateLabels = {
   not_evaluated: ["No evaluado", "neutral"]
 };
 const toolHints = {
-  "argus-core": "Registro manual",
+  "argus-core": "Colector Kubernetes de solo lectura",
   openscap: "Hardening Linux",
   kubescape: "Kubernetes posture",
   "docker-bench": "Hardening Docker",
@@ -328,7 +328,7 @@ function renderTools() {
     const card=el("article",null,"tool-card");
     const top=el("div",null,"tool-top");
     top.append(el("span",item.id,"tool-id"));
-    const state=item.status==="prototype"?["Prototipo","warn"]:item.status==="active"?["Habilitado","good"]:["Deshabilitado","neutral"];
+    const state=item.status==="prototype"?["Prototipo","warn"]:item.status==="active"?["Habilitado","good"]:["Ejecución deshabilitada","neutral"];
     top.append(tag(...state));card.append(top);
     card.append(el("h2",item.name));
     card.append(el("p",item.description));
