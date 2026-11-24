@@ -35,6 +35,7 @@ function branchValue(){el("production").value=catalogData.production_branches[el
 async function loadCatalog(){
   catalogData=await api("/api/catalog");
   const options=kind=>catalogData.nodes.filter(n=>n.kind===kind).map(n=>[fullName(n.id),n.id]);
+  setOptions("control-product",[["General",""],...options("product")]);
   setOptions("repo",[["Sin asociar",""],...options("repository")]);
   setOptions("branch-repo",options("repository"));setOptions("member-component",options("component"));parents();branchValue();
   const groups=catalogData.collections;
@@ -257,12 +258,23 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     panel.hidden=!gaps.length;panel.open=false;
     panel.querySelector("summary").textContent="Funciones sin herramienta aplicable · "+gaps.length;
     panel.querySelector("ul").replaceChildren(...gaps.map(([group,tech])=>node("li",group+" · "+tech)));
-    const controls=await api("/api/v3/controls");if(seq!==inspectSequence)return;
+    const repo=catalogData.nodes.find(n=>n.id===el("repo").value);
+    const component=catalogData.nodes.find(n=>n.id===repo?.parent_id);
+    const product=catalogData.nodes.find(n=>n.id===component?.parent_id);
+    const controls=await api(controlsUrl(product?.id));if(seq!==inspectSequence)return;
     const defaults=new Set(controls.controls.filter(c=>c.default).map(c=>c.id));
+    el("profile").append(node("strong"," · Perfil: "+(product?.name||"General")));
+    const groups = new Map();
     el("motors").replaceChildren();for(const scan of d.checks){
+      const cap=controls.controls.find(c=>c.id===scan.id);
+      if(!cap)continue;
+      if(!groups.has(cap.group)){
+        const section=node("fieldset","");section.append(node("legend",cap.group));
+        groups.set(cap.group,section);el("motors").append(section);
+      }
       const field=node("label",scan.label),box=document.createElement("input");
       box.type="checkbox";box.value=scan.id;box.checked=defaults.has(scan.id);
-      field.prepend(box);field.append(node("small",scan.reason));el("motors").append(field);
+      field.prepend(box);field.append(node("small",scan.motor+" · "+scan.reason),technologyTags(cap));groups.get(cap.group).append(field);
     }
     el("run").disabled=!d.checks.length;
     preparedRevision=d.commit||"";
@@ -590,7 +602,7 @@ function previewCommands(recipes){
     for(const output of list.querySelectorAll("[data-combined]")){
       const r=recipes[output.dataset.combined];
       const key=r.checks.filter(id=>selected.has(id)).sort().join(",");
-      output.textContent=r.variants[key]||"Motor fuera de la selección.";
+      output.textContent=(r.frameworks && key ? "Checkov · --framework "+key.split(",").map(k=>r.frameworks[k]).sort().join(",") : r.variants[key])||"Motor fuera de la selección.";
     }
   }
   refreshPreview();
@@ -600,23 +612,49 @@ function previewCommands(recipes){
     refreshPreview();
   };
 }
-async function loadControls(){
-  const d=await api("/api/v3/controls"),list=el("control-list");list.replaceChildren();
-  for(const group of new Set(d.controls.map(c=>c.group))){
-    const section=node("details","");section.append(node("summary",group+" · "+d.controls.filter(c=>c.group===group).length));
-    for(const c of d.controls.filter(c=>c.group===group)){
-      const field=node("label",c.label),box=document.createElement("input");
-      box.type="checkbox";box.value=c.id;box.checked=c.default;box.disabled=!canConfigure;field.prepend(box);
-      section.append(field,node("strong","Aplica a: "+c.applicability),node("p",c.description+" Motor: "+c.motor+"."),controlCard(c,d.recipes[c.motor]));
-    }list.append(section);
-  }
-  if (d.pending_images?.length) list.append(node("p","Pendientes de imagen offline verificada: "+d.pending_images.join(", ")));
-  previewCommands(d.recipes);
-  el("save-controls").hidden=!canConfigure;
+function controlsUrl(product){
+  return "/api/v3/controls"+(product?"?product="+encodeURIComponent(product):"");
 }
+function technologyTags(control){
+  const tags=node("span","");tags.className="technology-tags";
+  for(const name of control.technologies)tags.append(node("span",name));
+  return tags;
+}
+let libraryGeneration=0;
+async function loadControls(){
+  const generation=++libraryGeneration,list=el("control-list");
+  el("save-controls").disabled=true;
+  const d=await api(controlsUrl(el("control-product").value));
+  if(generation!==libraryGeneration)return;
+  const entries=d.controls.map(c=>{
+    const item=node("article",""),field=node("label",c.label),box=document.createElement("input");
+    box.type="checkbox";box.value=c.id;box.checked=c.default;box.disabled=!canConfigure;field.prepend(box);
+    item.append(field,node("small",c.group+" · "+c.motor),technologyTags(c),node("p",c.description),
+                node("small",c.applicability),controlCard(c,d.recipes[c.motor]));
+    return {c,item};
+  });
+  function render(){
+    const key=el("library-view").value,sections=new Map();
+    list.replaceChildren();
+    for(const {c,item} of entries){
+      const name=c[key];
+      if(!sections.has(name)){
+        const section=node("details","");
+        section.append(node("summary",name+" · "+entries.filter(e=>e.c[key]===name).length));
+        sections.set(name,section);list.append(section);
+      }
+      sections.get(name).append(item);
+    }
+    if(d.pending_images?.length)list.append(node("p","Pendientes de imagen offline verificada: "+d.pending_images.join(", ")));
+    previewCommands(d.recipes);
+  }
+  el("library-view").onchange=render;render();
+  el("save-controls").hidden=!canConfigure;el("save-controls").disabled=false;
+}
+el("control-product").onchange=()=>{el("control-result").textContent="";loadControls().catch(error);};
 el("controls-form").onsubmit=async e=>{
   e.preventDefault();const b=e.submitter;b.disabled=true;
-  try{await post("/api/v3/controls",{defaults:[...el("control-list").querySelectorAll(":checked")].map(x=>x.value)});el("control-result").textContent="Selección guardada para nuevos escaneos.";}
+  try{await post("/api/v3/controls",{product:el("control-product").value,defaults:[...el("control-list").querySelectorAll(":checked")].map(x=>x.value)});el("control-result").textContent="Selección guardada para nuevos escaneos.";}
   catch(err){el("control-result").textContent=err.message;}finally{b.disabled=false;}
 };
 el("coverage-backlog").ontoggle=async()=>{

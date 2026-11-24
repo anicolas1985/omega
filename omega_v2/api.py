@@ -251,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200,search(query))
             if path == "/api/v3/controls":
                 from .v3.control_library import controls, recipes
-                return self.json(200, {"controls":controls(),"recipes":recipes(),"pending_images":[label for motor,(label,_) in engines.extended.CATALOG.items() if motor not in engines.enabled_names()]})
+                return self.json(200, {"controls":controls(product=query.get("product",[""])[0]),"recipes":recipes(),"pending_images":[label for motor,(label,_) in engines.extended.CATALOG.items() if motor not in engines.enabled_names()]})
             if path == "/api/v3/evaluations":
                 with data.connect() as con:
                     rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")
@@ -494,8 +494,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not user:
                     return
                 from .v3.control_library import controls
-                selected = self.json_body(4096).get("defaults",False)
-                result = controls(selected)
+                obj = self.json_body(4096)
+                selected = obj.get("defaults",False)
+                result = controls(selected, product=obj.get("product"))
                 auth.audit(user["username"], "ajustes.controles", ",".join(selected))
                 return self.json(200, {"controls":result})
             if path == "/api/v3/inspect-git":

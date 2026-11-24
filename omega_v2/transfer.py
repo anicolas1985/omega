@@ -62,10 +62,35 @@ def prepare(eid: str, motor: str) -> None:
     print("Fuente preparada para motor offline")
 
 
+def checkov_artifact(payload):
+    reports = payload if isinstance(payload, list) else [payload]
+    if not reports:
+        raise ValueError("Checkov sin evidencia")
+    findings = []
+    severities = {"CRITICAL":"critica", "HIGH":"alta", "MEDIUM":"media", "LOW":"baja"}
+    for report in reports:
+        results = report["results"]
+        if results.get("parsing_errors"):
+            raise ValueError("Checkov informó errores al interpretar la fuente")
+        for finding in results["failed_checks"]:
+            findings.append(dict(rule=finding["check_id"], message=finding["check_name"],
+                                 severity=severities.get(str(finding.get("severity")).upper(), "info"),
+                                 path=finding["file_path"].lstrip("/"), line=(finding.get("file_line_range") or [0])[0]))
+    return {"engine":"checkov", "schema":1, "findings":findings,
+            "frameworks":[report["check_type"] for report in reports]}
+
+
 def collect(eid: str, motor: str) -> None:
     if motor not in MOTORS:
         raise ValueError("Motor no autorizado")
     path = WORK / "out" / MOTORS[motor]
+    native = WORK / "out" / "checkov.raw.json"
+    if motor == "checkov" and native.exists():
+        if native.is_symlink() or not native.is_file() or native.stat().st_size > MAX_RESULT:
+            raise ValueError("Informe Checkov inválido")
+        raw = json.dumps(checkov_artifact(json.loads(native.read_bytes()))).encode()
+        request("POST", "/internal/result/" + eid + "/checkov", raw)
+        return
     if not path.is_file() or path.stat().st_size > MAX_RESULT:
         raise ValueError("Resultado ausente o demasiado grande")
     raw = path.read_bytes()

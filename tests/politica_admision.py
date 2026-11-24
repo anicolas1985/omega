@@ -57,6 +57,11 @@ for motor in IMG:
         print("real", motor, stage, "->", status)
         errors += bool(f)
 
+for selection in (["checkov-terraform"], ["checkov-secrets", "checkov-kubernetes"]):
+    failures = evaluate(job_spec(EID, "checkov", "scan", IMG["checkov"], BACK, selection))
+    errors += bool(failures)
+    print("Checkov", selection, failures)
+
 def variant(name, motor, stage, mutate):
     global errors
     job = copy.deepcopy(job_spec(EID, motor, stage, IMG[motor], BACK))

@@ -239,3 +239,5 @@ button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro
 @media(max-width:760px){.risk-board,#omega-v3 #ajustes {grid-template-columns:1fr}.evaluation-card {padding:16px}.risk-band {margin:5px 0}}
 
 #coverage-backlog{grid-column:1/-1;min-width:0}#backlog-rows{overflow-x:auto}#control-list>details>strong{display:block;color:var(--text);margin:.3rem 0;font-weight:600}
+
+.technology-tags {display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0}.technology-tags span {padding:.15rem .5rem;border:1px solid currentColor;border-radius:.35rem;font-size:.8rem} #control-list article {padding:.75rem 0;border-bottom:1px solid var(--border)}
