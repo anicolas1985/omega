@@ -91,7 +91,7 @@ spec:
             ((c.command.size() == 15 && c.command == variables.checkovCmd + [c.command[14]] &&
               c.command[14].matches('^[a-z_]+(,[a-z_]+)*$')) ||
              (c.command.size() == 17 && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
-              c.command == ['timeout', c.command[1]] + variables.checkovCmd + [c.command[16]] &&
+              c.command == ['timeout', string(c.command[1])] + variables.checkovCmd + [c.command[16]] &&
               c.command[16].matches('^[a-z_]+(,[a-z_]+)*$')))) ||
            (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog'] &&
             c.image.startsWith('ghcr.io/anicolas1985/omega-v2-' + c.command[1] + '@')) ||
