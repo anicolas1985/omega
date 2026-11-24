@@ -6,6 +6,7 @@
 <a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Inicio</a>
 <a class="nav" href="#historial"><i aria-hidden="true">◷</i>Evaluaciones</a>
 <a class="nav" id="settings-nav" href="#ajustes" hidden><i aria-hidden="true">⚙</i>Ajustes</a></nav></aside><main><div class="contenido"><p id="error" role="alert"></p><form id="login" class="tarjeta stack" hidden><h1>Ingresar a OMEGA</h1><div id="ssh-help" hidden><p>Para usar admin/admin, reemplazá el túnel anterior de 8085 por este comando en el equipo donde abrís el navegador. Después recargá esta página.</p><code>ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8085:/home/andy/.local/share/omega-acceso/omega3.sock andy@ganimede</code></div><label>Usuario<input name="username" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Ingresar</button></form><div id="workspace" class="stack" hidden>
+<aside id="run-notice" role="status" hidden></aside>
 <section id="resumen" class="stack">
 <div class="hero"><div><h1>Panel de Seguridad</h1><p>Resultados de las evaluaciones de seguridad de tus desarrollos.</p></div><a href="#nuevo" class="primary action" id="new-cta">+ Nueva evaluación</a></div>
 <div class="scopebar"><label>Alcance<select id="view-scope"></select></label>

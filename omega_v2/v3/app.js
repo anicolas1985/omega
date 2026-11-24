@@ -182,7 +182,11 @@ function showView(){
 
   if(view==="ajustes"){loadInventory().catch(error);loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
 }
-window.addEventListener("hashchange",showView);
+window.addEventListener("hashchange",()=>{
+  showView();
+  if(catalogData && !el("workspace").hidden && ["#historial","#resumen"].includes(location.hash))refresh().catch(error);
+  notifyOnCompletion();
+});
 function settingsForm(id,save){
   el(id).onsubmit=async event=>{
     event.preventDefault();if(!settingsReady)return;
@@ -298,7 +302,26 @@ function drawWorkflow(e){
   out.append(graph);
 }
 let watching=0,authenticatedRoute="",preparedRevision="";
-function monitor(id){
+let followedRun="",noticeTimer;
+async function notifyOnCompletion(){
+  clearTimeout(noticeTimer);
+  const id=followedRun;
+  if(!id || location.hash==="#live/"+id || el("workspace").hidden)return;
+  try{
+    const run=await api("/api/evaluations/"+encodeURIComponent(id));
+    if(id!==followedRun || location.hash==="#live/"+id)return;
+    if(["queued","running","cancelling"].includes(run.state)){
+      noticeTimer=setTimeout(notifyOnCompletion,6000);return;
+    }
+    followedRun="";
+    const notice=el("run-notice");notice.hidden=false;
+    notice.replaceChildren(node("span",(run.source_name||run.id)+" · "+(states[run.state]||run.state)+" "),link("Ver resultado","#live/"+id),action("Cerrar",()=>{notice.hidden=true;}));
+    if(["#historial","#resumen"].includes(location.hash))await refresh();
+  }catch(err){if(id===followedRun && !el("workspace").hidden)noticeTimer=setTimeout(notifyOnCompletion,12000);}
+}
+function monitor(id,follow=true){
+  if(follow)followedRun=id;
+  el("run-notice").hidden=true;
   sessionStorage.setItem("omega-live",id);
   location.hash="live/"+id;
 }
@@ -323,6 +346,7 @@ function loadRunRoute(){
       const actions=el("run-actions");
       actions.replaceChildren();
       if(!active){
+        if(id===followedRun)followedRun="";
         if(e.artifacts.length){
           actions.append(action("Ver hallazgos",()=>showEvidence(id)),link("Ver informe",report(id)));
         }

@@ -342,6 +342,18 @@ def run(base, eid, datadir):
         page.locator("#results a").filter(has_text="todos los hallazgos").click()
         page.locator("#search-findings article a").first.click()
         expect(page.locator("#run-results")).to_contain_text("app/config.py")
+        page.goto(base + "/v3#live/" + newest)
+        page.get_by_role("button",name="Repetir la misma revisión").click()
+        expect(page.locator("#run-title")).to_have_text("En cola")
+        repeated=page.url.split("/")[-1]
+        assert repeated!=newest
+        page.locator('#sidebar a[href="#historial"]').click()
+        with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
+            con.execute("UPDATE evaluations SET state='failed',note='fallo de prueba' WHERE id=?",(repeated,))
+        expect(page.locator("#run-notice")).to_contain_text("Fallida",timeout=15000)
+        assert page.url.endswith("#historial")
+        page.locator("#run-notice a").click()
+        expect(page.locator("#run-title")).to_have_text("Fallida")
         page.goto(base + "/v3#live/" + eid)
         page.get_by_role("link",name="Ver informe").click()
         expect(page.locator("#resumen .titulo-seccion")).to_have_text("Resumen",timeout=12000)

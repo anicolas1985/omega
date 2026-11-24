@@ -79,6 +79,7 @@ async function api(path, {method="GET", data, authToken=token}={}) {
   return result;
 }
 function logout(message="") {
+  clearTimeout(detailTimer); detailGeneration++; selectedExecution=null; $("execution-detail").classList.add("hidden");
   token = null; session = null; cases=[]; observations=[]; events=[];
   $("app-shell").classList.add("hidden");
   $("login-screen").classList.remove("hidden");
@@ -133,6 +134,7 @@ function goTo(view) {
     node.classList.toggle("active", selected);
     node.setAttribute("aria-current", selected ? "page" : "false");
   });
+  if(view==="jobs" && selectedExecution)showExecution(selectedExecution);
   $("breadcrumb-current").textContent = titles[view];
   hideNotice();
   $("main-content").focus({preventScroll:true});
