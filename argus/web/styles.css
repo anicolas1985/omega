@@ -218,3 +218,8 @@ td small{display:block;color:var(--muted);margin-top:4px}
   .evaluation-summary>div:nth-child(2){border-top-color:var(--cyan)}.evaluation-summary>div:last-child{border-top-color:var(--amber)}
   .evaluation-summary span{color:var(--muted)}.evaluation-summary strong{font-size:1.7rem;line-height:1.1}
 }
+
+#authorize-asset {margin-block:10px 20px}#authorize-asset summary {cursor:pointer;color:var(--cyan)}
+#view-jobs #asset-list {display:flex;flex-wrap:wrap;gap:10px;margin-block:10px 14px}
+#view-jobs #asset-list label {border:1px solid var(--border);border-radius:9px;padding:10px 14px}
+#view-jobs #asset-list label:has(:checked) {background:var(--cyan-soft);border-color:var(--cyan)}

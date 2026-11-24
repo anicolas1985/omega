@@ -1,6 +1,16 @@
 """Recorrido de operador contra el Core levantado por CI."""
+import os
+from pathlib import Path
 from datetime import datetime, timedelta
 from playwright.sync_api import expect, sync_playwright
+
+def capture(page,name):
+    dest=os.environ.get("ARGUS_UI_SHOTS")
+    if dest:
+        folder=Path(dest)
+        folder.mkdir(parents=True,exist_ok=True)
+        page.screenshot(path=str(folder/(name+".png")),full_page=True)
+
 
 with sync_playwright() as driver:
     browser = driver.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -9,6 +19,7 @@ with sync_playwright() as driver:
     page.locator("#access-token").fill("local-only-admin-token-12345678")
     page.locator("#login-form button").click()
     page.locator("#nav [data-view=administration]").click()
+    capture(page,"ajustes")
     page.get_by_role("button", name="Funciones y comandos").click()
     card = page.locator("#function-library article").first
     card.locator("summary").click()
@@ -17,6 +28,7 @@ with sync_playwright() as driver:
     card.get_by_role("button", name="Guardar comando").click()
     expect(card.locator("pre")).to_contain_text("python3 -u")
     card.get_by_role("button", name="Probar comando").click()
+    page.locator("#authorize-asset summary").click()
     page.locator("#asset-name").fill("demo-ui")
     page.locator("#asset-form button").click()
     page.locator("#asset-list label").filter(has_text="demo-ui").locator("input").check()
@@ -35,4 +47,11 @@ with sync_playwright() as driver:
     page.locator("#nav [data-view=jobs]").click()
     expect(page.locator("#execution-title")).to_contain_text("Programada")
     expect(page.locator("#job-summary")).to_contain_text("Programadas")
+    capture(page,"evaluaciones")
+    page.locator("#nav [data-view=overview]").click()
+    capture(page,"panel")
+    page.set_viewport_size({"width":390,"height":844})
+    expect(page.locator("#control-focus")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),"El panel desborda en móvil"
+    capture(page,"panel-movil")
     browser.close()
