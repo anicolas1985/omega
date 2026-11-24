@@ -124,15 +124,12 @@ jobs:
           for scope in terraform dockerfile terraform,dockerfile; do
             out=$(mktemp -d)
             chmod 777 "$out"
-            mapfile -t args < <(python3 -c 'from omega_v2.engines import scan_command; import sys
-            print("\n".join(scan_command("checkov", ["checkov-"+s for s in sys.argv[1].split(",")])))' "$scope")
+            mapfile -t args < <(python3 -c 'from omega_v2.engines import scan_command; import sys; print("\n".join(scan_command("checkov", ["checkov-"+s for s in sys.argv[1].split(",")])))' "$scope")
             docker run --rm --network none --read-only --user 10001:10001 --cap-drop ALL \
               --security-opt no-new-privileges --tmpfs /tmp:rw,mode=1777,size=512m \
               -v "$PWD/prueba/repo-demo:/repo:ro" -v "$out:/salida" \
               --entrypoint "${args[0]}" "$image" "${args[@]:1}"
-            python3 -c 'import sys,json; from omega_v2.transfer import checkov_artifact
-            r=checkov_artifact(json.load(open(sys.argv[1])))
-            assert set(r["frameworks"])==set(sys.argv[2].split(",")),r["frameworks"]' "$out/checkov.raw.json" "$scope"
+            python3 -c 'import sys,json; from omega_v2.transfer import checkov_artifact; r=checkov_artifact(json.load(open(sys.argv[1]))); assert set(r["frameworks"])==set(sys.argv[2].split(",")),r["frameworks"]' "$out/checkov.raw.json" "$scope"
           done
       - name: HTTP smoke sin Kubernetes
         run: |
