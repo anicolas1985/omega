@@ -586,11 +586,11 @@ function previewCommands(recipes){
 async function loadControls(){
   const d=await api("/api/v3/controls"),list=el("control-list");list.replaceChildren();
   for(const group of new Set(d.controls.map(c=>c.group))){
-    const section=node("details","");section.append(node("summary",group));
+    const section=node("details","");section.append(node("summary",group+" · "+d.controls.filter(c=>c.group===group).length));
     for(const c of d.controls.filter(c=>c.group===group)){
       const field=node("label",c.label),box=document.createElement("input");
       box.type="checkbox";box.value=c.id;box.checked=c.default;box.disabled=!canConfigure;field.prepend(box);
-      section.append(field,node("p",c.description+" Motor: "+c.motor+"."),controlCard(c,d.recipes[c.motor]));
+      section.append(field,node("strong","Aplica a: "+c.applicability),node("p",c.description+" Motor: "+c.motor+"."),controlCard(c,d.recipes[c.motor]));
     }list.append(section);
   }
   if (d.pending_images?.length) list.append(node("p","Pendientes de imagen offline verificada: "+d.pending_images.join(", ")));
@@ -602,13 +602,28 @@ el("controls-form").onsubmit=async e=>{
   try{await post("/api/v3/controls",{defaults:[...el("control-list").querySelectorAll(":checked")].map(x=>x.value)});el("control-result").textContent="Selección guardada para nuevos escaneos.";}
   catch(err){el("control-result").textContent=err.message;}finally{b.disabled=false;}
 };
+el("coverage-backlog").ontoggle=async()=>{
+  if(!el("coverage-backlog").open)return;
+  try {
+    const {items}=await api("/api/v3/backlog");
+    el("backlog-rows").replaceChildren(items.length?table(["Función","Tecnología","Evaluación","Rama","Fecha"],items.map(r=>[r.capability,r.technology,link(r.repository||r.source_name||r.evaluation_id,"#live/"+r.evaluation_id),r.branch||"—",dateLabel(r.created)])):node("p","Sin brechas registradas en las nuevas evaluaciones."));
+  } catch(e){error(e);}
+};
+el("decision-history").ontoggle=async()=>{
+  if(!el("decision-history").open)return;
+  try {
+    const {reports}=await api("/api/reports");
+    const items=reports.filter(r=>r.reviewed);
+    el("decisions").replaceChildren(items.length?table(["Informe","Estado","Revisor","Fecha","Justificación"],items.map(r=>[link(r.title+" v"+r.version,"/api/reports/"+r.id+"/html?format=v3"),r.state,r.reviewed_by,dateLabel(r.reviewed),r.justification])):node("p","Sin decisiones registradas."));
+  } catch(e){error(e);}
+};
 async function loadArea(view){
   if(!["aprobaciones","publicaciones"].includes(view))return;
   const published=view==="publicaciones";
   const d=await api("/api/reports?state="+(published?"publicado":"en_revision"));
   const out=el(published?"published-list":"review-list");
   const rows=d.reports.map(r=>{
-    const values=[link(r.title,"/api/reports/"+r.id+"/html"),r.version,link(r.evaluation_id,"#live/"+r.evaluation_id)];
+    const values=[link(r.title,"/api/reports/"+r.id+"/html?format=v3"),r.version,link(r.evaluation_id,"#live/"+r.evaluation_id)];
     if(!published && !el("review-shortcut").hidden){
       const form=node("details",""),reason=document.createElement("textarea");
       reason.setAttribute("aria-label","Justificación de la decisión");

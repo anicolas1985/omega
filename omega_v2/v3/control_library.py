@@ -2,15 +2,37 @@
 import json
 from .. import data, engines
 INFO = {
-    "sbom":("Dependencias","Inventaría componentes y versiones en CycloneDX."),
-    "sca":("Dependencias","Compara el SBOM con la base offline de vulnerabilidades de Trivy. Incluye la generación de SBOM."),
-    "cbom":("Criptografía","Busca activos criptográficos que cdxgen puede reconocer en la tecnología analizada."),
-    "sast":("Código y datos","Aplica reglas locales de código para JavaScript, TypeScript y Python."),
-    "data-rules":("Código y datos","Ocho reglas de v1.5.6 para PAN, CBU, registros sensibles, tokens, HTTP, debug y CORS."),
-    "secrets":("Secretos e infraestructura","Busca credenciales y otros secretos en archivos."),
-    "iac":("Secretos e infraestructura","Revisa configuraciones de infraestructura compatibles con Trivy."),
+    "sbom":("SBOM","Inventaría componentes y versiones en CycloneDX."),
+    "sca":("SCA","Compara el SBOM con la base offline de vulnerabilidades de Trivy. Incluye la generación de SBOM."),
+    "cbom":("CBOM","Busca activos criptográficos que cdxgen puede reconocer en la tecnología analizada."),
+    "sast":("SAST","Aplica reglas locales de código para JavaScript, TypeScript y Python."),
+    "data-rules":("Datos sensibles","Ocho reglas de v1.5.6 para PAN, CBU, registros sensibles, tokens, HTTP, debug y CORS."),
+    "secrets":("Secretos","Busca credenciales y otros secretos en archivos."),
+    "iac":("IaC","Revisa configuraciones de infraestructura compatibles con Trivy."),
 }
 INFO.update({name:(cap,label) for name,(label,cap) in engines.extended.CATALOG.items()})
+
+def applicability(check):
+    from .deteccion import QUE_REVISA
+    motor = engines.CHECKS[check][1]
+    if motor in engines.extended.LANGUAGES and check != "data-rules":
+        return ", ".join(sorted(engines.extended.LANGUAGES[motor]))
+    if check == "checkov":
+        return ", ".join(value for key, value in QUE_REVISA.items() if key != "secrets")
+    return {
+        "sbom":"Repositorios con código reconocido o manifiestos de dependencias",
+        "cbom":"Repositorios con código reconocido o manifiestos. El inventario depende del analizador de cdxgen.",
+        "sca":"SBOM CycloneDX generado por cdxgen",
+        "grype":"Directorio del repositorio con paquetes identificables por Grype",
+        "osv":"Manifiestos y archivos de bloqueo reconocidos por OSV-Scanner",
+        "data-rules":"Archivos de texto, reglas genéricas",
+        "secrets":"Archivos del repositorio",
+        "iac":"Archivos de configuración compatibles con Trivy, por ejemplo Dockerfile, Kubernetes y Terraform",
+        "presidio":"Texto del repositorio",
+        "zizmor":"Workflows de GitHub Actions",
+        "scorecard":"Repositorio local y sus archivos de configuración",
+    }[check]
+
 
 def controls(defaults=None):
     with data.connect() as con:
@@ -23,7 +45,7 @@ def controls(defaults=None):
         from ..control_commands import settings, descriptor
         configured = settings(con)
     chosen=set(json.loads(row[0])) if row else set(INFO)
-    return [{"id":k,"label":engines.CHECKS[k][0],"motor":engines.CHECKS[k][1],"group":group,"description":description,"default":k in chosen, **descriptor(k, configured.get(k,""))}
+    return [{"id":k,"label":engines.CHECKS[k][0],"motor":engines.CHECKS[k][1],"group":group,"applicability":applicability(k),"description":description,"default":k in chosen, **descriptor(k, configured.get(k,""))}
             for k,(group,description) in INFO.items() if engines.CHECKS[k][1] in engines.enabled_names()]
 
 

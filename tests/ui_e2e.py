@@ -246,6 +246,13 @@ def run(base, eid, datadir):
         expect(page.locator("#service-status")).to_contain_text("Semgrep",ignore_case=True)
         shot(page,"v3-ajustes")
         page.locator("#controls-library > summary").click()
+        sca = page.locator("#control-list > details").filter(has=page.locator("summary",has_text="SCA ·"))
+        expect(sca).to_contain_text("Grype")
+        expect(sca).to_contain_text("OSV-Scanner")
+        expect(sca).to_contain_text("CycloneDX")
+        page.locator("#coverage-backlog > summary").click()
+        expect(page.locator("#backlog-rows")).not_to_be_empty()
+        assert page.locator('a[href^="/v2"],script[src^="/v2"],link[href^="/v2"]').count()==0
         group = page.locator("#control-list > details").filter(has_text="Inventario criptográfico")
         group.locator(":scope > summary").click()
         cdx = group.locator('[data-control="cbom"]')

@@ -237,3 +237,5 @@ button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro
 #omega-v3 .metrics .tarjeta:nth-child(1),#omega-v3 .metrics .tarjeta:nth-child(2) {--metric:#83b5df}
 #omega-v3 .metrics .tarjeta:nth-child(3) {--metric:#ff768d}#omega-v3 .metrics .tarjeta:nth-child(4) {--metric:#ffba75}
 @media(max-width:760px){.risk-board,#omega-v3 #ajustes {grid-template-columns:1fr}.evaluation-card {padding:16px}.risk-band {margin:5px 0}}
+
+#coverage-backlog{grid-column:1/-1;min-width:0}#backlog-rows{overflow-x:auto}#control-list>details>strong{display:block;color:var(--text);margin:.3rem 0;font-weight:600}

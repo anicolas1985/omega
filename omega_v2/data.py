@@ -48,6 +48,10 @@ def initialize() -> None:
         (ROOT / directory).mkdir(mode=0o700, exist_ok=True)
     with connect() as con:
         con.executescript("""
+        CREATE TABLE IF NOT EXISTS coverage_backlog(
+          evaluation_id TEXT NOT NULL, capability TEXT NOT NULL, technology TEXT NOT NULL,
+          PRIMARY KEY(evaluation_id,capability,technology));
+        CREATE TABLE IF NOT EXISTS v3_check_defaults(id INTEGER PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS inputs(
           id TEXT PRIMARY KEY, sha256 TEXT NOT NULL, filename TEXT NOT NULL,
           created TEXT NOT NULL);
@@ -170,6 +174,8 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         with connect() as con:
             if con.execute("SELECT 1 FROM inputs WHERE id=?", (input_id,)).fetchone() is None:
                 raise ValueError("Fuente no encontrada")
+    from .v3 import backlog
+    profile = backlog.profile_for(input_id) if trial is None else None
     eid = "ev-" + uuid.uuid4().hex[:20]
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -187,6 +193,12 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         if repository_id:
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
                         (eid, repository_id))
+        if profile:
+            defaults = con.execute("SELECT value FROM v3_check_defaults WHERE id=1").fetchone()
+            desired = set(json.loads(defaults[0]) if defaults else CHECKS)
+            desired.update(checks or ())
+            con.executemany("INSERT INTO coverage_backlog VALUES(?,?,?)",
+                            [(eid, group, technology) for group, technology in backlog.missing(*profile, desired)])
         if on_create:
             on_create(con, eid)
     return eid

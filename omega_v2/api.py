@@ -81,8 +81,8 @@ class Handler(BaseHTTPRequestHandler):
     def sso_page(self, message: str) -> None:
         import html as _html
         body = ("<!doctype html><html lang='es-AR'><head><meta charset='utf-8'><title>OMEGA · ingreso</title>"
-                "<link rel='stylesheet' href='/v2/report.css'></head><body><h1>No se pudo ingresar</h1><p class='status'>"
-                + _html.escape(message) + "</p><p><a href='/v2'>Volver a OMEGA</a></p></body></html>")
+                "<link rel='stylesheet' href='/v3/style.css'></head><body><h1>No se pudo ingresar</h1><p class='status'>"
+                + _html.escape(message) + "</p><p><a href='/v3'>Volver a OMEGA</a></p></body></html>")
         self.reply(403, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def json_body(self, limit: int) -> dict:
@@ -199,7 +199,7 @@ class Handler(BaseHTTPRequestHandler):
                     message = str(exc) if isinstance(exc, oidc.OidcError) else "No se pudo completar el ingreso con Entra ID"
                     return self.sso_page(message)
                 self.send_response(302)
-                self.send_header("Location", "/v2")
+                self.send_header("Location", "/v3")
                 self.send_header("Set-Cookie", "omega_oidc_state=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0")
                 self.send_header("Set-Cookie", auth.cookie_header(token, os.getenv("OMEGA_COOKIE_SECURE") == "1"))
                 self.send_header("Cache-Control", "no-store")
@@ -241,6 +241,9 @@ class Handler(BaseHTTPRequestHandler):
                 if user:
                     return self.json(200,{"items":schedules.listing(user["username"])})
                 return
+            if path == "/api/v3/backlog":
+                from .v3.backlog import listing
+                return self.json(200, {"items":listing()})
             if path == "/api/v3/findings-search":
                 from .v3.findings_search import search
                 return self.json(200,search(query))
@@ -283,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
                     name = f"omega-{item['id']}-{item['report_type']}-v{item['approval_record']['version']}.pdf"
                     return self.reply(200, reporting.as_pdf(item), "application/pdf",
                                       {"Content-Disposition": 'attachment; filename="' + name + '"'})
-                return self.reply(200, reporting.as_html(item), "text/html; charset=utf-8")
+                return self.reply(200, reporting.as_html(item, edition="v3" if query.get("format") == ["v3"] else "v2"), "text/html; charset=utf-8")
             if m := re.fullmatch(r"/api/evaluations/(ev-[a-f0-9]{20})/runtime-contract",path):
                 ev = data.get(m[1])
                 if ev is None:

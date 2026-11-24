@@ -13,6 +13,8 @@ DIRS_IGNORADOS = frozenset({
 EXT_LENGUAJE = {
     ".java": "java", ".py": "python", ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript",
     ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript", ".go": "golang", ".php": "php",
+    ".rs": "rust", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".dart": "dart",
+    ".cpp": "cpp", ".c": "c", ".cob": "cobol", ".cbl": "cobol", ".scala": "scala",
     ".rb": "ruby", ".cs": "csharp",
 }
 LOCKS_NODE = frozenset({"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb"})
