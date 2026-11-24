@@ -193,6 +193,7 @@ async function showExecution(id) {
   try {
     const x = await api("/api/v1/executions/" + id);
     if(generation!==detailGeneration || activeView!=="jobs") return;
+    $("print-report").hidden=!x.evidence_sha256;
     $("execution-evidence").hidden=!x.evidence_sha256;
     $("reschedule").hidden=x.state!=="scheduled" || session.role!=="admin";
     $("execution-recipe").textContent=[x.recipe?.argv.join(" ").replace("{execution_id}",x.id), x.recipe && x.recipe.timeout+" s", x.due && "Programada para "+fmtDate(x.due),x.note].filter(Boolean).join(" · ");
@@ -272,7 +273,13 @@ function renderControls() {
     const third=el("td");third.append(el("strong",item.expected));third.append(el("small",item.observed||"Sin valor observado"));tr.append(third);
     tr.append(el("td",item.source));
     tr.append(el("td",fmtDate(item.observed_at)));
-    tr.append(el("td",item.evidence||"Sin evidencia","evidence"));
+    const evidence=el("td",item.evidence||"Sin evidencia","evidence");
+    if(item.execution_id){
+      const open=el("button","Ver evaluación","text-button");
+      open.onclick=async()=>{goTo("jobs");await showExecution(item.execution_id);$("execution-detail").scrollIntoView();};
+      evidence.append(open);
+    }
+    tr.append(evidence);
     tbody.append(tr);
   });
 }
@@ -391,7 +398,19 @@ async function loadHostIntegrations() {
           prompt("Guardá la credencial en el host del colector. Integración "+item.id,result.token);
         } catch (err) { fail(err.message); }
       };
-      row.append(file, button, rotate);
+      const trial=el("button","Probar informe","button");
+      const feedback=el("output");feedback.setAttribute("aria-live","polite");
+      trial.onclick=async()=>{
+        try {
+          const report=file.files[0];
+          if(!report || report.size>1048576)throw Error("Elegí un informe de hasta 1 MiB.");
+          trial.disabled=true;
+          const response=await fetch("/api/v1/integrations/"+item.id+"/test",{method:"POST",headers:{Authorization:"Bearer "+token},credentials:"omit",redirect:"error",body:report});
+          const result=await response.json();if(!response.ok)throw Error(result.error);
+          feedback.textContent="Prueba completada. "+result.controls+" controles interpretados. El historial conserva los registros anteriores.";
+        }catch(err){feedback.textContent=err.message;}finally{trial.disabled=false;}
+      };
+      row.append(file, trial,button, rotate,feedback);
       if (item.collected_at) row.append(el("p","Última recolección directa: "+fmtDate(item.collected_at)));
     }
     list.append(row);
@@ -442,4 +461,17 @@ async function loadFunctions(){
     }
     list.append(card);
   }
+  const adapters=[
+    ["Podman","podman info --format json","Hostname y parámetros de seguridad del host."],
+    ["OpenSCAP","oscap xccdf eval --profile <perfil> --results <informe> <datastream>","El colector requiere perfil XCCDF y datastream en el host."],
+    ["TLS","TLS con SNI → certificado público PEM","El host y puerto se configuran en el colector."],
+    ["Akamai","GET /appsec/v1/configs/{id}","Requiere configuración y credencial de lectura EdgeGrid en el colector."]
+  ];
+  for(const [name,syntax,requirements] of adapters){
+    const card=el("article","","panel");card.append(el("h2",name),el("pre",syntax),el("p",requirements+" · Identidad: usuario del proceso en el host."));
+    const settings=el("button","Configurar o probar informe");settings.onclick=()=>{goTo("administration");$("host-integrations").scrollIntoView();};
+    card.append(settings);list.append(card);
+  }
 }
+
+$("print-report").onclick=()=>window.print();

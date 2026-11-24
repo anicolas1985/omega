@@ -474,6 +474,17 @@ class Handler(BaseHTTPRequestHandler):
                     iid = integrations.configure(con, json.loads(self.body()))
                     audit(con, "integration.configured", str(iid), role)
                 return self.send_json(201, {"id": iid})
+            if re.fullmatch(r"/api/v1/integrations/[0-9]+/test", path):
+                report = self.body()
+                with database() as con:
+                    con.execute("BEGIN IMMEDIATE")
+                    try:
+                        # Forzar validación completa incluso si coincide con una carga anterior.
+                        con.execute("UPDATE host_integrations SET digest=NULL WHERE id=?", (int(parts[4]),))
+                        result = integrations.ingest(con, int(parts[4]), report, now())
+                    finally:
+                        con.rollback()
+                return self.send_json(200, result)
             if re.fullmatch(r"/api/v1/integrations/[0-9]+/report", path):
                 report = self.body()
                 with database() as con:
