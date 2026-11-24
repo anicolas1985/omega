@@ -1,0 +1,44 @@
+"""Brechas de planificación por evaluación, función y tecnología detectada."""
+from .. import data, engines
+from . import deteccion, source
+from .control_library import INFO
+
+
+def profile_for(input_id):
+    if input_id == "demo":
+        if data.FIXTURE.is_dir():
+            return deteccion.detectar_repo(data.FIXTURE)
+        return None
+    return source.profile_archive((data.ROOT / "inputs" / (input_id + ".zip")).read_bytes())
+
+
+def missing(profile, paths, desired):
+    candidates = {row["motor"] for row in source.scan_choices(profile, paths)}
+    enabled = set(engines.enabled_names())
+    groups = {}
+    for key in desired:
+        if key in INFO:
+            groups.setdefault(INFO[key][0], set()).add(key)
+    gaps = []
+    for group, checks in groups.items():
+        if group == "IaC" and not profile.marcos_iac:
+            continue
+        if group in {"SAST", "Flujo de datos", "Paquetes sospechosos"}:
+            if not profile.lenguajes:
+                gaps.append((group, "Lenguaje sin identificar"))
+            for language in profile.lenguajes:
+                if not any(engines.CHECKS[k][1] in candidates and language in
+                           engines.extended.LANGUAGES.get(engines.CHECKS[k][1], ()) for k in checks):
+                    gaps.append((group, language))
+        elif not any((k == "data-rules" and "semgrep" in enabled) or
+                     engines.CHECKS[k][1] in candidates for k in checks):
+            gaps.append((group, ", ".join(sorted(set(profile.tecnologias + profile.lenguajes))) or "Fuente sin tecnología identificada"))
+    return gaps
+
+
+def listing():
+    with data.connect() as con:
+        return [dict(r) for r in con.execute("""
+          SELECT b.capability,b.technology,b.evaluation_id,e.created,e.repository,e.branch,e.source_name
+          FROM coverage_backlog b JOIN evaluation_display e ON e.id=b.evaluation_id
+          ORDER BY e.created DESC,b.capability,b.technology LIMIT 500""")]

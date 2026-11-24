@@ -22,14 +22,17 @@ def images():
             raise ValueError("Digest no válido para "+name)
     return values
 
+LANGUAGES = {
+    "semgrep": {"python", "javascript", "typescript"},
+    "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
+    "bearer": {"python", "golang", "ruby", "typescript", "javascript", "java", "php"},
+}
+
 def applicable(name,profile):
     if name == "checkov":
         return bool(profile.marcos_iac)
     if name == "zizmor":
         return "github_actions" in profile.marcos_iac
-    if name in ("bearer","guarddog"):
-        languages = {"python","golang","ruby","typescript","javascript"}
-        if name == "bearer":
-            languages.update(("java","php"))
-        return bool(languages.intersection(profile.lenguajes))
+    if name in LANGUAGES:
+        return bool(LANGUAGES[name].intersection(profile.lenguajes))
     return True

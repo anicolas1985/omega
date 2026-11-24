@@ -8,6 +8,27 @@ from omega_v2.v3.portfolio import overview
 from tests.test_priorizacion import trivy
 
 class Panel(unittest.TestCase):
+    def test_backlog_por_tecnologia_en_fuente_mixta(self):
+        import io
+        import zipfile
+        from omega_v2.v3 import backlog
+        from omega_v2.v3.control_library import controls
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
+            data.initialize()
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as archive:
+                archive.writestr("ok.py", "a=1")
+                archive.writestr("app.rs", "fn main(){}")
+            src = data.store_input(buf.getvalue())
+            run = data.create(src, "normal", checks=["secrets"])
+            rows = backlog.listing()
+            self.assertEqual([r["technology"] for r in rows if r["capability"]=="SAST"], ["rust"])
+            self.assertTrue(all(r["evaluation_id"]==run for r in rows))
+            self.assertEqual({c["motor"] for c in controls() if c["group"]=="SCA"}, {"trivy","grype","osv"})
+            controls(["secrets"])
+            other = data.create(src, "normal", checks=["secrets"])
+            self.assertFalse(any(r["evaluation_id"]==other for r in backlog.listing()))
+
     def test_historia_reemplaza_evidencia_del_motor_y_excluye_rama_no_productiva(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()

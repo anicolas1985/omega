@@ -32,15 +32,7 @@ def inspect(payload, mime):
         payload = tar_to_zip(payload)
     elif mime != "application/zip":
         raise ValueError("Elegí un ZIP o tar.gz")
-    data.validate_zip(payload)
-    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-        paths = [entry.filename for entry in archive.infolist() if not entry.is_dir()
-                 and not deteccion.DIRS_IGNORADOS.intersection(PurePosixPath(entry.filename).parts)]
-        headers = {}
-        for path in deteccion.candidatos_cabecera(paths):
-            with archive.open(path) as stream:
-                headers[path] = stream.read(deteccion.BYTES_CABECERA).decode("utf-8", "replace")
-    result = deteccion.detectar(paths, headers)
+    result, paths = profile_archive(payload)
     scans = scan_choices(result, paths)
     available = {scan["motor"]:scan["reason"] for scan in scans}
     if "semgrep" in engines.enabled_names():
@@ -62,7 +54,7 @@ def scan_choices(profile, paths):
     manifests = names.intersection({"package.json", "pom.xml", "go.mod", "cargo.toml", "gemfile",
                                     "composer.json", "pyproject.toml", "requirements.txt", "build.gradle",
                                     "build.gradle.kts", "packages.config", "pubspec.yaml", "package.swift"})
-    code = sorted(set(profile.lenguajes) & {"python", "javascript", "typescript"})
+    code = sorted(set(profile.lenguajes) & extended.LANGUAGES["semgrep"])
     dependency_source = bool(manifests or profile.lenguajes or any(
         n.endswith((".csproj", ".fsproj", ".lock", ".deps.json")) for n in names))
     choices = []
@@ -82,3 +74,15 @@ def scan_choices(profile, paths):
                   "trivy-fs": "Secretos en archivos" + (" e infraestructura: " + ", ".join(profile.marcos_iac) if profile.marcos_iac else "")}
         choices.append({"motor": motor, "label": engines.CONTRACTS[motor]["label"], "reason": reason[motor]})
     return choices
+
+
+def profile_archive(payload):
+    data.validate_zip(payload)
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        paths = [entry.filename for entry in archive.infolist() if not entry.is_dir()
+                 and not deteccion.DIRS_IGNORADOS.intersection(PurePosixPath(entry.filename).parts)]
+        headers = {}
+        for path in deteccion.candidatos_cabecera(paths):
+            with archive.open(path) as stream:
+                headers[path] = stream.read(deteccion.BYTES_CABECERA).decode("utf-8", "replace")
+    return deteccion.detectar(paths, headers), paths
