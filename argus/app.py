@@ -1,4 +1,5 @@
 """ARGUS MVP: consola web y observaciones Control Health manuales."""
+import recipes
 import inventory
 import integrations
 import runtime_trace
@@ -67,6 +68,8 @@ def database():
         id TEXT PRIMARY KEY, tool TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL,
         token TEXT NOT NULL, requested_by TEXT NOT NULL, created TEXT NOT NULL,
         started TEXT, finished TEXT, tool_version TEXT, evidence_sha256 TEXT, note TEXT NOT NULL DEFAULT '')""")
+    conn.execute("CREATE TABLE IF NOT EXISTS function_settings (tool TEXT PRIMARY KEY, timeout INTEGER NOT NULL, unbuffered INTEGER NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS execution_settings (id TEXT PRIMARY KEY, timeout INTEGER NOT NULL, due TEXT, unbuffered INTEGER NOT NULL)")
     integrations.schema(conn)
     runtime_trace.schema(conn)
     inventory.schema(conn)
@@ -138,19 +141,28 @@ def set_asset_authorization(asset_id, authorized, actor):
         audit(con, "asset." + ("authorized" if authorized else "revoked"), str(asset_id), actor)
 
 
-def create_execution(tool, asset_ids, actor):
+def saved_recipe(con, tool):
+    row = con.execute("SELECT timeout,unbuffered FROM function_settings WHERE tool=?", (tool,)).fetchone()
+    return recipes.recipe(tool, row["timeout"] if row else None, bool(row["unbuffered"]) if row else False)
+
+
+def create_execution(tool, asset_ids, actor, due=None):
     if tool not in EXECUTABLE_TOOLS:
         raise ValueError("Herramienta no ejecutable en esta versión")
     if not isinstance(asset_ids, list) or not 1 <= len(asset_ids) <= 20:
         raise ValueError("Seleccioná entre 1 y 20 activos")
     with database() as con:
+        con.execute("BEGIN IMMEDIATE")
+        due = recipes.future(due) if due is not None else None
+        definition = saved_recipe(con, tool)
         rows = [con.execute("SELECT * FROM assets WHERE id=?", (a,)).fetchone() for a in asset_ids]
         if any(r is None or not r["authorized"] for r in rows):
             raise ValueError("Solo se ejecuta sobre activos autorizados")
         eid = "exe-" + uuid.uuid4().hex[:20]
         con.execute("INSERT INTO executions (id,tool,scope,state,token,requested_by,created) VALUES (?,?,?,?,?,?,?)",
-                    (eid, tool, json.dumps(sorted(r["name"] for r in rows)), "queued",
+                    (eid, tool, json.dumps(sorted(r["name"] for r in rows)), "scheduled" if due else "queued",
                      secrets.token_urlsafe(32), actor, now()))
+        con.execute("INSERT INTO execution_settings VALUES (?,?,?,?)", (eid, definition["timeout"], due, definition["unbuffered"]))
         audit(con, "execution.requested", eid, actor)
     return execution(eid)
 
@@ -167,6 +179,9 @@ def execution(eid, with_results=False):
         if not row:
             return None
         item = public_execution(row)
+        config = con.execute("SELECT timeout,due,unbuffered FROM execution_settings WHERE id=?", (eid,)).fetchone()
+        item["recipe"] = recipes.recipe(row["tool"], config["timeout"], bool(config["unbuffered"])) if config else None
+        item["due"] = config["due"] if config else None
         if with_results:
             obs = [dict(r) for r in con.execute(
                 "SELECT asset,control_id,control,expected,observed,status,evidence FROM controls "
@@ -194,11 +209,19 @@ def execution_state(eid):
 def claim_execution():
     with database() as con:
         con.execute("BEGIN IMMEDIATE")
+        pending = con.execute("SELECT e.id,e.scope FROM executions e JOIN execution_settings s ON s.id=e.id WHERE state='scheduled' AND s.due<=?", (now(),)).fetchall()
+        for item in pending:
+            allowed = {r[0] for r in con.execute("SELECT name FROM assets WHERE authorized=1")}
+            valid = set(json.loads(item["scope"])).issubset(allowed)
+            con.execute("UPDATE executions SET state=?,note=? WHERE id=?", ("queued" if valid else "failed", "" if valid else "Autorización revocada", item["id"]))
         row = con.execute("SELECT * FROM executions WHERE state='queued' ORDER BY created LIMIT 1").fetchone()
         if row:
             con.execute("UPDATE executions SET state='running',started=? WHERE id=?", (now(), row["id"]))
         con.commit()
-        return dict(row) if row else None
+        if row:
+            settings = con.execute("SELECT timeout,unbuffered FROM execution_settings WHERE id=?", (row["id"],)).fetchone()
+            return {**dict(row), "timeout": settings[0] if settings else None, "unbuffered": bool(settings[1]) if settings else False}
+        return None
 
 
 def finish_execution(eid, state, note):
@@ -337,6 +360,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/assets":
             with database() as con:
                 return self.send_json(200, {"assets": [dict(r) for r in con.execute("SELECT * FROM assets ORDER BY name")]})
+        if path == "/api/v1/functions":
+            with database() as con:
+                return self.send_json(200, {"items": [dict(saved_recipe(con,k),name=v) for k,v in EXECUTABLE_TOOLS.items()]})
         if path == "/api/v1/tools/executable":
             return self.send_json(200, {"tools": [{"id": k, "name": v} for k, v in EXECUTABLE_TOOLS.items()]})
         if path == "/api/v1/executions":
@@ -407,6 +433,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         role = getattr(self,"principal",role)
         try:
+            if path == "/api/v1/functions":
+                data = json.loads(self.body())
+                item = recipes.recipe(data.get("tool"), data.get("timeout"), data.get("unbuffered", False))
+                with database() as con:
+                    con.execute("INSERT OR REPLACE INTO function_settings VALUES (?,?,?)", (item["tool"],item["timeout"],item["unbuffered"]))
+                    audit(con, "function.updated", item["tool"], role)
+                return self.send_json(200, item)
+            if path == "/api/v1/reschedule":
+                data = json.loads(self.body())
+                due = recipes.future(data.get("due"))
+                with database() as con:
+                    con.execute("BEGIN IMMEDIATE")
+                    row = con.execute("SELECT state FROM executions WHERE id=?", (data.get("id"),)).fetchone()
+                    if not row or row["state"] != "scheduled":
+                        raise ValueError("La evaluación ya comenzó o no existe")
+                    con.execute("UPDATE execution_settings SET due=? WHERE id=?", (due,data["id"]))
+                    audit(con, "execution.rescheduled", data["id"], role)
+                return self.send_json(200, {"due": due})
             if path == "/api/v1/inventory":
                 with database() as con:
                     inventory.save(con,json.loads(self.body()),now())
@@ -444,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True})
             if path == "/api/v1/executions":
                 data = json.loads(self.body())
-                return self.send_json(201, create_execution(data.get("tool"), data.get("assets"), role))
+                return self.send_json(201, create_execution(data.get("tool"), data.get("assets"), role, data.get("due")))
         except (ValueError, json.JSONDecodeError) as exc:
             return self.send_json(400, {"error": str(exc)[:200]})
         if path != "/api/v1/controls":

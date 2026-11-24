@@ -23,9 +23,9 @@ const toolHints = {
   "acme2certifier-adcs": "Ciclo de vida PKI"
 };
 const titles = {
-  overview: "Resumen", controls: "Control Health", tools: "Herramientas",
-  jobs: "Ejecuciones", certificates: "Certificados",
-  administration: "Administración", audit: "Auditoría"
+  overview: "Inicio", controls: "Control Health", tools: "Herramientas",
+  jobs: "Evaluaciones", certificates: "Certificados",
+  administration: "Ajustes", audit: "Auditoría"
 };
 
 function el(tag, text, className) {
@@ -123,10 +123,12 @@ function goTo(view) {
   if (!(view in titles)) return;
   if (view === "audit" && (!session || session.role !== "admin")) return;
   activeView = view;
+  clearTimeout(detailTimer); detailGeneration++;
   document.querySelectorAll(".page").forEach(node =>
     node.classList.toggle("hidden", node.id !== "view-" + view));
   document.querySelectorAll(".nav-item").forEach(node => {
-    const selected = node.dataset.view === view;
+    const group = ["controls","certificates"].includes(view) ? "jobs" : ["tools","audit"].includes(view) ? "administration" : view;
+    const selected = node.dataset.view === group;
     node.classList.toggle("active", selected);
     node.setAttribute("aria-current", selected ? "page" : "false");
   });
@@ -149,6 +151,7 @@ async function reload() {
     events = Array.isArray(base[2].events) ? base[2].events : [];
     $("runtime-status-text").textContent = "Core accesible";
     renderAll();
+    await loadFunctions();
     await loadHostIntegrations();
   } catch (err) {
     $("runtime-status-text").textContent = "Error de lectura";
@@ -184,9 +187,16 @@ function renderExecutions() {
   }
   if (!executions.length) { const tr = document.createElement("tr"); tr.append(el("td", "Sin ejecuciones.", "table-empty")); body.append(tr); }
 }
+let detailTimer, detailGeneration = 0, selectedExecution;
 async function showExecution(id) {
+  clearTimeout(detailTimer); const generation=++detailGeneration; selectedExecution=id;
   try {
     const x = await api("/api/v1/executions/" + id);
+    if(generation!==detailGeneration || activeView!=="jobs") return;
+    $("execution-evidence").hidden=!x.evidence_sha256;
+    $("reschedule").hidden=x.state!=="scheduled" || session.role!=="admin";
+    $("execution-recipe").textContent=[x.recipe?.argv.join(" ").replace("{execution_id}",x.id), x.recipe && x.recipe.timeout+" s", x.due && "Programada para "+fmtDate(x.due),x.note].filter(Boolean).join(" · ");
+    if(["scheduled","queued","running"].includes(x.state)) detailTimer=setTimeout(()=>showExecution(id),3000);
     $("execution-detail").classList.remove("hidden");
     $("execution-title").textContent = x.id + " · " + x.state + " · " + (x.tool_version || x.tool);
     $("execution-evidence").textContent = "Evidencia SHA-256 " + (x.evidence_sha256 || "—").slice(0, 16) + "…";
@@ -211,8 +221,8 @@ $("asset-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   catch (err) { fail(err.message); } });
 $("execution-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   const ids = [...document.querySelectorAll(".asset-check:checked")].map(b => Number(b.value));
-  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: $("execution-tool").value, assets: ids}});
-    showNotice("Ejecución " + x.id + " en cola."); await loadExecutions(); }
+  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: $("execution-tool").value, assets: ids, due: $("execution-due").value ? new Date($("execution-due").value).toISOString() : null}});
+    showNotice("Evaluación creada: " + x.id); await loadExecutions(); await showExecution(x.id); $("execution-detail").scrollIntoView(); }
   catch (err) { fail(err.message); } });
 function renderAll() {
   loadExecutions();
@@ -406,3 +416,30 @@ $("inventory-file").onchange=async event=>{
     await api("/api/v1/inventory",{method:"POST",data});await loadHostIntegrations();
   }catch(err){fail(err.message);}finally{event.target.value="";}
 };
+
+$("reschedule").onsubmit=async event=>{
+  event.preventDefault();
+  try {await api("/api/v1/reschedule",{method:"POST",data:{id:selectedExecution,due:new Date($("new-due").value).toISOString()}});
+    await showExecution(selectedExecution);
+  } catch(err){fail(err.message);}
+};
+async function loadFunctions(){
+  const {items}=await api("/api/v1/functions");
+  const list=$("function-library");clear(list);
+  for(const f of items){
+    const card=el("article","","panel");
+    card.append(el("h2",f.name),el("pre",f.argv.join(" ")),el("p","ServiceAccount "+f.service_account+" · UID "+f.uid+" · límite "+f.timeout+" s · alcance: namespaces autorizados"));
+    if(session.role==="admin"){
+      const edit=el("details"),summary=el("summary","Editar comando"),form=el("form");
+      const seconds=el("input"); seconds.type="number";seconds.min=30;seconds.max=1800;seconds.required=true;seconds.value=f.timeout;
+      const timeoutLabel=el("label","Tiempo máximo (segundos)");timeoutLabel.append(seconds);
+      const flag=el("input");flag.type="checkbox";flag.checked=f.unbuffered;
+      const option=el("label","Salida inmediata de Python (-u)");option.prepend(flag);
+      form.append(timeoutLabel,option,el("button","Guardar comando"));
+      form.onsubmit=async ev=>{ev.preventDefault();try{await api("/api/v1/functions",{method:"POST",data:{tool:f.tool,timeout:Number(seconds.value),unbuffered:flag.checked}});await loadFunctions();showNotice("Comando guardado.");}catch(err){fail(err.message);}};
+      edit.append(summary,form);card.append(edit);
+      const test=el("button","Probar comando");test.onclick=()=>{goTo("jobs");$("execution-tool").value=f.tool;$("execution-due").value="";showNotice("Seleccioná el namespace autorizado y creá la evaluación.");$("asset-list").scrollIntoView();};card.append(test);
+    }
+    list.append(card);
+  }
+}
