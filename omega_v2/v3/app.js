@@ -84,13 +84,22 @@ async function overview(){
   const latest=d.latest||d.recent[0],latestBox=el("latest-scan");latestBox.hidden=!latest;
   if(latest){latestBox.replaceChildren(node("h2",d.latest?"Última evaluación con evidencia":"Última evaluación del alcance"),node("strong",label(latest)),node("p",states[latest.state]||latest.state));
     latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#historial"));latestBox.append(link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
+  const profile=el("risk-profile");
+  profile.replaceChildren(node("h3","Hallazgos por severidad"));
+  const total=severities.reduce((sum,[key])=>sum+(d.counts[key]||0),0);
+  for(const [key,name] of severities){
+    const count=d.counts[key]||0, line=node("div",""), bar=document.createElement("meter");
+    line.className="risk-band "+key;bar.min=0;bar.max=Math.max(total,1);bar.value=count;
+    bar.setAttribute("aria-label",name);bar.setAttribute("aria-valuetext",d.with_evidence?count+" de "+total:"Sin evidencia");
+    line.append(node("span",name),node("strong",d.with_evidence?count:"—"),bar);profile.append(line);
+  }
   el("alerts").replaceChildren();
   for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
     detail.append(node("summary",title),node("p",exploitSignal(f)),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Ver evidencia",evidenceUrl(f)));
     el("findings").append(detail);
     if(el("alerts").childElementCount<3){
       const row=node("div",""),signal=node("strong",exploitSignal(f));
-      row.className="priority-alert";
+      row.className="priority-alert";row.dataset.severity=f.severity;
       signal.className=f.en_kev?"signal kev":f.epss!=null?"signal epss":"signal";
       const meta=node("div","");meta.className="alert-meta";
       meta.append(...alertContext(f).map(value=>node("span",value)));
@@ -133,12 +142,15 @@ async function refresh(){
   const selected=new Set([...el("reference").querySelectorAll(":checked")].map(x=>x.value));el("reference").replaceChildren();el("history").replaceChildren();
   for(const e of runs){
     const field=node("label",label(e)),box=document.createElement("input");box.type="checkbox";box.value=e.id;box.checked=selected.has(e.id);field.prepend(box);el("reference").append(field);
-    const row=node("p",label(e)+" · "+(states[e.state]||e.state)+" · ");
-    if(["succeeded","partial"].includes(e.state)){const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";row.append(link("Informe técnico",report(e.id)),document.createTextNode(" · "),html,document.createTextNode(" · "),link("PDF",report(e.id).replace("format=v3","format=pdf")));}
+    const row=node("article",""),info=node("div",""),badge=node("span",states[e.state]||e.state),actions=node("div","");
+    row.className="evaluation-card";badge.className="run-badge";badge.dataset.state=e.state;actions.className="evaluation-actions";
+    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,new Date(e.created).toLocaleString("es-AR")].filter(Boolean).join(" · ")));
+    row.append(info,badge,actions);
+    if(["succeeded","partial"].includes(e.state)){const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";actions.append(link("Informe técnico",report(e.id)),html,link("PDF",report(e.id).replace("format=v3","format=pdf")));}
     const active=["running","queued","cancelling"].includes(e.state);
     const details=node("button",active?"Seguir en vivo":"Ver ejecución");
     details.onclick=()=>monitor(e.id,false);
-    row.append(document.createTextNode(" "),details);
+    actions.append(details);
     el("history").append(row);}
   if(!runs.length)el("history").textContent="Sin ejecuciones registradas.";
 

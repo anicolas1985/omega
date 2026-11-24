@@ -24,7 +24,7 @@ const toolHints = {
   "acme2certifier-adcs": "Ciclo de vida PKI"
 };
 const titles = {
-  overview: "Inicio", controls: "Control Health", tools: "Herramientas",
+  overview: "Panel de Seguridad", controls: "Control Health", tools: "Herramientas",
   jobs: "Evaluaciones", certificates: "Certificados",
   administration: "Ajustes", audit: "Auditoría"
 };
@@ -179,12 +179,16 @@ function renderExecutions() {
     list.append(row);
   }
   if (!assets.length) empty(list, "Sin activos autorizados.");
+  const summary=$("job-summary");clear(summary);
+  for(const [name,states] of [["Programadas",["scheduled"]],["En curso",["queued","running"]],["Para revisar",["partial","failed","timed_out"]]]){
+    const card=el("div");card.append(el("span",name),el("strong",executions.filter(run=>states.includes(run.state)).length));summary.append(card);
+  }
   const body = $("executions-tbody"); clear(body);
   $("executions-count").textContent = "(" + executions.length + ")";
   for (const x of executions) {
     const tr = document.createElement("tr");
     const id = el("button", x.id, "text-button"); id.type = "button"; id.addEventListener("click", () => showExecution(x.id));
-    const c = document.createElement("td"); c.append(id); tr.append(c);
+    const c = document.createElement("td"); c.append(el("strong",x.tool==="kubescape"?"Kubescape":"Control Health"),id); tr.append(c);tr.dataset.state=x.state;
     for (const v of [executionStates[x.state]||x.state, x.scope.join(", "), x.requested_by, fmtDate(x.started) + " → " + fmtDate(x.finished), x.note || ""]) tr.append(el("td", v));
     body.append(tr);
   }
@@ -242,9 +246,23 @@ function renderAll() {
   renderTools();
   renderAudit();
 }
+$("open-deviations").onclick=()=>{
+  goTo("controls");$("control-filter").value="deviation";$("control-search").value="";renderControls();
+};
 function renderSummary() {
+  const profile=$("control-profile");clear(profile);
+  const deviations=observations.filter(item=>item.status==="deviation").length;
+  $("metric-deviations").textContent=observations.length?deviations:"—";
+  $("focus-context").textContent=observations.length?"Sobre "+observations.length+" observaciones cargadas":"Todavía no hay observaciones para evaluar.";
+  $("open-deviations").disabled=!deviations;
+  for(const [state,label] of [["deviation","Desviaciones"],["ok","Conformes"],["not_evaluated","Sin evaluar"],["error","Errores"]]){
+    const count=observations.filter(item=>item.status===state).length;
+    const line=el("div","","result-band"),bar=document.createElement("meter");
+    line.dataset.state=state;bar.max=Math.max(observations.length,1);bar.value=count;bar.setAttribute("aria-label",label);
+    line.append(el("span",label),el("strong",observations.length?count:"—"),bar);profile.append(line);
+  }
   $("metric-total").textContent = observations.length.toLocaleString("es-AR");
-  $("metric-deviations").textContent = observations.filter(o=>o.status==="deviation").length.toLocaleString("es-AR");
+
   $("metric-unknown").textContent = observations.filter(o=>o.status==="error"||o.status==="not_evaluated").length.toLocaleString("es-AR");
   $("metric-engines").textContent = cases.filter(c => c.status==="active").length.toLocaleString("es-AR");
   const node = $("recent-observations");
