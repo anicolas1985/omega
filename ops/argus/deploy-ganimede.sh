@@ -150,9 +150,14 @@ for ns in argus-system argus-exec omega-system omega-exec; do
   IDS+=("$(curl --noproxy '*' -fsS "${AUTH[@]}" -X POST "$BASE/api/v1/assets" -d "{\"name\":\"$ns\"}" \
     | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')")
 done
+due="$(date -u -d '+35 seconds' +%FT%TZ)"
 EXE="$(curl --noproxy '*' -fsS "${AUTH[@]}" -X POST "$BASE/api/v1/executions" \
-  -d "{\"tool\":\"k8s-control-health\",\"assets\":[$(IFS=,; echo "${IDS[*]}")]}" \
+  -d "{\"tool\":\"k8s-control-health\",\"due\":\"$due\",\"assets\":[$(IFS=,; echo "${IDS[*]}")]}" \
   | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+curl --noproxy '*' -fsS "${AUTH[@]}" "$BASE/api/v1/functions" | python3 -c 'import sys,json
+rows=json.load(sys.stdin)["items"];assert len(rows)==2 and all(r["service_account"]=="argus-collector" and r["uid"]==12002 for r in rows)'
+due="$(date -u -d '+8 seconds' +%FT%TZ)"
+curl --noproxy '*' -fsS "${AUTH[@]}" -X POST "$BASE/api/v1/reschedule" -d "{\"id\":\"$EXE\",\"due\":\"$due\"}" >/dev/null
 echo "ARGUS: ejecución $EXE sobre ${#IDS[@]} namespaces autorizados"
 STATE=queued
 for _ in $(seq 1 60); do

@@ -1,0 +1,33 @@
+"""Recorrido de operador contra el Core levantado por CI."""
+from datetime import datetime, timedelta
+from playwright.sync_api import expect, sync_playwright
+
+with sync_playwright() as driver:
+    browser = driver.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    page = browser.new_page()
+    page.goto("http://127.0.0.1:18982")
+    page.locator("#access-token").fill("local-only-admin-token-12345678")
+    page.locator("#login-form button").click()
+    page.locator("#nav [data-view=administration]").click()
+    page.get_by_role("button", name="Funciones y comandos").click()
+    card = page.locator("#function-library article").first
+    card.locator("summary").click()
+    card.locator("input[type=number]").fill("300")
+    card.locator("input[type=checkbox]").check()
+    card.get_by_role("button", name="Guardar comando").click()
+    expect(card.locator("pre")).to_contain_text("python3 -u")
+    card.get_by_role("button", name="Probar comando").click()
+    page.locator("#asset-name").fill("demo-ui")
+    page.locator("#asset-form button").click()
+    page.locator("#asset-list label").filter(has_text="demo-ui").locator("input").check()
+    later = datetime.now() + timedelta(days=2)
+    page.locator("#execution-due").fill(later.strftime("%Y-%m-%dT%H:%M"))
+    page.get_by_role("button",name="Crear evaluación").click()
+    expect(page.locator("#execution-title")).to_contain_text("scheduled")
+    expect(page.locator("#execution-recipe")).to_contain_text("300 s")
+    page.locator("#new-due").fill((later + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"))
+    with page.expect_response(lambda r: r.url.endswith("/api/v1/reschedule") and r.ok):
+        page.get_by_role("button",name="Reprogramar").click()
+    page.locator("#nav [data-view=overview]").click()
+    expect(page.locator("#title-overview")).to_be_visible()
+    browser.close()
