@@ -71,4 +71,9 @@ with sync_playwright() as driver:
     expect(page.locator("#control-focus")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),"El panel desborda en móvil"
     capture(page,"panel-movil")
+    page.get_by_role("button",name="Secciones de ARGUS").click()
+    page.locator("#nav [data-view=kubernetes]").click()
+    expect(page.locator("#kube-settings")).to_be_visible()
+    page.go_back()
+    expect(page.locator("#control-focus")).to_be_visible()
     browser.close()

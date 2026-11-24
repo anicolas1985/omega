@@ -80,6 +80,7 @@ async function api(path, {method="GET", data, authToken=token}={}) {
 }
 function logout(message="") {
   clearTimeout(detailTimer); detailGeneration++; selectedExecution=null; $("execution-detail").classList.add("hidden");
+  document.querySelectorAll(".setup-panel").forEach(panel=>panel.replaceChildren());
   token = null; session = null; cases=[]; observations=[]; events=[];
   $("app-shell").classList.add("hidden");
   $("login-screen").classList.remove("hidden");
@@ -111,7 +112,8 @@ async function login(event) {
       node.classList.toggle("hidden", who.role !== "admin"));
     $("app-shell").classList.remove("hidden");
     $("login-screen").classList.add("hidden");
-    goTo("overview");
+    const requested=location.hash.slice(1);
+    goTo(Object.hasOwn(titles,requested) && (requested!=="audit"||who.role==="admin") ? requested : "overview",false);
     await reload();
   } catch (err) {
     token = null; session = null;
@@ -121,9 +123,11 @@ async function login(event) {
     $("app-shell").classList.add("hidden");
   } finally { btn.disabled = false; }
 }
-function goTo(view) {
-  if (!(view in titles)) return;
+function goTo(view,remember=true) {
+  if (!Object.hasOwn(titles,view)) return;
   if (view === "audit" && (!session || session.role !== "admin")) return;
+  if(remember && location.hash!=="#"+view)history.pushState(null,"","#"+view);
+  $("menu-toggle").setAttribute("aria-expanded","false");
   activeView = view;
   clearTimeout(detailTimer); detailGeneration++;
   document.querySelectorAll(".page").forEach(node =>
@@ -376,6 +380,10 @@ async function saveObservation(event) {
 $("login-form").addEventListener("submit",login);
 $("logout-button").addEventListener("click",()=>logout());
 $("refresh-button").addEventListener("click",reload);
+$("menu-toggle").onclick=()=>{
+  const toggle=$("menu-toggle");toggle.setAttribute("aria-expanded",String(toggle.getAttribute("aria-expanded")!=="true"));
+};
+window.addEventListener("popstate",()=>{if(session)goTo(location.hash.slice(1)||"overview",false);});
 $("nav").addEventListener("click",event=>{
   const button=event.target.closest("button[data-view]");
   if(button)goTo(button.dataset.view);

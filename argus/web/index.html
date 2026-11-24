@@ -35,13 +35,14 @@
       <div class="brand"><span class="brand-mark">A</span><span class="brand-copy"><strong>ARGUS</strong><small>BLUE SECURITY WORKSPACE</small></span></div>
       <div class="sidebar-divider"></div>
       <span class="nav-section-label">OPERACIÓN</span>
+      <button id="menu-toggle" class="button" type="button" aria-controls="nav" aria-expanded="false">Secciones de ARGUS</button>
       <nav id="nav">
         <button class="nav-item active" data-view="overview">Panel de Seguridad</button>
         <button class="nav-item" data-view="jobs">Evaluaciones</button>
         <button class="nav-item" data-view="controls">Observaciones</button>
         <button class="nav-item" data-view="kubernetes">Seguridad Kubernetes</button>
         <button class="nav-item" data-view="openscap">Linux · OpenSCAP</button>
-        <button class="nav-item" data-view="podman">Contenedores</button>
+        <button class="nav-item" data-view="podman">Podman y Docker Bench</button>
         <button class="nav-item" data-view="akamai">Akamai AppSec</button>
         <button class="nav-item" data-view="certificates">TLS y acme2certifier</button>
         <button class="nav-item" data-view="inventory">Inventario y conciliación</button>
@@ -69,7 +70,7 @@
         <div id="notice" class="message hidden" role="status" aria-live="polite"></div>
 
         <section class="page" id="view-overview" aria-labelledby="title-overview"><nav class="filter-row"><button type="button" class="text-button" data-view="jobs">Abrir evaluaciones</button></nav>
-          <div class="page-header"><div><p class="eyebrow">CENTRO DE OBSERVABILIDAD</p><h1 id="title-overview">Panel de Seguridad</h1><p class="lead">Estado de ARGUS y registros disponibles. Sin suponer cobertura de controles todavía no integrados.</p></div><span class="phase-badge">MVP · LABORATORIO</span></div>
+          <div class="page-header"><div><p class="eyebrow">CENTRO DE OBSERVABILIDAD</p><h1 id="title-overview">Panel de Seguridad</h1><p class="lead">Desviaciones, evidencia y herramientas por área de seguridad.</p></div><span class="phase-badge">MVP · LABORATORIO</span></div>
           <article id="control-focus" class="panel">
             <div><h2>Desviaciones registradas</h2><strong id="metric-deviations">—</strong><p id="focus-context"></p><button class="text-button" type="button" id="open-deviations">Ver desviaciones →</button></div>
             <div id="control-profile" aria-label="Resultados de las observaciones"></div>
@@ -81,7 +82,7 @@
           </div>
           <div class="columns two">
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ÚLTIMA ACTIVIDAD</p><h2>Observaciones recientes</h2></div><button class="text-button" type="button" data-view="controls">Ver todas →</button></div><div id="recent-observations" class="stack-list"><p class="empty-state">No se registraron observaciones.</p></div></article>
-            <article class="panel"><h2>Qué querés revisar</h2><div class="domain-links"><button class="button" data-view="kubernetes">Control Health y Kubescape</button><button class="button" data-view="openscap">Linux · OpenSCAP</button><button class="button" data-view="podman">Contenedores</button><button class="button" data-view="akamai">Akamai AppSec</button><button class="button" data-view="certificates">TLS y acme2certifier</button><button class="button" data-view="inventory">Inventario y conciliación</button><button class="button" data-view="tools">Biblioteca de comandos</button></div></article>
+            <article class="panel"><h2>Qué querés revisar</h2><div class="domain-links"><button class="button" data-view="kubernetes">Control Health y Kubescape</button><button class="button" data-view="openscap">Linux · OpenSCAP</button><button class="button" data-view="podman">Podman y Docker Bench</button><button class="button" data-view="akamai">Akamai AppSec</button><button class="button" data-view="certificates">TLS y acme2certifier</button><button class="button" data-view="inventory">Inventario y conciliación</button><button class="button" data-view="tools">Biblioteca de comandos</button></div></article>
           </div>
         </section>
 

@@ -252,6 +252,10 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
     el("profile").textContent=[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].join(" · ");
+    const gaps=d.coverage_gaps||[],panel=el("plan-gaps");
+    panel.hidden=!gaps.length;panel.open=false;
+    panel.querySelector("summary").textContent="Funciones sin herramienta aplicable · "+gaps.length;
+    panel.querySelector("ul").replaceChildren(...gaps.map(([group,tech])=>node("li",group+" · "+tech)));
     const controls=await api("/api/v3/controls");if(seq!==inspectSequence)return;
     const defaults=new Set(controls.controls.filter(c=>c.default).map(c=>c.id));
     el("motors").replaceChildren();for(const scan of d.checks){

@@ -27,7 +27,7 @@ def tar_to_zip(payload):
         raise ValueError("Archivo tar.gz inválido") from exc
     return output.getvalue()
 
-def inspect(payload, mime):
+def inspect(payload, mime, desired=None):
     if mime == "application/gzip":
         payload = tar_to_zip(payload)
     elif mime != "application/zip":
@@ -46,7 +46,9 @@ def inspect(payload, mime):
                   "secrets":"Detección de secretos en archivos del repositorio",
                   "iac":"Configuraciones reconocidas por Trivy"}.get(key,available[source])
         checks.append({"id":key,"label":label,"motor":motor,"reason":reason})
-    return {"checks":checks, "input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
+    from . import backlog
+    gaps = backlog.missing(result, paths, engines.CHECKS if desired is None else desired)
+    return {"coverage_gaps":sorted(gaps), "checks":checks, "input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
             "scans": scans}
 
 def scan_choices(profile, paths):

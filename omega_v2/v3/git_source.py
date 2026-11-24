@@ -38,7 +38,7 @@ def normalize_project(provider, project):
         project = u.path
     return project.strip("/").removesuffix(".git")
 
-def inspect_git(obj):
+def inspect_git(obj, desired=None):
     provider = obj.get("provider")
     project = str(obj.get("project") or "").strip().strip("/")
     branch = str(obj.get("branch") or "").strip()
@@ -84,7 +84,7 @@ def inspect_git(obj):
         raise ValueError(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
     except (URLError, TimeoutError, OSError):
         raise ValueError("No se pudo descargar el repositorio desde el proveedor.") from None
-    result = source.inspect(blob,"application/zip")
+    result = source.inspect(blob,"application/zip",desired)
     repository = "https://"+PROVIDERS[provider]+"/"+project
     with data.connect() as con:
         con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",(result["input_id"],repository,revision,branch))
