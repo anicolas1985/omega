@@ -97,7 +97,7 @@ jobs:
           set -Eeuo pipefail
           IMAGE_TAG="ghcr.io/anicolas1985/argus:main-$GITHUB_SHA"
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build --file argus/Dockerfile --tag "$IMAGE_TAG" argus
+          docker build --file argus/Dockerfile --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" --label org.opencontainers.image.revision="$GITHUB_SHA" --tag "$IMAGE_TAG" argus
           docker push "$IMAGE_TAG"
           DIGEST="$(docker buildx imagetools inspect "$IMAGE_TAG" | awk '$1=="Digest:"{print $2;exit}')"
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2

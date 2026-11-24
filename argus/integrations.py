@@ -11,7 +11,17 @@ import xml.etree.ElementTree as ET
 
 HOST = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 PROFILE = re.compile(r"[A-Za-z0-9_.-]{1,200}")
-KINDS = ("podman", "openscap", "tls")
+KINDS = ("podman", "openscap", "tls", "akamai")
+
+def valid_profile(kind, profile):
+    if not isinstance(profile, str):
+        return False
+    if kind == "openscap":
+        return bool(PROFILE.fullmatch(profile))
+    if kind == "akamai":
+        return bool(re.fullmatch(r"[1-9][0-9]{0,17}", profile))
+    return profile == ""
+
 
 
 def schema(con):
@@ -47,7 +57,7 @@ def configure(con, data):
     kind, host, profile = (data.get(k, "") for k in ("kind", "host", "profile"))
     if kind not in KINDS or not isinstance(host, str) or not HOST.fullmatch(host):
         raise ValueError("Ingresá el hostname en minúsculas")
-    if not isinstance(profile, str) or (kind == "openscap" and not PROFILE.fullmatch(profile)) or (kind != "openscap" and profile):
+    if not valid_profile(kind, profile):
         raise ValueError("Perfil incompatible con el conector")
     con.execute("INSERT OR IGNORE INTO host_integrations(kind,host,profile) VALUES(?,?,?)", (kind,host,profile))
     return con.execute("SELECT id FROM host_integrations WHERE kind=? AND host=? AND profile=?", (kind,host,profile)).fetchone()[0]
@@ -125,6 +135,15 @@ def ingest(con, iid, data, at, collected=False):
         return {"sha256": digest, "duplicate": True}
     if kind == "tls":
         items = list(certificate(data,host,collected))
+    elif kind == "akamai":
+        report = json.loads(data)
+        if not isinstance(report, dict) or report.get("host") != host or str(report.get("id")) != row["profile"]:
+            raise ValueError("La configuración de Akamai difiere del activo")
+        version = report.get("productionVersion")
+        if version is not None and (type(version) != int or version < 1):
+            raise ValueError("Versión de producción inválida")
+        items = [("akamai.production." + row["profile"], str(version) if version else "Sin versión activa",
+                  "ok" if version else "deviation")]
     elif kind == "podman":
         items = list(podman(data,host))
     else:
@@ -132,7 +151,7 @@ def ingest(con, iid, data, at, collected=False):
     if not 0 < len(items) <= 5000:
         raise ValueError("Cantidad de controles inválida")
     for name, observed, status in items:
-        expected = {"podman":"True", "openscap":"pass", "tls":"Vigente al importar"}[kind]
+        expected = {"podman":"True", "openscap":"pass", "tls":"Vigente al observar","akamai":"Versión activa en producción"}[kind]
         if name == "x509.hostname":
             expected = host
         con.execute("""INSERT INTO controls(asset,control,expected,observed,status,evidence,source,observed_at,kind,control_id)

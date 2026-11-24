@@ -2,7 +2,7 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-**Estado: PoC, sin equivalencia funcional con la versión 1.5.6.** La UX v2 incluye catálogo manual de cuatro niveles, editor visual de arquitectura con revisiones no aprobadas, vínculo contextual por evaluación, hallazgos normalizados (deduplicación exacta) e informes de trabajo Ejecutivo/Técnico/Remediación en HTML y JSON. Ninguno sustituye una revisión o publicación SAE. Motores en ejecución, todos sin red y desde imágenes fijadas por digest: cdxgen (SBOM), Semgrep (SAST), Trivy SCA (sobre el SBOM de cdxgen) y Trivy fs (secretos e IaC con checks embebidos). El contrato de cada motor (comando, salida, capacidades y dependencias) vive en `omega_v2/engines.py`, y el Worker lo ejecuta como un DAG. Las capacidades sin motor (datos sensibles y flujo de datos) se informan como «sin cobertura» en el tablero y en los informes. Los informes del motor v1 y la integración DefectDojo aún no están conectados a esta UX.
+El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega_v2/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
 
 ## Diseño
 
@@ -23,22 +23,23 @@ Todo dato y toda acción requieren sesión. Hay cuatro roles (lector, analista, 
 | Interfaz en Ganimede | URL |
 | --- | --- |
 | Argo CD | https://127.0.0.1:8081/ |
-| OMEGA | http://127.0.0.1:8082/v2 |
+| OMEGA v3 | http://127.0.0.1:8085/v3 |
+| OMEGA v2 | http://127.0.0.1:8082/v2 |
 | ARGUS | http://127.0.0.1:8083/ |
 
 Desde otro equipo con acceso SSH a Ganimede:
 
 ```bash
-ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8082:127.0.0.1:8082 -L 8083:127.0.0.1:8083 andy@ganimede
+ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8082:127.0.0.1:8082 -L 8083:127.0.0.1:8083 -L 8085:127.0.0.1:8085 andy@ganimede
 ```
 
-`http://127.0.0.1:8082/v2` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. **Hay identidad local con roles, pero sin TLS ni SSO: está prohibido publicarla en la LAN o en Internet.** La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.
+`http://127.0.0.1:8082/v2` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. El acceso local usa identidad con roles. La integración con Entra ID requiere configurar el tenant. La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.
 
-Admite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 20 MiB comprimidos, 100 MiB descomprimidos). No clona todavía repositorios privados ni usa credenciales Git. Los motores no tienen red ni acceso a credenciales.
+Admite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 20 MiB comprimidos, 100 MiB descomprimidos). La interfaz v3 admite GitHub y GitLab y permite indicar un token de lectura. Resuelve el commit antes de descargar el archivo de esa revisión. Los motores no tienen red ni acceso a credenciales.
 
 ## CI/CD y recuperación
 
-El único workflow `.github/workflows/omega-v2-cleanbreak.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las tres Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
+El workflow `.github/workflows/omega-v2-cleanbreak.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las tres Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
 
 Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
