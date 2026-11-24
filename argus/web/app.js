@@ -9,6 +9,7 @@ let events = [];
 let activeView = "overview";
 
 const $ = id => document.getElementById(id);
+const executionStates={scheduled:"Programada",queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",timed_out:"Tiempo agotado",cancelled:"Cancelada"};
 const stateLabels = {
   ok: ["Conforme declarado", "good"],
   deviation: ["Desviación declarada", "danger"],
@@ -23,9 +24,9 @@ const toolHints = {
   "acme2certifier-adcs": "Ciclo de vida PKI"
 };
 const titles = {
-  overview: "Resumen", controls: "Control Health", tools: "Herramientas",
-  jobs: "Ejecuciones", certificates: "Certificados",
-  administration: "Administración", audit: "Auditoría"
+  overview: "Inicio", controls: "Control Health", tools: "Herramientas",
+  jobs: "Evaluaciones", certificates: "Certificados",
+  administration: "Ajustes", audit: "Auditoría"
 };
 
 function el(tag, text, className) {
@@ -123,10 +124,12 @@ function goTo(view) {
   if (!(view in titles)) return;
   if (view === "audit" && (!session || session.role !== "admin")) return;
   activeView = view;
+  clearTimeout(detailTimer); detailGeneration++;
   document.querySelectorAll(".page").forEach(node =>
     node.classList.toggle("hidden", node.id !== "view-" + view));
   document.querySelectorAll(".nav-item").forEach(node => {
-    const selected = node.dataset.view === view;
+    const group = ["controls","certificates"].includes(view) ? "jobs" : ["tools","audit"].includes(view) ? "administration" : view;
+    const selected = node.dataset.view === group;
     node.classList.toggle("active", selected);
     node.setAttribute("aria-current", selected ? "page" : "false");
   });
@@ -149,6 +152,7 @@ async function reload() {
     events = Array.isArray(base[2].events) ? base[2].events : [];
     $("runtime-status-text").textContent = "Core accesible";
     renderAll();
+    await loadFunctions();
     await loadHostIntegrations();
   } catch (err) {
     $("runtime-status-text").textContent = "Error de lectura";
@@ -179,16 +183,31 @@ function renderExecutions() {
     const tr = document.createElement("tr");
     const id = el("button", x.id, "text-button"); id.type = "button"; id.addEventListener("click", () => showExecution(x.id));
     const c = document.createElement("td"); c.append(id); tr.append(c);
-    for (const v of [x.state, x.scope.join(", "), x.requested_by, fmtDate(x.started) + " → " + fmtDate(x.finished), x.note || ""]) tr.append(el("td", v));
+    for (const v of [executionStates[x.state]||x.state, x.scope.join(", "), x.requested_by, fmtDate(x.started) + " → " + fmtDate(x.finished), x.note || ""]) tr.append(el("td", v));
     body.append(tr);
   }
   if (!executions.length) { const tr = document.createElement("tr"); tr.append(el("td", "Sin ejecuciones.", "table-empty")); body.append(tr); }
 }
+let detailTimer, detailGeneration = 0, selectedExecution;
 async function showExecution(id) {
+  clearTimeout(detailTimer); const generation=++detailGeneration; selectedExecution=id;
   try {
     const x = await api("/api/v1/executions/" + id);
+    if(generation!==detailGeneration || activeView!=="jobs") return;
+    $("repeat-evaluation").hidden=session.role!=="admin";
+    $("repeat-evaluation").onclick=()=>{
+      $("execution-tool").value=x.tool; $("execution-due").value=""; $("execution-cadence").value="once";
+      for(const box of document.querySelectorAll(".asset-check"))box.checked=!box.disabled && assets.some(a=>a.id===Number(box.value)&&x.scope.includes(a.name));
+      $("execution-form").scrollIntoView();$("execution-tool").focus();
+    };
+    if(document.activeElement?.closest("#reschedule")===null)$("series-cadence").value=x.cadence;
+    $("print-report").hidden=!x.evidence_sha256;
+    $("execution-evidence").hidden=!x.evidence_sha256;
+    $("reschedule").hidden=x.state!=="scheduled" || session.role!=="admin";
+    $("execution-recipe").textContent=[x.recipe?.argv.join(" ").replace("{execution_id}",x.id), x.recipe && x.recipe.timeout+" s", x.due && "Programada para "+fmtDate(x.due),x.note].filter(Boolean).join(" · ");
+    if(["scheduled","queued","running"].includes(x.state)) detailTimer=setTimeout(()=>showExecution(id),3000);
     $("execution-detail").classList.remove("hidden");
-    $("execution-title").textContent = x.id + " · " + x.state + " · " + (x.tool_version || x.tool);
+    $("execution-title").textContent = x.id + " · " + (executionStates[x.state]||x.state) + " · " + (x.tool_version || x.tool);
     $("execution-evidence").textContent = "Evidencia SHA-256 " + (x.evidence_sha256 || "—").slice(0, 16) + "…";
     $("execution-evidence").onclick = async (ev) => { ev.preventDefault();
       const data = await api("/api/v1/executions/" + id + "/evidence");
@@ -211,8 +230,8 @@ $("asset-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   catch (err) { fail(err.message); } });
 $("execution-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   const ids = [...document.querySelectorAll(".asset-check:checked")].map(b => Number(b.value));
-  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: $("execution-tool").value, assets: ids}});
-    showNotice("Ejecución " + x.id + " en cola."); await loadExecutions(); }
+  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: $("execution-tool").value, assets: ids, cadence:$("execution-cadence").value, due: $("execution-due").value ? new Date($("execution-due").value).toISOString() : null}});
+    showNotice("Evaluación creada: " + x.id); await loadExecutions(); await showExecution(x.id); $("execution-detail").scrollIntoView(); }
   catch (err) { fail(err.message); } });
 function renderAll() {
   loadExecutions();
@@ -262,7 +281,13 @@ function renderControls() {
     const third=el("td");third.append(el("strong",item.expected));third.append(el("small",item.observed||"Sin valor observado"));tr.append(third);
     tr.append(el("td",item.source));
     tr.append(el("td",fmtDate(item.observed_at)));
-    tr.append(el("td",item.evidence||"Sin evidencia","evidence"));
+    const evidence=el("td",item.evidence||"Sin evidencia","evidence");
+    if(item.execution_id){
+      const open=el("button","Ver evaluación","text-button");
+      open.onclick=async()=>{goTo("jobs");await showExecution(item.execution_id);$("execution-detail").scrollIntoView();};
+      evidence.append(open);
+    }
+    tr.append(evidence);
     tbody.append(tr);
   });
 }
@@ -381,7 +406,19 @@ async function loadHostIntegrations() {
           prompt("Guardá la credencial en el host del colector. Integración "+item.id,result.token);
         } catch (err) { fail(err.message); }
       };
-      row.append(file, button, rotate);
+      const trial=el("button","Probar informe","button");
+      const feedback=el("output");feedback.setAttribute("aria-live","polite");
+      trial.onclick=async()=>{
+        try {
+          const report=file.files[0];
+          if(!report || report.size>1048576)throw Error("Elegí un informe de hasta 1 MiB.");
+          trial.disabled=true;
+          const response=await fetch("/api/v1/integrations/"+item.id+"/test",{method:"POST",headers:{Authorization:"Bearer "+token},credentials:"omit",redirect:"error",body:report});
+          const result=await response.json();if(!response.ok)throw Error(result.error);
+          feedback.textContent="Prueba completada. "+result.controls+" controles interpretados. El historial conserva los registros anteriores.";
+        }catch(err){feedback.textContent=err.message;}finally{trial.disabled=false;}
+      };
+      row.append(file, trial,button, rotate,feedback);
       if (item.collected_at) row.append(el("p","Última recolección directa: "+fmtDate(item.collected_at)));
     }
     list.append(row);
@@ -406,3 +443,48 @@ $("inventory-file").onchange=async event=>{
     await api("/api/v1/inventory",{method:"POST",data});await loadHostIntegrations();
   }catch(err){fail(err.message);}finally{event.target.value="";}
 };
+
+$("reschedule-scope").onchange=()=>{$("series-cadence").disabled=$("reschedule-scope").value!=="series";};
+$("cancel-schedule").onclick=async()=>{
+  if(!window.confirm("¿Cancelar la próxima ejecución y las siguientes de esta programación?"))return;
+  try{await api("/api/v1/reschedule",{method:"POST",data:{id:selectedExecution,cancel:true}});await loadExecutions();await showExecution(selectedExecution);}catch(err){fail(err.message);}
+};
+$("reschedule").onsubmit=async event=>{
+  event.preventDefault();
+  try {await api("/api/v1/reschedule",{method:"POST",data:{id:selectedExecution,series:$("reschedule-scope").value==="series",cadence:$("series-cadence").value,due:new Date($("new-due").value).toISOString()}});
+    await showExecution(selectedExecution);
+  } catch(err){fail(err.message);}
+};
+async function loadFunctions(){
+  const {items}=await api("/api/v1/functions");
+  const list=$("function-library");clear(list);
+  for(const f of items){
+    const card=el("article","","panel");
+    card.append(el("h2",f.name),el("pre",f.argv.join(" ")),el("p","ServiceAccount "+f.service_account+" · UID "+f.uid+" · límite "+f.timeout+" s · alcance: namespaces autorizados"));
+    if(session.role==="admin"){
+      const edit=el("details"),summary=el("summary","Editar comando"),form=el("form");
+      const seconds=el("input"); seconds.type="number";seconds.min=30;seconds.max=1800;seconds.required=true;seconds.value=f.timeout;
+      const timeoutLabel=el("label","Tiempo máximo (segundos)");timeoutLabel.append(seconds);
+      const flag=el("input");flag.type="checkbox";flag.checked=f.unbuffered;
+      const option=el("label","Salida inmediata de Python (-u)");option.prepend(flag);
+      form.append(timeoutLabel,option,el("button","Guardar comando"));
+      form.onsubmit=async ev=>{ev.preventDefault();try{await api("/api/v1/functions",{method:"POST",data:{tool:f.tool,timeout:Number(seconds.value),unbuffered:flag.checked}});await loadFunctions();showNotice("Comando guardado.");}catch(err){fail(err.message);}};
+      edit.append(summary,form);card.append(edit);
+      const test=el("button","Probar comando");test.onclick=()=>{goTo("jobs");$("execution-tool").value=f.tool;$("execution-due").value="";$("execution-cadence").value="once";showNotice("Seleccioná el namespace autorizado y creá la evaluación.");$("asset-list").scrollIntoView();};card.append(test);
+    }
+    list.append(card);
+  }
+  const adapters=[
+    ["Podman","podman info --format json","Hostname y parámetros de seguridad del host."],
+    ["OpenSCAP","oscap xccdf eval --profile <perfil> --results <informe> <datastream>","El colector requiere perfil XCCDF y datastream en el host."],
+    ["TLS","TLS con SNI → certificado público PEM","El host y puerto se configuran en el colector."],
+    ["Akamai","GET /appsec/v1/configs/{id}","Requiere configuración y credencial de lectura EdgeGrid en el colector."]
+  ];
+  for(const [name,syntax,requirements] of adapters){
+    const card=el("article","","panel");card.append(el("h2",name),el("pre",syntax),el("p",requirements+" · Identidad: usuario del proceso en el host."));
+    const settings=el("button","Configurar o probar informe");settings.onclick=()=>{goTo("administration");$("host-integrations").scrollIntoView();};
+    card.append(settings);list.append(card);
+  }
+}
+
+$("print-report").onclick=()=>window.print();

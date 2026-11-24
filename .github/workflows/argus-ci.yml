@@ -86,6 +86,9 @@ jobs:
             http://127.0.0.1:18982/api/v1/controls)" = 201
           curl --noproxy '*' -fsS -H 'Authorization: Bearer local-only-viewer-token-12345678' http://127.0.0.1:18982/api/v1/controls \
             | python3 -c 'import json,sys; v=json.load(sys.stdin); assert len(v["observations"])==1'
+          python3 -m venv "$RUNNER_TEMP/argus-ui"
+          "$RUNNER_TEMP/argus-ui/bin/pip" install --quiet 'playwright==1.63.0'
+          "$RUNNER_TEMP/argus-ui/bin/python" argus/tests/ui_demo.py
   publicar-candidata:
     if: github.event_name == 'push' && github.ref == 'refs/heads/feature/argus'
     needs: validar

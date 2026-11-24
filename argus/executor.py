@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import recipes
 import app
 
 NS = "argus-exec"
@@ -23,8 +24,7 @@ IMAGE = os.environ.get("ARGUS_IMAGE", "")
 IMAGE_RE = re.compile(r"^ghcr\.io/anicolas1985/argus@sha256:[0-9a-f]{64}$")
 TIMEOUT = int(os.environ.get("ARGUS_EXECUTION_TIMEOUT", "600"))
 STOP = threading.Event()
-TOOLS = {"k8s-control-health": {"script": "/app/collector.py", "service_account": "argus-collector"},
-         "kubescape": {"script": "/app/kubescape_scan.py", "service_account": "argus-collector"}}
+TOOLS = {key: {"script": script, "service_account": recipes.ACCOUNT} for key, script in recipes.SCRIPTS.items()}
 
 
 class Kube:
@@ -48,8 +48,8 @@ class Kube:
             raise
 
 
-def job_spec(execution_id, tool, scope, image):
-    spec = TOOLS[tool]
+def job_spec(execution_id, tool, scope, image, timeout=None, unbuffered=False):
+    spec = recipes.recipe(tool, timeout, unbuffered)
     labels = {"app.kubernetes.io/part-of": "argus", "argus-role": "collector",
               "argus-execution": execution_id,
               # Excepción declarada: el colector necesita su token de solo lectura para consultar la API.
@@ -57,7 +57,7 @@ def job_spec(execution_id, tool, scope, image):
     return {
         "apiVersion": "batch/v1", "kind": "Job",
         "metadata": {"name": "argus-" + execution_id, "namespace": NS, "labels": labels},
-        "spec": {"backoffLimit": 0, "activeDeadlineSeconds": TIMEOUT, "ttlSecondsAfterFinished": 3600,
+        "spec": {"backoffLimit": 0, "activeDeadlineSeconds": spec["timeout"], "ttlSecondsAfterFinished": 3600,
                  "template": {"metadata": {"labels": labels}, "spec": {
                      "restartPolicy": "Never",
                      "serviceAccountName": spec["service_account"],
@@ -67,7 +67,7 @@ def job_spec(execution_id, tool, scope, image):
                                          "fsGroup": 12002, "seccompProfile": {"type": "RuntimeDefault"}},
                      "containers": [{
                          "name": "collector", "image": image, "imagePullPolicy": "Never",
-                         "command": ["python3", spec["script"], execution_id],
+                         "command": [*spec["argv"][:-1], execution_id],
                          "env": [{"name": "ARGUS_SCOPE", "value": ",".join(scope)}],
                          "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                              "capabilities": {"drop": ["ALL"]}},
@@ -110,8 +110,8 @@ def run(kube, execution):
     try:
         kube.call("POST", f"/api/v1/namespaces/{NS}/secrets", secret_spec(eid, execution["token"]))
         kube.call("POST", f"/apis/batch/v1/namespaces/{NS}/jobs",
-                  job_spec(eid, execution["tool"], json.loads(execution["scope"]), IMAGE))
-        deadline = time.monotonic() + TIMEOUT + 60
+                  job_spec(eid, execution["tool"], json.loads(execution["scope"]), IMAGE, execution.get("timeout"), execution.get("unbuffered", False)))
+        deadline = time.monotonic() + (execution.get("timeout") or TIMEOUT) + 60
         outcome = "timed_out"
         while time.monotonic() < deadline and not STOP.is_set():
             if app.execution_state(eid) in ("succeeded", "partial", "failed"):

@@ -36,17 +36,12 @@
       <div class="sidebar-divider"></div>
       <span class="nav-section-label">OPERACIÓN</span>
       <nav id="nav">
-        <button type="button" class="nav-item active" data-view="overview"><span class="nav-icon">◫</span> Resumen</button>
-        <button type="button" class="nav-item" data-view="controls"><span class="nav-icon">◎</span> Control Health</button>
-        <button type="button" class="nav-item" data-view="tools"><span class="nav-icon">⬡</span> Herramientas</button>
-        <button type="button" class="nav-item" data-view="jobs"><span class="nav-icon">▣</span> Ejecuciones</button>
-        <button type="button" class="nav-item" data-view="certificates"><span class="nav-icon">◇</span> Certificados</button>
-        <span class="nav-section-label secondary">GOBIERNO DE LA PLATAFORMA</span>
-        <button type="button" class="nav-item" data-view="administration"><span class="nav-icon">⚙</span> Administración</button>
-        <button type="button" class="nav-item admin-only hidden" data-view="audit"><span class="nav-icon">≡</span> Auditoría</button>
+        <button class="nav-item active" data-view="overview">Inicio</button>
+        <button class="nav-item" data-view="jobs">Evaluaciones</button>
+        <button class="nav-item" data-view="administration">Ajustes</button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="environment-card"><div class="environment-title"><span class="led"></span> Entorno de laboratorio</div><p>Motor de evaluaciones deshabilitado. Las observaciones registradas son declaraciones manuales.</p></div>
+        <div class="environment-card"><div class="environment-title"><span class="led"></span> Entorno de laboratorio</div><p>Evaluaciones de Kubernetes y evidencia de colectores de host.</p></div>
         <div class="sidebar-caption">ARGUS CORE · BLUE TEAM<br><span>Producto independiente dentro de OMEGA</span></div>
       </div>
     </aside>
@@ -65,15 +60,15 @@
       <main id="main-content" tabindex="-1">
         <div id="notice" class="message hidden" role="status" aria-live="polite"></div>
 
-        <section class="page" id="view-overview" aria-labelledby="title-overview">
+        <section class="page" id="view-overview" aria-labelledby="title-overview"><nav class="filter-row"><button type="button" class="text-button" data-view="jobs">Abrir evaluaciones</button></nav>
           <div class="page-header"><div><p class="eyebrow">CENTRO DE OBSERVABILIDAD</p><h1 id="title-overview">Panorama de seguridad</h1><p class="lead">Estado de ARGUS y registros disponibles. Sin suponer cobertura de controles todavía no integrados.</p></div><span class="phase-badge">MVP · LABORATORIO</span></div>
           <div class="hero-banner">
-            <div><span class="hero-tag"><span class="led"></span> ARGUS CORE OPERATIVO</span><h2>Visibilidad con evidencia.<br><span>Sin inventar certezas.</span></h2><p>El núcleo está disponible. Control Health y Kubescape están disponibles desde Ejecuciones.</p></div>
+            <div><span class="hero-tag"><span class="led"></span> ARGUS CORE OPERATIVO</span><h2>Evaluaciones del entorno</h2><p>Consultá los resultados por activo o ejecutá un control sobre un namespace autorizado.</p></div>
             <div class="hero-visual" aria-hidden="true"><div class="hero-ring"><span>A</span></div></div>
           </div>
           <div class="metrics" id="metrics">
-            <article class="metric-card"><span class="metric-caption">Observaciones registradas</span><strong id="metric-total">—</strong><small>Registros manuales</small></article>
-            <article class="metric-card"><span class="metric-caption">Desviaciones declaradas</span><strong class="danger-text" id="metric-deviations">—</strong><small>No equivalen a hallazgos automatizados</small></article>
+            <article class="metric-card"><span class="metric-caption">Observaciones registradas</span><strong id="metric-total">—</strong><small>Automáticas y manuales</small></article>
+            <article class="metric-card"><span class="metric-caption">Desviaciones registradas</span><strong class="danger-text" id="metric-deviations">—</strong><small>Observaciones con desvío</small></article>
             <article class="metric-card"><span class="metric-caption">Sin evaluación / error</span><strong class="warning-text" id="metric-unknown">—</strong><small>Sin confirmar cumplimiento</small></article>
             <article class="metric-card"><span class="metric-caption">Motores activos</span><strong id="metric-engines">0</strong><small>Capacidades ejecutables</small></article>
           </div>
@@ -88,7 +83,7 @@
           </div>
         </section>
 
-        <section class="page hidden" id="view-controls" aria-labelledby="title-controls">
+        <section class="page hidden" id="view-controls" aria-labelledby="title-controls"><nav class="filter-row"><button type="button" class="text-button" data-view="jobs">Evaluaciones</button><button type="button" class="text-button" data-view="controls">Observaciones</button><button type="button" class="text-button" data-view="certificates">Certificados</button></nav>
           <div class="page-header"><div><p class="eyebrow">CONTROL HEALTH</p><h1 id="title-controls">Observaciones y evidencias</h1><p class="lead">Resultados automáticos del colector de Kubernetes y registros manuales complementarios; la columna Fuente los distingue.</p></div><button id="new-observation-btn" class="button primary admin-only hidden" type="button">+ Nueva observación</button></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>Una observación «Conforme» representa un dato declarado; no prueba por sí sola la efectividad del control.</span></div>
           <article id="observation-form-panel" class="panel form-panel hidden">
@@ -109,23 +104,23 @@
           <article class="panel"><div class="panel-heading"><div><p class="eyebrow">REGISTROS</p><h2>Listado de observaciones <span id="controls-count" class="count">(0)</span></h2></div><div class="filter-row"><label class="sr-only" for="control-search">Buscar registros</label><input id="control-search" type="search" placeholder="Buscar activo o control…"><label class="sr-only" for="control-filter">Filtrar por estado</label><select id="control-filter"><option value="all">Todos los estados</option><option value="ok">Conforme declarado</option><option value="deviation">Desviación declarada</option><option value="error">Error</option><option value="not_evaluated">No evaluado</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Activo / control</th><th>Resultado</th><th>Esperado / observado</th><th>Fuente</th><th>Fecha</th><th>Evidencia</th></tr></thead><tbody id="controls-tbody"><tr><td colspan="6" class="table-empty">Sin datos disponibles.</td></tr></tbody></table></div></article>
         </section>
 
-        <section class="page hidden" id="view-tools" aria-labelledby="title-tools">
-          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. Podman, OpenSCAP, TLS y Akamai reciben evidencia de colectores configurados en Administración.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
+        <section class="page hidden" id="view-tools" aria-labelledby="title-tools"><nav class="filter-row"><button type="button" class="text-button" data-view="administration">Configuración</button><button type="button" class="text-button" data-view="tools">Funciones y comandos</button></nav>
+          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Biblioteca de funciones y comandos</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. Podman, OpenSCAP, TLS y Akamai reciben evidencia de colectores configurados en Administración.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>El catálogo describe intenciones de integración, no herramientas desplegadas ni evaluaciones efectuadas.</span></div>
-          <div id="tool-cards" class="tool-grid"></div>
+          <div class="panel" id="function-library"></div><div id="tool-cards" class="tool-grid"></div>
         </section>
 
-        <section class="page hidden" id="view-jobs" aria-labelledby="title-jobs">
-          <div class="page-header"><div><p class="eyebrow">EJECUCIÓN CONTROLADA</p><h1 id="title-jobs">Trabajos y verificaciones</h1><p class="lead">Verificaciones reales, de solo lectura, sobre activos autorizados. Cada ejecución guarda evidencia con huella SHA-256 y quién la pidió.</p></div><span class="phase-badge">KUBERNETES</span></div>
+        <section class="page hidden" id="view-jobs" aria-labelledby="title-jobs"><nav class="filter-row"><button type="button" class="text-button" data-view="jobs">Evaluaciones</button><button type="button" class="text-button" data-view="controls">Observaciones</button><button type="button" class="text-button" data-view="certificates">Certificados</button></nav>
+          <div class="page-header"><div><p class="eyebrow">EJECUCIÓN CONTROLADA</p><h1 id="title-jobs">Evaluaciones</h1><p class="lead">Verificaciones reales, de solo lectura, sobre activos autorizados. Cada ejecución guarda evidencia con huella SHA-256 y quién la pidió.</p></div><span class="phase-badge">KUBERNETES</span></div>
           <article class="panel admin-only hidden"><div class="panel-heading"><div><p class="eyebrow">ACTIVOS AUTORIZADOS</p><h2>Namespaces de Kubernetes en alcance</h2></div></div>
             <form id="asset-form" class="filter-row"><label class="sr-only" for="asset-name">Namespace</label><input id="asset-name" type="text" required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxlength="63" placeholder="namespace autorizado"><button class="button primary" type="submit">Autorizar</button></form>
             <div id="asset-list" class="stack-list"></div>
-            <form id="execution-form"><label>Herramienta <select id="execution-tool"><option value="k8s-control-health">Control Health</option><option value="kubescape">Kubescape NSA · Pods</option></select></label><button class="button primary" type="submit">Ejecutar sobre los activos marcados</button></form></article>
+            <form id="execution-form"><label>Herramienta <select id="execution-tool"><option value="k8s-control-health">Control Health</option><option value="kubescape">Kubescape NSA · Pods</option></select></label><label>Programar para (hora local, opcional)<input id="execution-due" type="datetime-local"></label><label>Frecuencia<select id="execution-cadence"><option value="once">Una vez</option><option value="daily">Diaria</option><option value="weekly">Semanal</option></select></label><button class="button primary" type="submit">Crear evaluación</button></form></article>
           <article class="panel"><div class="panel-heading"><div><p class="eyebrow">HISTORIAL</p><h2>Ejecuciones <span id="executions-count" class="count">(0)</span></h2></div></div><div class="table-wrap"><table><thead><tr><th>Ejecución</th><th>Estado</th><th>Alcance</th><th>Pedido por</th><th>Inicio / fin</th><th>Resultado</th></tr></thead><tbody id="executions-tbody"><tr><td colspan="6" class="table-empty">Sin ejecuciones.</td></tr></tbody></table></div></article>
-          <article id="execution-detail" class="panel hidden"><div class="panel-heading"><div><p class="eyebrow">DETALLE</p><h2 id="execution-title">Ejecución</h2></div><a id="execution-evidence" class="text-button" target="_blank" rel="noopener">Evidencia JSON →</a></div><div id="execution-changes"></div><div class="table-wrap"><table><thead><tr><th>Activo / control</th><th>Resultado</th><th>Esperado</th><th>Observado</th></tr></thead><tbody id="execution-obs"></tbody></table></div></article>
+          <article id="execution-detail" class="panel hidden"><div class="panel-heading"><div><p class="eyebrow">DETALLE</p><h2 id="execution-title">Ejecución</h2></div><a id="execution-evidence" class="text-button" target="_blank" rel="noopener">Evidencia JSON →</a></div><button id="repeat-evaluation" type="button" hidden>Preparar otra evaluación con el mismo alcance</button><button id="print-report" type="button" hidden>Imprimir informe / PDF</button><p id="execution-recipe"></p><form id="reschedule" hidden><label>Nueva fecha y hora local<input required id="new-due" type="datetime-local"></label><label>Aplicar a<select id="reschedule-scope"><option value="next">Próxima ejecución</option><option value="series">Toda la serie</option></select></label><label>Frecuencia de la serie<select id="series-cadence" disabled><option value="once">Una vez</option><option value="daily">Diaria</option><option value="weekly">Semanal</option></select></label><button>Reprogramar</button><button type="button" id="cancel-schedule">Cancelar programación</button></form><div id="execution-changes"></div><div class="table-wrap"><table><thead><tr><th>Activo / control</th><th>Resultado</th><th>Esperado</th><th>Observado</th></tr></thead><tbody id="execution-obs"></tbody></table></div></article>
         </section>
 
-        <section class="page hidden" id="view-certificates" aria-labelledby="title-certificates">
+        <section class="page hidden" id="view-certificates" aria-labelledby="title-certificates"><nav class="filter-row"><button type="button" class="text-button" data-view="jobs">Evaluaciones</button><button type="button" class="text-button" data-view="controls">Observaciones</button><button type="button" class="text-button" data-view="certificates">Certificados</button></nav>
           <div class="page-header"><div><p class="eyebrow">GESTIÓN DE IDENTIDADES DE MÁQUINA</p><h1 id="title-certificates">Certificados y PKI</h1><p class="lead">Integración prevista con Microsoft AD CS mediante acme2certifier.</p></div><span class="phase-badge">INTEGRACIÓN PENDIENTE</span></div>
           <div class="columns three">
             <article class="panel mini-panel"><span class="mini-symbol">◇</span><h2>Inventario</h2><p>Importá un certificado público PEM desde Administración.</p><span class="tag good">Carga disponible</span></article>
@@ -135,8 +130,8 @@
           <div class="info-strip"><span class="info-symbol">i</span><span>Microsoft AD CS se mantiene como CA objetivo. Este panel no emite, renueva ni revoca certificados.</span></div>
         </section>
 
-        <section class="page hidden" id="view-administration" aria-labelledby="title-administration">
-          <div class="page-header"><div><p class="eyebrow">CONFIGURACIÓN DE LA PLATAFORMA</p><h1 id="title-administration">Administración</h1><p class="lead">Estado de acceso, integración y despliegue. No habilitar funciones sin backend ni autorización efectiva.</p></div></div>
+        <section class="page hidden" id="view-administration" aria-labelledby="title-administration"><nav class="filter-row"><button type="button" class="text-button" data-view="administration">Configuración</button><button type="button" class="text-button" data-view="tools">Funciones y comandos</button></nav><button class="admin-only hidden text-button" data-view="audit">Auditoría</button>
+          <div class="page-header"><div><p class="eyebrow">CONFIGURACIÓN DE LA PLATAFORMA</p><h1 id="title-administration">Ajustes</h1><p class="lead">Estado de acceso, integración y despliegue. No habilitar funciones sin backend ni autorización efectiva.</p></div></div>
           <div class="columns two">
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">ACCESO</p><h2>Sesión y permisos</h2></div><span id="admin-role-tag" class="tag warn">Laboratorio</span></div><dl class="detail-list"><div><dt>Rol actual</dt><dd id="admin-role">—</dd></div><div><dt>Autenticación</dt><dd>Bearer Token · laboratorio</dd></div><div><dt>SSO / OIDC</dt><dd><span class="tag neutral">No implementado</span></dd></div><div><dt>Operaciones habilitadas</dt><dd id="allowed-actions">—</dd></div><div><dt>Almacenamiento de sesión</dt><dd>Memoria de la pestaña, no persistente</dd></div></dl></article>
             <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SISTEMA</p><h2>Arquitectura operativa</h2></div></div><dl class="detail-list"><div><dt>Servicio</dt><dd>ARGUS Core</dd></div><div><dt>Namespace</dt><dd>argus-system</dd></div><div><dt>GitOps</dt><dd>Argo CD · Application ARGUS</dd></div><div><dt>Persistencia</dt><dd>SQLite independiente</dd></div><div><dt>Runtime de motores</dt><dd><span class="tag good">Control Health y Kubescape</span></dd></div></dl></article>
@@ -147,7 +142,7 @@
           <h2>Inventario esperado</h2><label class="admin-only hidden">Actualizar desde JSON <input type="file" id="inventory-file" accept=".json"></label><p id="inventory-result"></p><h2>Conciliación con OMEGA</h2><div id="runtime-traces"></div><h2>Integraciones por host</h2><div id="host-integrations" class="stack-list"></div></article>
         </section>
 
-        <section class="page hidden" id="view-audit" aria-labelledby="title-audit">
+        <section class="page hidden" id="view-audit" aria-labelledby="title-audit"><nav class="filter-row"><button type="button" class="text-button" data-view="administration">Configuración</button><button type="button" class="text-button" data-view="tools">Funciones y comandos</button></nav>
           <div class="page-header"><div><p class="eyebrow">TRAZABILIDAD</p><h1 id="title-audit">Auditoría de acciones</h1><p class="lead">Registro de operaciones de escritura realizadas a través de ARGUS Core.</p></div><span class="phase-badge">SOLO ADMIN · LABORATORIO</span></div>
           <article class="panel"><div class="panel-heading"><div><p class="eyebrow">EVENTOS REGISTRADOS</p><h2>Actividad de la API <span id="audit-count" class="count">(0)</span></h2></div></div><div class="table-wrap"><table><thead><tr><th>Evento</th><th>Recurso</th><th>Actor</th><th>Momento</th></tr></thead><tbody id="audit-tbody"><tr><td colspan="4" class="table-empty">Sin eventos registrados.</td></tr></tbody></table></div></article>
           <p class="subnote">La auditoría actual no es inmutable ni contiene una identidad corporativa. No representa trazabilidad productiva.</p>
