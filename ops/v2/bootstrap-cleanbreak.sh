@@ -59,7 +59,14 @@ for app in omega-exec omega-bases omega-system; do
     fi
     sleep 4
   done
-  [[ "$ok" == yes ]] || { echo "Sincronización de $app fallida" >&2; exit 2; }
+  if [[ "$ok" != yes ]]; then
+    echo "Sincronización de $app fallida (fase=$phase, salud=$health, sync=$sync)" >&2
+    k -n argocd get application "$app" -o jsonpath='{range .status.operationState.syncResult.resources[?(@.status=="SyncFailed")]}{.kind}{"/"}{.name}{"\n"}{end}' >&2
+    if [[ "$app" == omega-exec ]]; then
+      k apply --dry-run=server -f "$ROOT/infra/k8s/omega-exec/job-admission.yaml" >&2
+    fi
+    exit 2
+  fi
 done
 k -n omega-system rollout status deployment/omega-v2-core --timeout=300s
 k -n omega-system rollout status deployment/omega-v2-worker --timeout=300s
