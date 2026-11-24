@@ -43,6 +43,8 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 data.start_task(eid, motor, stage)
                 name = "omega-" + eid[3:] + "-" + motor + "-" + stage
                 job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE, evaluation.get("checks"))
+                if stage == "scan" and motor in evaluation.get("commands", {}):
+                    job["spec"]["template"]["spec"]["containers"][0]["command"] = evaluation["commands"][motor]
                 admitted = kube.create(API, job)
                 created.append(name)
                 data.record_execution(eid, motor, stage, execution_details(admitted))

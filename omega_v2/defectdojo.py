@@ -166,6 +166,7 @@ def auto_pending() -> list[str]:
     with data.connect() as con:
         return [r["id"] for r in con.execute(
             "SELECT id FROM evaluations WHERE state IN ('succeeded','partial') AND created>=? AND id NOT IN "
+            "(SELECT evaluation_id FROM run_commands WHERE trial=1) AND id NOT IN "
             "(SELECT evaluation_id FROM defectdojo_sends WHERE state='enviado') AND id NOT IN "
             "(SELECT evaluation_id FROM defectdojo_sends WHERE state='error' GROUP BY evaluation_id HAVING count(*)>=3) "
             "ORDER BY created LIMIT 5", (cfg.get("updated") or "",))]

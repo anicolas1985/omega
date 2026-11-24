@@ -27,6 +27,26 @@ class DataTest(unittest.TestCase):
         data.ROOT = Path(self.temp.name)
         data.initialize()
 
+    def test_control_command_snapshot_and_draft(self):
+        from omega_v2 import control_commands as commands
+        baseline = commands.descriptor("sast", "")["base"]
+        edited = baseline.replace(" /repo", " --jobs 2 /repo")
+        self.assertEqual(commands.parse("sast", edited), "2")
+        with self.assertRaises(ValueError):
+            commands.parse("sast", edited.replace("/repo", "/tmp"))
+        with data.connect() as con:
+            con.execute("INSERT INTO control_commands VALUES('sast','2')")
+        first = data.create("demo", "normal", checks=["sast","data-rules"])
+        draft = data.create("demo", "normal", checks=["sast"], trial=("sast","1"))
+        with data.connect() as con:
+            con.execute("UPDATE control_commands SET value='3'")
+            def plan(eid):
+                return json.loads(con.execute("SELECT commands FROM run_commands WHERE evaluation_id=?", (eid,)).fetchone()[0])["semgrep"]
+            self.assertEqual(plan(first)[-3:], ["--jobs","2","/repo"])
+            self.assertEqual(plan(first).count("--config"), 2)
+            self.assertEqual(plan(draft)[-3:], ["--jobs","1","/repo"])
+            self.assertEqual(commands.settings(con)["sast"], "3")
+
     def tearDown(self):
         data.ROOT = self.original
         self.temp.cleanup()

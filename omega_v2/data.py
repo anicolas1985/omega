@@ -66,6 +66,8 @@ def initialize() -> None:
           name TEXT NOT NULL, created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS evaluation_context(
           evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS control_commands(control TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS run_commands(evaluation_id TEXT PRIMARY KEY,commands TEXT NOT NULL,trial INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS run_checks(evaluation_id TEXT PRIMARY KEY, checks TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_selection(evaluation_id TEXT PRIMARY KEY, motors TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_labels(
@@ -134,7 +136,7 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     return input_id
 
 
-def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None) -> str:
+def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None) -> str:
     if checks is not None:
         if motors is not None or not isinstance(checks,list) or not checks or any(not isinstance(c,str) or c not in CHECKS for c in checks):
             raise ValueError("Selección de capacidades inválida")
@@ -176,7 +178,11 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
                      "", now(), now()))
         if checks is not None:
             con.execute("INSERT INTO run_checks VALUES(?,?)", (eid,json.dumps(checks)))
-        con.execute("INSERT INTO run_selection VALUES(?,?)", (eid, json.dumps(motors if motors is not None else enabled_motors())))
+        from .control_commands import snapshot
+        selected_motors = motors if motors is not None else enabled_motors()
+        con.execute("INSERT INTO run_selection VALUES(?,?)", (eid, json.dumps(selected_motors)))
+        con.execute("INSERT INTO run_commands VALUES(?,?,?)",
+                    (eid, snapshot(con, selected_motors, checks, trial), int(trial is not None)))
         con.execute("INSERT INTO run_labels VALUES(?,?,?)", (eid, source_name.strip(), branch.strip()))
         if repository_id:
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
@@ -257,6 +263,8 @@ def claim() -> dict | None:
         row = con.execute("SELECT checks FROM run_checks WHERE evaluation_id=?", (r["id"],)).fetchone()
         if row:
             evaluation["checks"] = json.loads(row[0])
+        plan = con.execute("SELECT commands FROM run_commands WHERE evaluation_id=?", (r["id"],)).fetchone()
+        evaluation["commands"] = json.loads(plan[0]) if plan else {}
         return evaluation
     except Exception:
         con.rollback()

@@ -197,4 +197,23 @@ else:
     print("ADVERTENCIA: el Core no pudo consultar KEV en línea:", kev.get("detail") or "sin intento registrado",
           "· la priorización queda solo por severidad hasta que haya salida a www.cisa.gov/api.first.org")
 PY
+# Probar una edición sin guardarla, mediante el mismo endpoint que usa la biblioteca.
+for control in sast scorecard; do
+  base_cmd="$(as_user smoke.analista "$BASE/api/v3/controls" | python3 -c 'import json,sys
+print(next(c["base"] for c in json.load(sys.stdin)["controls"] if c["id"]==sys.argv[1]))' "$control")"
+  if [[ "$control" == sast ]]; then candidate="${base_cmd% /repo} --jobs 1 /repo"; else candidate="timeout 300 $base_cmd"; fi
+  payload="$(python3 -c 'import json,sys;print(json.dumps({"command":sys.argv[1]}))' "$candidate")"
+  test_id="$(post_as smoke.analista "/api/v3/controls/$control/test" "$payload" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+  for _ in $(seq 1 180); do
+    detail="$(as_user smoke.analista "$BASE/api/evaluations/$test_id")"
+    state="$(python3 -c 'import json,sys;print(json.load(sys.stdin)["state"])' <<< "$detail")"
+    case "$state" in queued|running) sleep 3 ;; *) break ;; esac
+  done
+  python3 -c 'import json,sys
+v=json.load(sys.stdin)
+assert v["state"]=="succeeded" and v["artifacts"], (v["state"],v["note"])
+scan=next(t for t in v["tasks"] if t["stage"]=="scan")
+assert scan["execution_details"]["command"]==sys.argv[1]
+print("Prueba de biblioteca aprobada:",v["id"],scan["execution_details"]["command"])' "$candidate" <<< "$detail"
+done
 echo "OMEGA v2: E2E, catálogo, informes, aprobación SAE y denegación de red verificados"
