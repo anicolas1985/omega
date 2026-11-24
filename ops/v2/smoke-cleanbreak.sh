@@ -71,6 +71,15 @@ for _ in $(seq 1 360); do
   RESULT="$(printf '%s' "$DETAIL" | python3 -c 'import json,sys;v=json.load(sys.stdin);print(v["state"]+"|"+str(len(v["artifacts"])))')"
   echo "Estado: $RESULT"
   if [[ "$RESULT" == "succeeded|$EXPECTED" ]]; then
+    python3 -c 'import json,sys
+ev=json.load(sys.stdin)
+assert ev["requested_by"] == "smoke.analista"
+scans=[t for t in ev["tasks"] if t["stage"]=="scan" and t["state"]=="succeeded"]
+assert {t["motor"] for t in scans} == set(ev["motors"])
+for task in scans:
+    record=task["execution_details"]
+    assert record["command"] and "@sha256:" in record["image"] and record["uid"]==10001
+print("Comando, imagen y UID verificados en", len(scans), "Jobs de escaneo")' <<< "$DETAIL"
     for engine in $ENGINES; do
       as_user smoke.analista "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
     done

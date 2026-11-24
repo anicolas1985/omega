@@ -21,6 +21,7 @@ class FakeKube:
         if self.fail_create and collection == worker.API:
             raise RuntimeError("API unavailable")
         self.created.append((collection, spec))
+        return spec
 
     def wait_job(self, name, **kwargs):
         return self.result
@@ -47,7 +48,7 @@ class WorkerFailureTests(unittest.TestCase):
              patch.object(worker.data, "heartbeat"), \
              patch.object(worker.data, "set_exit_code") as exit_code, \
              patch.object(worker.data, "finish_task") as finish, \
-             patch.object(worker, "job_spec", return_value={"metadata": {"name": "synthetic"}}), \
+             patch.object(worker.data, "record_execution"), \
              patch.object(worker, "volume_spec", return_value={"metadata": {"name": "synthetic"}}), \
              patch.dict(worker.MOTOR_IMAGES, {"semgrep": "synthetic-image"}):
             result = worker.process_engine(kube, EVALUATION, "semgrep")

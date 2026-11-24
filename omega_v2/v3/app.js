@@ -135,7 +135,10 @@ async function refresh(){
     const field=node("label",label(e)),box=document.createElement("input");box.type="checkbox";box.value=e.id;box.checked=selected.has(e.id);field.prepend(box);el("reference").append(field);
     const row=node("p",label(e)+" · "+(states[e.state]||e.state)+" · ");
     if(["succeeded","partial"].includes(e.state)){const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";row.append(link("Informe técnico",report(e.id)),document.createTextNode(" · "),html,document.createTextNode(" · "),link("PDF",report(e.id).replace("format=v3","format=pdf")));}
-    else if(["running","queued","cancelling"].includes(e.state)){const b=node("button","Seguir en vivo");b.onclick=()=>monitor(e.id,false);row.append(b);}
+    const active=["running","queued","cancelling"].includes(e.state);
+    const details=node("button",active?"Seguir en vivo":"Ver ejecución");
+    details.onclick=()=>monitor(e.id,false);
+    row.append(document.createTextNode(" "),details);
     el("history").append(row);}
   if(!runs.length)el("history").textContent="Sin ejecuciones registradas.";
 
@@ -249,7 +252,9 @@ const motorNames={cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · arch
 function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
   const active=tasks.filter(t=>t.state==="running");
+  const openTasks=new Set([...out.querySelectorAll("details[open][data-task-key]")].map(d=>d.dataset.taskKey));
   out.replaceChildren(node("h3",states[e.state]||e.state),node("p",active.length?active.length+" carril(es) en ejecución":"Evaluación "+e.id));
+  if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by));
   const graph=node("div","");graph.className="workflow";
   const independent=node("div",""),dependent=node("div","");
   independent.className=dependent.className="workflow-column";
@@ -272,6 +277,14 @@ function drawWorkflow(e){
       if(t?.duration_s!=null)step.append(node("small",t.duration_s+" s"));
       if(t?.heartbeat && state==="running")step.append(node("small","Señal "+new Date(t.heartbeat).toLocaleTimeString("es-AR")));
       if(t?.detail){const details=node("details","");details.append(node("summary","Detalle"),node("small",t.detail));step.append(details);}
+      if(t?.execution_details){
+        const card=executionCard("Comando del Job",t.execution_details,t.execution_details.command);
+        card.dataset.taskKey=motor+"-"+key;
+        card.open=openTasks.has(card.dataset.taskKey);
+        step.append(card);
+      }else if(t?.finished && key!=="cleanup"){
+        step.append(node("small","Sin registro del comando del Job."));
+      }
       track.append(step);
     }
     lane.append(track);(deps.length?dependent:independent).append(lane);
@@ -322,6 +335,38 @@ function drawCoverage(covered,total){
   el("coverage-percent").textContent=total?Math.round(100*covered/total)+"%":"—";
   el("cover-label").textContent=total?covered+" con evidencia · "+(total-covered)+" pendientes":"Sin repositorios registrados";
 }
+function executionCard(title,d,command){
+  const card=node("details","");card.className="execution-card";
+  card.append(node("summary",title),node("pre",command));
+  const fields=[
+    ["Usuario del proceso","UID "+d.uid+" · GID "+d.gid],
+    ["Cuenta de servicio",d.namespace+"/"+d.service_account+" · token montado: "+(d.service_account_token?"sí":"no")],
+    ["Imagen",d.image],
+    ["Recursos solicitados",d.resources.requests.cpu+" CPU · "+d.resources.requests.memory+" RAM"],
+    ["Límites",d.resources.limits.cpu+" CPU · "+d.resources.limits.memory+" RAM"],
+    ["Plazo máximo del Job",d.job_deadline_seconds+" s"],
+    ["Volúmenes",d.mounts.map(m=>m.path+" ("+(m.read_only?"lectura":"lectura y escritura")+")").join(" · ")]
+  ];
+  const dl=node("dl","");
+  for(const [key,value] of fields)dl.append(node("dt",key),node("dd",value));
+  card.append(dl);return card;
+}
+function drawRecipes(recipes){
+  const selected=new Set([...el("control-list").querySelectorAll(":checked")].map(box=>box.value));
+  const target=el("recipe-list");target.replaceChildren();
+  for(const [motor,r] of Object.entries(recipes)){
+    const checks=r.checks.filter(c=>selected.has(c)).sort();
+    const command=r.variants[checks.join(",")];
+    const card=executionCard(motor,r.details,command||"Sin controles marcados para este motor.");
+    card.append(node("p","Artefacto de salida: /salida/"+r.output));
+    if(r.inner.length){
+      card.append(node("strong","Sintaxis interna del lanzador"));
+      for(const line of r.inner)card.append(node("pre",line));
+      if(r.inner.some(line=>line.includes("{")))card.append(node("small","Los valores entre llaves se resuelven durante el análisis del repositorio."));
+    }
+    target.append(card);
+  }
+}
 async function loadControls(){
   const d=await api("/api/v3/controls"),list=el("control-list");list.replaceChildren();
   for(const group of new Set(d.controls.map(c=>c.group))){
@@ -333,6 +378,7 @@ async function loadControls(){
     }list.append(section);
   }
   if (d.pending_images?.length) list.append(node("p","Pendientes de imagen offline verificada: "+d.pending_images.join(", ")));
+  list.onchange=()=>drawRecipes(d.recipes);drawRecipes(d.recipes);
   el("save-controls").hidden=!canConfigure;
 }
 el("controls-form").onsubmit=async e=>{

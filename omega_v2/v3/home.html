@@ -46,6 +46,7 @@
 
 <details id="controls-library" class="panel"><summary>Biblioteca de controles</summary>
 <p>Consultá cada control y elegí cuáles aparecen marcados al iniciar un escaneo compatible.</p><form id="controls-form"><div id="control-list"></div><button id="save-controls" hidden>Guardar selección predeterminada</button><output id="control-result" role="status"></output></form></details>
+<details id="execution-recipes" class="panel"><summary>Comandos y usuarios de ejecución</summary><p>Vista previa según los controles marcados en la biblioteca. Cada evaluación conserva los parámetros de sus Jobs.</p><div id="recipe-list"></div></details>
 <form id="intel-settings" class="tarjeta stack"><h2>Priorización</h2><label><input id="intel-enabled" type="checkbox"> Consultar KEV y EPSS al priorizar hallazgos</label><button>Guardar priorización</button></form>
 <form id="git-settings" class="tarjeta stack"><h2>Servidores Git permitidos</h2><label><input id="allow-github" type="checkbox"> github.com</label><label><input id="allow-gitlab" type="checkbox"> gitlab.com</label><button>Guardar proveedores</button></form>
 <form id="dojo-settings" class="tarjeta stack"><h2>DefectDojo</h2><label>URL de DefectDojo<input type="url" id="dojo-url"></label><label>Tipo de producto<input id="dojo-type"></label><label>Envío de resultados<select id="dojo-mode"><option value="desactivado">Desactivado</option><option value="supervisado">Supervisado</option><option value="automatico">Automático</option></select></label><p id="dojo-token"></p><button>Guardar DefectDojo</button></form>
