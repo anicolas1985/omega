@@ -110,7 +110,7 @@
         </section>
 
         <section class="page hidden" id="view-tools" aria-labelledby="title-tools">
-          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. OpenSCAP y Podman admiten informes desde Administración.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
+          <div class="page-header"><div><p class="eyebrow">MOTORES COMUNITARIOS</p><h1 id="title-tools">Herramientas de seguridad</h1><p class="lead">Control Health y Kubescape se ejecutan desde Ejecuciones. Podman, OpenSCAP, TLS y Akamai reciben evidencia de colectores configurados en Administración.</p></div><span class="phase-badge">2 CAPACIDADES EJECUTABLES</span></div>
           <div class="info-strip"><span class="info-symbol">i</span><span>El catálogo describe intenciones de integración, no herramientas desplegadas ni evaluaciones efectuadas.</span></div>
           <div id="tool-cards" class="tool-grid"></div>
         </section>
@@ -143,7 +143,7 @@
           </div>
           <article class="panel"><h2>Integraciones de host y TLS</h2>
           <p>Registrá cada host cuando conozcas su nombre. Podman admite la salida de <code>podman info --format json</code>. OpenSCAP admite un resultado XCCDF 1.2 del host y perfil elegidos. TLS admite un certificado público PEM para evaluar su nombre y vigencia al importar.</p>
-          <form id="host-config" class="filter-row admin-only hidden"><label>Motor<select name="kind"><option value="podman">Podman</option><option value="openscap">OpenSCAP</option><option value="tls">Certificado TLS</option></select></label><label>Hostname<input required name="host" maxlength="253"></label><label>Perfil XCCDF (OpenSCAP)<input name="profile" maxlength="200"></label><button class="button primary">Guardar</button></form>
+          <form id="host-config" class="filter-row admin-only hidden"><label>Motor<select name="kind"><option value="podman">Podman</option><option value="openscap">OpenSCAP</option><option value="tls">Certificado TLS</option><option value="akamai">Akamai AppSec</option></select></label><label>Hostname<input required name="host" maxlength="253"></label><label>Perfil XCCDF o ID de configuración Akamai<input name="profile" maxlength="200"></label><button class="button primary">Guardar</button></form>
           <h2>Inventario esperado</h2><label class="admin-only hidden">Actualizar desde JSON <input type="file" id="inventory-file" accept=".json"></label><p id="inventory-result"></p><h2>Conciliación con OMEGA</h2><div id="runtime-traces"></div><h2>Integraciones por host</h2><div id="host-integrations" class="stack-list"></div></article>
         </section>
 

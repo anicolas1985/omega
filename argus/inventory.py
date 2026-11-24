@@ -1,7 +1,7 @@
 """Conciliación de un inventario esperado con los recibos de colectores."""
 import json
 from datetime import datetime, timezone, timedelta
-from integrations import HOST, KINDS, PROFILE
+from integrations import HOST, KINDS, valid_profile
 
 
 def schema(con):
@@ -19,7 +19,7 @@ def save(con, value, at):
         host,kind,profile=asset.get("host"),asset.get("kind"),asset.get("profile","")
         if not isinstance(host,str) or not HOST.fullmatch(host) or kind not in KINDS or not isinstance(profile,str):
             raise ValueError("Host o motor de inventario inválido")
-        if (kind=="openscap" and not PROFILE.fullmatch(profile)) or (kind!="openscap" and profile):
+        if not valid_profile(kind, profile):
             raise ValueError("Perfil de inventario inválido")
         keys.add((host,kind,profile))
     con.execute("INSERT OR REPLACE INTO expected_assets VALUES(1,?,?)",(json.dumps(sorted(keys)),at))

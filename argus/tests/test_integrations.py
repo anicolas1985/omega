@@ -45,6 +45,18 @@ class IntegrationTests(unittest.TestCase):
                 list(adapters.certificate(result.stdout,"other.test"))
 
 
+    def test_akamai_requires_matching_asset_and_observes_active_version(self):
+        host = "example.luna.akamaiapis.net"
+        asset = dict(host=host, kind="akamai", profile="25")
+        iid = adapters.configure(self.con, asset)
+        app.inventory.save(self.con, {"assets": [asset]}, app.now())
+        for version, expected in ((12, "ok"), (None, "deviation")):
+            record = dict(host=host, id=25, productionVersion=version)
+            adapters.ingest(self.con, iid, json.dumps(record).encode(), app.now(), collected=True)
+            self.assertEqual(self.con.execute("SELECT status FROM controls ORDER BY id DESC").fetchone()[0], expected)
+        with self.assertRaises(ValueError):
+            adapters.ingest(self.con, iid, json.dumps(dict(record, id=26)).encode(), app.now())
+
     def test_inventory_and_key_rotation(self):
         asset = {"host": "local.test", "kind": "podman"}
         iid = adapters.configure(self.con, asset)

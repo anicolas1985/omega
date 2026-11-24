@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import socket
 import ssl
 import subprocess
@@ -22,6 +23,30 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def collect(config):
     host = config["host"]
     kind = config["kind"]
+    if kind == "akamai":
+        from akamai.edgegrid import EdgeGridAuth, EdgeRc
+        import requests
+        profile = config["profile"]
+        if not re.fullmatch(r"[1-9][0-9]{0,17}", profile) or not re.fullmatch(r"[a-z0-9-]+\.luna\.akamaiapis\.net", host):
+            raise ValueError("ID de configuración o hostname EdgeGrid inválido")
+        credentials = Path(config["edgerc"])
+        if credentials.stat().st_mode & 0o077:
+            raise ValueError("Las credenciales EdgeGrid requieren permisos privados")
+        rc = EdgeRc(str(credentials))
+        section = config.get("section", "default")
+        if rc.get(section, "host") != host:
+            raise ValueError("El hostname difiere de la sección EdgeGrid")
+        with requests.Session() as session:
+            session.auth = EdgeGridAuth.from_edgerc(rc, section)
+            response = session.get(f"https://{host}/appsec/v1/configs/{profile}",
+                                   timeout=20, allow_redirects=False)
+            if response.status_code != 200:
+                raise ValueError(f"Akamai respondió HTTP {response.status_code}")
+            record = response.json()
+            if str(record.get("id")) != profile:
+                raise ValueError("Akamai devolvió otra configuración")
+            return json.dumps({"host":host,"id":record["id"],
+                               "productionVersion":record.get("productionVersion")}).encode()
     if kind == "tls":
         # El inventario también debe observar certificados vencidos o autofirmados.
         # Este contexto sólo recupera el certificado público del endpoint configurado.

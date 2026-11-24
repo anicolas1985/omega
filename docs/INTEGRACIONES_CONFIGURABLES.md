@@ -36,3 +36,7 @@ Para el certificado del host, instalar Certbot y preparar un gateway ACME que de
     python3 ops/argus/certificate_lifecycle.py config.json renew
 
 La renovación respeta el vencimiento que evalúa Certbot. La revocación ACME exige revoke_sha256 y soporte del gateway. Para revocar directamente en AD CS, ops/argus/revoke_adcs.ps1 verifica el RequestId y la huella SHA-256 en la CA configurada. Usar primero -WhatIf con la CA de prueba. Los comandos operan en el host autorizado y las claves privadas permanecen allí.
+
+## Akamai AppSec de lectura
+
+Instalar edgegrid-python y requests en el entorno del colector. Crear una integración akamai por ID de configuración. En el JSON del colector indicar host (el hostname de API de la sección EdgeGrid), profile (el ID como cadena), edgerc (archivo privado 0600), section, integration_id, argus_url y token_file. Conceder lectura a esa configuración. El colector consulta GET /appsec/v1/configs/{id} y reporta si existe una versión activa en producción. La prueba de reglas WAF y la modificación de configuraciones quedan fuera de este control.
