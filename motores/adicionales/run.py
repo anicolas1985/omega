@@ -34,6 +34,10 @@ def main(engine):
         def execute(task):
             result = ejecucion.ejecutar_carril(task,context)
             if result.estado != "ok" or not task.salida.is_file():
+                if os.getenv("OMEGA_FIXTURE_DIAGNOSTICS") == "1":
+                    log = out / (task.nombre + ".log")
+                    if log.is_file():
+                        print(log.read_bytes()[-3500:].decode(errors="replace"), file=sys.stderr)
                 raise RuntimeError("No se obtuvo evidencia completa de "+task.nombre)
             return json.loads(task.salida.read_bytes())
         raw = execute(lane)

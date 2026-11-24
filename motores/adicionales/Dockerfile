@@ -10,7 +10,7 @@ RUN if [ "$ENGINE" = bearer ]; then \
       mv /tmp/bearer-rules /opt/omega-bearer-rules && chmod -R a+rX /opt/omega-bearer-rules && rm -f /tmp/bearer-warm.json; \
     fi
 COPY --chmod=0555 run.py /opt/omega-scan
-COPY snapshot/ /opt/omega-offline/
+COPY --chmod=0555 snapshot/ /opt/omega-offline/
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
 WORKDIR /tmp
 USER 10001:10001

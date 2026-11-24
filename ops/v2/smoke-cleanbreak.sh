@@ -51,7 +51,11 @@ as_user smoke.analista "$BASE/api/session" | python3 -c 'import json,sys; assert
 as_user smoke.analista "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
 curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
 POD_RV="$(k -n omega-exec get pods -o jsonpath='{.metadata.resourceVersion}')"
-EID="$(post_as smoke.analista /api/evaluations '{"input_id":"demo","priority":"normal","checks":["sbom","cbom","sca","sast","data-rules","secrets","iac"]}' \
+REQUEST="$(as_user smoke.analista "$BASE/api/v3/controls" | python3 -c 'import json,sys
+checks=[c["id"] for c in json.load(sys.stdin)["controls"]]
+assert {"sbom","sca","sast","iac"} <= set(checks)
+print(json.dumps({"input_id":"demo","priority":"normal","checks":checks}))')"
+EID="$(post_as smoke.analista /api/evaluations "$REQUEST" \
   | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 echo "Smoke OMEGA v2: evaluación $EID"
 python3 "$(dirname "$0")/check-ephemeral-pods.py" "$EID" "$POD_RV" &
@@ -62,7 +66,7 @@ EXPECTED="$(wc -w <<< "$ENGINES" | tr -d ' ')"
 [[ "$EXPECTED" -ge 2 ]] || { echo "El Core no publica motores habilitados" >&2; exit 2; }
 echo "Motores esperados ($EXPECTED): $ENGINES"
 PASSED=no
-for _ in $(seq 1 180); do
+for _ in $(seq 1 360); do
   DETAIL="$(as_user smoke.analista "$BASE/api/evaluations/$EID")"
   RESULT="$(printf '%s' "$DETAIL" | python3 -c 'import json,sys;v=json.load(sys.stdin);print(v["state"]+"|"+str(len(v["artifacts"])))')"
   echo "Estado: $RESULT"

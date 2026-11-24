@@ -38,7 +38,7 @@ def publish(name,base,snapshots,fixture):
                         "-t",tag,str(ctx)],check=True)
         subprocess.run(["docker","run","--rm","--network","none","--read-only","--user","10001:10001",
                         "--cap-drop","ALL","--security-opt","no-new-privileges","--tmpfs","/tmp:rw,mode=1777",
-                        "-v",str(fixture)+":/repo:ro","-v",str(output)+":/salida",tag,name],check=True)
+                        "-e","OMEGA_FIXTURE_DIAGNOSTICS", "-v",str(fixture)+":/repo:ro","-v",str(output)+":/salida",tag,name],check=True)
         artifact=json.loads((output/(name+".json")).read_bytes())
         if artifact.get("engine")!=name or not isinstance(artifact.get("findings"),list):
             raise ValueError("El smoke no produjo un artefacto válido")
