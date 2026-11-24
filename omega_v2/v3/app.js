@@ -86,7 +86,7 @@ async function overview(){
     latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#historial"));latestBox.append(link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
   el("alerts").replaceChildren();
   for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
-    detail.append(node("summary",title),node("p",exploitSignal(f)),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Abrir informe",report(f.run)));
+    detail.append(node("summary",title),node("p",exploitSignal(f)),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Ver evidencia",evidenceUrl(f)));
     el("findings").append(detail);
     if(el("alerts").childElementCount<3){
       const row=node("div",""),signal=node("strong",exploitSignal(f));
@@ -94,7 +94,7 @@ async function overview(){
       signal.className=f.en_kev?"signal kev":f.epss!=null?"signal epss":"signal";
       const meta=node("div","");meta.className="alert-meta";
       meta.append(...alertContext(f).map(value=>node("span",value)));
-      row.append(node("b",f.priority),link(f.rule,report(f.run)),signal,meta);
+      row.append(node("b",f.priority),link(f.rule,evidenceUrl(f)),signal,meta);
       el("alerts").append(row);
       summary+="\n"+[title,signal.textContent,...alertContext(f)].join(" | ");
     }
@@ -168,13 +168,18 @@ async function loadSettings(){
 }
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["resumen","historial","hallazgos","aprobaciones","publicaciones","live",...(canScan?["nuevo"]:[]),"ajustes"];
-  const hash=location.hash.slice(1);
-  const requested=({catalogo:"ajustes",controles:"ajustes",informes:"historial"})[hash]||hash;
+  const valid=["programaciones","resumen","historial","hallazgos","aprobaciones","publicaciones","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const hash=location.hash.slice(1).split("/")[0];
+  const requested=({evidencia:"live",catalogo:"ajustes",controles:"ajustes",informes:"historial"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
-  for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+view?"page":"false");
+  for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+(["nuevo","live","hallazgos","aprobaciones","publicaciones","programaciones"].includes(view)?"historial":view)?"page":"false");
   if(catalogData)loadArea(view).catch(error);
+  if(view==="programaciones" && canScan)loadAgenda().catch(error);
+  if(view==="live" && authenticatedRoute!==location.hash){authenticatedRoute=location.hash;loadRunRoute();}
+  if(view!=="live")authenticatedRoute="";
+  if(view==="hallazgos" && location.hash.includes("/")){el("finding-term").value=decodeURIComponent(location.hash.split("/").slice(1).join("/"));browseFindings();}
+
   if(view==="ajustes"){loadInventory().catch(error);loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
 }
 window.addEventListener("hashchange",showView);
@@ -195,15 +200,15 @@ settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-u
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  el("scan-nav").hidden=!canScan;el("settings-nav").hidden=false;
-  el("identity").textContent=user.display_name||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("admin-head").hidden=!canConfigure;el("new-cta").hidden=!canScan;
+  el("new-history").hidden=el("agenda-nav").hidden=!canScan;el("review-shortcut").hidden=!user.permissions.includes("aprobar");el("settings-nav").hidden=false;
+  el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   setProviders((await api("/api/v3/git-providers")).providers);
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   el("catalog-edit").hidden=!user.permissions.includes("catalogo");
   await loadCatalog();
   await refresh();showView();
-  if(location.hash==="#live" && sessionStorage.getItem("omega-live"))monitor(sessionStorage.getItem("omega-live"),false);
+
 }
 
 el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();await start(user);}catch(err){error(err);}};
@@ -239,12 +244,13 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
       field.prepend(box);field.append(node("small",scan.reason));el("motors").append(field);
     }
     el("run").disabled=!d.checks.length;
-    el("plan").hidden=false;
+    preparedRevision=d.commit||"";
+    el("plan").hidden=false;updateRequestSummary();
   }catch(err){error(err);}finally{button.disabled=false;}
 };
 el("run").onclick=async()=>{el("run").disabled=true;try{
   const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");
-  const ev=await post("/api/evaluations",{input_id:input,priority:"normal",checks,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null});
+  const ev=await post("/api/evaluations",preparedRequest());
   el("plan").hidden=true;monitor(ev.id,true);
 }catch(err){error(err);}finally{el("run").disabled=false;}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
@@ -291,14 +297,131 @@ function drawWorkflow(e){
   }
   out.append(graph);
 }
-let watching=0;
-function monitor(id,openReport){
-  clearTimeout(timer);sessionStorage.setItem("omega-live",id);const watch=++watching;location.hash="live";showView();
-  async function poll(){try{const e=await api("/api/evaluations/"+id);if(watch!==watching)return;
-    drawWorkflow(e);
-    if(!["running","queued","cancelling"].includes(e.state)){if(["succeeded","partial"].includes(e.state)&&openReport){location.assign(report(id));return;}await refresh();return;}
-  }catch(err){error(err);if(!el("login").hidden)return;}if(watch===watching)timer=setTimeout(poll,3000);}
-  poll();
+let watching=0,authenticatedRoute="",preparedRevision="";
+function monitor(id){
+  sessionStorage.setItem("omega-live",id);
+  location.hash="live/"+id;
+}
+function evidenceUrl(f){return "#evidencia/"+encodeURIComponent(f.run)+"/"+encodeURIComponent(f.id);}
+function action(text,fn){
+  const b=node("button",text);b.type="button";b.onclick=async event=>{b.disabled=true;try{await fn(event);}catch(err){error(err);}finally{b.disabled=false;}};return b;
+}
+function loadRunRoute(){
+  const path=location.hash.split("/"),id=path[1]||sessionStorage.getItem("omega-live");
+  if(!id)return;
+  const watch=++watching,route=location.hash;
+  clearTimeout(timer);
+  el("run-actions").replaceChildren();el("run-results").replaceChildren();el("progress").replaceChildren();
+  async function poll(){
+    try{
+      const e=await api("/api/evaluations/"+encodeURIComponent(id));
+      if(watch!==watching||route!==location.hash)return;
+      const active=["queued","running","cancelling"].includes(e.state);
+      el("run-title").textContent=states[e.state]||e.state;
+      el("run-context").textContent=label(e)+(e.revision?" · "+e.revision.revision.slice(0,12):"")+" · "+e.id;
+      drawWorkflow(e);
+      const actions=el("run-actions");
+      actions.replaceChildren();
+      if(!active){
+        if(e.artifacts.length){
+          actions.append(action("Ver hallazgos",()=>showEvidence(id)),link("Ver informe",report(id)));
+        }
+        if(["failed","partial","timed_out"].includes(e.state)){
+          const failed=e.tasks.filter(t=>["failed","blocked","cleanup_failed","timeout","timed_out"].includes(t.state));
+          const msg=node("p","Cobertura pendiente: "+(failed.map(t=>t.motor+" · "+t.stage).join(", ")||e.note||"revisar ejecución"));
+          el("run-results").replaceChildren(msg);
+        }
+        if(canScan){
+          actions.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
+          if(e.revision)actions.append(action("Evaluar último commit",()=>repeatRun(id,"branch")));
+          if(e.checks?.length)actions.append(action("Crear programación",()=>scheduleDialog(e,Boolean(e.revision))));
+        }
+        if(path[0]==="#evidencia")await showEvidence(id,path[2]);
+        return;
+      }
+      timer=setTimeout(poll,3000);
+    }catch(err){if(route===location.hash)error(err);}
+  }poll();
+}
+async function repeatRun(id,policy){const ev=await post("/api/v3/repeat",{id,policy});monitor(ev.id);}
+function findingRows(container,d,more){
+  for(const f of d.items){
+    const article=node("article","");article.className="tarjeta";
+    article.append(link(f.rule||f.message,evidenceUrl(f)),node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")),node("p",f.message||""),node("code",[f.path,f.line].filter(Boolean).join(":")));
+    if(f.remediation)article.append(node("p",f.remediation));
+    container.append(article);
+  }
+  if(more)container.append(more);
+}
+async function showEvidence(id,fid="",offset=0){
+  const route=location.hash,out=el("run-results");
+  const d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset}));
+  if(location.hash!==route)return;
+  if(!offset)out.replaceChildren(node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación"));
+  if(!d.total)out.append(node("p",fid?"Este hallazgo no está disponible.":"Sin hallazgos en los artefactos recibidos."));
+  findingRows(out,d,offset+30<d.total?action("Ver más hallazgos",async e=>{e.currentTarget.remove();await showEvidence(id,fid,offset+30);}):null);
+  out.scrollIntoView({block:"nearest"});
+}
+let searchGeneration=0;
+async function browseFindings(offset=0){
+  const seq=++searchGeneration,out=el("search-findings"),q=el("finding-term").value.trim();
+  if(!q)return;
+  const d=await api("/api/v3/findings-search?"+new URLSearchParams({q,offset}));
+  if(seq!==searchGeneration)return;
+  out.replaceChildren(node("h2",d.total+" coincidencias"));
+  findingRows(out,d,null);
+  if(offset)out.append(action("Anteriores",()=>browseFindings(Math.max(0,offset-30))));
+  if(offset+30<d.total)out.append(action("Siguientes",()=>browseFindings(offset+30)));
+}
+el("all-findings").onsubmit=e=>{e.preventDefault();location.hash="hallazgos/"+encodeURIComponent(el("finding-term").value.trim());browseFindings().catch(error);};
+function preparedRequest(){
+  const checks=[...el("motors").querySelectorAll(":checked")].map(x=>x.value);
+  if(!input||!checks.length)throw Error("Elegí una fuente y al menos un control.");
+  return {input_id:input,checks,priority:"normal",source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null};
+}
+function updateRequestSummary(){
+  el("run-confirm").textContent=[preparedName,el("repo").value?el("repo").selectedOptions[0].text:"",el("branch").value,preparedRevision.slice(0,12),el("motors").querySelectorAll(":checked").length+" controles"].filter(Boolean).join(" · ");
+}
+el("motors").onchange=updateRequestSummary;
+let scheduleInput=null,scheduleRow=null;
+function scheduleDialog(payload,isGit,item=null){
+  scheduleInput=payload;scheduleRow=item;
+  el("agenda-error").textContent="";
+  el("agenda-title").textContent=item?"Reprogramar evaluación":"Programar evaluación";
+  el("agenda-source").textContent=payload.source_name+" · "+(payload.branch||"Sin rama declarada")+" · "+payload.checks.length+" controles";
+  el("schedule-scope").hidden=!item;
+  el("schedule-change").value=item?.state==="done"?"series":"next";
+  el("schedule-frequency").value=item?.cadence||"weekly";
+  el("schedule-frequency").disabled=!!item && el("schedule-change").value==="next";
+  el("schedule-ref").options[1].disabled=!isGit;
+  el("schedule-ref").value=payload.source_policy||(isGit?"branch":"snapshot");
+  el("schedule-controls").value=payload.control_policy||"current";
+  el("schedule-controls").disabled=el("schedule-ref").disabled=!!item;
+  const date=item && Date.parse(item.due)>Date.now()?new Date(item.due):new Date(Date.now()+3600000);
+  el("schedule-when").value=new Date(date.getTime()-3*3600000).toISOString().slice(0,16);
+  el("agenda-dialog").showModal();
+}
+el("schedule-change").onchange=()=>el("schedule-frequency").disabled=el("schedule-change").value==="next";
+el("plan-schedule").onclick=()=>{try{scheduleDialog(preparedRequest(),Boolean(preparedRevision));}catch(err){error(err);}};
+el("agenda-close").onclick=()=>el("agenda-dialog").close();
+el("agenda-form").onsubmit=async e=>{
+  e.preventDefault();const b=e.submitter;b.disabled=true;
+  try{
+    const obj={...scheduleInput,id:scheduleRow?.id,version:scheduleRow?.version,scope:el("schedule-change").value,
+      due:new Date(el("schedule-when").value+":00-03:00").toISOString(),cadence:el("schedule-frequency").value,
+      source_policy:el("schedule-ref").value,control_policy:el("schedule-controls").value};
+    await post("/api/v3/schedules",obj);el("agenda-dialog").close();location.hash="programaciones";await loadAgenda();
+  }catch(err){el("agenda-error").textContent=err.message;}finally{b.disabled=false;}
+};
+async function loadAgenda(){
+  const d=await api("/api/v3/schedules"),out=el("agenda-list");out.replaceChildren();
+  if(!d.items.length)out.append(node("p","Todavía no tenés evaluaciones programadas."),link("Nueva evaluación","#nuevo"));
+  for(const r of d.items){const box=node("article","");box.className="tarjeta";
+    box.append(node("h2",r.payload.source_name),node("p",[{once:"Una vez",weekly:"Semanal",daily:"Diaria"}[r.cadence],new Date(r.due).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})+" (AR)",{active:"Activa",paused:"Pausada",done:"Finalizada"}[r.state],r.note].filter(Boolean).join(" · ")),
+    action("Reprogramar",()=>scheduleDialog(r.payload,r.payload.source_policy==="branch",r)));
+    if(r.state==="active")box.append(action("Pausar",async()=>{await post("/api/v3/schedule-pause",{id:r.id,version:r.version});await loadAgenda();}));
+    if(r.last_run)box.append(link("Última ejecución","#live/"+r.last_run));out.append(box);
+  }
 }
 const severities=[["critica","Críticas","#ff687c"],["alta","Altas","#ffae59"],["media","Medias","#f1d361"],["baja","Bajas","#56d6ab"]];
 const dateLabel=value=>new Date(value).toLocaleDateString("es-AR",{day:"numeric",month:"short",timeZone:"UTC"});
@@ -444,8 +567,26 @@ el("controls-form").onsubmit=async e=>{
   catch(err){el("control-result").textContent=err.message;}finally{b.disabled=false;}
 };
 async function loadArea(view){
-  if(["aprobaciones","publicaciones"].includes(view)){const published=view==="publicaciones",d=await api("/api/reports?state="+(published?"publicado":"en_revision"));
-    el(published?"published-list":"review-list").replaceChildren(d.reports.length?table(["Documento","Versión","Evaluación"],d.reports.map(r=>[link(r.title,"/api/reports/"+r.id+"/html"),r.version,r.evaluation_id])):node("p",published?"Todavía no hay informes publicados.":"Sin informes pendientes de revisión."));}
+  if(!["aprobaciones","publicaciones"].includes(view))return;
+  const published=view==="publicaciones";
+  const d=await api("/api/reports?state="+(published?"publicado":"en_revision"));
+  const out=el(published?"published-list":"review-list");
+  const rows=d.reports.map(r=>{
+    const values=[link(r.title,"/api/reports/"+r.id+"/html"),r.version,link(r.evaluation_id,"#live/"+r.evaluation_id)];
+    if(!published && !el("review-shortcut").hidden){
+      const form=node("details",""),reason=document.createElement("textarea");
+      reason.setAttribute("aria-label","Justificación de la decisión");
+      form.append(node("summary","Revisar informe"),node("p",r.partial?"Cobertura parcial. Revisá el informe y justificá tu decisión.":"Revisá el informe antes de registrar la decisión."),reason);
+      for(const decision of ["aprobar","rechazar"])form.append(action(decision==="aprobar"?"Aprobar":"Rechazar",async()=>{
+        await post("/api/reports/"+r.id+"/review",{decision,justification:reason.value});await loadArea(view);
+      }));
+      values.push(form);
+    }
+    return values;
+  });
+  const headings=["Documento","Versión","Evaluación"];
+  if(!published && !el("review-shortcut").hidden)headings.push("Decisión");
+  out.replaceChildren(rows.length?table(headings,rows):node("p",published?"Todavía no hay informes publicados.":"Sin informes pendientes de revisión."));
 }
 el("period").onchange=()=>overview().catch(error);
 function search(){
@@ -460,10 +601,27 @@ function search(){
       }closeSearch();};box.append(btn);}
   for(const e of runs.filter(e=>(label(e)+" "+e.id).toLowerCase().includes(q)).slice(0,5)){
     const a=link(label(e),["succeeded","partial"].includes(e.state)?report(e.id):"#historial");a.onclick=closeSearch;box.append(a);}
-  if(!box.childElementCount)box.append(node("p","Sin coincidencias."));
+  const findingsLink=link("Buscar «"+q+"» en todos los hallazgos","#hallazgos/"+encodeURIComponent(q));findingsLink.onclick=closeSearch;box.append(findingsLink);
 }
 function closeSearch(){el("search-input").value="";el("results").hidden=true;}
 el("search-input").oninput=search;
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!el("global-search").hidden){e.preventDefault();el("search-input").focus();}if(e.key==="Escape")closeSearch();});
 
+function filterSettings(){
+  const q=el("setting-query").value.trim().toLocaleLowerCase("es");
+  let count=0;
+  for(const block of el("ajustes").children){
+    if(!block.id||["setting-count","settings-result","catalog-status"].includes(block.id)||block.hidden)continue;
+    const match=!q||block.textContent.toLocaleLowerCase("es").includes(q);
+    block.classList.toggle("filter-miss",!match);if(match)count++;
+  }
+  for(const group of el("control-list").children){
+    if(group.tagName!=="DETAILS")continue;
+    const hits=group.textContent.toLowerCase().includes(q);
+    group.classList.toggle("filter-miss",!!q&&!hits);if(q&&hits)group.open=true;
+  }
+  if(q && !el("controls-library").classList.contains("filter-miss"))el("controls-library").open=true;
+  el("setting-count").textContent=q&&!count?"Sin ajustes que coincidan.":"";
+}
+el("setting-query").oninput=filterSettings;
 api("/api/session").then(start).catch(e=>{if(el("login").hidden)error(e);});

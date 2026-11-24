@@ -1,14 +1,10 @@
 <!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OMEGA v3 · Seguridad de desarrollos</title><link rel="stylesheet" href="/v3/style.css"><script defer src="/v3/app.js"></script></head><body id="omega-v3"><header class="omega-bar"><a aria-label="OMEGA v3" class="omega-brand" href="#resumen"><b>Ω</b><span>OMEGA <em>v3</em><small>Seguridad de aplicaciones</small></span></a>
-<nav class="workspaces"><a href="#resumen">Seguridad</a><a id="admin-head" href="#ajustes" hidden>Administración</a></nav>
-<div id="global-search" hidden><input id="search-input" type="search" aria-label="Buscar en OMEGA" placeholder="Buscar producto, repositorio o evaluación…"><kbd>Ctrl K</kbd><div id="results" hidden></div></div>
+
+<div id="global-search" hidden><input id="search-input" type="search" aria-label="Buscar en OMEGA" placeholder="Buscar un producto, evaluación, CVE o regla…"><kbd>Ctrl K</kbd><div id="results" hidden></div></div>
 <span id="identity"></span><button id="logout" hidden>Salir</button></header>
 <div class="app"><aside class="lateral" id="sidebar" hidden><nav aria-label="Navegación principal">
-<a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Panel de Seguridad</a>
+<a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Inicio</a>
 <a class="nav" href="#historial"><i aria-hidden="true">◷</i>Evaluaciones</a>
-<a class="nav" href="#hallazgos"><i aria-hidden="true">◎</i>Hallazgos</a>
-<a class="nav" id="scan-nav" href="#nuevo"><i aria-hidden="true">▷</i>Escaneos únicos</a>
-<hr><a class="nav" href="#aprobaciones"><i aria-hidden="true">✓</i>Aprobaciones SAE</a>
-<a class="nav" href="#publicaciones"><i aria-hidden="true">▣</i>Publicaciones</a>
 <a class="nav" id="settings-nav" href="#ajustes" hidden><i aria-hidden="true">⚙</i>Ajustes</a></nav></aside><main><div class="contenido"><p id="error" role="alert"></p><form id="login" class="tarjeta stack" hidden><h1>Ingresar a OMEGA</h1><div id="ssh-help" hidden><p>Para usar admin/admin, reemplazá el túnel anterior de 8085 por este comando en el equipo donde abrís el navegador. Después recargá esta página.</p><code>ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8085:/home/andy/.local/share/omega-acceso/omega3.sock andy@ganimede</code></div><label>Usuario<input name="username" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Ingresar</button></form><div id="workspace" class="stack" hidden>
 <section id="resumen" class="stack">
 <div class="hero"><div><h1>Panel de Seguridad</h1><p>Resultados de las evaluaciones de seguridad de tus desarrollos.</p></div><a href="#nuevo" class="primary action" id="new-cta">+ Nueva evaluación</a></div>
@@ -17,16 +13,16 @@
 <label id="from-label" hidden>Desde<input id="from-date" type="date"></label><label id="to-label" hidden>Hasta<input id="to-date" type="date"></label>
 <button id="copy">Copiar resumen para comité</button></div><details id="run-picker" hidden><summary>Elegir evaluaciones</summary><div id="reference" class="run-checks"></div></details>
 <article id="priority-panel" class="panel" hidden><div class="card-head"><h2>Alertas prioritarias</h2><a href="#hallazgos">Ver hallazgos →</a></div><div id="alerts"></div></article>
-<article id="latest-scan" class="panel" hidden></article><div class="metrics" id="metrics"></div><p class="helper" id="scope"></p>
+<a id="review-shortcut" href="#aprobaciones" hidden>Pendientes de revisión SAE</a><article id="latest-scan" class="panel" hidden></article><div class="metrics" id="metrics"></div><p class="helper" id="scope"></p>
 <div class="dash-grid" id="dash-panels">
 <article class="panel trend"><div class="card-head"><h2>Hallazgos por período</h2></div><canvas id="trend-chart" width="700" height="225" aria-label="Hallazgos por período por severidad"></canvas><div id="trend-key" class="legend"></div><details><summary>Ver datos por fecha</summary><div id="trend-data"></div></details></article>
 <article class="panel coverage"><h2>Evaluaciones con evidencia</h2><div class="ring-wrap"><canvas id="cover-chart" width="160" height="160" aria-hidden="true"></canvas><strong id="coverage-percent"></strong></div><p id="cover-label"></p></article>
 <article class="panel recent"><div class="card-head"><h2>Evaluaciones recientes</h2><a href="#historial">Ver historial →</a></div><div id="recent"></div></article>
 </div>
-</section><section id="hallazgos" class="panel stack" hidden><h1>Hallazgos prioritarios</h1><p id="findings-scope"></p><div id="findings"></div></section>
-<section id="aprobaciones" class="panel stack" hidden><h1>Aprobaciones SAE</h1><div id="review-list"></div><a href="/v2#aprobaciones">Gestionar revisiones</a></section>
+</section><section id="hallazgos" class="panel stack" hidden><a href="#resumen">Volver al inicio</a><h1>Hallazgos</h1><form id="all-findings"><label>Buscar en todas las evaluaciones<input id="finding-term" type="search" required placeholder="CVE, regla, archivo o paquete"></label><button>Buscar</button></form><div id="search-findings"></div><p id="findings-scope"></p><div id="findings"></div></section>
+<section id="aprobaciones" class="panel stack" hidden><h1>Aprobaciones SAE</h1><div id="review-list"></div><a href="/v2#aprobaciones">Ver historial de decisiones</a></section>
 <section id="publicaciones" class="panel stack" hidden><h1>Publicaciones</h1><div id="published-list"></div></section>
-<section id="nuevo" class="tarjeta stack"><h1>Escaneos únicos</h1><form id="prepare" class="stack">
+<section id="nuevo" class="tarjeta stack"><a href="#historial">Evaluaciones</a><h1>Nueva evaluación</h1><form id="prepare" class="stack">
 <fieldset><legend>¿De dónde querés cargar el repositorio?</legend><div class="row origenes">
 <label><input type="radio" name="origen" value="github" required> GitHub</label>
 <label><input type="radio" name="origen" value="gitlab"> GitLab</label>
@@ -36,9 +32,9 @@
 <label id="git-project" hidden><span id="git-label">URL del repositorio</span><input id="project" autocomplete="off"></label>
 <label id="git-token" hidden>Token de lectura para repositorios privados<input type="password" id="token" autocomplete="off"></label>
 <label id="archive-field" hidden>Archivo ZIP o tar.gz · hasta 20 MiB<input type="file" id="file" accept=".zip,.tar.gz,.tgz"></label>
-<div class="row"><label>Repositorio del catálogo<select id="repo"></select></label><label>Rama declarada<input id="branch" maxlength="160" placeholder="Ej. release"></label></div><button>Analizar contenido</button></div></form><div id="plan" class="stack" hidden><h3>Elegir análisis</h3><p id="profile"></p><div id="motors" class="row"></div><button class="primary" id="run">Iniciar escaneo</button></div></section>
-<section id="live" class="tarjeta stack" hidden><h2>Ejecución en vivo</h2><div id="progress" aria-live="polite"></div></section>
-<section id="ajustes" class="stack" hidden><h1>Ajustes</h1><div id="catalogo" class="tarjeta stack"><h2>Productos y colecciones</h2><div id="portfolio-inventory"></div>
+<div class="row"><label>Repositorio del catálogo<select id="repo"></select></label><label>Rama declarada<input id="branch" maxlength="160" placeholder="Ej. release"></label></div><button>Analizar contenido</button></div></form><div id="plan" class="stack" hidden><h3>Elegir análisis</h3><p id="profile"></p><div id="motors" class="row"></div><p id="run-confirm"></p><div class="row"><button class="primary" id="run">Ejecutar ahora</button><button id="plan-schedule">Programar</button></div></div></section>
+<section id="live" class="tarjeta stack" hidden><a href="#historial">Volver a evaluaciones</a><h1 id="run-title">Evaluación</h1><div id="run-context"></div><div id="run-actions" class="row"></div><div id="run-results"></div><div id="progress" aria-live="polite"></div></section>
+<section id="ajustes" class="stack" hidden><h1>Ajustes</h1><label>Buscar un ajuste<input id="setting-query" type="search" placeholder="Por ejemplo, Semgrep, Git o DefectDojo"></label><output id="setting-count"></output><div id="catalogo" class="tarjeta stack"><h2>Productos y colecciones</h2><div id="portfolio-inventory"></div>
 <details id="catalog-edit" hidden><summary>Configurar catálogo y ramas productivas</summary><div class="stack">
 <form id="node-form" class="row"><label>Agregar<select id="node-kind"><option value="institution">Institución</option><option value="product">Producto</option><option value="component">Componente</option><option value="repository">Repositorio</option></select></label><label id="parent-label">Pertenece a<select id="node-parent"></select></label><label>Nombre<input name="name" required minlength="2" maxlength="120"></label><button>Agregar al catálogo</button></form>
 <form id="collection-form" class="row"><label>Colección nueva o existente<input name="name" list="group-names" required minlength="2"><datalist id="group-names"></datalist></label><label>Producto y componente<select id="member-component" required></select></label><label>Repositorios, uno por línea<textarea name="repos" rows="2" required></textarea></label><button>Sumar a colección</button></form>
@@ -50,4 +46,14 @@
 <form id="git-settings" class="tarjeta stack"><h2>Servidores Git permitidos</h2><label><input id="allow-github" type="checkbox"> github.com</label><label><input id="allow-gitlab" type="checkbox"> gitlab.com</label><button>Guardar proveedores</button></form>
 <form id="dojo-settings" class="tarjeta stack"><h2>DefectDojo</h2><label>URL de DefectDojo<input type="url" id="dojo-url"></label><label>Tipo de producto<input id="dojo-type"></label><label>Envío de resultados<select id="dojo-mode"><option value="desactivado">Desactivado</option><option value="supervisado">Supervisado</option><option value="automatico">Automático</option></select></label><p id="dojo-token"></p><button>Guardar DefectDojo</button></form>
 <div class="tarjeta stack"><h2>Estado del servicio</h2><p id="service-status"></p></div><output id="settings-result" role="status"></output></section>
-<section id="historial" class="tarjeta stack"><h1>Evaluaciones e informes</h1><div id="history"></div></section></div></div></main></div></body></html>
+<section id="historial" class="tarjeta stack"><div class="hero"><h1>Evaluaciones</h1><a href="#nuevo" class="primary action" id="new-history">Nueva evaluación</a></div>
+<nav class="row" aria-label="Vistas de evaluaciones"><a href="#historial">Historial</a><a id="agenda-nav" href="#programaciones">Programaciones</a><a href="#aprobaciones">Pendientes de revisión</a><a href="#publicaciones">Publicaciones</a></nav><div id="history"></div></section>
+<section id="programaciones" hidden class="tarjeta stack"><a href="#historial">Volver a evaluaciones</a><h1>Programaciones</h1><div id="agenda-list"></div></section>
+<dialog id="agenda-dialog"><form id="agenda-form" class="stack"><h2 id="agenda-title">Programar evaluación</h2><p id="agenda-source"></p>
+<label id="schedule-scope">Aplicar cambio a<select id="schedule-change"><option value="next">Solo la próxima ejecución</option><option value="series">Toda la serie</option></select></label>
+<label>Próxima ejecución · hora argentina<input required type="datetime-local" id="schedule-when"></label>
+<label>Frecuencia<select id="schedule-frequency"><option value="once">Una vez</option><option value="daily">Diaria</option><option value="weekly">Semanal</option></select></label>
+<label>Fuente<select id="schedule-ref"><option value="snapshot">Misma copia analizada</option><option value="branch">Último commit de la rama</option></select></label>
+<label>Controles<select id="schedule-controls"><option value="current">Parámetros vigentes al ejecutar</option><option value="pinned">Fijar comandos e imágenes actuales</option></select></label>
+<div class="row"><button class="primary">Guardar programación</button><button type="button" id="agenda-close">Cancelar</button></div><output id="agenda-error" role="status"></output></form></dialog>
+</div></div></main></div></body></html>

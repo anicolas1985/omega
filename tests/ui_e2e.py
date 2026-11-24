@@ -104,7 +104,7 @@ def logout(page):
 
 def run(base, eid, datadir):
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True,
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN","/usr/bin/google-chrome"), headless=True,
                                     args=["--no-proxy-server"])
         page = browser.new_page(viewport={"width": 1400, "height": 950})
         page.on("dialog", lambda d: d.accept())
@@ -225,7 +225,7 @@ def run(base, eid, datadir):
         expect(page.locator("#trend-chart")).to_be_visible()
         expect(page.locator("#coverage-percent")).to_be_visible()
         nav = page.locator("#sidebar .nav")
-        assert [nav.nth(i).get_attribute("href") for i in range(3)] == ["#resumen","#historial","#hallazgos"]
+        assert [nav.nth(i).get_attribute("href") for i in range(3)] == ["#resumen","#historial","#ajustes"]
         expect(page.locator('#sidebar a[href="#arquitectura"]')).to_have_count(0)
         page.locator("#view-scope").select_option("selected")
         page.locator("#run-picker summary").click()
@@ -265,7 +265,8 @@ def run(base, eid, datadir):
         page.reload()
         expect(page.locator("#service-status")).to_contain_text("semgrep")
         expect(page.locator("#allow-gitlab")).not_to_be_checked()
-        page.get_by_role("link",name="Escaneos únicos").click()
+        page.locator('#sidebar a[href="#historial"]').click()
+        page.locator("#new-history").click()
         expect(page.get_by_role("radio",name="GitLab")).to_be_disabled()
         page.get_by_role("link",name="Ajustes",exact=True).click()
         expect(page.locator("#service-status")).to_be_visible()
@@ -282,7 +283,7 @@ def run(base, eid, datadir):
         page.locator("#member-component").select_option(label="Institución E2E / Home Banking / API de pagos")
         page.locator("#collection-form [name=repos]").fill("pagos-api")
         page.locator("#collection-form button").click()
-        page.get_by_role("link", name="Panel de Seguridad").click()
+        page.locator('#sidebar a[href="#resumen"]').click()
         page.locator("#view-scope").select_option(label="Colección · Pagos comité")
         expect(page.locator("#findings")).to_contain_text("omega.secreto")
         expect(page.locator("#portfolio-inventory")).to_contain_text("release/pagos")
@@ -293,7 +294,8 @@ def run(base, eid, datadir):
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "La portada desborda en móvil"
         shot(page,"00b-portada-movil")
         page.set_viewport_size({"width":1400,"height":950})
-        page.get_by_role("link",name="Escaneos únicos").click()
+        page.locator('#sidebar a[href="#historial"]').click()
+        page.locator("#new-history").click()
         expect(page.locator("#source-fields")).to_be_hidden()
         for provider in ["GitHub","GitLab"]:
             page.get_by_role("radio",name=provider,exact=True).check()
@@ -313,7 +315,7 @@ def run(base, eid, datadir):
         expect(page.locator('#motors input[value="cbom"]')).not_to_be_checked()
         for box in page.locator("#motors input").all():
             box.set_checked(box.get_attribute("value") == "sast")
-        page.get_by_role("button", name="Iniciar escaneo").click()
+        page.get_by_role("button", name="Ejecutar ahora").click()
         expect(page.locator("#progress")).to_contain_text("En cola")
         expect(page.locator(".workflow-lane")).to_have_count(1)
         expect(page.locator(".workflow-track .step")).to_have_count(4)
@@ -323,6 +325,25 @@ def run(base, eid, datadir):
         with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
             newest = con.execute("SELECT evaluation_id FROM run_selection ORDER BY rowid DESC LIMIT 1").fetchone()[0]
             con.execute("UPDATE evaluations SET state='partial' WHERE id=?", (newest,))
+        expect(page.locator("#run-results")).to_contain_text("Cobertura pendiente",timeout=12000)
+        assert page.url.endswith("#live/" + newest)
+        page.get_by_role("button", name="Crear programación").click()
+        page.locator("#schedule-frequency").select_option("daily")
+        page.get_by_role("button", name="Guardar programación").click()
+        expect(page.locator("#agenda-list")).to_contain_text("Diaria")
+        page.get_by_role("button", name="Reprogramar").click()
+        page.locator("#schedule-change").select_option("series")
+        page.locator("#schedule-frequency").select_option("weekly")
+        page.get_by_role("button", name="Guardar programación").click()
+        expect(page.locator("#agenda-list")).to_contain_text("Semanal")
+        page.get_by_role("button", name="Pausar").click()
+        expect(page.locator("#agenda-list")).to_contain_text("Pausada")
+        page.locator("#search-input").fill("omega.secreto")
+        page.locator("#results a").filter(has_text="todos los hallazgos").click()
+        page.locator("#search-findings article a").first.click()
+        expect(page.locator("#run-results")).to_contain_text("app/config.py")
+        page.goto(base + "/v3#live/" + eid)
+        page.get_by_role("link",name="Ver informe").click()
         expect(page.locator("#resumen .titulo-seccion")).to_have_text("Resumen",timeout=12000)
         expect(page.locator("#herramientas")).to_contain_text("Semgrep")
         with page.expect_download() as event:
