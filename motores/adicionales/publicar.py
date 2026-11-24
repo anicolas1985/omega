@@ -21,7 +21,7 @@ def publish(name,base,snapshots,fixture):
     with tempfile.TemporaryDirectory() as tmp:
         ctx=Path(tmp)/"build"
         ctx.mkdir()
-        for file in ("Dockerfile","run.py"):
+        for file in ("Dockerfile","run.py","bearer_rules.py"):
             shutil.copy(source/file,ctx/file)
         assets=snapshots/name
         if name in ("osv","grype") and not assets.is_dir():
