@@ -21,7 +21,10 @@ class Recorrido(unittest.TestCase):
                                ("pom.xml", {"cdxgen","trivy","trivy-fs"})):
             with self.subTest(name=name), patch.object(source.data,"store_input",return_value="src-demo"):
                 d = source.inspect(archive({name:"contenido"}), "application/zip")
-                self.assertEqual(expected, {s["motor"] for s in d["scans"]})
+                actual = {s["motor"] for s in d["scans"]}
+                self.assertEqual(expected, actual - source.extended.CATALOG.keys())
+                if "bearer" in source.extended.images():
+                    self.assertEqual("bearer" in actual, name == "app.py")
 
     def test_importar_url_de_cada_proveedor(self):
         from unittest.mock import MagicMock
