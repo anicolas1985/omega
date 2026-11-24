@@ -50,9 +50,15 @@ ensure_user smoke.revisor revisor
 as_user smoke.analista "$BASE/api/session" | python3 -c 'import json,sys; assert json.load(sys.stdin)["role"] == "analista"'
 as_user smoke.analista "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
 curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
+as_user smoke.analista "$BASE/api/v3/backlog" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin)["items"],list)'
+as_user smoke.analista "$BASE/v3" | python3 -c 'import sys
+page=sys.stdin.read()
+assert "coverage-backlog" in page and "decision-history" in page and "plan-gaps" in page and "/v2" not in page'
 POD_RV="$(k -n omega-exec get pods -o jsonpath='{.metadata.resourceVersion}')"
 REQUEST="$(as_user smoke.analista "$BASE/api/v3/controls" | python3 -c 'import json,sys
-checks=[c["id"] for c in json.load(sys.stdin)["controls"]]
+rows=json.load(sys.stdin)["controls"]
+assert {c["motor"] for c in rows if c["group"]=="SCA"}=={"trivy","osv","grype"} and all(c["applicability"] for c in rows)
+checks=[c["id"] for c in rows]
 assert {"sbom","sca","sast","iac"} <= set(checks)
 print(json.dumps({"input_id":"demo","priority":"normal","checks":checks}))')"
 EID="$(post_as smoke.analista /api/evaluations "$REQUEST" \
