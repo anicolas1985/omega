@@ -17,6 +17,8 @@ def main(engine):
     if engine != Path("/opt/omega-engine").read_text().strip() or engine not in GROUPS:
         raise ValueError("La receta no corresponde a la imagen")
     repo = Path("/repo")
+    if engine == "bearer":
+        (Path(tempfile.gettempdir()) / "bearer-rules").symlink_to("/opt/omega-bearer-rules", target_is_directory=True)
     profile, _ = deteccion.detectar_repo(repo)
     with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
         out = Path(temporary)
