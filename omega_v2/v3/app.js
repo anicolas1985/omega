@@ -135,7 +135,10 @@ async function refresh(){
     const field=node("label",label(e)),box=document.createElement("input");box.type="checkbox";box.value=e.id;box.checked=selected.has(e.id);field.prepend(box);el("reference").append(field);
     const row=node("p",label(e)+" · "+(states[e.state]||e.state)+" · ");
     if(["succeeded","partial"].includes(e.state)){const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";row.append(link("Informe técnico",report(e.id)),document.createTextNode(" · "),html,document.createTextNode(" · "),link("PDF",report(e.id).replace("format=v3","format=pdf")));}
-    else if(["running","queued","cancelling"].includes(e.state)){const b=node("button","Seguir en vivo");b.onclick=()=>monitor(e.id,false);row.append(b);}
+    const active=["running","queued","cancelling"].includes(e.state);
+    const details=node("button",active?"Seguir en vivo":"Ver ejecución");
+    details.onclick=()=>monitor(e.id,false);
+    row.append(document.createTextNode(" "),details);
     el("history").append(row);}
   if(!runs.length)el("history").textContent="Sin ejecuciones registradas.";
 
