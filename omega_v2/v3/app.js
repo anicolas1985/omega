@@ -200,8 +200,8 @@ settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-u
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  el("new-history").hidden=el("agenda-nav").hidden=!canScan;el("review-shortcut").hidden=!user.permissions.includes("revisar");el("settings-nav").hidden=false;
-  el("identity").textContent=user.display_name||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("admin-head").hidden=!canConfigure;el("new-cta").hidden=!canScan;
+  el("new-history").hidden=el("agenda-nav").hidden=!canScan;el("review-shortcut").hidden=!user.permissions.includes("aprobar");el("settings-nav").hidden=false;
+  el("identity").textContent=user.display_name||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   setProviders((await api("/api/v3/git-providers")).providers);
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
@@ -359,7 +359,7 @@ async function showEvidence(id,fid="",offset=0){
   if(location.hash!==route)return;
   if(!offset)out.replaceChildren(node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación"));
   if(!d.total)out.append(node("p",fid?"Este hallazgo no está disponible.":"Sin hallazgos en los artefactos recibidos."));
-  findingRows(out,d,offset+30<d.total?action("Ver más hallazgos",async e=>{await showEvidence(id,fid,offset+30);}):null);
+  findingRows(out,d,offset+30<d.total?action("Ver más hallazgos",async e=>{e.currentTarget.remove();await showEvidence(id,fid,offset+30);}):null);
   out.scrollIntoView({block:"nearest"});
 }
 let searchGeneration=0;

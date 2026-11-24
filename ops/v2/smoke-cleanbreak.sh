@@ -197,6 +197,29 @@ else:
     print("ADVERTENCIA: el Core no pudo consultar KEV en línea:", kev.get("detail") or "sin intento registrado",
           "· la priorización queda solo por severidad hasta que haya salida a www.cisa.gov/api.first.org")
 PY
+# Crear y despachar una evaluación de la agenda con los mismos endpoints que la interfaz.
+schedule_payload="$(python3 -c 'import json,datetime as d
+due=d.datetime.now(d.timezone.utc)+d.timedelta(seconds=8)
+print(json.dumps(dict(input_id="demo",checks=["sast"],source_policy="snapshot",control_policy="pinned",cadence="once",due=due.isoformat())))')"
+schedule_id="$(post_as smoke.analista /api/v3/schedules "$schedule_payload" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
+scheduled_run=""
+for _ in $(seq 1 35); do
+  scheduled_run="$(as_user smoke.analista "$BASE/api/v3/schedules" | python3 -c 'import json,sys
+s=next(i for i in json.load(sys.stdin)["items"] if i["id"]==sys.argv[1])
+assert s["state"]!="paused",s["note"]
+print(s["last_run"] or "")' "$schedule_id")"
+  [[ -n "$scheduled_run" ]] && break
+  sleep 3
+done
+test -n "$scheduled_run"
+for _ in $(seq 1 180); do
+  detail="$(as_user smoke.analista "$BASE/api/evaluations/$scheduled_run")"
+  state="$(python3 -c 'import json,sys;print(json.load(sys.stdin)["state"])' <<< "$detail")"
+  case "$state" in queued|running) sleep 3 ;; *) break ;; esac
+done
+python3 -c 'import json,sys
+v=json.load(sys.stdin);assert v["state"]=="succeeded" and v["artifacts"] and v["requested_by"]=="smoke.analista",v["note"]
+print("Evaluación programada verificada",v["id"])' <<< "$detail"
 # Probar una edición sin guardarla, mediante el mismo endpoint que usa la biblioteca.
 for control in sast scorecard; do
   base_cmd="$(as_user smoke.analista "$BASE/api/v3/controls" | python3 -c 'import json,sys
