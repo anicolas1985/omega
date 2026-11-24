@@ -100,6 +100,17 @@ class WebConsoleTests(unittest.TestCase):
         audit = json.load(self.request("/api/v1/audit", role="admin"))
         self.assertEqual(audit["events"][0]["action"], "observation.created")
 
+    def test_setup_profiles_keep_drafts_separate_from_activation(self):
+        path = "/api/v1/setup-profiles"
+        profile = {"kind":"acme","name":"CA laboratorio","revision":0,"values":{"template":"LabWebServer"}}
+        self.assertEqual(self.request(path,"viewer","POST",profile).status,401)
+        result = json.load(self.request(path,"admin","POST",profile))
+        self.assertEqual(result["revision"],1)
+        self.assertEqual(self.request(path,"admin","POST",profile).status,400)
+        self.assertEqual(json.load(self.request(path,"viewer"))["items"],[])
+        self.assertIn(result,json.load(self.request(path,"admin"))["items"])
+        self.assertFalse(json.load(self.request("/api/v1/session","admin"))["certificate_issuance_enabled"])
+
     def test_no_browser_persistence_or_dynamic_html_insertion(self):
         js = (app.BASE / "web/app.js").read_text(encoding="utf-8")
         self.assertNotIn("localStorage", js.replace("// Token de laboratorio: solo memoria, nunca localStorage, cookies ni URL.", ""))

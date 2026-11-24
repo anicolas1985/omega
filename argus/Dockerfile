@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 ARGUS_DB=/data/argus.sqlite ARG
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN pip install --no-cache-dir "PyJWT[crypto]==2.10.1"
-COPY recipes.py inventory.py sso.py runtime_trace.py integrations.py app.py kubescape_scan.py collector.py executor.py control_health.py /app/
+COPY profiles.py recipes.py inventory.py sso.py runtime_trace.py integrations.py app.py kubescape_scan.py collector.py executor.py control_health.py /app/
 COPY catalog/ /app/catalog/
 COPY web/ /app/web/
 RUN groupadd --system --gid 12002 argus && useradd --system --uid 12002 --gid 12002 --home /nonexistent --shell /usr/sbin/nologin argus && mkdir /data && chown 12002:12002 /data
