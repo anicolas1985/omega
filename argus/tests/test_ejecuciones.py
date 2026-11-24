@@ -25,6 +25,30 @@ class Ejecuciones(unittest.TestCase):
     def tearDown(self):
         app.DB, app.EVIDENCE = self.db, self.ev; self.t.cleanup()
 
+    def test_recurrencia_conserva_parametros_y_revalida_el_activo(self):
+        from datetime import datetime, timedelta, timezone
+        asset = app.add_asset("argus-system","admin")
+        future = (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()
+        with app.database() as con:
+            con.execute("INSERT INTO function_settings VALUES ('k8s-control-health',120,1)")
+        first = app.create_execution("k8s-control-health",[asset["id"]],"admin",future,"weekly")
+        self.assertIsNone(app.claim_execution())
+        with app.database() as con:
+            con.execute("UPDATE execution_settings SET due='2000-01-01'")
+            con.execute("UPDATE function_settings SET timeout=300,unbuffered=0")
+        claimed = app.claim_execution()
+        self.assertEqual((claimed["id"],claimed["timeout"],claimed["unbuffered"]),(first["id"],120,True))
+        self.assertIsNone(app.claim_execution())
+        with app.database() as con:
+            following = con.execute("SELECT id FROM executions WHERE state='scheduled'").fetchone()[0]
+            self.assertEqual(con.execute("SELECT timeout FROM execution_settings WHERE id=?",(following,)).fetchone()[0],120)
+            con.execute("UPDATE execution_settings SET due='2000-01-01' WHERE id=?",(following,))
+        app.set_asset_authorization(asset["id"],False,"admin")
+        self.assertIsNone(app.claim_execution())
+        self.assertEqual(app.execution(following)["state"],"failed")
+        with app.database() as con:
+            self.assertEqual(con.execute("SELECT count(*) FROM executions").fetchone()[0],2)
+
     def test_namespace_conforme_y_desviado(self):
         ok = collector.evaluate_namespace("a", NS_OK, DENY, [{}], [GOOD_POD])
         self.assertTrue(all(o["status"] == "ok" for o in ok), [o for o in ok if o["status"] != "ok"])

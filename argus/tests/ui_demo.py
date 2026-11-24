@@ -23,7 +23,7 @@ with sync_playwright() as driver:
     later = datetime.now() + timedelta(days=2)
     page.locator("#execution-due").fill(later.strftime("%Y-%m-%dT%H:%M"))
     page.get_by_role("button",name="Crear evaluación").click()
-    expect(page.locator("#execution-title")).to_contain_text("scheduled")
+    expect(page.locator("#execution-title")).to_contain_text("Programada")
     expect(page.locator("#execution-recipe")).to_contain_text("300 s")
     page.locator("#new-due").fill((later + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"))
     with page.expect_response(lambda r: r.url.endswith("/api/v1/reschedule") and r.ok):

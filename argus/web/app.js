@@ -9,6 +9,7 @@ let events = [];
 let activeView = "overview";
 
 const $ = id => document.getElementById(id);
+const executionStates={scheduled:"Programada",queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",timed_out:"Tiempo agotado",cancelled:"Cancelada"};
 const stateLabels = {
   ok: ["Conforme declarado", "good"],
   deviation: ["Desviación declarada", "danger"],
@@ -182,7 +183,7 @@ function renderExecutions() {
     const tr = document.createElement("tr");
     const id = el("button", x.id, "text-button"); id.type = "button"; id.addEventListener("click", () => showExecution(x.id));
     const c = document.createElement("td"); c.append(id); tr.append(c);
-    for (const v of [x.state, x.scope.join(", "), x.requested_by, fmtDate(x.started) + " → " + fmtDate(x.finished), x.note || ""]) tr.append(el("td", v));
+    for (const v of [executionStates[x.state]||x.state, x.scope.join(", "), x.requested_by, fmtDate(x.started) + " → " + fmtDate(x.finished), x.note || ""]) tr.append(el("td", v));
     body.append(tr);
   }
   if (!executions.length) { const tr = document.createElement("tr"); tr.append(el("td", "Sin ejecuciones.", "table-empty")); body.append(tr); }
@@ -193,13 +194,20 @@ async function showExecution(id) {
   try {
     const x = await api("/api/v1/executions/" + id);
     if(generation!==detailGeneration || activeView!=="jobs") return;
+    $("repeat-evaluation").hidden=session.role!=="admin";
+    $("repeat-evaluation").onclick=()=>{
+      $("execution-tool").value=x.tool; $("execution-due").value=""; $("execution-cadence").value="once";
+      for(const box of document.querySelectorAll(".asset-check"))box.checked=!box.disabled && assets.some(a=>a.id===Number(box.value)&&x.scope.includes(a.name));
+      $("execution-form").scrollIntoView();$("execution-tool").focus();
+    };
+    if(document.activeElement?.closest("#reschedule")===null)$("series-cadence").value=x.cadence;
     $("print-report").hidden=!x.evidence_sha256;
     $("execution-evidence").hidden=!x.evidence_sha256;
     $("reschedule").hidden=x.state!=="scheduled" || session.role!=="admin";
     $("execution-recipe").textContent=[x.recipe?.argv.join(" ").replace("{execution_id}",x.id), x.recipe && x.recipe.timeout+" s", x.due && "Programada para "+fmtDate(x.due),x.note].filter(Boolean).join(" · ");
     if(["scheduled","queued","running"].includes(x.state)) detailTimer=setTimeout(()=>showExecution(id),3000);
     $("execution-detail").classList.remove("hidden");
-    $("execution-title").textContent = x.id + " · " + x.state + " · " + (x.tool_version || x.tool);
+    $("execution-title").textContent = x.id + " · " + (executionStates[x.state]||x.state) + " · " + (x.tool_version || x.tool);
     $("execution-evidence").textContent = "Evidencia SHA-256 " + (x.evidence_sha256 || "—").slice(0, 16) + "…";
     $("execution-evidence").onclick = async (ev) => { ev.preventDefault();
       const data = await api("/api/v1/executions/" + id + "/evidence");
@@ -222,7 +230,7 @@ $("asset-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   catch (err) { fail(err.message); } });
 $("execution-form").addEventListener("submit", async (ev) => { ev.preventDefault();
   const ids = [...document.querySelectorAll(".asset-check:checked")].map(b => Number(b.value));
-  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: $("execution-tool").value, assets: ids, due: $("execution-due").value ? new Date($("execution-due").value).toISOString() : null}});
+  try { const x = await api("/api/v1/executions", {method: "POST", data: {tool: $("execution-tool").value, assets: ids, cadence:$("execution-cadence").value, due: $("execution-due").value ? new Date($("execution-due").value).toISOString() : null}});
     showNotice("Evaluación creada: " + x.id); await loadExecutions(); await showExecution(x.id); $("execution-detail").scrollIntoView(); }
   catch (err) { fail(err.message); } });
 function renderAll() {
@@ -436,9 +444,14 @@ $("inventory-file").onchange=async event=>{
   }catch(err){fail(err.message);}finally{event.target.value="";}
 };
 
+$("reschedule-scope").onchange=()=>{$("series-cadence").disabled=$("reschedule-scope").value!=="series";};
+$("cancel-schedule").onclick=async()=>{
+  if(!window.confirm("¿Cancelar la próxima ejecución y las siguientes de esta programación?"))return;
+  try{await api("/api/v1/reschedule",{method:"POST",data:{id:selectedExecution,cancel:true}});await loadExecutions();await showExecution(selectedExecution);}catch(err){fail(err.message);}
+};
 $("reschedule").onsubmit=async event=>{
   event.preventDefault();
-  try {await api("/api/v1/reschedule",{method:"POST",data:{id:selectedExecution,due:new Date($("new-due").value).toISOString()}});
+  try {await api("/api/v1/reschedule",{method:"POST",data:{id:selectedExecution,series:$("reschedule-scope").value==="series",cadence:$("series-cadence").value,due:new Date($("new-due").value).toISOString()}});
     await showExecution(selectedExecution);
   } catch(err){fail(err.message);}
 };
@@ -457,7 +470,7 @@ async function loadFunctions(){
       form.append(timeoutLabel,option,el("button","Guardar comando"));
       form.onsubmit=async ev=>{ev.preventDefault();try{await api("/api/v1/functions",{method:"POST",data:{tool:f.tool,timeout:Number(seconds.value),unbuffered:flag.checked}});await loadFunctions();showNotice("Comando guardado.");}catch(err){fail(err.message);}};
       edit.append(summary,form);card.append(edit);
-      const test=el("button","Probar comando");test.onclick=()=>{goTo("jobs");$("execution-tool").value=f.tool;$("execution-due").value="";showNotice("Seleccioná el namespace autorizado y creá la evaluación.");$("asset-list").scrollIntoView();};card.append(test);
+      const test=el("button","Probar comando");test.onclick=()=>{goTo("jobs");$("execution-tool").value=f.tool;$("execution-due").value="";$("execution-cadence").value="once";showNotice("Seleccioná el namespace autorizado y creá la evaluación.");$("asset-list").scrollIntoView();};card.append(test);
     }
     list.append(card);
   }
