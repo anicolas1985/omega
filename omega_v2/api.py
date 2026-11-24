@@ -236,8 +236,8 @@ class Handler(BaseHTTPRequestHandler):
                 from .v3.git_source import allowed_providers
                 return self.json(200, {"providers": allowed_providers()})
             if path == "/api/v3/controls":
-                from .v3.control_library import controls
-                return self.json(200, {"controls":controls(),"pending_images":[label for motor,(label,_) in engines.extended.CATALOG.items() if motor not in engines.enabled_names()]})
+                from .v3.control_library import controls, recipes
+                return self.json(200, {"controls":controls(),"recipes":recipes(),"pending_images":[label for motor,(label,_) in engines.extended.CATALOG.items() if motor not in engines.enabled_names()]})
             if path == "/api/v3/evaluations":
                 with data.connect() as con:
                     rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")
@@ -312,7 +312,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
             if m := PATH_EVAL.fullmatch(path):
                 result = data.get(m[1])
-                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
+                if not result:
+                    return self.fail(404, "Evaluación no encontrada")
+                with data.connect() as con:
+                    created = con.execute("SELECT actor FROM audit_log WHERE resource=? AND action='evaluacion.alta' ORDER BY id LIMIT 1", (m[1],)).fetchone()
+                result["requested_by"] = created["actor"] if created else None
+                return self.json(200, result)
             if m := PATH_ART.fullmatch(path):
                 try:
                     content = data.artifact_bytes(m[1], m[2])

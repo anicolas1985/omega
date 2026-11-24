@@ -197,3 +197,5 @@ button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro
 .signal{color:var(--muted);font-size:13px}.signal.kev{color:#ff9ca4}.signal.epss{color:#ffcb80}
 @media(min-width:781px){#dash-panels .trend{grid-column:span 7}#dash-panels .coverage{grid-column:span 5}}
 @media(max-width:700px){.priority-alert{grid-template-columns:auto minmax(0,1fr)}.priority-alert .signal,.alert-meta{grid-column:2}.alert-meta{display:grid}}
+
+.execution-card{min-width:0;overflow-wrap:anywhere;margin:.6rem 0}.execution-card pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:.7rem;background:#0b1422;color:#e3eef8}.execution-card dt{font-weight:650}.execution-card dd{margin:0 0 .6rem}.workflow-track .step{min-width:0}

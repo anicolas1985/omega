@@ -10,7 +10,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from functools import partial
 
 from . import data
-from .kube import API, PVC, SECRET, Kubernetes, credential_name, job_spec, secret_spec, volume_name, volume_spec
+from .kube import API, PVC, SECRET, Kubernetes, credential_name, execution_details, job_spec, secret_spec, volume_name, volume_spec
 
 from .engines import CONTRACTS, enabled_images
 MOTOR_IMAGES = enabled_images()
@@ -43,8 +43,9 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 data.start_task(eid, motor, stage)
                 name = "omega-" + eid[3:] + "-" + motor + "-" + stage
                 job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE, evaluation.get("checks"))
-                kube.create(API, job)
+                admitted = kube.create(API, job)
                 created.append(name)
+                data.record_execution(eid, motor, stage, execution_details(admitted))
                 data.heartbeat(eid, motor, stage, name)
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
                                         timeout=900 if stage == "scan" else 180,

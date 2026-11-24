@@ -217,3 +217,23 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                                       "limits": {"cpu": "2", "memory": "3Gi"}},
                                   "volumeMounts": mounts}],
                               "volumes": volumes}}}}
+
+
+def execution_details(job):
+    """Campos del Job que puede consultar la interfaz sin exponer credenciales."""
+    import shlex
+    spec = job["spec"]
+    pod = spec["template"]["spec"]
+    container = pod["containers"][0]
+    security = pod["securityContext"]
+    argv = [*container["command"], *container.get("args", [])]
+    return {
+        "command": shlex.join(argv), "image": container["image"],
+        "uid": security["runAsUser"], "gid": security["runAsGroup"],
+        "service_account": pod.get("serviceAccountName") or "default",
+        "service_account_token": pod["automountServiceAccountToken"],
+        "namespace": job["metadata"]["namespace"], "resources": container["resources"],
+        "job_deadline_seconds": spec["activeDeadlineSeconds"],
+        "mounts": [{"path": m["mountPath"], "read_only": m.get("readOnly", False)}
+                   for m in container["volumeMounts"]],
+    }

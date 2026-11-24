@@ -93,7 +93,7 @@ def initialize() -> None:
         CREATE INDEX IF NOT EXISTS ix_catalog_parent ON catalog_nodes(parent_id);
         """)
         cols = {r[1] for r in con.execute("PRAGMA table_info(engine_tasks)")}
-        for col, ddl in (("exit_code", "INTEGER"), ("heartbeat", "TEXT"), ("job", "TEXT")):
+        for col, ddl in (("exit_code", "INTEGER"), ("heartbeat", "TEXT"), ("job", "TEXT"), ("execution_details", "TEXT")):
             if col not in cols:
                 con.execute(f"ALTER TABLE engine_tasks ADD COLUMN {col} {ddl}")
 
@@ -198,7 +198,7 @@ def get(eid: str) -> dict | None:
                            (eid,)).fetchall()
         result = public(r)
         result["artifacts"] = [dict(a) for a in arts]
-        tasks = con.execute("SELECT motor,stage,state,started,finished,detail,exit_code,heartbeat,job "
+        tasks = con.execute("SELECT motor,stage,state,started,finished,detail,exit_code,heartbeat,job,execution_details "
                             "FROM engine_tasks WHERE evaluation_id=? "
                             "ORDER BY motor,started", (eid,)).fetchall()
         selected = con.execute("SELECT motors FROM run_selection WHERE evaluation_id=?", (eid,)).fetchone()
@@ -215,6 +215,7 @@ def get(eid: str) -> dict | None:
         result["tasks"] = []
         for task in tasks:
             item = dict(task)
+            item["execution_details"] = json.loads(item["execution_details"]) if item["execution_details"] else None
             item["duration_s"] = None
             if item["started"] and item["finished"]:
                 item["duration_s"] = round((datetime.fromisoformat(item["finished"]) -
@@ -392,8 +393,14 @@ def start_task(eid: str, motor: str, stage: str) -> None:
         con.execute("INSERT INTO engine_tasks(evaluation_id,motor,stage,state,started) "
                     "VALUES(?,?,?,'running',?) "
                     "ON CONFLICT(evaluation_id,motor,stage) DO UPDATE SET "
-                    "state='running',started=excluded.started,finished=NULL,detail=''",
+                    "state='running',started=excluded.started,finished=NULL,detail='',execution_details=NULL",
                     (eid, motor, stage, now()))
+
+
+def record_execution(eid, motor, stage, details):
+    with connect() as con:
+        con.execute("UPDATE engine_tasks SET execution_details=? WHERE evaluation_id=? AND motor=? AND stage=?",
+                    (json.dumps(details), eid, motor, stage))
 
 
 def heartbeat(eid: str, motor: str, stage: str, job: str | None = None) -> None:
