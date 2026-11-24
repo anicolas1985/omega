@@ -137,6 +137,16 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                 resource=str(cause.get("Resource") or "")[:160],
                                 remediation=str(misconf.get("Resolution") or "")[:600],
                                 references=[r[:300] for r in refs if r.startswith("https://")][:3])
+        elif motor in engines.extended.CATALOG:
+            capability = engines.extended.CATALOG[motor][1]
+            if artifact.get("truncated"):
+                issues.append(motor + ": análisis parcial por límite de entrada o resultados")
+            for f in artifact["findings"]:
+                identity = json.dumps([motor,f["rule"],f["path"],f["line"],f.get("package"),f.get("installed")])
+                fid = hashlib.sha256(identity.encode()).hexdigest()[:24]
+                if fid not in seen:
+                    seen.add(fid)
+                    findings.append({**f,"id":fid,"engine":motor,"capability":capability,"priority":"pendiente_contexto"})
         elif motor == "cdxgen":
             for component in artifact.get("components", []):
                 if not isinstance(component, dict):
@@ -148,11 +158,11 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     previous = previous_ids(evaluation) if enrich else None
     for f in findings:
         f["nuevo"] = previous is not None and f["id"] not in previous
-    missing = sorted(set(data.enabled_motors()) - validated)
+    missing = sorted(set(evaluation.get("motors",data.enabled_motors())) - validated)
     coverage = {}
     for capability, motors in engines.coverage_plan().items():
         if capability == "Datos sensibles" and "data-rules" in (evaluation.get("checks") or []):
-            motors = ["semgrep"]
+            motors = list(dict.fromkeys([*motors,"semgrep"]))
         with_evidence = [m for m in motors if m in validated and capability in engines.capabilities_for(m,evaluation.get("checks"))]
         coverage[capability] = {
             "motores": motors,
@@ -207,7 +217,7 @@ def tool_versions(evaluation: dict) -> list[dict]:
     return [{"motor": m, "label": engines.CONTRACTS[m]["label"], "capabilities": engines.capabilities_for(m,evaluation.get("checks")),
              "image": images.get(m, "no habilitado"), "estado": states.get(m, "sin ejecución registrada"),
              "bases": (lock.get("created") or "") if m in ("trivy", "trivy-fs") else ""}
-            for m in engines.CONTRACTS]
+            for m in images]
 
 
 def prioritize(findings: list) -> dict:

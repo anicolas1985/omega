@@ -1,5 +1,7 @@
 """Integraciones de evidencia de host. El servidor nunca se conecta al host."""
 import hashlib
+import hmac
+import secrets
 import json
 from datetime import datetime, timezone
 import subprocess
@@ -17,6 +19,26 @@ def schema(con):
         id INTEGER PRIMARY KEY, kind TEXT NOT NULL, host TEXT NOT NULL,
         profile TEXT NOT NULL, imported_at TEXT, digest TEXT,
         UNIQUE(kind,host,profile))""")
+
+    con.execute("""CREATE TABLE IF NOT EXISTS collector_keys (
+        integration INTEGER PRIMARY KEY REFERENCES host_integrations(id),
+        digest TEXT NOT NULL, last_seen TEXT, last_report TEXT)""")
+
+
+def rotate_key(con, iid):
+    if not con.execute("SELECT 1 FROM host_integrations WHERE id=?", (iid,)).fetchone():
+        raise ValueError("Integración inexistente")
+    token = secrets.token_urlsafe(32)
+    con.execute("""INSERT INTO collector_keys(integration,digest) VALUES(?,?)
+        ON CONFLICT(integration) DO UPDATE SET digest=excluded.digest""",
+        (iid,hashlib.sha256(token.encode()).hexdigest()))
+    return token
+
+
+def check_key(con, iid, header):
+    row = con.execute("SELECT digest FROM collector_keys WHERE integration=?", (iid,)).fetchone()
+    return bool(row and header.startswith("Bearer ") and
+                hmac.compare_digest(row[0],hashlib.sha256(header[7:].encode()).hexdigest()))
 
 
 def configure(con, data):
@@ -70,7 +92,7 @@ def openscap(data, host, profile):
         yield name, outcome, {"pass":"ok", "fail":"deviation", "error":"error"}.get(outcome,"not_evaluated")
 
 
-def certificate(data, host):
+def certificate(data, host, collected=False):
     try:
         text = data.decode("ascii").strip()
         if not re.fullmatch(r"-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----", text):
@@ -79,26 +101,30 @@ def certificate(data, host):
         result = subprocess.run(["openssl","x509","-inform","DER","-noout","-dates","-checkhost",host],
                                 input=der, capture_output=True, timeout=5, check=True)
         lines = result.stdout.decode("ascii").splitlines()
-        if "Hostname " + host + " does match certificate" not in lines:
+        matches = "Hostname " + host + " does match certificate" in lines
+        if not collected and not matches:
             raise ValueError("El certificado no corresponde al host configurado")
         dates = dict(line.split("=",1) for line in lines if line.startswith(("notBefore=","notAfter=")))
         instant = datetime.now(timezone.utc).timestamp()
         valid = ssl.cert_time_to_seconds(dates["notBefore"]) <= instant <= ssl.cert_time_to_seconds(dates["notAfter"])
     except (KeyError, subprocess.SubprocessError) as exc:
         raise ValueError("Certificado X.509 inválido") from exc
+    if collected:
+        yield "x509.hostname", host if matches else "Nombre diferente", "ok" if matches else "deviation"
     yield "x509.validity", dates["notBefore"] + " / " + dates["notAfter"], "ok" if valid else "deviation"
 
 
-def ingest(con, iid, data, at):
+def ingest(con, iid, data, at, collected=False):
     row = con.execute("SELECT * FROM host_integrations WHERE id=?", (iid,)).fetchone()
     if row is None:
         raise ValueError("Configuración inexistente")
     kind, host = row["kind"], row["host"]
     digest = hashlib.sha256(data).hexdigest()
-    if row["digest"] == digest:
+    # TLS validity changes over time even when the PEM bytes are identical.
+    if row["digest"] == digest and not collected:
         return {"sha256": digest, "duplicate": True}
     if kind == "tls":
-        items = list(certificate(data,host))
+        items = list(certificate(data,host,collected))
     elif kind == "podman":
         items = list(podman(data,host))
     else:
@@ -107,7 +133,9 @@ def ingest(con, iid, data, at):
         raise ValueError("Cantidad de controles inválida")
     for name, observed, status in items:
         expected = {"podman":"True", "openscap":"pass", "tls":"Vigente al importar"}[kind]
+        if name == "x509.hostname":
+            expected = host
         con.execute("""INSERT INTO controls(asset,control,expected,observed,status,evidence,source,observed_at,kind,control_id)
-            VALUES(?,?,?,?,?,?,?,?,?,?)""", (host,name,expected,observed,status,"sha256:"+digest,kind,at,"imported",name))
+            VALUES(?,?,?,?,?,?,?,?,?,?)""", (host,name,expected,observed,status,"sha256:"+digest,kind,at,"collected" if collected else "imported",name))
     con.execute("UPDATE host_integrations SET imported_at=?,digest=? WHERE id=?", (at,digest,iid))
     return {"controls": len(items), "sha256": digest}

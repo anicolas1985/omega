@@ -3,7 +3,7 @@ import io
 import tarfile
 import zipfile
 from pathlib import PurePosixPath
-from .. import data, engines
+from .. import data, engines, extended
 from . import deteccion
 
 def tar_to_zip(payload):
@@ -67,6 +67,11 @@ def scan_choices(profile, paths):
         n.endswith((".csproj", ".fsproj", ".lock", ".deps.json")) for n in names))
     choices = []
     for motor in engines.enabled_names():
+        if motor in extended.CATALOG:
+            if extended.applicable(motor,profile):
+                choices.append({"motor":motor,"label":engines.CONTRACTS[motor]["label"],
+                                "reason":extended.CATALOG[motor][1]})
+            continue
         if motor == "semgrep" and not code:
             continue
         if motor in ("cdxgen", "trivy") and not dependency_source:

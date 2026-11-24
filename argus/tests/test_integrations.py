@@ -43,3 +43,45 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(list(adapters.certificate(result.stdout,"service.test"))[0][2],"ok")
             with self.assertRaises(ValueError):
                 list(adapters.certificate(result.stdout,"other.test"))
+
+
+    def test_inventory_and_key_rotation(self):
+        asset = {"host": "local.test", "kind": "podman"}
+        iid = adapters.configure(self.con, asset)
+        app.inventory.save(self.con, {"assets": [asset]}, app.now())
+        def status():
+            return app.inventory.compare(self.con)["items"][0]["status"]
+        first = adapters.rotate_key(self.con, iid)
+        second = adapters.rotate_key(self.con, iid)
+        self.assertFalse(adapters.check_key(self.con, iid, "Bearer " + first))
+        self.assertTrue(adapters.check_key(self.con, iid, "Bearer " + second))
+        self.assertEqual(status(), "sin_evidencia")
+        for when, expected in ((app.now(), "observado"), ("2000-01-01T00:00:00+00:00", "evidencia_vencida")):
+            self.con.execute("UPDATE collector_keys SET last_seen=? WHERE integration=?", (when, iid))
+            self.assertEqual(status(), expected)
+        app.inventory.save(self.con, {"assets": []}, app.now())
+        self.assertEqual(status(), "fuera_de_inventario")
+
+    def test_runtime_comparison_requires_both_sources(self):
+        commit = "a" * 40
+        contract = dict(schema="omega.runtime.v1", evaluation="ev-" + "a"*20, commit=commit,
+                        repository="https://github.com/example/app", state="succeeded", artifacts=["semgrep"])
+        observed = dict(namespace="test", environment="qa", workload="pod", container="app",
+                        pod_uid="uid", image_digest="sha256:" + "b"*64, revision=commit,
+                        repository=contract["repository"])
+        self.con.execute("""INSERT INTO executions
+            (id,tool,scope,state,token,requested_by,created,evidence_sha256) VALUES(?,?,?,?,?,?,?,?)""",
+            ("run","k8s",'["test"]',"succeeded","","operator",app.now(),"c"*64))
+        payload = dict(contract=contract, runtime=observed, execution="run")
+        def result():
+            return app.runtime_trace.reconcile(self.con, payload, app.now())
+        first = result()
+        self.assertEqual(first["status"], "coincide")
+        self.assertEqual(result()["sha256"], first["sha256"])
+        observed["revision"] = "d"*40
+        self.assertEqual(result()["status"], "desviación")
+        contract["commit"] = None
+        self.assertEqual(result()["status"], "sin_evidencia")
+        observed["namespace"] = "other"
+        with self.assertRaises(ValueError):
+            result()

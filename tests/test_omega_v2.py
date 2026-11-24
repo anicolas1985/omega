@@ -190,7 +190,7 @@ class CatalogAndReportsTest(unittest.TestCase):
         self.assertEqual(result["components_count"], 1)
         self.assertEqual(result["findings"][0]["severity"], "alta")
         self.assertEqual(result["findings"][0]["priority"], "P2")
-        self.assertEqual(result["not_evaluated"],
+        self.assertCountEqual(result["not_evaluated"],
                          [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
         html = reporting.as_html(reporting.report(eid, "tecnico")).decode()
         self.assertIn("&lt;script&gt;", html)
@@ -393,12 +393,13 @@ class SecretosIacYDagTest(unittest.TestCase):
         from omega_v2 import engines, reporting
         plan = engines.coverage_plan()
         self.assertEqual(set(plan), set(engines.CAPABILITIES))
-        self.assertEqual(plan["Datos sensibles"], [])
+        sensitive = ["presidio"] if "presidio" in data.enabled_motors() else []
+        self.assertEqual(plan["Datos sensibles"], sensitive)
         eid = data.create("demo", "normal")
         data.store_result(eid, "semgrep", json.dumps({"version": "2.1.0", "runs": []}).encode())
         coverage = reporting.analyze(eid)["coverage"]
         self.assertEqual(coverage["SAST"]["estado"], "cubierta")
-        self.assertEqual(coverage["Datos sensibles"]["estado"], "sin_cobertura")
+        self.assertEqual(coverage["Datos sensibles"]["estado"], "sin_evidencia" if sensitive else "sin_cobertura")
         self.assertIn(coverage["SBOM"]["estado"], ("sin_evidencia", "sin_cobertura"))
 
     def test_dag_bloquea_dependientes_y_continua_ramas_independientes(self):

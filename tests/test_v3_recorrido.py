@@ -1,3 +1,4 @@
+import json
 import io
 import re
 import unittest
@@ -20,7 +21,10 @@ class Recorrido(unittest.TestCase):
                                ("pom.xml", {"cdxgen","trivy","trivy-fs"})):
             with self.subTest(name=name), patch.object(source.data,"store_input",return_value="src-demo"):
                 d = source.inspect(archive({name:"contenido"}), "application/zip")
-                self.assertEqual(expected, {s["motor"] for s in d["scans"]})
+                actual = {s["motor"] for s in d["scans"]}
+                self.assertEqual(expected, actual - source.extended.CATALOG.keys())
+                if "bearer" in source.extended.images():
+                    self.assertEqual("bearer" in actual, name == "app.py")
 
     def test_importar_url_de_cada_proveedor(self):
         from unittest.mock import MagicMock
@@ -29,11 +33,11 @@ class Recorrido(unittest.TestCase):
             ("gitlab","https://gitlab.com/grupo/sub/repo","https://gitlab.com/api/v4/projects/grupo%2Fsub%2Frepo/repository/archive.zip?sha=release")
         ):
             opener = MagicMock()
-            opener.open.return_value.__enter__.return_value.read.return_value = archive({"app.py":"print(1)"})
+            opener.open.return_value.__enter__.return_value.read.side_effect = [json.dumps({"id":"a"*40,"sha":"a"*40}).encode(),archive({"app.py":"print(1)"})]
             with patch.object(git_source,"build_opener",return_value=opener), patch.object(
-                    git_source,"allowed_providers",return_value=[provider]), patch.object(source.data,"store_input",return_value="src-demo"):
+                    git_source,"allowed_providers",return_value=[provider]), patch.object(source.data,"store_input",return_value="src-demo"), patch.object(source.data,"connect"):
                 result = git_source.inspect_git({"provider":provider,"project":project,"branch":"release","token":"test"})
-                self.assertEqual(opener.open.call_args.args[0].full_url,endpoint)
+                self.assertEqual(opener.open.call_args.args[0].full_url,endpoint.replace("release","a"*40))
                 self.assertEqual(result["profile"]["lenguajes"],["python"])
         with self.assertRaises(ValueError):
             git_source.normalize_project("github","https://gitlab.com/grupo/repo")

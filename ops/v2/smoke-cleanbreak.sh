@@ -57,7 +57,7 @@ echo "Smoke OMEGA v2: evaluación $EID"
 python3 "$(dirname "$0")/check-ephemeral-pods.py" "$EID" "$POD_RV" &
 CHECK_PID=$!
 trap 'kill "$CHECK_PID" 2>/dev/null || true; disable_smoke_users; kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT
-ENGINES="$(curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)["engines"]))')"
+ENGINES="$(as_user smoke.analista "$BASE/api/evaluations/$EID" | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)["motors"]))')"
 EXPECTED="$(wc -w <<< "$ENGINES" | tr -d ' ')"
 [[ "$EXPECTED" -ge 2 ]] || { echo "El Core no publica motores habilitados" >&2; exit 2; }
 echo "Motores esperados ($EXPECTED): $ENGINES"

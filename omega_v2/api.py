@@ -237,7 +237,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"providers": allowed_providers()})
             if path == "/api/v3/controls":
                 from .v3.control_library import controls
-                return self.json(200, {"controls":controls()})
+                return self.json(200, {"controls":controls(),"pending_images":[label for motor,(label,_) in engines.extended.CATALOG.items() if motor not in engines.enabled_names()]})
             if path == "/api/v3/evaluations":
                 with data.connect() as con:
                     rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")
@@ -275,6 +275,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, reporting.as_pdf(item), "application/pdf",
                                       {"Content-Disposition": 'attachment; filename="' + name + '"'})
                 return self.reply(200, reporting.as_html(item), "text/html; charset=utf-8")
+            if m := re.fullmatch(r"/api/evaluations/(ev-[a-f0-9]{20})/runtime-contract",path):
+                ev = data.get(m[1])
+                if ev is None:
+                    return self.fail(404,"Evaluación inexistente")
+                with data.connect() as con:
+                    row = con.execute("SELECT repository,revision,requested_ref FROM input_revisions WHERE input_id=?",
+                                      (ev["input_id"],)).fetchone()
+                return self.json(200,{"schema":"omega.runtime.v1","evaluation":ev["id"],
+                    "product":ev["product"],"component":ev["component"],"branch":row["requested_ref"] if row else ev["branch"],
+                    "repository":row["repository"] if row else None,"commit":row["revision"] if row else None,
+                    "state":ev["state"],"artifacts":ev["artifacts"]})
             if m := PATH_INSIGHTS.fullmatch(path):
                 result = data.insights(m[1])
                 return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
