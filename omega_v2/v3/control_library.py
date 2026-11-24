@@ -10,6 +10,8 @@ INFO = {
     "secrets":("Secretos e infraestructura","Busca credenciales y otros secretos en archivos."),
     "iac":("Secretos e infraestructura","Revisa configuraciones de infraestructura compatibles con Trivy."),
 }
+INFO.update({name:(cap,label) for name,(label,cap) in engines.extended.CATALOG.items()})
+
 def controls(defaults=None):
     with data.connect() as con:
         con.execute("CREATE TABLE IF NOT EXISTS v3_check_defaults (id INTEGER PRIMARY KEY, value TEXT NOT NULL)")
@@ -20,4 +22,4 @@ def controls(defaults=None):
         row=con.execute("SELECT value FROM v3_check_defaults WHERE id=1").fetchone()
     chosen=set(json.loads(row[0])) if row else set(INFO)
     return [{"id":k,"label":engines.CHECKS[k][0],"motor":engines.CHECKS[k][1],"group":group,"description":description,"default":k in chosen}
-            for k,(group,description) in INFO.items()]
+            for k,(group,description) in INFO.items() if engines.CHECKS[k][1] in engines.enabled_names()]

@@ -16,7 +16,7 @@
       <div class="eyebrow">ACCESO RESTRINGIDO · LABORATORIO</div>
       <h1 id="login-heading">Panel de supervisión y control</h1>
       <p class="muted">Ingresá con el token de laboratorio de ARGUS. La credencial se mantiene únicamente en memoria mientras esta pestaña permanezca abierta.</p>
-      <form id="login-form">
+      <button type="button" id="entra-login" hidden>Ingresar con Entra ID</button><form id="login-form">
         <label for="access-token">Token de acceso ARGUS</label>
         <input id="access-token" type="password" autocomplete="off" spellcheck="false" required placeholder="Pegá el token de Viewer o Admin" maxlength="512">
         <button class="button primary full" type="submit">Ingresar al panel <span aria-hidden="true">↗</span></button>
@@ -144,7 +144,7 @@
           <article class="panel"><h2>Integraciones de host y TLS</h2>
           <p>Registrá cada host cuando conozcas su nombre. Podman admite la salida de <code>podman info --format json</code>. OpenSCAP admite un resultado XCCDF 1.2 del host y perfil elegidos. TLS admite un certificado público PEM para evaluar su nombre y vigencia al importar.</p>
           <form id="host-config" class="filter-row admin-only hidden"><label>Motor<select name="kind"><option value="podman">Podman</option><option value="openscap">OpenSCAP</option><option value="tls">Certificado TLS</option></select></label><label>Hostname<input required name="host" maxlength="253"></label><label>Perfil XCCDF (OpenSCAP)<input name="profile" maxlength="200"></label><button class="button primary">Guardar</button></form>
-          <div id="host-integrations" class="stack-list"></div></article>
+          <h2>Inventario esperado</h2><label class="admin-only hidden">Actualizar desde JSON <input type="file" id="inventory-file" accept=".json"></label><p id="inventory-result"></p><h2>Conciliación con OMEGA</h2><div id="runtime-traces"></div><h2>Integraciones por host</h2><div id="host-integrations" class="stack-list"></div></article>
         </section>
 
         <section class="page hidden" id="view-audit" aria-labelledby="title-audit">
@@ -157,5 +157,5 @@
       <footer class="footer"><span>ARGUS · Blue Security Workspace</span><span>Datos reales del Core · Sin telemetría integrada</span></footer>
     </div>
   </div>
-</body>
+<script src="/ui/sso.js" defer></script></body>
 </html>

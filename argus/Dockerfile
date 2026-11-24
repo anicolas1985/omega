@@ -5,7 +5,8 @@ ADD --chmod=0444 --checksum=sha256:d5f079fb766304b264a5749499f1a3a466ab88bca7730
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 ARGUS_DB=/data/argus.sqlite ARGUS_HOST=127.0.0.1 ARGUS_PORT=18082
 RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY integrations.py app.py kubescape_scan.py collector.py executor.py control_health.py /app/
+RUN pip install --no-cache-dir "PyJWT[crypto]==2.10.1"
+COPY inventory.py sso.py runtime_trace.py integrations.py app.py kubescape_scan.py collector.py executor.py control_health.py /app/
 COPY catalog/ /app/catalog/
 COPY web/ /app/web/
 RUN groupadd --system --gid 12002 argus && useradd --system --uid 12002 --gid 12002 --home /nonexistent --shell /usr/sbin/nologin argus && mkdir /data && chown 12002:12002 /data

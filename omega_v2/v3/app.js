@@ -83,7 +83,7 @@ async function overview(){
   el("cover-label").textContent=d.runs?d.with_evidence+" con evidencia de "+d.runs+" evaluaciones":"Sin evaluaciones en el alcance";
   const latest=d.latest||d.recent[0],latestBox=el("latest-scan");latestBox.hidden=!latest;
   if(latest){latestBox.replaceChildren(node("h2",d.latest?"Última evaluación con evidencia":"Última evaluación del alcance"),node("strong",label(latest)),node("p",states[latest.state]||latest.state));
-    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#historial"));}
+    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#historial"));latestBox.append(link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
   el("alerts").replaceChildren();
   for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
     detail.append(node("summary",title),node("p",exploitSignal(f)),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Abrir informe",report(f.run)));
@@ -331,7 +331,9 @@ async function loadControls(){
       box.type="checkbox";box.value=c.id;box.checked=c.default;box.disabled=!canConfigure;field.prepend(box);
       section.append(field,node("p",c.description+" Motor: "+c.motor+"."));
     }list.append(section);
-  }el("save-controls").hidden=!canConfigure;
+  }
+  if (d.pending_images?.length) list.append(node("p","Pendientes de imagen offline verificada: "+d.pending_images.join(", ")));
+  el("save-controls").hidden=!canConfigure;
 }
 el("controls-form").onsubmit=async e=>{
   e.preventDefault();const b=e.submitter;b.disabled=true;

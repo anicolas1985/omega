@@ -1,4 +1,5 @@
 """Importación de archivos desde las APIs de GitHub.com y GitLab.com."""
+import json
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
@@ -62,10 +63,29 @@ def inspect_git(obj):
         if token:
             headers["PRIVATE-TOKEN"] = token
     try:
-        with build_opener(ArchiveRedirect()).open(Request(url, headers=headers), timeout=30) as response:
+        opener = build_opener(ArchiveRedirect())
+        if provider == "github":
+            resolve = "https://api.github.com/repos/"+project+"/commits/"+quote(branch or "HEAD",safe="")
+        else:
+            resolve = ("https://gitlab.com/api/v4/projects/"+quote(project,safe="")+
+                       "/repository/commits/"+quote(branch or "HEAD",safe=""))
+        with opener.open(Request(resolve,headers=headers),timeout=30) as response:
+            commit = json.load(response)
+        revision = commit.get("sha" if provider == "github" else "id")
+        if not isinstance(revision,str) or not re.fullmatch("[a-f0-9]{40}",revision):
+            raise ValueError("El proveedor no confirmó el commit")
+        if provider == "github":
+            url = "https://api.github.com/repos/"+project+"/zipball/"+revision
+        else:
+            url = "https://gitlab.com/api/v4/projects/"+quote(project,safe="")+"/repository/archive.zip?sha="+revision
+        with opener.open(Request(url, headers=headers), timeout=30) as response:
             blob = response.read(data.MAX_ZIP+1)
     except HTTPError as exc:
         raise ValueError(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
     except (URLError, TimeoutError, OSError):
         raise ValueError("No se pudo descargar el repositorio desde el proveedor.") from None
-    return source.inspect(blob, "application/zip")
+    result = source.inspect(blob,"application/zip")
+    repository = "https://"+PROVIDERS[provider]+"/"+project
+    with data.connect() as con:
+        con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",(result["input_id"],repository,revision,branch))
+    return {**result,"repository":repository,"commit":revision}

@@ -339,6 +339,13 @@ $("control-search").addEventListener("input",renderControls);
 $("control-filter").addEventListener("change",renderControls);
 
 async function loadHostIntegrations() {
+  const inventory = await api("/api/v1/inventory");
+  $("inventory-result").textContent = inventory.configured ? inventory.items.map(x=>x.host+" · "+x.kind+" · "+x.status).join(" | ") || "Inventario vacío" : "Pendiente de inventario esperado";
+  const traces = await api("/api/v1/runtime-traces");
+  const history = $("runtime-traces");
+  history.replaceChildren(...traces.items.map(r => el("p",[r.contract.product,r.contract.evaluation,
+    r.runtime.environment,r.runtime.namespace,r.runtime.workload,r.status,r.execution].filter(Boolean).join(" · "))));
+  if (!traces.items.length) history.append(el("p","Aún no se recibió evidencia de despliegue."));
   const list = $("host-integrations");
   const {items} = await api("/api/v1/integrations");
   clear(list);
@@ -366,7 +373,16 @@ async function loadHostIntegrations() {
           await reload();
         } catch (err) { fail(err.message); } finally { button.disabled = false; }
       };
-      row.append(file, button);
+      const rotate = el("button","Generar o rotar credencial del colector","button");
+      rotate.onclick = async () => {
+        if (!confirm("Generar una credencial para esta integración invalida la anterior. ¿Continuar?")) return;
+        try {
+          const result = await api("/api/v1/integrations/"+item.id+"/collector-key",{method:"POST"});
+          prompt("Guardá la credencial en el host del colector. Integración "+item.id,result.token);
+        } catch (err) { fail(err.message); }
+      };
+      row.append(file, button, rotate);
+      if (item.collected_at) row.append(el("p","Última recolección directa: "+fmtDate(item.collected_at)));
     }
     list.append(row);
   }
@@ -379,4 +395,14 @@ $("host-config").onsubmit = async event => {
     form.reset();
     await loadHostIntegrations();
   } catch (err) { fail(err.message); }
+};
+
+$("inventory-file").onchange=async event=>{
+  try{
+    const file=event.target.files[0];
+    if(!file || file.size>1048576) throw Error("Elegí un JSON de hasta 1 MiB.");
+    const data=JSON.parse(await file.text());
+    if(!confirm("¿Reemplazar el inventario esperado por este archivo?")) return;
+    await api("/api/v1/inventory",{method:"POST",data});await loadHostIntegrations();
+  }catch(err){fail(err.message);}finally{event.target.value="";}
 };

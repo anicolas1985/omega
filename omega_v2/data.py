@@ -55,6 +55,8 @@ def initialize() -> None:
           id TEXT PRIMARY KEY, input_id TEXT NOT NULL, priority TEXT NOT NULL,
           state TEXT NOT NULL, token TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
           created TEXT NOT NULL, updated TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS input_revisions(input_id TEXT PRIMARY KEY, repository TEXT NOT NULL,
+            revision TEXT NOT NULL, requested_ref TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS artifacts(
           evaluation_id TEXT NOT NULL, motor TEXT NOT NULL, sha256 TEXT NOT NULL,
           filename TEXT NOT NULL, created TEXT NOT NULL,
@@ -335,6 +337,13 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
                                            or not isinstance(obj.get("Results") or [], list)):
         raise ValueError("Resultado Trivy no válido")
+    from . import extended
+    if motor in extended.CATALOG:
+        if obj.get("engine") != motor or obj.get("schema") != 1 or not isinstance(obj.get("findings"),list):
+            raise ValueError("Resultado de motor adicional inválido")
+        if any(not isinstance(f,dict) or not all(isinstance(f.get(k),str) for k in ("rule","message","path","severity"))
+               or not isinstance(f.get("line"),int) for f in obj["findings"]):
+            raise ValueError("Hallazgo de motor adicional inválido")
     target = ROOT / "results" / eid
     target.mkdir(mode=0o700, exist_ok=True)
     path = target / MOTORS[motor]

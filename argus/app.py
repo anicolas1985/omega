@@ -1,5 +1,8 @@
 """ARGUS MVP: consola web y observaciones Control Health manuales."""
+import inventory
 import integrations
+import runtime_trace
+import sso
 import hashlib
 import hmac
 import re
@@ -21,11 +24,12 @@ MAX_REQUEST_BYTES = 16384
 WEB_FILES = {
     "/": ("web/index.html", "text/html; charset=utf-8"),
     "/ui/styles.css": ("web/styles.css", "text/css; charset=utf-8"),
+    "/ui/sso.js": ("web/sso.js","text/javascript; charset=utf-8"),
     "/ui/app.js": ("web/app.js", "text/javascript; charset=utf-8"),
 }
 CONTENT_SECURITY_POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
-    "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
+    "img-src 'self' data:; connect-src 'self' https://login.microsoftonline.com; font-src 'self'; "
     "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
 )
 
@@ -64,6 +68,8 @@ def database():
         token TEXT NOT NULL, requested_by TEXT NOT NULL, created TEXT NOT NULL,
         started TEXT, finished TEXT, tool_version TEXT, evidence_sha256 TEXT, note TEXT NOT NULL DEFAULT '')""")
     integrations.schema(conn)
+    runtime_trace.schema(conn)
+    inventory.schema(conn)
     cols = {r[1] for r in conn.execute("PRAGMA table_info(controls)")}
     for col, ddl in (("execution_id", "TEXT"), ("control_id", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'manual'")):
         if col not in cols:
@@ -287,6 +293,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def auth(self, roles=("admin", "viewer")):
         role = check_token(self.headers.get("Authorization", ""), roles)
+        if not role and self.headers.get("Authorization","").startswith("Bearer "):
+            identity = sso.identity(self.headers["Authorization"][7:])
+            if identity and identity[0] in roles:
+                role,self.principal = identity
         if not role:
             self.send_json(401, {"error": "no autorizado"})
         return role
@@ -295,15 +305,24 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path in WEB_FILES:
             return self.send_static(path)
+        if path == "/api/v1/sso":
+            return self.send_json(200,sso.config() or {})
         if path == "/healthz":
             return self.send_json(200, {"service": "argus", "state": "up",
                                         "note": "no verifica integraciones externas"})
         role = self.auth()
         if not role:
             return
+        if path == "/api/v1/inventory":
+            with database() as con:
+                return self.send_json(200,inventory.compare(con))
+        if path == "/api/v1/runtime-traces":
+            with database() as con:
+                rows = con.execute("SELECT * FROM runtime_traces ORDER BY recorded_at DESC LIMIT 100")
+                return self.send_json(200,{"items":[{"sha256":r["digest"],"at":r["recorded_at"],**json.loads(r["evidence"])} for r in rows]})
         if path == "/api/v1/integrations":
             with database() as con:
-                return self.send_json(200, {"items": [dict(r) for r in con.execute("SELECT * FROM host_integrations ORDER BY host,kind,profile")]})
+                return self.send_json(200, {"items": [dict(r) for r in con.execute("SELECT h.*, k.last_seen AS collected_at FROM host_integrations h LEFT JOIN collector_keys k ON k.integration=h.id ORDER BY host,kind,profile")]})
         if path == "/api/v1/session":
             return self.send_json(200, {
                 "role": role,
@@ -365,10 +384,47 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, KeyError, json.JSONDecodeError) as exc:
                 return self.send_json(400, {"error": str(exc)[:200]})
             return self.send_json(200, {"state": state})
+        if re.fullmatch(r"/api/v1/integrations/[0-9]+/collect", path):
+            iid = int(parts[4])
+            try:
+                with database() as con:
+                    if not integrations.check_key(con,iid,self.headers.get("Authorization","")):
+                        return self.send_json(403, {"error":"credencial de colector inválida"})
+                    report = self.body()
+                    con.execute("BEGIN IMMEDIATE")
+                    if not integrations.check_key(con,iid,self.headers.get("Authorization","")):
+                        return self.send_json(403, {"error":"credencial rotada"})
+                    at = now()
+                    result = integrations.ingest(con,iid,report,at,collected=True)
+                    con.execute("UPDATE collector_keys SET last_seen=?, last_report=? WHERE integration=?",
+                                (at,result["sha256"],iid))
+                    audit(con,"integration.collected",str(iid),"collector:"+str(iid))
+                return self.send_json(200,result)
+            except (ValueError, KeyError) as exc:
+                return self.send_json(400, {"error":str(exc)[:200]})
         role = self.auth(("admin",))
         if not role:
             return
+        role = getattr(self,"principal",role)
         try:
+            if path == "/api/v1/inventory":
+                with database() as con:
+                    inventory.save(con,json.loads(self.body()),now())
+                    audit(con,"inventory.updated","expected_assets",role)
+                return self.send_json(200,{"saved":True})
+            if path == "/api/v1/runtime-traces":
+                payload = json.loads(self.body())
+                if not isinstance(payload,dict) or not isinstance(payload.get("execution"),str):
+                    raise ValueError("Evidencia de ejecución inválida")
+                with database() as con:
+                    result = runtime_trace.reconcile(con,payload,now())
+                    audit(con,"runtime.reconciled",result["sha256"],role)
+                return self.send_json(201,result)
+            if re.fullmatch(r"/api/v1/integrations/[0-9]+/collector-key", path):
+                with database() as con:
+                    key = integrations.rotate_key(con,int(parts[4]))
+                    audit(con,"integration.key_rotated",parts[4],role)
+                return self.send_json(201,{"token":key})
             if path == "/api/v1/integrations":
                 with database() as con:
                     iid = integrations.configure(con, json.loads(self.body()))

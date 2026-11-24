@@ -5,6 +5,7 @@ admisión se derivan de acá. Ningún motor descarga bases, reglas ni ejecutable
 """
 from __future__ import annotations
 
+from . import extended
 from datetime import datetime
 from graphlib import TopologicalSorter
 import json
@@ -24,7 +25,7 @@ _TRIVY_OFFLINE = ["--skip-db-update", "--skip-java-db-update", "--skip-version-c
 
 # Capacidades que SAE espera cubrir. Las que ningún motor habilitado aporta se informan
 # explícitamente como «sin cobertura»; nunca se infieren.
-CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos")
+CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos", "Prácticas", "Paquetes sospechosos")
 
 CONTRACTS: dict[str, dict] = {
     "cdxgen": {
@@ -51,6 +52,10 @@ CONTRACTS: dict[str, dict] = {
                     "--output", "/salida/trivy-fs.json", "/repo"]},
 }
 
+for name,(label,capability) in extended.CATALOG.items():
+    CONTRACTS[name] = {"label":label,"capabilities":[capability],"depends":[],
+                       "output":name+".json","command":["/opt/omega-scan",name]}
+
 
 def manifest() -> dict:
     try:
@@ -70,6 +75,7 @@ def enabled_images() -> dict[str, str]:
         if isinstance(image, str) and TRIVY_PATTERN.fullmatch(image):
             result["trivy"] = image
             result["trivy-fs"] = image
+    result.update(extended.images())
     return result
 
 
@@ -86,10 +92,11 @@ def coverage_plan() -> dict[str, list[str]]:
 def release_manifest() -> dict:
     """Valida y exporta las imágenes y recetas de esta versión antes de desplegar."""
     images = enabled_images()
-    missing = CONTRACTS.keys() - images.keys()
+    missing = CONTRACTS.keys() - extended.CATALOG.keys() - images.keys()
     if missing:
         raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))
-    for name, contract in CONTRACTS.items():
+    for name in images:
+        contract = CONTRACTS[name]
         if not re.fullmatch(r"ghcr\.io/anicolas1985/omega-v2-[a-z0-9-]+@sha256:[0-9a-f]{64}", images[name]):
             raise ValueError("Imagen sin digest permitido: " + name)
         if set(contract["depends"]) - images.keys():
@@ -103,7 +110,7 @@ def release_manifest() -> dict:
     if not str(intelligence.get("update_run", "")).isdigit():
         raise ValueError("Falta la corrida de publicación de las bases")
     return {"schema": 1, "intelligence": intelligence,
-            "engines": {name: {**contract, "image": images[name]} for name, contract in CONTRACTS.items()}}
+            "engines": {name: {**contract, "image": images[name]} for name, contract in CONTRACTS.items() if name in images}}
 
 
 if __name__ == "__main__":
@@ -119,6 +126,8 @@ CHECKS = {
     "secrets": ("Secretos expuestos", "trivy-fs"),
     "iac": ("Configuraciones inseguras (IaC)", "trivy-fs"),
 }
+
+CHECKS.update({name:(label,name) for name,(label,_) in extended.CATALOG.items()})
 
 def scan_command(motor, checks=None):
     command = list(CONTRACTS[motor]["command"])

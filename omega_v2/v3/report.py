@@ -55,11 +55,12 @@ def render(item):
     sbom = None
     if "cdxgen" in item["engines"]:
         sbom = json.loads(data.artifact_bytes(item["id"], "cdxgen"))
-    model = analisis.construir(hs, eps, layout, None, sbom, snippets)
+    flow = json.loads(data.artifact_bytes(item["id"],"bearer")).get("dataflow") if "bearer" in item["engines"] else None
+    model = analisis.construir(hs, eps, layout, flow, sbom, snippets)
     model = estructura.retapar_modelo(model, hs, snippets)
     repo = (item.get("context") or {}).get("repository") or item.get("source_name") or item["id"]
     _, contract = contrato.construir(repo, "", eps, hs, (layout or {}).get("campos"))
-    sensitive = vistas.cuerpo_datos_sensibles(datos_sensibles.resumir(hs, None), repo)
+    sensitive = vistas.cuerpo_datos_sensibles(datos_sensibles.resumir(hs, flow), repo)
     flows = inv.get("destinations", [])
     if flows:
         sensitive += "<h3>Destinos observados en llamadas HTTP</h3>" + rows(
@@ -74,7 +75,8 @@ def render(item):
     hygiene = "<h3>OpenSSF Scorecard</h3><p>Sin ejecución registrada.</p><h3>Higiene del repo</h3>" + rows(
         ["Archivo", "Control", "Observación"], inv.get("hygiene", []))
     if checks is not None:
-        hygiene = vistas.cuerpo_practicas(None, checks, ["practicas"])
+        scorecard = json.loads(data.artifact_bytes(item["id"],"scorecard")).get("scorecard") if "scorecard" in item["engines"] else None
+        hygiene = vistas.cuerpo_practicas(scorecard, checks, ["practicas"])
     tools = rows(["Motor", "Capacidad", "Estado", "Imagen configurada", "Base configurada"],
                  [(t["label"], ", ".join(t["capabilities"]), t["estado"], t["image"], t["bases"] or "—")
                   for t in item["tools"]])

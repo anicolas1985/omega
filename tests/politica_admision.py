@@ -47,6 +47,8 @@ IMG = {"cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:" + "2" * 64,
        "trivy": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64,
        "trivy-fs": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64}
+from omega_v2.extended import CATALOG
+IMG.update({n:"ghcr.io/anicolas1985/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
 errors = 0
 for motor in IMG:
     for stage in ("prepare", "scan", "collect"):
