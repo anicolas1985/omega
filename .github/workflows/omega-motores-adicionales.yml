@@ -25,11 +25,16 @@ jobs:
       - name: Resolver la distribución histórica y verificar el motor sin red
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OMEGA_FIXTURE_DIAGNOSTICS: "1"
           ENGINE: ${{ matrix.engine }}
         run: |
           set -Eeuo pipefail
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
+          if [[ "$ENGINE" == grype ]]; then
+            # En este runner hospedado y efímero, el SDK Android no participa del build.
+            sudo rm -rf /usr/local/lib/android/sdk
+          fi
           tag=ghcr.io/anicolas1985/omega:1.5.6
           docker pull "$tag"
           base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"

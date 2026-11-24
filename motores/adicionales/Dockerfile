@@ -3,8 +3,14 @@ FROM ${TOOLS_IMAGE}
 USER 0
 ARG ENGINE
 RUN case "$ENGINE" in grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog) echo "$ENGINE" > /opt/omega-engine ;; *) exit 2 ;; esac
+# El binario usa /tmp/bearer-rules para sus paquetes de reglas predeterminados.
+RUN if [ "$ENGINE" = bearer ]; then \
+      bearer scan /opt/secops/app/prueba/repo-demo --disable-version-check --exit-code 0 --quiet --format json --output /tmp/bearer-warm.json && \
+      test -n "$(find /tmp/bearer-rules -type f -name '*.tar.gz' -size +0c -print -quit)" && \
+      mv /tmp/bearer-rules /opt/omega-bearer-rules && chmod -R a+rX /opt/omega-bearer-rules && rm -f /tmp/bearer-warm.json; \
+    fi
 COPY --chmod=0555 run.py /opt/omega-scan
-COPY snapshot/ /opt/omega-offline/
+COPY --chmod=0555 snapshot/ /opt/omega-offline/
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
 WORKDIR /tmp
 USER 10001:10001
