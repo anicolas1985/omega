@@ -1,6 +1,7 @@
 name: ARGUS | publicar y desplegar en Ganimede
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -19,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: argus-ganimede
+  group: argus-ganimede-${{ github.event.pull_request.number || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -75,7 +76,7 @@ jobs:
             http://127.0.0.1:18983/api/v1/audit)" = 403
 
   publicar:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: validar
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -88,7 +89,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
-          ref: main
+          ref: ${{ github.sha }}
       - name: Publicar imagen propia ARGUS por digest
         id: publish
         env:
@@ -123,7 +124,7 @@ jobs:
           fi
 
   desplegar:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: publicar
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 25
@@ -145,8 +146,7 @@ jobs:
           export ARGUS_GITOPS_SHA="$(git rev-parse origin/main)"
           [[ "$ARGUS_GITOPS_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 2
           # Snapshot limpio y exacto de Git: evita diferencias de CWD/sparse/worktree en runner persistente.
-          SNAPSHOT="$RUNNER_TEMP/argus-git-snapshot"
-          mkdir -p "$SNAPSHOT"
+          SNAPSHOT="$(mktemp -d "$RUNNER_TEMP/argus-snapshot-XXXXXXXX")"
           git archive --format=tar origin/main | tar -xf - -C "$SNAPSHOT"
           test -s "$SNAPSHOT/ops/argus/deploy-ganimede.sh" || {
             echo "No se recuperó el script ARGUS del commit de main" >&2
