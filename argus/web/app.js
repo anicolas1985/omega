@@ -542,11 +542,14 @@ const setupTitles={entra:"Acceso con Microsoft Entra ID",openscap:"OpenSCAP",tls
 async function loadSetupProfiles(){
   const {fields,items}=await api("/api/v1/setup-profiles");
   for(const [kind,defs] of Object.entries(fields)){
-    const panel=$("setup-"+kind), saved=items.filter(i=>i.kind===kind);
+    const container=$("setup-"+kind),saved=items.filter(i=>i.kind===kind);
+    const details=el("details"),panel=el("div"),heading=el("summary",setupTitles[kind]+" · "+(session?.role==="admin"?(saved.length?saved.length+" perfiles":"Configurar"):"Parámetros"));
+    details.open=kind==="openscap"||kind==="akamai";
+    details.append(heading,panel);container.replaceChildren(details);
     const status=kind==="entra"?"Perfil de despliegue. El estado efectivo de SSO se muestra en Sesión y permisos.":kind==="acme"?"Perfil para preparar ACME y AD CS. La CA externa requiere instalación y validación.":
       kind==="docker-bench"?"Perfil de planificación. El ejecutor Docker Bench está deshabilitado.":
       "Parámetros del colector externo. La recepción de evidencia se verifica por fuente.";
-    panel.replaceChildren(el("h2",setupTitles[kind]),el("p",status));
+    panel.append(el("p",status));
     if(session?.role!=="admin"){panel.append(el("p","Parámetros: "+defs.map(d=>d[1]).join(" · ")),el("p","La edición de perfiles requiere administración."));continue;}
     const chooser=el("select"), newProfile=el("option","Nuevo perfil");newProfile.value="";chooser.append(newProfile);
     for(const p of saved){const option=el("option",p.name);option.value=p.name;chooser.append(option);}
@@ -578,7 +581,7 @@ async function loadSetupProfiles(){
         const next=await api("/api/v1/setup-profiles",{method:"POST",data:{kind,name:name.value,values,revision:current?.revision||0}});
         const index=saved.findIndex(p=>p.name===next.name);
         if(index<0){saved.push(next);const o=el("option",next.name);o.value=next.name;chooser.append(o);}else saved[index]=next;
-        chooser.value=next.name;fill();
+        chooser.value=next.name;fill();heading.textContent=setupTitles[kind]+" · "+saved.length+" perfil(es)";
       }catch(err){feedback.textContent=err.message;}finally{submit.disabled=false;}
     };
     if(["akamai","podman","tls","openscap"].includes(kind)){

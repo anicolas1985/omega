@@ -235,3 +235,5 @@ td small{display:block;color:var(--muted);margin-top:4px}
   #menu-toggle[aria-expanded="true"]+#nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px 12px}
   #nav .nav-item{white-space:normal;text-align:left}
 }
+
+.setup-panel summary{cursor:pointer;font-size:1.05rem;font-weight:650}.setup-panel details[open]>div{margin-top:16px}
