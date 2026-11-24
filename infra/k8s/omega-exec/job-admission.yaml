@@ -27,6 +27,10 @@ spec:
       expression: "object.metadata.labels['omega-evaluation'].substring(3)"
     - name: pod
       expression: "object.spec.template.spec"
+    - name: checkovCmd
+      expression: >-
+        ['checkov', '-d', '/repo', '--soft-fail', '--quiet', '--compact', '--skip-download',
+         '-o', 'cli', '-o', 'json', '--output-file-path', '/tmp/checkov.txt,/salida/checkov.raw.json', '--framework']
   validations:
     - expression: >-
         object.metadata.namespace == 'omega-exec' &&
@@ -83,6 +87,12 @@ spec:
           ((c.image.startsWith('ghcr.io/anicolas1985/omega-v2-cdxgen@') && c.command[0] == 'cdxgen') ||
            (c.image.startsWith('ghcr.io/anicolas1985/omega-v2-semgrep@') && c.command[0] == 'semgrep') ||
            (c.image.startsWith('ghcr.io/anicolas1985/omega-v2-trivy-offline@') && c.command[0] == 'trivy') ||
+           (c.image.startsWith('ghcr.io/anicolas1985/omega-v2-checkov@') &&
+            ((c.command.size() == 15 && c.command == variables.checkovCmd + [c.command[14]] &&
+              c.command[14].matches('^[a-z_]+(,[a-z_]+)*$')) ||
+             (c.command.size() == 17 && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
+              c.command == ['timeout', c.command[1]] + variables.checkovCmd + [c.command[16]] &&
+              c.command[16].matches('^[a-z_]+(,[a-z_]+)*$')))) ||
            (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog'] &&
             c.image.startsWith('ghcr.io/anicolas1985/omega-v2-' + c.command[1] + '@')) ||
            (c.command.size() == 4 && c.command[0] == 'timeout' && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&

@@ -129,9 +129,22 @@ CHECKS = {
 
 CHECKS.update({name:(label,name) for name,(label,_) in extended.CATALOG.items()})
 
+from .v3.deteccion import QUE_REVISA
+
+CHECKOV_CHECKS = {"checkov-" + framework.replace("_", "-"): framework for framework in QUE_REVISA}
+CHECKS.update({key: ("Checkov · " + QUE_REVISA[framework], "checkov")
+               for key, framework in CHECKOV_CHECKS.items()})
+
 def scan_command(motor, checks=None):
     command = list(CONTRACTS[motor]["command"])
     if checks is not None:
+        if motor == "checkov" and "checkov" not in checks:
+            frameworks = sorted({CHECKOV_CHECKS[key] for key in checks if key in CHECKOV_CHECKS})
+            if not frameworks:
+                raise ValueError("Seleccioná una capacidad de Checkov")
+            return ["checkov", "-d", "/repo", "--soft-fail", "--quiet", "--compact",
+                    "--skip-download", "-o", "cli", "-o", "json", "--output-file-path",
+                    "/tmp/checkov.txt,/salida/checkov.raw.json", "--framework", ",".join(frameworks)]
         if motor == "cdxgen" and "cbom" in checks:
             command.insert(1, "--include-crypto")
         if motor == "semgrep" and "data-rules" in checks:
@@ -150,6 +163,9 @@ def capabilities_for(motor, checks):
     caps = list(CONTRACTS[motor]["capabilities"])
     if checks is None:
         return caps
+    if motor == "checkov" and "checkov" not in checks:
+        return list(dict.fromkeys("Secretos" if c == "checkov-secrets" else "IaC"
+                                  for c in checks if c in CHECKOV_CHECKS))
     if motor == "semgrep":
         return [cap for check, cap in (("sast","SAST"),("data-rules","Datos sensibles")) if check in checks]
     if motor == "trivy-fs":

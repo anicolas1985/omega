@@ -40,6 +40,14 @@ def inspect(payload, mime, desired=None):
     checks = []
     for key, (label,motor) in engines.CHECKS.items():
         source = "data-rules" if key == "data-rules" else motor
+        if key == "checkov":
+            continue  # Solo para repetir selecciones históricas.
+        if key in engines.CHECKOV_CHECKS:
+            framework = engines.CHECKOV_CHECKS[key]
+            if motor not in engines.enabled_names() or (framework != "secrets" and framework not in result.marcos_iac):
+                continue
+            checks.append(dict(id=key, label=label, motor=motor, reason=deteccion.QUE_REVISA[framework]))
+            continue
         if source not in available:
             continue
         reason = {"cbom":"cdxgen con inventario criptográfico habilitado",
