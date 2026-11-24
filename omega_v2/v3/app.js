@@ -201,7 +201,7 @@ async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
   el("new-history").hidden=el("agenda-nav").hidden=!canScan;el("review-shortcut").hidden=!user.permissions.includes("aprobar");el("settings-nav").hidden=false;
-  el("identity").textContent=user.display_name||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
+  el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   setProviders((await api("/api/v3/git-providers")).providers);
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
@@ -304,7 +304,7 @@ function monitor(id){
 }
 function evidenceUrl(f){return "#evidencia/"+encodeURIComponent(f.run)+"/"+encodeURIComponent(f.id);}
 function action(text,fn){
-  const b=node("button",text);b.type="button";b.onclick=async()=>{b.disabled=true;try{await fn();}catch(err){error(err);}finally{b.disabled=false;}};return b;
+  const b=node("button",text);b.type="button";b.onclick=async event=>{b.disabled=true;try{await fn(event);}catch(err){error(err);}finally{b.disabled=false;}};return b;
 }
 function loadRunRoute(){
   const path=location.hash.split("/"),id=path[1]||sessionStorage.getItem("omega-live");
@@ -567,8 +567,26 @@ el("controls-form").onsubmit=async e=>{
   catch(err){el("control-result").textContent=err.message;}finally{b.disabled=false;}
 };
 async function loadArea(view){
-  if(["aprobaciones","publicaciones"].includes(view)){const published=view==="publicaciones",d=await api("/api/reports?state="+(published?"publicado":"en_revision"));
-    el(published?"published-list":"review-list").replaceChildren(d.reports.length?table(["Documento","Versión","Evaluación"],d.reports.map(r=>[link(r.title,"/api/reports/"+r.id+"/html"),r.version,r.evaluation_id])):node("p",published?"Todavía no hay informes publicados.":"Sin informes pendientes de revisión."));}
+  if(!["aprobaciones","publicaciones"].includes(view))return;
+  const published=view==="publicaciones";
+  const d=await api("/api/reports?state="+(published?"publicado":"en_revision"));
+  const out=el(published?"published-list":"review-list");
+  const rows=d.reports.map(r=>{
+    const values=[link(r.title,"/api/reports/"+r.id+"/html"),r.version,link(r.evaluation_id,"#live/"+r.evaluation_id)];
+    if(!published && !el("review-shortcut").hidden){
+      const form=node("details",""),reason=document.createElement("textarea");
+      reason.setAttribute("aria-label","Justificación de la decisión");
+      form.append(node("summary","Revisar informe"),node("p",r.partial?"Cobertura parcial. Revisá el informe y justificá tu decisión.":"Revisá el informe antes de registrar la decisión."),reason);
+      for(const decision of ["aprobar","rechazar"])form.append(action(decision==="aprobar"?"Aprobar":"Rechazar",async()=>{
+        await post("/api/reports/"+r.id+"/review",{decision,justification:reason.value});await loadArea(view);
+      }));
+      values.push(form);
+    }
+    return values;
+  });
+  const headings=["Documento","Versión","Evaluación"];
+  if(!published && !el("review-shortcut").hidden)headings.push("Decisión");
+  out.replaceChildren(rows.length?table(headings,rows):node("p",published?"Todavía no hay informes publicados.":"Sin informes pendientes de revisión."));
 }
 el("period").onchange=()=>overview().catch(error);
 function search(){
