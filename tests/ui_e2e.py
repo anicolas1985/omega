@@ -222,6 +222,8 @@ def run(base, eid, datadir):
         expect(page.locator("#metrics")).to_contain_text("Hallazgos")
         expect(page.get_by_role("heading", name="Panel de Seguridad")).to_be_visible()
         expect(page.locator("#latest-scan")).to_contain_text("Abrir informe técnico")
+        expect(page.locator("#risk-profile meter")).to_have_count(4)
+        expect(page.locator('#sidebar a[href="#resumen"]')).to_contain_text("Panel de Seguridad")
         expect(page.locator("#trend-chart")).to_be_visible()
         expect(page.locator("#coverage-percent")).to_be_visible()
         nav = page.locator("#sidebar .nav")

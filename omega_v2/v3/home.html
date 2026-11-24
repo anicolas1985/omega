@@ -3,7 +3,7 @@
 <div id="global-search" hidden><input id="search-input" type="search" aria-label="Buscar en OMEGA" placeholder="Buscar un producto, evaluación, CVE o regla…"><kbd>Ctrl K</kbd><div id="results" hidden></div></div>
 <span id="identity"></span><button id="logout" hidden>Salir</button></header>
 <div class="app"><aside class="lateral" id="sidebar" hidden><nav aria-label="Navegación principal">
-<a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Inicio</a>
+<a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Panel de Seguridad</a>
 <a class="nav" href="#historial"><i aria-hidden="true">◷</i>Evaluaciones</a>
 <a class="nav" id="settings-nav" href="#ajustes" hidden><i aria-hidden="true">⚙</i>Ajustes</a></nav></aside><main><div class="contenido"><p id="error" role="alert"></p><form id="login" class="tarjeta stack" hidden><h1>Ingresar a OMEGA</h1><div id="ssh-help" hidden><p>Para usar admin/admin, reemplazá el túnel anterior de 8085 por este comando en el equipo donde abrís el navegador. Después recargá esta página.</p><code>ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8085:/home/andy/.local/share/omega-acceso/omega3.sock andy@ganimede</code></div><label>Usuario<input name="username" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Ingresar</button></form><div id="workspace" class="stack" hidden>
 <aside id="run-notice" role="status" hidden></aside>
@@ -13,7 +13,7 @@
 <label>Período<select id="period"><option value="all">Todo el historial</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option><option value="custom">Elegir fechas</option></select></label>
 <label id="from-label" hidden>Desde<input id="from-date" type="date"></label><label id="to-label" hidden>Hasta<input id="to-date" type="date"></label>
 <button id="copy">Copiar resumen para comité</button></div><details id="run-picker" hidden><summary>Elegir evaluaciones</summary><div id="reference" class="run-checks"></div></details>
-<article id="priority-panel" class="panel" hidden><div class="card-head"><h2>Alertas prioritarias</h2><a href="#hallazgos">Ver hallazgos →</a></div><div id="alerts"></div></article>
+<article id="priority-panel" class="panel" hidden><div class="card-head"><h2>Alertas prioritarias</h2><a href="#hallazgos">Ver hallazgos →</a></div><div class="risk-board"><div id="risk-profile"></div><div id="alerts"></div></div></article>
 <a id="review-shortcut" href="#aprobaciones" hidden>Pendientes de revisión SAE</a><article id="latest-scan" class="panel" hidden></article><div class="metrics" id="metrics"></div><p class="helper" id="scope"></p>
 <div class="dash-grid" id="dash-panels">
 <article class="panel trend"><div class="card-head"><h2>Hallazgos por período</h2></div><canvas id="trend-chart" width="700" height="225" aria-label="Hallazgos por período por severidad"></canvas><div id="trend-key" class="legend"></div><details><summary>Ver datos por fecha</summary><div id="trend-data"></div></details></article>

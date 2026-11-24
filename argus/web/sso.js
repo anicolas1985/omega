@@ -2,6 +2,7 @@
   const encode = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
   async function start() {
     const cfg = await (await fetch("/api/v1/sso")).json();
+    document.getElementById("sso-config-status").textContent=cfg.client?"Configurado":"Pendiente de configuración";
     if (!cfg.client) return;
     const base = "https://login.microsoftonline.com/"+cfg.tenant+"/oauth2/v2.0/";
     const button = document.getElementById("entra-login");
