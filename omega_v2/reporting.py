@@ -208,16 +208,21 @@ RISK_RULES = [("Crítico", "Hay al menos un P0"), ("Alto", "Hay P1 o severidad c
 
 def tool_versions(evaluation: dict) -> list[dict]:
     """Imagen exacta (digest) de cada motor y estado de su ejecución en esta evaluación."""
-    images = engines.enabled_images()
+    scans = {t["motor"]: t for t in evaluation.get("tasks", []) if t["stage"] == "scan"}
     lock = engines.manifest().get("trivy") or {}
-    states = {}
-    for task in evaluation.get("tasks", []):
-        if task["stage"] == "scan":
-            states[task["motor"]] = task["state"]
-    return [{"motor": m, "label": engines.CONTRACTS[m]["label"], "capabilities": engines.capabilities_for(m,evaluation.get("checks")),
-             "image": images.get(m, "no habilitado"), "estado": states.get(m, "sin ejecución registrada"),
-             "bases": (lock.get("created") or "") if m in ("trivy", "trivy-fs") else ""}
-            for m in images]
+    versions = []
+    for motor in evaluation.get("motors", list(scans)):
+        task = scans.get(motor, {})
+        details = task.get("execution_details") or {}
+        image = details.get("image")
+        versions.append({
+            "motor": motor, "label": engines.CONTRACTS[motor]["label"],
+            "capabilities": engines.capabilities_for(motor, evaluation.get("checks")),
+            "image": image or "Sin digest registrado",
+            "estado": task.get("state", "sin ejecución registrada"),
+            "bases": lock.get("created", "") if motor in ("trivy", "trivy-fs") and image and image == lock.get("image") else "",
+        })
+    return versions
 
 
 def prioritize(findings: list) -> dict:

@@ -391,12 +391,16 @@ function loadRunRoute(){
           }));
           actions.append(editor);
         }
-        if(["failed","partial","timed_out"].includes(e.state)){
+        if(["failed","partial","timed_out","interrupted"].includes(e.state)){
           const failed=e.tasks.filter(t=>["failed","blocked","cleanup_failed","timeout","timed_out"].includes(t.state));
           const msg=node("p","Cobertura pendiente: "+(failed.map(t=>t.motor+" · "+t.stage).join(", ")||e.note||"revisar ejecución"));
           el("run-results").replaceChildren(msg);
         }
         if(canScan){
+          const received = new Set(e.artifacts.map(a => a.motor));
+          if (["partial","failed","timed_out","interrupted"].includes(e.state) && e.motors.some(m => !received.has(m))) {
+            actions.append(action("Reintentar motores sin evidencia",()=>repeatRun(id,"missing")));
+          }
           actions.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
           if(e.revision)actions.append(action("Evaluar último commit",()=>repeatRun(id,"branch")));
           if(e.checks?.length)actions.append(action("Crear programación",()=>scheduleDialog(e,Boolean(e.revision))));
@@ -413,6 +417,17 @@ function findingRows(container,d,more){
   for(const f of d.items){
     const article=node("article","");article.className="tarjeta";
     article.append(link(f.rule||f.message,evidenceUrl(f)),node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")),node("p",f.message||""),node("code",[f.path,f.line].filter(Boolean).join(":")));
+    if (f.sources) {
+      const evidence = node("details", "");
+      evidence.append(node("summary", f.sources.length + " evidencias de motores"));
+      for (const source of f.sources) {
+        const row = node("p", "");
+        row.append(link([source.engine, source.rule, source.severity].filter(Boolean).join(" · "),
+          evidenceUrl({run:f.run, id:source.id})));
+        evidence.append(row);
+      }
+      article.append(evidence);
+    }
     if(f.remediation)article.append(node("p",f.remediation));
     container.append(article);
   }
@@ -420,7 +435,7 @@ function findingRows(container,d,more){
 }
 async function showEvidence(id,fid="",offset=0){
   const route=location.hash,out=el("run-results");
-  const d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset}));
+  const d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset,group:"1"}));
   if(location.hash!==route)return;
   if(!offset)out.replaceChildren(node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación"));
   if(!d.total)out.append(node("p",fid?"Este hallazgo no está disponible.":"Sin hallazgos en los artefactos recibidos."));
@@ -431,7 +446,7 @@ let searchGeneration=0;
 async function browseFindings(offset=0){
   const seq=++searchGeneration,out=el("search-findings"),q=el("finding-term").value.trim();
   if(!q)return;
-  const d=await api("/api/v3/findings-search?"+new URLSearchParams({q,offset}));
+  const d=await api("/api/v3/findings-search?"+new URLSearchParams({q,offset,group:"1"}));
   if(seq!==searchGeneration)return;
   out.replaceChildren(node("h2",d.total+" coincidencias"));
   findingRows(out,d,null);

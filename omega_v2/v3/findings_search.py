@@ -9,6 +9,23 @@ def findings(root, eid, signature):
     return result["findings"] if result else []
 
 
+def correlated(items):
+    """Agrupa CVE coincidentes dentro de una corrida, conservando cada evidencia."""
+    groups = {}
+    for item in items:
+        key = tuple(item.get(k) for k in ("cve", "package", "installed", "path"))
+        if not all(key) or item.get("capability") != "SCA":
+            key = (item["id"],)
+        groups.setdefault(key, []).append(item)
+    for group in groups.values():
+        if len({f["engine"] for f in group}) < 2:
+            yield from group
+        else:
+            yield {**group[0], "sources": [
+                {k: f.get(k) for k in ("id", "engine", "severity", "rule")} for f in group
+            ]}
+
+
 def search(query):
     term=query.get("q",[""])[0].strip().casefold()[:180]
     eid=query.get("run",[""])[0]
@@ -23,10 +40,14 @@ def search(query):
     items=[]
     total=0
     for row in rows:
-        for f in findings(str(data.ROOT),row["id"],row["signature"]):
+        candidates = findings(str(data.ROOT),row["id"],row["signature"])
+        if not fid and query.get("group") == ["1"]:
+            candidates = correlated(candidates)
+        for f in candidates:
             if fid and f["id"]!=fid:
                 continue
             fields=[f.get(k) for k in ("id","cve","rule","message","path","package","engine")]
+            fields.extend(source["engine"] for source in f.get("sources", []))
             fields.extend([row["product"],row["repository"],row["branch"]])
             if term and not any(term in str(v).casefold() for v in fields if v):
                 continue

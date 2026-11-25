@@ -72,6 +72,7 @@ def initialize() -> None:
           evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS control_commands(control TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_commands(evaluation_id TEXT PRIMARY KEY,commands TEXT NOT NULL,trial INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS run_retries(parent_id TEXT PRIMARY KEY, child_id TEXT UNIQUE NOT NULL);
         CREATE TABLE IF NOT EXISTS run_checks(evaluation_id TEXT PRIMARY KEY, checks TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_selection(evaluation_id TEXT PRIMARY KEY, motors TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_labels(
@@ -240,6 +241,41 @@ def get(eid: str) -> dict | None:
                                             datetime.fromisoformat(item["started"])).total_seconds(), 1)
             result["tasks"].append(item)
         return result
+
+
+def retry_missing(evaluation):
+    """Reejecuta la selección sin evidencia sobre la misma fuente; un hijo por intento."""
+    parent = evaluation["id"]
+    if evaluation["state"] not in {"partial", "failed", "timed_out", "interrupted"}:
+        raise ValueError("La evaluación debe haber terminado con cobertura pendiente.")
+    with connect() as con:
+        existing = con.execute("SELECT child_id FROM run_retries WHERE parent_id=?", (parent,)).fetchone()
+        plan = con.execute("SELECT commands,trial FROM run_commands WHERE evaluation_id=?", (parent,)).fetchone()
+    if existing:
+        return existing[0]
+    if plan and plan["trial"]:
+        raise ValueError("Repetí la prueba desde la ficha del control.")
+    pending = set(evaluation["motors"]) - {a["motor"] for a in evaluation["artifacts"]}
+    if not pending:
+        raise ValueError("Todos los motores ya entregaron evidencia.")
+    checks = evaluation["checks"]
+    selected = [c for c in checks or () if CHECKS[c][1] in pending]
+    selection = {"checks": selected} if selected else {"motors": sorted(pending)}
+    frozen = json.loads(plan["commands"]) if plan else None
+
+    def link(con, child):
+        con.execute("INSERT INTO run_retries VALUES(?,?)", (parent, child))
+
+    try:
+        return create(evaluation["input_id"], evaluation["priority"], evaluation["repository_id"],
+                      source_name=evaluation["source_name"], branch=evaluation["branch"],
+                      frozen=frozen, on_create=link, **selection)
+    except sqlite3.IntegrityError:
+        with connect() as con:
+            existing = con.execute("SELECT child_id FROM run_retries WHERE parent_id=?", (parent,)).fetchone()
+        if existing:
+            return existing[0]
+        raise
 
 
 def list_evaluations(repository_id: str | None = None) -> list[dict]:

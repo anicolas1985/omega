@@ -480,6 +480,10 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError("Recargá las programaciones.")
                         return self.json(200,{"paused":True})
                     ev=data.get(str(obj.get("id","")))
+                    if ev and obj.get("policy") == "missing":
+                        child = data.retry_missing(ev)
+                        auth.audit(user["username"],"evaluacion.reintento",child,"Origen "+ev["id"])
+                        return self.json(200,{"id":child})
                     if not ev or obj.get("policy") not in ("branch","snapshot"):
                         raise ValueError("Evaluación o revisión inválida.")
                     src=schedules.latest(ev["input_id"],obj.get("token","")) if obj["policy"]=="branch" else ev["input_id"]
