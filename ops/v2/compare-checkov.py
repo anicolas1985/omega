@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 from omega_v2 import engines
@@ -69,4 +68,4 @@ def main(candidate):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(engines.CHECKOV_NATIVE_IMAGE)

@@ -34,3 +34,21 @@ class PilotTests(unittest.TestCase):
                                   dict(finding, id="three", path="another-lock")]))
         self.assertEqual(len(groups), 2)
         self.assertEqual([s["id"] for s in groups[0]["sources"]], ["one", "two"])
+
+    def test_evidencia_checkov_por_marco(self):
+        import json
+        from omega_v2.transfer import checkov_artifact
+        self.addCleanup(setattr, data, "ROOT", data.ROOT)
+        with tempfile.TemporaryDirectory() as root:
+            data.ROOT = Path(root)
+            data.initialize()
+            eid = data.create("demo", "normal", checks=["checkov-secrets","checkov-dockerfile"])
+            payload = {"check_type":"secrets","results":{"failed_checks":[{
+                "check_id":"example","check_name":"Ejemplo","file_path":"/config",
+                "file_line_range":[1,1],"severity":"HIGH"}]}}
+            data.store_result(eid, "checkov", json.dumps(checkov_artifact(payload)).encode())
+            data.set_state(eid, "succeeded", "Fixture")
+            report = reporting.analyze(eid, enrich=False)
+            self.assertEqual(report["status"], "parcial")
+            self.assertEqual(report["coverage"]["Secretos"]["estado"], "cubierta")
+            self.assertEqual(report["findings"][0]["capability"], "Secretos")

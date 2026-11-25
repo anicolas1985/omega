@@ -21,7 +21,8 @@ def correlated(items):
         if len({f["engine"] for f in group}) < 2:
             yield from group
         else:
-            yield {**group[0], "sources": [
+            primary = min(group, key=lambda f: reporting.SEV_ORDER.get(f["severity"], 9))
+            yield {**primary, "sources": [
                 {k: f.get(k) for k in ("id", "engine", "severity", "rule")} for f in group
             ]}
 

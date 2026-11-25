@@ -1,0 +1,46 @@
+name: OMEGA | contratos de motores offline
+on:
+  pull_request:
+    paths:
+      - omega_v2/**
+      - motores/**
+      - prueba/repo-demo/**
+      - ops/v2/verify-engine.py
+      - .github/workflows/omega-engine-contracts.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+env:
+  PYTHONPATH: .
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    outputs:
+      engines: ${{ steps.inventory.outputs.engines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: inventory
+        run: echo "engines=$(python3 ops/v2/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
+  contract:
+    needs: inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON(needs.inventory.outputs.engines) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Autenticar lectura de imágenes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Ejecutar y validar evidencia
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: python3 ops/v2/verify-engine.py "$ENGINE"

@@ -117,7 +117,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          image="$(python3 -c 'from omega_v2.engines import enabled_images; print(enabled_images()["checkov"])')"
+          image="$(python3 -c 'from omega_v2.engines import CHECKOV_NATIVE_IMAGE; print(CHECKOV_NATIVE_IMAGE)')"
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           docker pull --quiet "$image"
           docker logout ghcr.io >/dev/null
