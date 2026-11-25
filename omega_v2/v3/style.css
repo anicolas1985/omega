@@ -266,3 +266,15 @@ button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro
 #nuevo .origenes label{padding:.9rem;border:1px solid var(--stroke);border-radius:.65rem;cursor:pointer}
 #nuevo .origenes label:has(:checked){border-color:#aaa6ff;background:#29294d}
 #nuevo #plan{padding-top:1rem;border-top:1px solid var(--stroke)}
+
+/* Detalle de evaluación, pestañas y progreso */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--stroke);padding-bottom:8px}
+#omega-v3 .tabs button[aria-selected=true]{background:#373478;border-color:#9992fd;color:#fff}
+.run-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.run-head p{margin-top:6px!important}
+.progress-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--stroke);border-radius:10px;background:#101a2b}
+.progress-box progress{flex:1 1 220px;height:10px;accent-color:#8e7cff}
+.more-actions{position:relative;border:0!important;padding:0!important}
+.more-actions>summary{list-style:none;padding:8px 15px;border:1px solid var(--stroke);border-radius:8px}
+.more-actions .menu{position:absolute;z-index:4;margin-top:6px;display:grid;gap:6px;padding:8px;min-width:240px;background:#142032;border:1px solid var(--stroke);border-radius:8px;box-shadow:0 12px 24px #0006}
+#history-more{justify-self:start}

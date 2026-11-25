@@ -227,7 +227,8 @@ def run(base, eid, datadir):
         expect(page.locator("#trend-chart")).to_be_visible()
         expect(page.locator("#coverage-percent")).to_be_visible()
         nav = page.locator("#sidebar .nav")
-        assert [nav.nth(i).get_attribute("href") for i in range(3)] == ["#resumen","#historial","#ajustes"]
+        hrefs = [nav.nth(i).get_attribute("href") for i in range(nav.count())]
+        assert hrefs[0] == "#resumen" and {"#historial","#hallazgos","#productos","#ajustes"} <= set(hrefs), hrefs
         expect(page.locator('#sidebar a[href="#arquitectura"]')).to_have_count(0)
         page.locator("#view-scope").select_option("selected")
         page.locator("#run-picker summary").click()
