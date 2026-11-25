@@ -429,7 +429,10 @@ function drawSummary(e,rows){
     return [motorNames[r.motor]||r.motor,badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
   })));
   const pending=rows.filter(r=>FAILED.includes(r.state));
-  if(pending.length||e.note)out.append(node("p","Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note)));
+  const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note);
+  if(pending.length||e.note)out.append(node("p",coverage));
+  const hallazgos=el("run-results");hallazgos.querySelector("[data-coverage]")?.remove();
+  if(pending.length||e.note){const alert=node("p",coverage);alert.dataset.coverage="1";alert.className="aviso";hallazgos.prepend(alert);}
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by+" · "+localTime(e.created)));
 }
 async function drawReports(e){
