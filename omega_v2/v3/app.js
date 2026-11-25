@@ -478,7 +478,6 @@ function drawActions(e,id){
   list.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
   if(e.revision)list.append(action("Evaluar último commit",()=>repeatRun(id,"branch")));
   if(e.checks?.length)list.append(action("Crear programación",()=>scheduleDialog(e,Boolean(e.revision))));
-  actions.append(more);
 }
 function loadRunRoute(){
   const path=location.hash.split("/"),id=path[1]||sessionStorage.getItem("omega-live");
