@@ -18,6 +18,8 @@ La selección funcional, los comandos y las dependencias se resuelven en `omega_
 | zizmor | Adaptador de reglas de GitHub Actions. | Contrato y JSON normalizado. |
 | GuardDog | Adaptador de detección de paquetes sospechosos. | Contrato y JSON normalizado. |
 
+Los workflows publican como artefactos de cada corrida los inventarios CycloneDX de las imágenes de motores y de ambos Cores. El inventario de ARGUS incluye Kubescape y las dependencias empaquetadas en ese Core. La imagen nativa e histórica de Checkov tienen inventarios separados.
+
 La matriz se deriva del manifiesto de la versión. Ejecuta imágenes por digest sin red, con usuario sin privilegios y repositorio de sólo lectura. La suite del Core cubre los dos modos de Trivy, que requieren preparación de entrada específica. Un contrato aprobado acredita que el motor corrió y produjo evidencia válida sobre la fixture. La guía distingue esa cobertura de una auditoría de seguridad independiente o una validación exhaustiva de detección.
 
 Para reemplazar una base o un adaptador, abrir un cambio que identifique el publicador y los digests, revise su procedencia y compare las capacidades afectadas sobre la misma fuente. Conservar en la imagen las reglas, bases y dependencias offline que necesite. Para revertir, restaurar el digest y su contrato como un mismo cambio.

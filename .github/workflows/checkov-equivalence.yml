@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - omega_v2/**
-      - tests/test_checkov_pilot.py
+      - tests/test_engine_evidence.py
       - ops/v2/compare-checkov.py
       - .github/workflows/checkov-equivalence.yml
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Probar reintentos, evidencia y agrupación
-        run: python -m unittest discover -s tests -p test_checkov_pilot.py
+        run: python -m unittest discover -s tests -p test_engine_evidence.py
       - name: Instalar verificador de firmas
         uses: sigstore/cosign-installer@1fc5bd396d372bee37d608f955b336615edf79c8
         with:
@@ -33,3 +33,14 @@ jobs:
           PYTHONPATH: .
         run: |
           python ops/v2/compare-checkov.py
+      - name: Resolver versión upstream verificada
+        id: image
+        run: python3 -c 'from omega_v2.engines import CHECKOV_NATIVE_IMAGE; print("ref="+CHECKOV_NATIVE_IMAGE)' >> "$GITHUB_OUTPUT"
+      - name: Inventario de Checkov upstream
+        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        with:
+          image: docker:${{ steps.image.outputs.ref }}
+          format: cyclonedx-json
+          artifact-name: omega-checkov-upstream.cdx.json
+          syft-version: v1.30.0
+          upload-release-assets: false

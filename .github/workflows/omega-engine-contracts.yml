@@ -44,3 +44,21 @@ jobs:
         env:
           ENGINE: ${{ matrix.engine }}
         run: python3 ops/v2/verify-engine.py "$ENGINE"
+      - name: Identificar el digest ejecutado
+        id: image
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import os
+          from omega_v2.engines import enabled_images
+          print("ref=" + enabled_images()[os.environ["ENGINE"]])
+          PYTHON
+      - name: Inventariar componentes de la imagen ejecutada
+        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        with:
+          image: docker:${{ steps.image.outputs.ref }}
+          format: cyclonedx-json
+          artifact-name: omega-${{ matrix.engine }}.cdx.json
+          syft-version: v1.30.0
+          upload-release-assets: false
