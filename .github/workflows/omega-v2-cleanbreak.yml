@@ -56,7 +56,7 @@ jobs:
         run: |
           docker build --file Dockerfile.v2 --tag omega-v2-local .
       - name: Inventario del Core de OMEGA
-        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
           image: docker:omega-v2-local
           format: cyclonedx-json
@@ -124,7 +124,7 @@ jobs:
         id: trivy
         run: python3 -c 'from omega_v2.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
       - name: Inventario de Trivy offline
-        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
           image: docker:${{ steps.trivy.outputs.image }}
           format: cyclonedx-json
