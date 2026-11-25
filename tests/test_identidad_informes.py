@@ -1,6 +1,9 @@
 """Identidad, permisos y ciclo editorial de informes contra el Core HTTP real (en proceso)."""
 import http.cookiejar
 import json
+import os
+import subprocess
+import sys
 import sqlite3
 import tempfile
 import threading
@@ -93,6 +96,20 @@ class IdentityAndReportsTest(unittest.TestCase):
         data.set_state(eid, "partial", "semgrep: succeeded, cdxgen: failed")
         return eid
 
+    def test_cliente_pipeline_reanuda_e_informa_cobertura_parcial(self):
+        eid = self.finished_evaluation(self.user("ana.lista"))
+        script = Path(__file__).resolve().parents[1] / "ops/v2/omega-ci.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "--resume", eid, "--timeout", "10"],
+            env={**os.environ, "OMEGA_URL": self.base, "OMEGA_USER": "ana.lista",
+                 "OMEGA_PASSWORD": "clave-de-ana.lista-segura"},
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "id": eid, "state": "partial", "coverage": "parcial", "findings": 1, "exit_code": 2,
+        })
+
     def test_sin_sesion_no_hay_datos(self):
         anon = Client(self.base)
         self.assertEqual(anon.call("GET", "/api/dashboard")[0], 401)
@@ -167,7 +184,7 @@ class IdentityAndReportsTest(unittest.TestCase):
         self.assertIn("APROBADO Y PUBLICADO POR SAE", html.decode())
         self.assertIn(draft["sha256"], html.decode())
         self.assertIn("Herramientas y versiones", html.decode())
-        self.assertIn("omega-v2-semgrep@sha256:", html.decode())
+        self.assertIn("Sin digest registrado", html.decode())  # La fixture histórica no registró el Job.
         status, pdf = revisor.call("GET", f"/api/reports/{rid}/pdf", raw=True)
         self.assertEqual(status, 200)
         self.assertTrue(pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF"))
