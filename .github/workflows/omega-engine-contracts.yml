@@ -54,10 +54,14 @@ jobs:
           from omega_v2.engines import enabled_images
           print("ref=" + enabled_images()[os.environ["ENGINE"]])
           PYTHON
+      - name: Liberar la copia local de la imagen validada
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: docker image rm "$IMAGE"
       - name: Inventariar componentes de la imagen ejecutada
         uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
         with:
-          image: docker:${{ steps.image.outputs.ref }}
+          image: registry:${{ steps.image.outputs.ref }}
           format: cyclonedx-json
           artifact-name: omega-${{ matrix.engine }}.cdx.json
           syft-version: v1.30.0
