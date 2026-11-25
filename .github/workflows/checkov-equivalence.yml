@@ -1,0 +1,30 @@
+name: Comparar Checkov offline
+on:
+  pull_request:
+    paths:
+      - ops/v2/compare-checkov.py
+      - .github/workflows/checkov-equivalence.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  equivalence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Instalar verificador de firmas
+        run: go install github.com/sigstore/cosign/v2/cmd/cosign@v2.5.3
+      - name: Autenticar lectura de la imagen histórica
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verificar procedencia y comparar evidencia
+        env:
+          PYTHONPATH: .
+        run: |
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          python ops/v2/compare-checkov.py docker.io/bridgecrew/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566

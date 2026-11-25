@@ -2,7 +2,7 @@
 const el=id=>document.getElementById(id);
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
 const link=(label,url)=>{const a=node("a",label);a.href=url;return a;};
-const states={queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",cancelled:"Cancelada",blocked:"Bloqueada",timed_out:"Tiempo agotado",cancelling:"Cancelando"};
+const states={queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",cancelled:"Cancelada",blocked:"Bloqueada",interrupted:"Interrumpida",cleanup_failed:"Falló la limpieza",missing:"Sin evidencia",timed_out:"Tiempo agotado",cancelling:"Cancelando"};
 const label=e=>[e.product,e.component,e.repository||e.source_name||e.id,e.branch,new Date(e.created).toLocaleString("es-AR")].filter(Boolean).join(" · ");
 let preparedName="", inspectSequence=0, input=null, runs=[], summary="", timer, generation=0;
 const error=e=>{el("error").textContent=e.message;};
@@ -273,7 +273,7 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
         groups.set(cap.group,section);el("motors").append(section);
       }
       const field=node("label",scan.label),box=document.createElement("input");
-      box.type="checkbox";box.value=scan.id;box.checked=defaults.has(scan.id);
+      box.type="checkbox";box.value=scan.id;box.dataset.motor=scan.motor;box.checked=defaults.has(scan.id);
       field.prepend(box);field.append(node("small",scan.motor+" · "+scan.reason),technologyTags(cap));groups.get(cap.group).append(field);
     }
     el("run").disabled=!d.checks.length;
@@ -285,9 +285,9 @@ el("run").onclick=async()=>{el("run").disabled=true;try{
   const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");
   const ev=await post("/api/evaluations",preparedRequest());
   el("plan").hidden=true;monitor(ev.id,true);
-}catch(err){error(err);}finally{el("run").disabled=false;}};
+}catch(err){error(err);}finally{updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
-const motorNames={cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
+const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
 function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
   const active=tasks.filter(t=>t.state==="running");
@@ -445,7 +445,27 @@ function preparedRequest(){
   return {input_id:input,checks,priority:"normal",source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null};
 }
 function updateRequestSummary(){
-  el("run-confirm").textContent=[preparedName,el("repo").value?el("repo").selectedOptions[0].text:"",el("branch").value,preparedRevision.slice(0,12),el("motors").querySelectorAll(":checked").length+" controles"].filter(Boolean).join(" · ");
+  const selected = [...el("motors").querySelectorAll("input:checked")];
+  const byMotor = new Map();
+  for (const box of selected) {
+    const motor = box.dataset.motor;
+    byMotor.set(motor, (byMotor.get(motor) || 0) + 1);
+  }
+  const context = [preparedName, el("repo").value && el("repo").selectedOptions[0].text,
+    el("branch").value, preparedRevision.slice(0,12)].filter(Boolean);
+  const summary = el("run-confirm");
+  summary.replaceChildren(node("span", context.join(" · ")));
+  if (selected.length) {
+    const list = node("ul", "");
+    for (const [motor, count] of byMotor) {
+      list.append(node("li", (motorNames[motor] || motor) + " · " + count +
+        (count === 1 ? " control seleccionado" : " controles agrupados en un análisis")));
+    }
+    summary.append(list);
+  } else {
+    summary.append(node("p", "Elegí al menos un control para ejecutar o programar la evaluación."));
+  }
+  el("run").disabled = el("plan-schedule").disabled = !selected.length;
 }
 el("motors").onchange=updateRequestSummary;
 let scheduleInput=null,scheduleRow=null;
