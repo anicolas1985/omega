@@ -58,8 +58,11 @@ POD_RV="$(k -n omega-exec get pods -o jsonpath='{.metadata.resourceVersion}')"
 REQUEST="$(as_user smoke.analista "$BASE/api/v3/controls" | python3 -c 'import json,sys
 rows=json.load(sys.stdin)["controls"]
 assert {c["motor"] for c in rows if c["group"]=="SCA"}=={"trivy","osv","grype"} and all(c["applicability"] for c in rows)
-checks=[c["id"] for c in rows]
-assert {"sbom","sca","sast","iac"} <= set(checks)
+# El repositorio demo incluye un Dockerfile y un módulo Terraform.
+fixture_checkov={"checkov-dockerfile","checkov-terraform"}
+checks=[c["id"] for c in rows if c["motor"]!="checkov" or c["id"] in fixture_checkov]
+assert fixture_checkov | {"sbom","sca","sast","iac"} <= set(checks)
+assert {c["motor"] for c in rows if c["id"] in checks} == {c["motor"] for c in rows}
 print(json.dumps({"input_id":"demo","priority":"normal","checks":checks}))')"
 EID="$(post_as smoke.analista /api/evaluations "$REQUEST" \
   | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
@@ -169,7 +172,7 @@ if ! k -n omega-exec wait --for=condition=complete "job/$PROBE" --timeout=150s; 
 fi
 k -n omega-exec logs "job/$PROBE" --tail=15
 k -n omega-exec delete job "$PROBE" --wait=true
-as_user smoke.analista "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa"'
+as_user smoke.analista "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa", (v["not_evaluated"], v["limitations"])'
 for report in ejecutivo tecnico remediacion; do
   as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep 'BORRADOR NO APROBADO' >/dev/null
 done
