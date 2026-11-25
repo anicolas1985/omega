@@ -2,7 +2,7 @@
 const el=id=>document.getElementById(id);
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
 const link=(label,url)=>{const a=node("a",label);a.href=url;return a;};
-const states={queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",cancelled:"Cancelada",blocked:"Bloqueada",timed_out:"Tiempo agotado",cancelling:"Cancelando"};
+const states={queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",cancelled:"Cancelada",blocked:"Bloqueada",interrupted:"Interrumpida",cleanup_failed:"Falló la limpieza",missing:"Sin evidencia",timed_out:"Tiempo agotado",cancelling:"Cancelando"};
 const label=e=>[e.product,e.component,e.repository||e.source_name||e.id,e.branch,new Date(e.created).toLocaleString("es-AR")].filter(Boolean).join(" · ");
 let preparedName="", inspectSequence=0, input=null, runs=[], summary="", timer, generation=0;
 const error=e=>{el("error").textContent=e.message;};
@@ -263,17 +263,19 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     const product=catalogData.nodes.find(n=>n.id===component?.parent_id);
     const controls=await api(controlsUrl(product?.id));if(seq!==inspectSequence)return;
     const defaults=new Set(controls.controls.filter(c=>c.default).map(c=>c.id));
+    preparedDependencies = d.dependencies || {};
     el("profile").append(node("strong"," · Perfil: "+(product?.name||"General")));
+    const controlsById = new Map(controls.controls.map(c => [c.id, c]));
     const groups = new Map();
     el("motors").replaceChildren();for(const scan of d.checks){
-      const cap=controls.controls.find(c=>c.id===scan.id);
+      const cap=controlsById.get(scan.id);
       if(!cap)continue;
       if(!groups.has(cap.group)){
         const section=node("fieldset","");section.append(node("legend",cap.group));
         groups.set(cap.group,section);el("motors").append(section);
       }
       const field=node("label",scan.label),box=document.createElement("input");
-      box.type="checkbox";box.value=scan.id;box.checked=defaults.has(scan.id);
+      box.type="checkbox";box.value=scan.id;box.dataset.motor=scan.motor;box.checked=defaults.has(scan.id);
       field.prepend(box);field.append(node("small",scan.motor+" · "+scan.reason),technologyTags(cap));groups.get(cap.group).append(field);
     }
     el("run").disabled=!d.checks.length;
@@ -285,9 +287,9 @@ el("run").onclick=async()=>{el("run").disabled=true;try{
   const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");
   const ev=await post("/api/evaluations",preparedRequest());
   el("plan").hidden=true;monitor(ev.id,true);
-}catch(err){error(err);}finally{el("run").disabled=false;}};
+}catch(err){error(err);}finally{updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
-const motorNames={cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
+const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
 function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
   const active=tasks.filter(t=>t.state==="running");
@@ -391,12 +393,16 @@ function loadRunRoute(){
           }));
           actions.append(editor);
         }
-        if(["failed","partial","timed_out"].includes(e.state)){
+        if(["failed","partial","timed_out","interrupted"].includes(e.state)){
           const failed=e.tasks.filter(t=>["failed","blocked","cleanup_failed","timeout","timed_out"].includes(t.state));
           const msg=node("p","Cobertura pendiente: "+(failed.map(t=>t.motor+" · "+t.stage).join(", ")||e.note||"revisar ejecución"));
           el("run-results").replaceChildren(msg);
         }
         if(canScan){
+          const received = new Set(e.artifacts.map(a => a.motor));
+          if (["partial","failed","timed_out","interrupted"].includes(e.state) && e.motors.some(m => !received.has(m))) {
+            actions.append(action("Reintentar motores sin evidencia",()=>repeatRun(id,"missing")));
+          }
           actions.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
           if(e.revision)actions.append(action("Evaluar último commit",()=>repeatRun(id,"branch")));
           if(e.checks?.length)actions.append(action("Crear programación",()=>scheduleDialog(e,Boolean(e.revision))));
@@ -413,6 +419,17 @@ function findingRows(container,d,more){
   for(const f of d.items){
     const article=node("article","");article.className="tarjeta";
     article.append(link(f.rule||f.message,evidenceUrl(f)),node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")),node("p",f.message||""),node("code",[f.path,f.line].filter(Boolean).join(":")));
+    if (f.sources) {
+      const evidence = node("details", "");
+      evidence.append(node("summary", f.sources.length + " evidencias de motores"));
+      for (const source of f.sources) {
+        const row = node("p", "");
+        row.append(link([source.engine, source.rule, source.severity].filter(Boolean).join(" · "),
+          evidenceUrl({run:f.run, id:source.id})));
+        evidence.append(row);
+      }
+      article.append(evidence);
+    }
     if(f.remediation)article.append(node("p",f.remediation));
     container.append(article);
   }
@@ -420,7 +437,7 @@ function findingRows(container,d,more){
 }
 async function showEvidence(id,fid="",offset=0){
   const route=location.hash,out=el("run-results");
-  const d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset}));
+  const d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset,group:"1"}));
   if(location.hash!==route)return;
   if(!offset)out.replaceChildren(node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación"));
   if(!d.total)out.append(node("p",fid?"Este hallazgo no está disponible.":"Sin hallazgos en los artefactos recibidos."));
@@ -431,7 +448,7 @@ let searchGeneration=0;
 async function browseFindings(offset=0){
   const seq=++searchGeneration,out=el("search-findings"),q=el("finding-term").value.trim();
   if(!q)return;
-  const d=await api("/api/v3/findings-search?"+new URLSearchParams({q,offset}));
+  const d=await api("/api/v3/findings-search?"+new URLSearchParams({q,offset,group:"1"}));
   if(seq!==searchGeneration)return;
   out.replaceChildren(node("h2",d.total+" coincidencias"));
   findingRows(out,d,null);
@@ -444,8 +461,38 @@ function preparedRequest(){
   if(!input||!checks.length)throw Error("Elegí una fuente y al menos un control.");
   return {input_id:input,checks,priority:"normal",source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null};
 }
+let preparedDependencies = {};
 function updateRequestSummary(){
-  el("run-confirm").textContent=[preparedName,el("repo").value?el("repo").selectedOptions[0].text:"",el("branch").value,preparedRevision.slice(0,12),el("motors").querySelectorAll(":checked").length+" controles"].filter(Boolean).join(" · ");
+  const selected = [...el("motors").querySelectorAll("input:checked")];
+  const byMotor = new Map();
+  for (const box of selected) {
+    const motor = box.dataset.motor;
+    byMotor.set(motor, (byMotor.get(motor) || 0) + 1);
+  }
+  const context = [preparedName, el("repo").value && el("repo").selectedOptions[0].text,
+    el("branch").value, preparedRevision.slice(0,12)].filter(Boolean);
+  const summary = el("run-confirm");
+  summary.replaceChildren(node("span", context.join(" · ")));
+  if (selected.length) {
+    const list = node("ul", "");
+    for (const [motor, count] of byMotor) {
+      list.append(node("li", (motorNames[motor] || motor) + " · " + count +
+        (count === 1 ? " control seleccionado" : " controles agrupados en un análisis")));
+    }
+    const pending = [...byMotor.keys()], all = new Set(pending);
+    while (pending.length) {
+      for (const dep of preparedDependencies[pending.pop()] || []) {
+        if (!all.has(dep)) { all.add(dep); pending.push(dep); }
+      }
+    }
+    for (const motor of all) {
+      if (!byMotor.has(motor)) list.append(node("li", (motorNames[motor] || motor) + " · dependencia del análisis"));
+    }
+    summary.append(list);
+  } else {
+    summary.append(node("p", "Elegí al menos un control para ejecutar o programar la evaluación."));
+  }
+  el("run").disabled = el("plan-schedule").disabled = !selected.length;
 }
 el("motors").onchange=updateRequestSummary;
 let scheduleInput=null,scheduleRow=null;
@@ -635,12 +682,14 @@ async function loadControls(){
   });
   function render(){
     const key=el("library-view").value,sections=new Map();
+    const counts = new Map();
+    for (const {c} of entries) counts.set(c[key], (counts.get(c[key]) || 0) + 1);
     list.replaceChildren();
     for(const {c,item} of entries){
       const name=c[key];
       if(!sections.has(name)){
         const section=node("details","");
-        section.append(node("summary",name+" · "+entries.filter(e=>e.c[key]===name).length));
+        section.append(node("summary",name+" · "+counts.get(name)));
         sections.set(name,section);list.append(section);
       }
       sections.get(name).append(item);

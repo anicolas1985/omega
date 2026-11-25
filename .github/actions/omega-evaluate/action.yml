@@ -1,0 +1,52 @@
+name: Evaluar con OMEGA
+description: Envía un ZIP al Core, espera la evidencia y aplica el umbral solicitado.
+inputs:
+  url:
+    description: URL HTTPS del Core o túnel local
+    required: true
+  username:
+    description: Usuario técnico de evaluación
+    required: true
+  password:
+    description: Secreto del usuario técnico
+    required: true
+  archive:
+    description: Ruta del ZIP en el workspace del caller
+    required: true
+  checks:
+    description: Identificadores de controles separados por comas
+    required: true
+  fail-on:
+    description: Severidad mínima que interrumpe la entrega (critica, alta, media o baja)
+    required: false
+  branch:
+    description: Rama del código analizado
+    required: false
+  repository-id:
+    description: ID del repositorio en el catálogo OMEGA
+    required: false
+outputs:
+  evaluation-id:
+    description: ID para consultar o reanudar la evaluación
+    value: ${{ steps.scan.outputs.evaluation-id }}
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        OMEGA_URL: ${{ inputs.url }}
+        OMEGA_USER: ${{ inputs.username }}
+        OMEGA_PASSWORD: ${{ inputs.password }}
+        ARCHIVE_INPUT: ${{ inputs.archive }}
+        CHECK_INPUT: ${{ inputs.checks }}
+        BRANCH_INPUT: ${{ inputs.branch }}
+        REPO_INPUT: ${{ inputs.repository-id }}
+        FAIL_INPUT: ${{ inputs.fail-on }}
+      run: |
+        args=(--zip "$ARCHIVE_INPUT" --branch "$BRANCH_INPUT")
+        IFS=, read -ra checks <<< "$CHECK_INPUT"
+        for check in "${checks[@]}"; do args+=(--check "$check"); done
+        if [[ -n "$FAIL_INPUT" ]]; then args+=(--fail-on "$FAIL_INPUT"); fi
+        if [[ -n "$REPO_INPUT" ]]; then args+=(--repository-id "$REPO_INPUT"); fi
+        python3 "$GITHUB_ACTION_PATH/../../../ops/v2/omega-ci.py" "${args[@]}"

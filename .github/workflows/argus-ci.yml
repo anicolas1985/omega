@@ -42,6 +42,14 @@ jobs:
           fi
       - name: Construir imagen ARGUS Core
         run: docker build --file argus/Dockerfile --tag argus-ci:smoke argus
+      - name: Inventario del Core de ARGUS y sus dependencias
+        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        with:
+          image: docker:argus-ci:smoke
+          format: cyclonedx-json
+          artifact-name: argus-core.cdx.json
+          syft-version: v1.30.0
+          upload-release-assets: false
       - name: Verificar Kubescape contra un Pod de prueba, sin red
         run: |
           docker run --rm -i --entrypoint python3 --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m argus-ci:smoke - <<'PYTHON'

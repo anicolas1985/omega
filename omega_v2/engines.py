@@ -12,6 +12,8 @@ import json
 import re
 from pathlib import Path
 
+CHECKOV_NATIVE_IMAGE = "ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566"
+
 BASE_IMAGES = {
     "cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
     "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:11f450048faa0a609d6e0648b60fc4a2879b18aff2bba22546d4bd47a59120e4",
@@ -80,7 +82,8 @@ def enabled_images() -> dict[str, str]:
 
 
 def enabled_names() -> list[str]:
-    return [name for name in CONTRACTS if name in enabled_images()]
+    images = enabled_images()
+    return [name for name in CONTRACTS if name in images]
 
 
 def coverage_plan() -> dict[str, list[str]]:

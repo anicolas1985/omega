@@ -1,0 +1,41 @@
+# Invocar OMEGA desde CI
+
+El runner necesita Python 3, conectividad al Core y una cuenta técnica de OMEGA con permisos para evaluar y leer resultados. Configurar OMEGA_URL, OMEGA_USER y OMEGA_PASSWORD con el almacén de secretos del CI. Usar HTTPS o un túnel por loopback. Este cliente reutiliza la API con sesión existente.
+
+Ejemplo desde un checkout, con el cliente incluido en este repositorio:
+
+```sh
+git archive --format=zip --output="$RUNNER_TEMP/source.zip" HEAD
+python3 ops/v2/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
+  --branch "$GITHUB_REF_NAME" --check checkov-dockerfile --fail-on alta
+```
+
+Para analizar otro producto, instalar el cliente desde una revisión de OMEGA controlada por el pipeline y generar el ZIP desde el checkout del producto. Ejecutar el paso autenticado con una definición de workflow de confianza. El ZIP contiene los archivos versionados del commit. El Core acepta hasta 20 MiB por ZIP. Agregar --repository-id para asociar el resultado a un repositorio del catálogo. Repetir --check para seleccionar varios controles aplicables.
+
+El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en stdout al obtener un resultado terminal. El código 0 indica cobertura completa dentro de la política elegida. El 1 indica hallazgos que alcanzan el umbral de severidad. El 2 indica evaluación incompleta o falla técnica, incluido timeout. Sin --fail-on, el paso informa hallazgos sin bloquear por severidad. El timeout de espera por defecto es de 900 segundos. El timeout de red de una petición en curso es de 30 segundos.
+
+Para retomar la espera sin crear otra evaluación:
+
+```sh
+python3 ops/v2/omega-ci.py --resume "$OMEGA_EVALUATION_ID" --fail-on alta
+```
+
+## GitHub Actions
+
+Desde otro repositorio con acceso de lectura a OMEGA, invocar la acción compuesta desde un job que tenga conectividad al Core. Reemplazar COMMIT_OMEGA por el SHA de la versión integrada. El paso anterior debe generar el ZIP desde el checkout que se desea evaluar.
+
+```yaml
+- name: Evaluar infraestructura
+  id: omega
+  uses: anicolas1985/omega/.github/actions/omega-evaluate@COMMIT_OMEGA
+  with:
+    url: ${{ vars.OMEGA_URL }}
+    username: ${{ secrets.OMEGA_USER }}
+    password: ${{ secrets.OMEGA_PASSWORD }}
+    archive: ${{ runner.temp }}/source.zip
+    checks: checkov-dockerfile,checkov-secrets
+    branch: ${{ github.head_ref || github.ref_name }}
+    fail-on: alta
+```
+
+El output `steps.omega.outputs.evaluation-id` permite recuperar la corrida aunque se interrumpa la espera.

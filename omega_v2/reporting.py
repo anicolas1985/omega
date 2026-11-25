@@ -29,6 +29,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
         return None
     available = sorted(item["motor"] for item in evaluation["artifacts"])
     validated = set()
+    checkov_caps = set()
     findings = []
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
@@ -139,6 +140,15 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                 references=[r[:300] for r in refs if r.startswith("https://")][:3])
         elif motor in engines.extended.CATALOG:
             capability = engines.extended.CATALOG[motor][1]
+            if motor == "checkov":
+                selected = evaluation.get("checks") or []
+                expected = {engines.CHECKOV_CHECKS[c] for c in selected if c in engines.CHECKOV_CHECKS}
+                observed = set(artifact.get("frameworks") or [])
+                checkov_caps = {"Secretos" if framework == "secrets" else "IaC" for framework in observed}
+                if not expected and not observed:
+                    checkov_caps = {"IaC"}  # Receta histórica de infraestructura.
+                if expected - observed:
+                    issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
             for f in artifact["findings"]:
@@ -146,7 +156,10 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                 fid = hashlib.sha256(identity.encode()).hexdigest()[:24]
                 if fid not in seen:
                     seen.add(fid)
-                    findings.append({**f,"id":fid,"engine":motor,"capability":capability,"priority":"pendiente_contexto"})
+                    finding_cap = capability
+                    if motor == "checkov" and (f.get("framework") == "secrets" or checkov_caps == {"Secretos"}):
+                        finding_cap = "Secretos"
+                    findings.append({**f,"id":fid,"engine":motor,"capability":finding_cap,"priority":"pendiente_contexto"})
         elif motor == "cdxgen":
             for component in artifact.get("components", []):
                 if not isinstance(component, dict):
@@ -163,7 +176,10 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     for capability, motors in engines.coverage_plan().items():
         if capability == "Datos sensibles" and "data-rules" in (evaluation.get("checks") or []):
             motors = list(dict.fromkeys([*motors,"semgrep"]))
-        with_evidence = [m for m in motors if m in validated and capability in engines.capabilities_for(m,evaluation.get("checks"))]
+        if capability == "Secretos" and "checkov" in evaluation.get("motors", []) and "checkov-secrets" in (evaluation.get("checks") or []):
+            motors = list(dict.fromkeys([*motors, "checkov"]))
+        with_evidence = [m for m in motors if m in validated and capability in
+                         (checkov_caps if m == "checkov" else engines.capabilities_for(m, evaluation.get("checks")))]
         coverage[capability] = {
             "motores": motors,
             "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
@@ -208,16 +224,21 @@ RISK_RULES = [("Crítico", "Hay al menos un P0"), ("Alto", "Hay P1 o severidad c
 
 def tool_versions(evaluation: dict) -> list[dict]:
     """Imagen exacta (digest) de cada motor y estado de su ejecución en esta evaluación."""
-    images = engines.enabled_images()
+    scans = {t["motor"]: t for t in evaluation.get("tasks", []) if t["stage"] == "scan"}
     lock = engines.manifest().get("trivy") or {}
-    states = {}
-    for task in evaluation.get("tasks", []):
-        if task["stage"] == "scan":
-            states[task["motor"]] = task["state"]
-    return [{"motor": m, "label": engines.CONTRACTS[m]["label"], "capabilities": engines.capabilities_for(m,evaluation.get("checks")),
-             "image": images.get(m, "no habilitado"), "estado": states.get(m, "sin ejecución registrada"),
-             "bases": (lock.get("created") or "") if m in ("trivy", "trivy-fs") else ""}
-            for m in images]
+    versions = []
+    for motor in evaluation.get("motors", list(scans)):
+        task = scans.get(motor, {})
+        details = task.get("execution_details") or {}
+        image = details.get("image")
+        versions.append({
+            "motor": motor, "label": engines.CONTRACTS[motor]["label"],
+            "capabilities": engines.capabilities_for(motor, evaluation.get("checks")),
+            "image": image or "Sin digest registrado",
+            "estado": task.get("state", "sin ejecución registrada"),
+            "bases": lock.get("created", "") if motor in ("trivy", "trivy-fs") and image and image == lock.get("image") else "",
+        })
+    return versions
 
 
 def prioritize(findings: list) -> dict:

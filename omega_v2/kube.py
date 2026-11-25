@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .engines import CONTRACTS, scan_command
+from .engines import CHECKOV_NATIVE_IMAGE, CONTRACTS, scan_command
 
 NS = "omega-exec"
 API = "/apis/batch/v1/namespaces/" + NS + "/jobs"
@@ -176,7 +176,8 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/salida", "subPath": "out"},
                   {"name": "tmp", "mountPath": "/tmp"}]
-        source_image = image
+        # Las selecciones históricas aún usan el adaptador /opt/omega-scan.
+        source_image = CHECKOV_NATIVE_IMAGE if motor == "checkov" and cmd[0] == "checkov" else image
         env = [{"name": "HOME", "value": "/tmp"},
                {"name": "TMPDIR", "value": "/tmp"},
                {"name": "SEMGREP_SEND_METRICS", "value": "off"}]

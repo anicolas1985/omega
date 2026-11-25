@@ -33,9 +33,10 @@ def inspect(payload, mime, desired=None):
     elif mime != "application/zip":
         raise ValueError("Elegí un ZIP o tar.gz")
     result, paths = profile_archive(payload)
-    scans = scan_choices(result, paths)
+    enabled = engines.enabled_names()
+    scans = scan_choices(result, paths, enabled)
     available = {scan["motor"]:scan["reason"] for scan in scans}
-    if "semgrep" in engines.enabled_names():
+    if "semgrep" in enabled:
         available["data-rules"] = "Ocho reglas genéricas de v1.5.6"
     checks = []
     for key, (label,motor) in engines.CHECKS.items():
@@ -44,7 +45,7 @@ def inspect(payload, mime, desired=None):
             continue  # Solo para repetir selecciones históricas.
         if key in engines.CHECKOV_CHECKS:
             framework = engines.CHECKOV_CHECKS[key]
-            if motor not in engines.enabled_names() or (framework != "secrets" and framework not in result.marcos_iac):
+            if motor not in enabled or (framework != "secrets" and framework not in result.marcos_iac):
                 continue
             checks.append(dict(id=key, label=label, motor=motor, reason=deteccion.QUE_REVISA[framework]))
             continue
@@ -57,9 +58,12 @@ def inspect(payload, mime, desired=None):
     from . import backlog
     gaps = backlog.missing(result, paths, engines.CHECKS if desired is None else desired)
     return {"coverage_gaps":sorted(gaps), "checks":checks, "input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
+            "dependencies": {row["motor"]: engines.CONTRACTS[row["motor"]]["depends"] for row in checks},
             "scans": scans}
 
-def scan_choices(profile, paths):
+def scan_choices(profile, paths, enabled=None):
+    if enabled is None:
+        enabled = engines.enabled_names()
     names = {PurePosixPath(p).name.lower() for p in paths}
     manifests = names.intersection({"package.json", "pom.xml", "go.mod", "cargo.toml", "gemfile",
                                     "composer.json", "pyproject.toml", "requirements.txt", "build.gradle",
@@ -68,7 +72,7 @@ def scan_choices(profile, paths):
     dependency_source = bool(manifests or profile.lenguajes or any(
         n.endswith((".csproj", ".fsproj", ".lock", ".deps.json")) for n in names))
     choices = []
-    for motor in engines.enabled_names():
+    for motor in enabled:
         if motor in extended.CATALOG:
             if extended.applicable(motor,profile):
                 choices.append({"motor":motor,"label":engines.CONTRACTS[motor]["label"],
