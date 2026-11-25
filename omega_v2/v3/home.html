@@ -3,7 +3,7 @@
 <div id="global-search" hidden><input id="search-input" type="search" aria-label="Buscar en OMEGA" placeholder="Buscar un producto, evaluación, CVE o regla…"><kbd>Ctrl K</kbd><div id="results" hidden></div></div>
 <span id="identity"></span><button id="logout" hidden>Salir</button></header>
 <div class="app"><aside class="lateral" id="sidebar" hidden><nav aria-label="Navegación principal">
-<a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Panel</a>
+<a class="nav" href="#resumen"><i aria-hidden="true">⌂</i>Panel de Seguridad</a>
 <a class="nav" href="#hallazgos"><i aria-hidden="true">⚑</i>Hallazgos</a>
 <a class="nav" href="#historial"><i aria-hidden="true">◷</i>Evaluaciones</a>
 <a class="nav" id="agenda-side" href="#programaciones" hidden><i aria-hidden="true">↻</i>Programaciones</a>
@@ -55,6 +55,7 @@
 <div data-panel="informes" id="run-reports" class="tarjeta stack" hidden></div></section>
 <section id="ajustes" class="stack" hidden><h1>Ajustes</h1><label>Buscar un ajuste<input id="setting-query" type="search" placeholder="Por ejemplo, Semgrep, Git o DefectDojo"></label><nav id="settings-sections" aria-label="Secciones de ajustes">
 <button type="button" data-area="controls">Biblioteca de controles</button>
+<button type="button" data-goto="productos">Productos y colecciones</button>
 <button type="button" data-area="coverage">Backlog de cobertura</button>
 <button type="button" data-area="integrations">Integraciones</button>
 <button type="button" data-area="service">Priorización y servicio</button>

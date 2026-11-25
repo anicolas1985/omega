@@ -149,7 +149,7 @@ async function refresh(){
     row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
     info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
-    if(["succeeded","partial"].includes(e.state))actions.append(link("Informe",report(e.id)));
+    if(["succeeded","partial"].includes(e.state))actions.append(link("Informe técnico",report(e.id)));
     if(["running","queued","cancelling"].includes(e.state)){const live=node("button","Seguir en vivo");live.onclick=()=>monitor(e.id,false);actions.append(live);}
     el("history").append(row);}
   filterHistory();
@@ -437,8 +437,7 @@ async function drawReports(e){
   out.replaceChildren(node("h2","Informes"));
   if(!ready){out.append(node("p",ACTIVE.includes(e.state)?"Los informes se generan al terminar la evaluación.":"Esta evaluación no tiene evidencia para generar informes."));return;}
   const links=node("div","");links.className="row";
-  const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";
-  links.append(link("Abrir informe técnico",report(e.id)),html,link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
+  links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
   out.append(links);
   if(canDraft){
     const select=node("select","");select.setAttribute("aria-label","Tipo de informe");
@@ -465,10 +464,12 @@ function drawActions(e,id){
   if(e.artifacts.length){
     const main=action("Ver hallazgos",async()=>{selectRunTab("hallazgos");await showEvidence(id);});main.classList.add("primary");actions.append(main);
   }
-  if(["succeeded","partial"].includes(e.state))actions.append(link("Abrir informe",report(id)));
+  if(["succeeded","partial"].includes(e.state)){
+    const html=link("Descargar informe HTML",report(id)+"&download=1");html.download=id+".html";
+    actions.append(link("Ver informe",report(id)),html);
+  }
   if(!canScan)return;
-  const more=node("details",""),list=node("div","");more.className="more-actions";list.className="menu";
-  more.append(node("summary","Más acciones"),list);
+  const list=actions;
   const received=new Set(e.artifacts.map(a=>a.motor));
   if(["partial","failed","timed_out","interrupted"].includes(e.state)&&e.motors.some(m=>!received.has(m)))list.append(action("Reintentar motores sin evidencia",()=>repeatRun(id,"missing")));
   list.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
@@ -490,9 +491,9 @@ function loadRunRoute(){
       const e=await api("/api/evaluations/"+encodeURIComponent(id));
       if(watch!==watching||route!==location.hash)return;
       const active=ACTIVE.includes(e.state),rows=motorRows(e);
-      el("run-title").textContent=e.repository||e.source_name||"Evaluación";
-      el("run-state").textContent=states[e.state]||e.state;el("run-state").dataset.state=e.state;
-      el("run-context").textContent=[e.product,e.component,e.branch,e.revision&&"commit "+e.revision.revision.slice(0,12),localTime(e.created)].filter(Boolean).join(" · ");
+      el("run-title").textContent=states[e.state]||e.state;
+      el("run-state").hidden=true;
+      el("run-context").textContent=[e.repository||e.source_name||"Evaluación",e.product,e.component,e.branch,e.revision&&"commit "+e.revision.revision.slice(0,12),localTime(e.created)].filter(Boolean).join(" · ");
       drawProgress(e,rows);drawSummary(e,rows);drawWorkflow(e);
       if(!active){
         if(id===followedRun)followedRun="";
@@ -871,7 +872,7 @@ function selectSettings(area){
   filterSettings();
 }
 for(const button of el("settings-sections").querySelectorAll("button")){
-  button.onclick=()=>selectSettings(button.dataset.area);
+  button.onclick=()=>{if(button.dataset.goto)location.hash=button.dataset.goto;else selectSettings(button.dataset.area);};
 }
 function filterSettings(){
   const q=el("setting-query").value.trim().toLocaleLowerCase("es");
