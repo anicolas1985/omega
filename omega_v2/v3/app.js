@@ -3,6 +3,7 @@ const el=id=>document.getElementById(id);
 const node=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
 const link=(label,url)=>{const a=node("a",label);a.href=url;return a;};
 const states={queued:"En cola",running:"En ejecución",succeeded:"Finalizada",partial:"Parcial",failed:"Fallida",cancelled:"Cancelada",blocked:"Bloqueada",interrupted:"Interrumpida",cleanup_failed:"Falló la limpieza",missing:"Sin evidencia",timed_out:"Tiempo agotado",cancelling:"Cancelando"};
+const localTime=v=>v?new Date(v).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"}):"";
 const label=e=>[e.product,e.component,e.repository||e.source_name||e.id,e.branch,new Date(e.created).toLocaleString("es-AR")].filter(Boolean).join(" · ");
 let preparedName="", inspectSequence=0, input=null, runs=[], summary="", timer, generation=0;
 const error=e=>{el("error").textContent=e.message;};
@@ -111,7 +112,7 @@ async function overview(){
   }
   if(!d.top.length){const msg=d.with_evidence?"Sin hallazgos en la evidencia del alcance.":d.runs?"Las evaluaciones seleccionadas todavía no tienen evidencia finalizada.":"No hay evaluaciones para esta selección.";
     el("alerts").textContent=el("findings").textContent=msg;}
-  el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[["succeeded","partial"].includes(e.state)?link(e.repository||e.source_name,report(e.id)):link(e.repository||e.source_name,"#live/"+e.id),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
+  el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[link(e.repository||e.source_name,"#live/"+e.id),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
 }
 async function loadInventory(){
   const d=await api("/api/v3/overview?days=7");
@@ -146,13 +147,10 @@ async function refresh(){
     const row=node("article",""),info=node("div",""),badge=node("span",states[e.state]||e.state),actions=node("div","");
     row.className="evaluation-card";badge.className="run-badge";badge.dataset.state=e.state;actions.className="evaluation-actions";
     row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
-    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,new Date(e.created).toLocaleString("es-AR")].filter(Boolean).join(" · ")));
+    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
-    if(["succeeded","partial"].includes(e.state)){const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";actions.append(link("Informe técnico",report(e.id)),html,link("PDF",report(e.id).replace("format=v3","format=pdf")));}
-    const active=["running","queued","cancelling"].includes(e.state);
-    const details=node("button",active?"Seguir en vivo":"Ver ejecución");
-    details.onclick=()=>monitor(e.id,false);
-    actions.append(details);
+    if(["succeeded","partial"].includes(e.state))actions.append(link("Informe",report(e.id)));
+    if(["running","queued","cancelling"].includes(e.state)){const live=node("button","Seguir en vivo");live.onclick=()=>monitor(e.id,false);actions.append(live);}
     el("history").append(row);}
   filterHistory();
 
@@ -165,16 +163,20 @@ function filterHistory(){
   let visible=0;
   for(const card of el("history").children){
     const state=card.querySelector(".run-badge").dataset.state;
-    card.hidden=!card.dataset.search.includes(query) || Boolean(kind && !statesByKind[kind].includes(state));
-    if(!card.hidden)visible++;
+    const match=card.dataset.search.includes(query) && !(kind && !statesByKind[kind].includes(state));
+    card.hidden=!match || visible>=historyLimit;
+    if(match)visible++;
   }
-  el("history-count").textContent=!runs.length?"Todavía no hay evaluaciones.":!visible?"Sin coincidencias. Probá otra búsqueda o cambiá el filtro.":visible+" de "+runs.length+" evaluaciones";
+  el("history-more").hidden=visible<=historyLimit;
+  el("history-count").textContent=!runs.length?"Todavía no hay evaluaciones.":!visible?"Sin coincidencias. Probá otra búsqueda o cambiá el filtro.":Math.min(visible,historyLimit)+" de "+visible+" evaluaciones"+(visible<runs.length?" · "+runs.length+" en total":"");
 }
-el("history-query").oninput=filterHistory;
-el("history-kind").onchange=filterHistory;
+let historyLimit=20;
+el("history-query").oninput=()=>{historyLimit=20;filterHistory();};
+el("history-kind").onchange=()=>{historyLimit=20;filterHistory();};
+el("history-more").onclick=()=>{historyLimit+=20;filterHistory();};
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
-let canDraft=false,canScan=false,canConfigure=false,settingsReady=false,verifyTls=true;
+let canDraft=false,canScan=false,canConfigure=false,canApprove=false,settingsReady=false,verifyTls=true;
 function setProviders(allowed){
   for(const box of origins){
     box.disabled=box.value!=="archivo" && !allowed.includes(box.value);
@@ -196,23 +198,30 @@ async function loadSettings(){
 }
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["programaciones","resumen","historial","hallazgos","aprobaciones","publicaciones","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["programaciones","resumen","historial","hallazgos","revision","productos","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
-  const requested=({evidencia:"live",catalogo:"ajustes",controles:"ajustes",informes:"historial"})[hash]||hash;
+  const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"revision",publicaciones:"revision"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
-  for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+(["nuevo","live","hallazgos","aprobaciones","publicaciones","programaciones"].includes(view)?"historial":view)?"page":"false");
-  if(catalogData)loadArea(view).catch(error);
+  const menu=({nuevo:"historial",live:"historial"})[view]||view;
+  for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
+  if(view==="revision"){selectReviewTab(hash==="publicaciones"||location.hash.endsWith("/publicados")?"publicados":"pendientes");if(catalogData)loadReviews().catch(error);}
+  if(view==="productos" && catalogData)loadInventory().catch(error);
   if(view==="programaciones" && canScan)loadAgenda().catch(error);
   if(view==="live" && authenticatedRoute!==location.hash){authenticatedRoute=location.hash;loadRunRoute();}
   if(view!=="live")authenticatedRoute="";
   if(view==="hallazgos" && location.hash.includes("/")){el("finding-term").value=decodeURIComponent(location.hash.split("/").slice(1).join("/"));browseFindings();}
 
   if(view==="ajustes"){
-    if(hash==="catalogo"||hash==="controles")selectSettings(hash==="catalogo"?"assets":"controls");
+    if(hash==="controles")selectSettings("controls");
     else filterSettings();
-    loadInventory().catch(error);loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
+    loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
 }
+function selectReviewTab(name){
+  for(const b of el("review-tabs").querySelectorAll("button"))b.setAttribute("aria-selected",String(b.dataset.tab===name));
+  for(const p of el("revision").querySelectorAll("[data-review]"))p.hidden=p.dataset.review!==name;
+}
+for(const b of el("review-tabs").querySelectorAll("button"))b.onclick=()=>{location.hash="revision"+(b.dataset.tab==="publicados"?"/publicados":"");};
 window.addEventListener("hashchange",()=>{
   showView();
   if(catalogData && !el("workspace").hidden && ["#historial","#resumen"].includes(location.hash))refresh().catch(error);
@@ -236,7 +245,8 @@ async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canDraft=user.permissions.includes("borrador");
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  el("new-history").hidden=el("agenda-nav").hidden=!canScan;el("review-shortcut").hidden=!user.permissions.includes("aprobar");el("settings-nav").hidden=false;
+  canApprove=user.permissions.includes("aprobar");
+  el("new-history").hidden=el("agenda-side").hidden=!canScan;el("review-shortcut").hidden=!canApprove;el("settings-nav").hidden=false;
   el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   setProviders((await api("/api/v3/git-providers")).providers);
@@ -313,6 +323,7 @@ function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
   const active=tasks.filter(t=>t.state==="running");
   const openTasks=new Set([...out.querySelectorAll("details[open][data-task-key]")].map(d=>d.dataset.taskKey));
+  const keep=details=>{details.open=openTasks.has(details.dataset.taskKey);return details;};
   out.replaceChildren(node("h3",states[e.state]||e.state),node("p",active.length?active.length+" carril(es) en ejecución":"Evaluación "+e.id));
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by));
   const graph=node("div","");graph.className="workflow";
@@ -336,7 +347,7 @@ function drawWorkflow(e){
       step.append(node("b",icon+" "+label),node("small",states[state]||({pending:"En espera",omitted:"Sin ejecutar",interrupted:"Interrumpida",cleanup_failed:"Limpieza fallida"}[state])||state));
       if(t?.duration_s!=null)step.append(node("small",t.duration_s+" s"));
       if(t?.heartbeat && state==="running")step.append(node("small","Señal "+new Date(t.heartbeat).toLocaleTimeString("es-AR")));
-      if(t?.detail){const details=node("details","");details.append(node("summary","Detalle"),node("small",t.detail));step.append(details);}
+      if(t?.detail){const details=node("details","");details.dataset.taskKey=motor+"-"+key+"-detalle";details.append(node("summary","Detalle"),node("small",t.detail));step.append(keep(details));}
       if(t?.execution_details){
         const card=executionCard("Comando del Job",t.execution_details,t.execution_details.command);
         card.dataset.taskKey=motor+"-"+key;
@@ -379,56 +390,118 @@ function evidenceUrl(f){return "#evidencia/"+encodeURIComponent(f.run)+"/"+encod
 function action(text,fn){
   const b=node("button",text);b.type="button";b.onclick=async event=>{b.disabled=true;try{await fn(event);}catch(err){error(err);}finally{b.disabled=false;}};return b;
 }
+const ACTIVE=["queued","running","cancelling"],FAILED=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
+let runTab="resumen",currentRun="",dojoConfig=null;
+function selectRunTab(name){
+  runTab=name;
+  for(const b of el("run-tabs").querySelectorAll("button"))b.setAttribute("aria-selected",String(b.dataset.tab===name));
+  for(const p of el("live").querySelectorAll("[data-panel]"))p.hidden=p.dataset.panel!==name;
+}
+for(const b of el("run-tabs").querySelectorAll("button"))b.onclick=()=>{
+  selectRunTab(b.dataset.tab);
+  if(b.dataset.tab==="hallazgos"&&currentRun&&!el("run-results").childElementCount)showEvidence(currentRun).catch(error);
+};
+function motorRows(e){
+  return (e.motors||[]).map(m=>{
+    const ts=(e.tasks||[]).filter(t=>t.motor===m),bad=ts.find(t=>FAILED.includes(t.state));
+    const state=(e.artifacts||[]).some(a=>a.motor===m)?"succeeded":bad?bad.state:ts.some(t=>t.state==="running")?"running":ACTIVE.includes(e.state)?"queued":"omitted";
+    return {motor:m,state,seconds:ts.reduce((s,t)=>s+(t.duration_s||0),0),deps:e.dependencies?.[m]||[]};
+  });
+}
+function elapsed(e){
+  const end=ACTIVE.includes(e.state)?Date.now():Date.parse(e.updated||e.created);
+  const s=Math.max(0,Math.round((end-Date.parse(e.created))/1000));
+  return s<60?s+" s":Math.floor(s/60)+" min "+(s%60)+" s";
+}
+function drawProgress(e,rows){
+  const done=rows.filter(r=>r.state==="succeeded"||FAILED.includes(r.state)||r.state==="omitted").length,box=el("run-progress");
+  const bar=document.createElement("progress");bar.max=Math.max(rows.length,1);bar.value=done;
+  box.replaceChildren(node("strong",done+" de "+rows.length+" motores listos"),bar,node("span",(ACTIVE.includes(e.state)?"En curso hace ":"Duración total ")+elapsed(e)));
+  if(ACTIVE.includes(e.state)&&canScan&&e.state!=="cancelling")box.append(action("Cancelar evaluación",async()=>{
+    if(!confirm("¿Cancelar la evaluación? Los resultados ya recibidos se conservan."))return;
+    await post("/api/evaluations/"+encodeURIComponent(e.id)+"/cancel",{});
+  }));
+}
+function drawSummary(e,rows){
+  const out=el("run-summary");
+  out.replaceChildren(node("h2","Motores"),table(["Motor","Estado","Duración","Depende de"],rows.map(r=>{
+    const badge=node("span",states[r.state]||({omitted:"Sin ejecutar"})[r.state]||r.state);badge.className="run-badge";badge.dataset.state=r.state;
+    return [motorNames[r.motor]||r.motor,badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
+  })));
+  const pending=rows.filter(r=>FAILED.includes(r.state));
+  if(pending.length||e.note)out.append(node("p","Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note)));
+  if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by+" · "+localTime(e.created)));
+}
+async function drawReports(e){
+  const out=el("run-reports"),ready=["succeeded","partial"].includes(e.state);
+  out.replaceChildren(node("h2","Informes"));
+  if(!ready){out.append(node("p",ACTIVE.includes(e.state)?"Los informes se generan al terminar la evaluación.":"Esta evaluación no tiene evidencia para generar informes."));return;}
+  const links=node("div","");links.className="row";
+  const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";
+  links.append(link("Abrir informe técnico",report(e.id)),html,link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
+  out.append(links);
+  if(canDraft){
+    const select=node("select","");select.setAttribute("aria-label","Tipo de informe");
+    for(const [value,title] of [["tecnico","Evaluación técnica"],["ejecutivo","Informe ejecutivo"],["remediacion","Plan de remediación"]]){const o=node("option",title);o.value=value;select.append(o);}
+    const row=node("div","");row.className="row";
+    row.append(node("span","Preparar informe para revisión SAE"),select,action("Crear borrador",async()=>{
+      await post("/api/evaluations/"+e.id+"/reports/"+select.value+"/drafts",{});location.hash="revision";
+    }));
+    out.append(row);
+  }
+  if(!canApprove)return;
+  try{
+    dojoConfig=dojoConfig||await api("/api/settings/defectdojo");
+    if(dojoConfig.mode==="desactivado")return;
+    const box=node("div","");box.className="stack";box.append(node("h3","DefectDojo"));out.append(box);
+    const {sends}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo");
+    box.append(sends.length?table(["Fecha","Estado","Detalle"],sends.map(s=>[localTime(s.at||s.created),s.state,s.detail||s.error||"—"])):node("p","Todavía no se envió a DefectDojo."));
+    if(dojoConfig.mode==="supervisado")box.append(action("Enviar a DefectDojo",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo",{});dojoConfig=null;await drawReports(e);}));
+  }catch(err){out.append(node("p",err.message));}
+}
+function drawActions(e,id){
+  const actions=el("run-actions");actions.replaceChildren();
+  if(ACTIVE.includes(e.state))return;
+  if(e.artifacts.length){
+    const main=action("Ver hallazgos",async()=>{selectRunTab("hallazgos");await showEvidence(id);});main.classList.add("primary");actions.append(main);
+  }
+  if(["succeeded","partial"].includes(e.state))actions.append(link("Abrir informe",report(id)));
+  if(!canScan)return;
+  const more=node("details",""),list=node("div","");more.className="more-actions";list.className="menu";
+  more.append(node("summary","Más acciones"),list);
+  const received=new Set(e.artifacts.map(a=>a.motor));
+  if(["partial","failed","timed_out","interrupted"].includes(e.state)&&e.motors.some(m=>!received.has(m)))list.append(action("Reintentar motores sin evidencia",()=>repeatRun(id,"missing")));
+  list.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
+  if(e.revision)list.append(action("Evaluar último commit",()=>repeatRun(id,"branch")));
+  if(e.checks?.length)list.append(action("Crear programación",()=>scheduleDialog(e,Boolean(e.revision))));
+  actions.append(more);
+}
 function loadRunRoute(){
   const path=location.hash.split("/"),id=path[1]||sessionStorage.getItem("omega-live");
   if(!id)return;
   const watch=++watching,route=location.hash;
   clearTimeout(timer);
-  el("run-actions").replaceChildren();el("run-results").replaceChildren();el("progress").replaceChildren();
+  const changed=id!==currentRun;
+  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
+  selectRunTab(path[0]==="#evidencia"?"hallazgos":changed?"resumen":runTab);
+  let reportsDrawn=false;
   async function poll(){
     try{
       const e=await api("/api/evaluations/"+encodeURIComponent(id));
       if(watch!==watching||route!==location.hash)return;
-      const active=["queued","running","cancelling"].includes(e.state);
-      el("run-title").textContent=states[e.state]||e.state;
-      el("run-context").textContent=label(e)+(e.revision?" · "+e.revision.revision.slice(0,12):"")+" · "+e.id;
-      drawWorkflow(e);
-      const actions=el("run-actions");
-      actions.replaceChildren();
+      const active=ACTIVE.includes(e.state),rows=motorRows(e);
+      el("run-title").textContent=e.repository||e.source_name||"Evaluación";
+      el("run-state").textContent=states[e.state]||e.state;el("run-state").dataset.state=e.state;
+      el("run-context").textContent=[e.product,e.component,e.branch,e.revision&&"commit "+e.revision.revision.slice(0,12),localTime(e.created)].filter(Boolean).join(" · ");
+      drawProgress(e,rows);drawSummary(e,rows);drawWorkflow(e);
       if(!active){
         if(id===followedRun)followedRun="";
-        if(e.artifacts.length){
-          actions.append(action("Ver hallazgos",()=>showEvidence(id)),link("Ver informe",report(id)));
-        }
-        if(canDraft && ["succeeded","partial"].includes(e.state)){
-          const editor=node("details"),select=node("select");
-          select.setAttribute("aria-label","Tipo de informe");
-          for(const [value,title] of [["tecnico","Evaluación técnica"],["ejecutivo","Informe ejecutivo"],["remediacion","Plan de remediación"]]){
-            const option=node("option",title);option.value=value;select.append(option);
-          }
-          editor.append(node("summary","Preparar informe para revisión"),select,action("Crear borrador",async()=>{
-            await post("/api/evaluations/"+id+"/reports/"+select.value+"/drafts",{});
-            location.hash="aprobaciones";
-          }));
-          actions.append(editor);
-        }
-        if(["failed","partial","timed_out","interrupted"].includes(e.state)){
-          const failed=e.tasks.filter(t=>["failed","blocked","cleanup_failed","timeout","timed_out"].includes(t.state));
-          const msg=node("p","Cobertura pendiente: "+(failed.map(t=>t.motor+" · "+t.stage).join(", ")||e.note||"revisar ejecución"));
-          el("run-results").replaceChildren(msg);
-        }
-        if(canScan){
-          const received = new Set(e.artifacts.map(a => a.motor));
-          if (["partial","failed","timed_out","interrupted"].includes(e.state) && e.motors.some(m => !received.has(m))) {
-            actions.append(action("Reintentar motores sin evidencia",()=>repeatRun(id,"missing")));
-          }
-          actions.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
-          if(e.revision)actions.append(action("Evaluar último commit",()=>repeatRun(id,"branch")));
-          if(e.checks?.length)actions.append(action("Crear programación",()=>scheduleDialog(e,Boolean(e.revision))));
-        }
+        drawActions(e,id);
+        if(!reportsDrawn){reportsDrawn=true;await drawReports(e);}
         if(path[0]==="#evidencia")await showEvidence(id,path[2]);
         return;
       }
+      drawActions(e,id);el("run-reports").replaceChildren(node("p","Los informes se generan al terminar la evaluación."));
       timer=setTimeout(poll,3000);
     }catch(err){if(route===location.hash)error(err);}
   }poll();
@@ -555,7 +628,7 @@ async function loadAgenda(){
   }
 }
 const severities=[["critica","Críticas","#ff687c"],["alta","Altas","#ffae59"],["media","Medias","#f1d361"],["baja","Bajas","#56d6ab"]];
-const dateLabel=value=>new Date(value).toLocaleDateString("es-AR",{day:"numeric",month:"short",timeZone:"UTC"});
+const dateLabel=value=>new Date(value).toLocaleDateString("es-AR",{day:"numeric",month:"short",timeZone:String(value).length<=10?"UTC":"America/Argentina/Buenos_Aires"});
 function table(headers,rows){
   const t=node("table",""),head=t.createTHead().insertRow(),body=t.createTBody();
   for(const h of headers)head.append(node("th",h));
@@ -740,24 +813,24 @@ el("decision-history").ontoggle=async()=>{
     el("decisions").replaceChildren(items.length?table(["Informe","Estado","Revisor","Fecha","Justificación"],items.map(r=>[link(r.title+" v"+r.version,"/api/reports/"+r.id+"/html?format=v3"),r.state,r.reviewed_by,dateLabel(r.reviewed),r.justification])):node("p","Sin decisiones registradas."));
   } catch(e){error(e);}
 };
-async function loadArea(view){
-  if(!["aprobaciones","publicaciones"].includes(view))return;
-  const published=view==="publicaciones";
+async function loadReviews(){await Promise.all([loadArea(false),loadArea(true)]);}
+async function loadArea(published){
+  const view=published;
   const stages=published?["publicado"]:["en_revision","borrador","aprobado"];
   const reports=(await Promise.all(stages.map(state=>api("/api/reports?state="+state)))).flatMap(d=>d.reports);
   const out=el(published?"published-list":"review-list");
   const rows=reports.map(r=>{
-    const values=[link(r.title,"/api/reports/"+r.id+"/html?format=v3"),r.version,link(r.evaluation_id,"#live/"+r.evaluation_id)];
+      const values=[link(r.title,"/api/reports/"+r.id+"/html?format=v3"),r.version,link(r.source_name||r.repository||"Ver evaluación","#live/"+r.evaluation_id)];
     if(!published){
       const status=node("div",({en_revision:"En revisión",borrador:"Borrador",aprobado:"Aprobado"})[r.state]);
       values.push(status);
       if(r.state==="borrador" && canDraft)status.append(action("Enviar a revisión",async()=>{
         await post("/api/reports/"+r.id+"/submit",{});await loadArea(view);
       }));
-      if(r.state==="aprobado" && !el("review-shortcut").hidden)status.append(action("Publicar informe",async()=>{
-        await post("/api/reports/"+r.id+"/publish",{});location.hash="publicaciones";
+      if(r.state==="aprobado" && canApprove)status.append(action("Publicar informe",async()=>{
+        await post("/api/reports/"+r.id+"/publish",{});location.hash="revision/publicados";
       }));
-      if(r.state!=="en_revision" || el("review-shortcut").hidden)return values;
+      if(r.state!=="en_revision" || !canApprove)return values;
       const form=node("details",""),reason=document.createElement("textarea");
       reason.setAttribute("aria-label","Justificación de la decisión");
       form.append(node("summary","Revisar informe"),node("p",r.partial?"Cobertura parcial. Revisá el informe y justificá tu decisión.":"Revisá el informe antes de registrar la decisión."),reason);
