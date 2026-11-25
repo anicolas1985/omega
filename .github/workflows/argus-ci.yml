@@ -43,7 +43,7 @@ jobs:
       - name: Construir imagen ARGUS Core
         run: docker build --file argus/Dockerfile --tag argus-ci:smoke argus
       - name: Inventario del Core de ARGUS y sus dependencias
-        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
           image: docker:argus-ci:smoke
           format: cyclonedx-json
