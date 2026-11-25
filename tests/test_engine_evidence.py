@@ -8,7 +8,7 @@ from omega_v2 import data, reporting
 from omega_v2.v3.findings_search import correlated
 
 
-class PilotTests(unittest.TestCase):
+class EngineEvidenceTests(unittest.TestCase):
     def test_concurrent_retry_preserves_selection(self):
         with tempfile.TemporaryDirectory() as root, patch.object(data, "ROOT", Path(root)):
             data.initialize()

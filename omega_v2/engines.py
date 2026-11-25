@@ -82,7 +82,8 @@ def enabled_images() -> dict[str, str]:
 
 
 def enabled_names() -> list[str]:
-    return [name for name in CONTRACTS if name in enabled_images()]
+    images = enabled_images()
+    return [name for name in CONTRACTS if name in images]
 
 
 def coverage_plan() -> dict[str, list[str]]:

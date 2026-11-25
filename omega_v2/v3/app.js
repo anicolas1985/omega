@@ -265,9 +265,10 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     const defaults=new Set(controls.controls.filter(c=>c.default).map(c=>c.id));
     preparedDependencies = d.dependencies || {};
     el("profile").append(node("strong"," · Perfil: "+(product?.name||"General")));
+    const controlsById = new Map(controls.controls.map(c => [c.id, c]));
     const groups = new Map();
     el("motors").replaceChildren();for(const scan of d.checks){
-      const cap=controls.controls.find(c=>c.id===scan.id);
+      const cap=controlsById.get(scan.id);
       if(!cap)continue;
       if(!groups.has(cap.group)){
         const section=node("fieldset","");section.append(node("legend",cap.group));
@@ -681,12 +682,14 @@ async function loadControls(){
   });
   function render(){
     const key=el("library-view").value,sections=new Map();
+    const counts = new Map();
+    for (const {c} of entries) counts.set(c[key], (counts.get(c[key]) || 0) + 1);
     list.replaceChildren();
     for(const {c,item} of entries){
       const name=c[key];
       if(!sections.has(name)){
         const section=node("details","");
-        section.append(node("summary",name+" · "+entries.filter(e=>e.c[key]===name).length));
+        section.append(node("summary",name+" · "+counts.get(name)));
         sections.set(name,section);list.append(section);
       }
       sections.get(name).append(item);
