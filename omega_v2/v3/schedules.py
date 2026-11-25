@@ -1,4 +1,5 @@
 """Programaciones persistentes. El alta de la evaluación y el avance de la agenda son atómicos."""
+import calendar
 import json
 import os
 import uuid
@@ -10,7 +11,24 @@ from ..control_commands import configured_command, settings
 from .git_source import inspect_git
 
 UTC = timezone.utc
-PERIOD = {"once": 0, "daily": 1, "weekly": 7}
+LOCAL = timezone(timedelta(hours=-3))
+PERIOD = {"once": 0, "daily": 1, "weekly": 7, "biweekly": 14, "monthly": None}
+
+
+def next_due(cadence, anchor, cutoff, day):
+    local = anchor.astimezone(LOCAL)
+    limit = cutoff.astimezone(LOCAL)
+    if cadence == "monthly":
+        year, month = limit.year, limit.month
+        candidate = local.replace(year=year, month=month,
+                                  day=min(day, calendar.monthrange(year, month)[1]))
+        if candidate <= limit:
+            year, month = year + month // 12, month % 12 + 1
+            candidate = local.replace(year=year, month=month,
+                                      day=min(day, calendar.monthrange(year, month)[1]))
+        return candidate.astimezone(UTC)
+    interval = timedelta(days=PERIOD[cadence])
+    return anchor + max(1, (cutoff - anchor) // interval + 1) * interval
 
 
 def initialize():
@@ -54,15 +72,21 @@ def save(obj, user):
     cadence = obj.get("cadence")
     if cadence not in PERIOD:
         raise ValueError("Frecuencia inválida.")
+    priority = obj.get("priority", "normal")
+    dojo = obj.get("defectdojo", False)
+    if priority not in data.PRIORITIES or not isinstance(dojo, bool):
+        raise ValueError("Prioridad o selección de DefectDojo inválida.")
+    month_day = datetime.fromisoformat(when).astimezone(LOCAL).day
     if obj.get("id"):
         scope = obj.get("scope")
         if scope not in ("next", "series"):
             raise ValueError("Elegí el alcance del cambio.")
         with data.connect() as con:
             result = con.execute("""UPDATE schedules SET due=?,anchor=CASE WHEN ?='series' THEN ? ELSE anchor END,
+                payload=CASE WHEN ?='series' THEN json_patch(payload,?) ELSE payload END,
                 cadence=CASE WHEN ?='series' THEN ? ELSE cadence END,state='active',note='',version=version+1
                 WHERE id=? AND owner=? AND version=?""",
-                (when,scope,when,scope,cadence,obj["id"],user,obj.get("version")))
+                (when,scope,when,scope,json.dumps(dict(month_day=month_day,priority=priority,defectdojo=dojo)),scope,cadence,obj["id"],user,obj.get("version")))
             if not result.rowcount:
                 raise ValueError("La programación cambió o pertenece a otro usuario.")
         return obj["id"]
@@ -75,6 +99,7 @@ def save(obj, user):
     if obj["source_policy"] == "branch" and not source_info(source):
         raise ValueError("Seguir una rama requiere una fuente Git.")
     payload = {k:obj.get(k) for k in ("input_id","source_name","branch","repository_id","source_policy","control_policy")}
+    payload.update(month_day=month_day, priority=priority, defectdojo=dojo)
     payload["checks"] = sorted(set(checks))
     for k in ("source_name","branch"):
         value = payload[k] or ""
@@ -110,6 +135,31 @@ def listing(user):
     return [{**dict(r),"payload":json.loads(r["payload"])} for r in rows]
 
 
+def change(action, obj, user):
+    with data.connect() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT * FROM schedules WHERE id=? AND owner=? AND version=?",
+                          (obj.get("id"), user, obj.get("version"))).fetchone()
+        if not row:
+            raise ValueError("La programación cambió o pertenece a otro usuario.")
+        if action == "delete":
+            con.execute("DELETE FROM schedules WHERE id=?", (row["id"],))
+            return
+        if row["state"] != "paused":
+            raise ValueError("Solo se puede reanudar una programación pausada.")
+        due = datetime.fromisoformat(row["due"])
+        anchor = datetime.fromisoformat(row["anchor"])
+        now = datetime.now(UTC)
+        if due <= now:
+            if row["cadence"] == "once":
+                raise ValueError("Reprogramá la ejecución única con una fecha futura.")
+            day = json.loads(row["payload"]).get("month_day", anchor.astimezone(LOCAL).day)
+            due = next_due(row["cadence"], anchor, now, day)
+            anchor = due
+        con.execute("UPDATE schedules SET state='active',note='',due=?,anchor=?,version=version+1 WHERE id=?",
+                    (due.isoformat(), anchor.isoformat(), row["id"]))
+
+
 def dispatch(row):
     p=json.loads(row["payload"])
     identity=auth.user(row["owner"])
@@ -118,22 +168,22 @@ def dispatch(row):
     if any(engines.enabled_images().get(m)!=v for m,v in p.get("images",{}).items()):
         raise ValueError("Cambió una imagen fijada. Revisá la programación.")
     source=latest(p["input_id"]) if p["source_policy"]=="branch" else p["input_id"]
-    step=PERIOD[row["cadence"]]
-    anchor=datetime.fromisoformat(row["anchor"])
-    if step:
-        cutoff=max(datetime.now(UTC),datetime.fromisoformat(row["due"]))
-        anchor+=timedelta(days=step)
-        while anchor<=cutoff:
-            anchor+=timedelta(days=step)
+    recurring = row["cadence"] != "once"
+    anchor = datetime.fromisoformat(row["anchor"])
+    if recurring:
+        cutoff = max(datetime.now(UTC), datetime.fromisoformat(row["due"]), anchor)
+        anchor = next_due(row["cadence"], anchor, cutoff, p.get("month_day", anchor.astimezone(LOCAL).day))
     def record(con,eid):
         changed=con.execute("""UPDATE schedules SET due=?,anchor=?,last_run=?,state=?,note='',version=version+1
             WHERE id=? AND version=? AND state='active'""",
-            (anchor.isoformat(),anchor.isoformat(),eid,"active" if step else "done",row["id"],row["version"]))
+            (anchor.isoformat(),anchor.isoformat(),eid,"active" if recurring else "done",row["id"],row["version"]))
         if not changed.rowcount:
             raise ValueError("La programación cambió durante el despacho.")
+        if p.get("defectdojo"):
+            con.execute("INSERT INTO defectdojo_scheduled VALUES(?,?)", (eid,row["id"]))
         con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
                     (data.now(),row["owner"],"evaluacion.alta",eid,row["id"]))
-    return data.create(source,"normal",p["repository_id"],source_name=p["source_name"],branch=p["branch"],
+    return data.create(source,p.get("priority","normal"),p["repository_id"],source_name=p["source_name"],branch=p["branch"],
                        checks=p["checks"],frozen=p.get("commands"),on_create=record)
 
 
