@@ -399,7 +399,7 @@ function selectRunTab(name){
 }
 for(const b of el("run-tabs").querySelectorAll("button"))b.onclick=()=>{
   selectRunTab(b.dataset.tab);
-  if(b.dataset.tab==="hallazgos"&&currentRun&&!el("run-results").childElementCount)showEvidence(currentRun).catch(error);
+  if(b.dataset.tab==="hallazgos"&&currentRun&&!el("run-results").querySelector("h2"))showEvidence(currentRun).catch(error);
 };
 function motorRows(e){
   return (e.motors||[]).map(m=>{
@@ -428,11 +428,11 @@ function drawSummary(e,rows){
     const badge=node("span",states[r.state]||({omitted:"Sin ejecutar"})[r.state]||r.state);badge.className="run-badge";badge.dataset.state=r.state;
     return [motorNames[r.motor]||r.motor,badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
   })));
-  const pending=rows.filter(r=>FAILED.includes(r.state));
-  const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note);
-  if(pending.length||e.note)out.append(node("p",coverage));
+  const pending=rows.filter(r=>FAILED.includes(r.state)||(e.state==="partial"&&r.state!=="succeeded"));
+  const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note||"Evaluación parcial");
+  if(pending.length||e.note||e.state==="partial")out.append(node("p",coverage));
   const hallazgos=el("run-results");hallazgos.querySelector("[data-coverage]")?.remove();
-  if(pending.length||e.note){const alert=node("p",coverage);alert.dataset.coverage="1";alert.className="aviso";hallazgos.prepend(alert);}
+  if(pending.length||e.note||e.state==="partial"){const alert=node("p",coverage);alert.dataset.coverage="1";alert.className="aviso";hallazgos.prepend(alert);}
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by+" · "+localTime(e.created)));
 }
 async function drawReports(e){
@@ -535,7 +535,11 @@ async function showEvidence(id,fid="",offset=0){
   const route=location.hash,out=el("run-results");
   const d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset,group:"1"}));
   if(location.hash!==route)return;
-  if(!offset)out.replaceChildren(node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación"));
+  if(!offset){
+    const notice=out.querySelector("[data-coverage]");
+    out.replaceChildren(node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación"));
+    if(notice)out.prepend(notice);
+  }
   if(!d.total)out.append(node("p",fid?"Este hallazgo no está disponible.":"Sin hallazgos en los artefactos recibidos."));
   findingRows(out,d,offset+30<d.total?action("Ver más hallazgos",async e=>{e.currentTarget.remove();await showEvidence(id,fid,offset+30);}):null);
   out.scrollIntoView({block:"nearest"});
