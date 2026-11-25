@@ -24,6 +24,17 @@ class Calendario(unittest.TestCase):
 
 
 class EstadoActual(unittest.TestCase):
+    def test_origen_distingue_controles_de_un_mismo_motor(self):
+        cases = [("checkov", "IaC", "github_actions", "checkov-github-actions"),
+                 ("checkov", "IaC", None, "checkov"),
+                 ("semgrep", "Datos sensibles", None, "data-rules"),
+                 ("trivy-fs", "Secretos", None, "secrets"),
+                 ("trivy-fs", "IaC", None, "iac")]
+        for engine, capability, framework, expected in cases:
+            with self.subTest(engine=engine, framework=framework, capability=capability):
+                finding = dict(engine=engine, capability=capability, framework=framework)
+                self.assertEqual(findings_search.origin_control(finding), expected)
+
     def test_reemplazo_por_fuente_y_rama_con_evidencia(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()

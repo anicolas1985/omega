@@ -559,12 +559,13 @@ function findingRows(container,d,more){
   for(const f of d.items){
     const article=node("article","");article.className="tarjeta";
     article.append(link(f.rule||f.message,evidenceUrl(f)),node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")),node("p",f.message||""),node("code",[f.path,f.line].filter(Boolean).join(":")));
+    article.append(node("small","Control: "+f.control+" · Política de bloqueo sin registrar en esta evaluación"));
     if (f.sources) {
       const evidence = node("details", "");
       evidence.append(node("summary", f.sources.length + " evidencias de motores"));
       for (const source of f.sources) {
         const row = node("p", "");
-        row.append(link([source.engine, source.rule, source.severity].filter(Boolean).join(" · "),
+        row.append(link([source.control||source.engine, source.rule, source.severity].filter(Boolean).join(" · "),
           evidenceUrl({run:f.run, id:source.id})));
         evidence.append(row);
       }

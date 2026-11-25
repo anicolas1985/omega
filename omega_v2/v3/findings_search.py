@@ -1,6 +1,6 @@
 """Consulta transversal paginada sobre las evidencias recuperadas por el Core."""
 from functools import lru_cache
-from .. import data, reporting
+from .. import data, engines, reporting
 from .dashboard import alert_order, evidence, repository_key, scoped_runs
 
 
@@ -8,6 +8,22 @@ from .dashboard import alert_order, evidence, repository_key, scoped_runs
 def findings(root, eid, signature):
     result=reporting.analyze(eid,enrich=False)
     return result["findings"] if result else []
+
+
+def origin_control(finding):
+    motor = finding["engine"]
+    if motor == "checkov":
+        framework = finding.get("framework")
+        return next((key for key, value in engines.CHECKOV_CHECKS.items()
+                     if value == framework), motor)
+    capabilities = {
+        ("trivy", "SCA"): "sca",
+        ("trivy-fs", "Secretos"): "secrets",
+        ("trivy-fs", "IaC"): "iac",
+        ("semgrep", "SAST"): "sast",
+        ("semgrep", "Datos sensibles"): "data-rules",
+    }
+    return capabilities.get((motor, finding.get("capability")), motor)
 
 
 def correlated(items):
@@ -24,7 +40,7 @@ def correlated(items):
         else:
             primary = min(group, key=lambda f: reporting.SEV_ORDER.get(f["severity"], 9))
             yield {**primary, "sources": [
-                {k: f.get(k) for k in ("id", "engine", "severity", "rule")} for f in group
+                {k: f.get(k) for k in ("id", "engine", "severity", "rule", "control")} for f in group
             ]}
 
 
@@ -53,7 +69,7 @@ def search(query):
         if current and key in seen:
             continue
         seen.add(key)
-        candidates = [dict(f) for f in candidates]
+        candidates = [{**f, "control": origin_control(f)} for f in candidates]
         reporting.prioritize(candidates)
         if not fid and query.get("group") == ["1"]:
             candidates = correlated(candidates)
