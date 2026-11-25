@@ -107,7 +107,8 @@ def run(base, eid, datadir):
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN","/usr/bin/google-chrome"), headless=True,
                                     args=["--no-proxy-server"])
         page = browser.new_page(viewport={"width": 1400, "height": 950})
-        page.on("dialog", lambda d: d.accept())
+        accept_dialog = lambda dialog: dialog.accept()
+        page.on("dialog", accept_dialog)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
@@ -226,6 +227,10 @@ def run(base, eid, datadir):
         expect(page.locator('#sidebar a[href="#resumen"]')).to_contain_text("Panel de Seguridad")
         expect(page.locator("#trend-chart")).to_be_visible()
         expect(page.locator("#coverage-percent")).to_be_visible()
+        page.locator("#metrics").get_by_role("button", name="Hallazgos altos").click()
+        expect(page.locator("#filter-severity")).to_have_value("alta")
+        expect(page.locator("#search-findings h2")).to_contain_text("coincidencias")
+        page.locator('#sidebar a[href="#resumen"]').click()
         nav = page.locator("#sidebar .nav")
         hrefs = [nav.nth(i).get_attribute("href") for i in range(nav.count())]
         assert hrefs[0] == "#resumen" and {"#historial","#hallazgos","#productos","#ajustes"} <= set(hrefs), hrefs
@@ -337,6 +342,7 @@ def run(base, eid, datadir):
         expect(page.locator('#motors input[value="cbom"]')).not_to_be_checked()
         for box in page.locator("#motors input").all():
             box.set_checked(box.get_attribute("value") == "sast")
+        page.get_by_role("button", name="Continuar a confirmar").click()
         page.get_by_role("button", name="Ejecutar ahora").click()
         expect(page.locator("#progress")).to_contain_text("En cola")
         expect(page.locator(".workflow-lane")).to_have_count(1)
@@ -360,6 +366,15 @@ def run(base, eid, datadir):
         expect(page.locator("#agenda-list")).to_contain_text("Semanal")
         page.get_by_role("button", name="Pausar").click()
         expect(page.locator("#agenda-list")).to_contain_text("Pausada")
+        page.get_by_role("button", name="Reanudar", exact=True).click()
+        expect(page.locator("#agenda-list")).to_contain_text("Activa")
+        page.remove_listener("dialog", accept_dialog)
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.get_by_role("button", name="Eliminar", exact=True).click()
+        expect(page.locator("#agenda-list")).to_contain_text("Semanal")
+        page.on("dialog", accept_dialog)
+        page.get_by_role("button", name="Eliminar", exact=True).click()
+        expect(page.locator("#agenda-list")).to_contain_text("Todavía no tenés")
         page.locator("#search-input").fill("omega.secreto")
         page.locator("#results a").filter(has_text="todos los hallazgos").click()
         page.locator("#search-findings article a").first.click()

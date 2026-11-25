@@ -1,6 +1,7 @@
 """Consulta transversal paginada sobre las evidencias recuperadas por el Core."""
 from functools import lru_cache
 from .. import data, reporting
+from .dashboard import alert_order, evidence, repository_key, scoped_runs
 
 
 @lru_cache(maxsize=64)
@@ -32,16 +33,28 @@ def search(query):
     eid=query.get("run",[""])[0]
     fid=query.get("finding",[""])[0]
     offset=max(0,int(query.get("offset",["0"])[0]))
-    if not term and not eid:
-        return {"items":[],"total":0}
-    with data.connect() as con:
-        rows=con.execute("""SELECT e.*,group_concat(a.sha256) signature FROM evaluation_display e
-            JOIN artifacts a ON a.evaluation_id=e.id WHERE (?='' OR e.id=?)
-            GROUP BY e.id ORDER BY e.created DESC""",(eid,eid)).fetchall()
-    items=[]
-    total=0
-    for row in rows:
-        candidates = findings(str(data.ROOT),row["id"],row["signature"])
+    current = query.get("current") == ["1"] and not eid
+    if not term and not eid and not current:
+        return {"items": [], "total": 0}
+    filters = {k: query[k][0] for k in ("scope", "from", "to") if query.get(k)}
+    filters.update(production=query.get("production") == ["1"], ids=query.get("ids", []))
+    rows, signatures, _, _ = scoped_runs(filters)
+    if eid:
+        rows = [r for r in rows if r["id"] == eid]
+    if current:
+        documents = ((r, doc["findings"]) for r, doc in evidence(rows, signatures))
+    else:
+        documents = ((r, findings(str(data.ROOT), r["id"], signatures[r["id"]]))
+                     for r in rows if signatures[r["id"]])
+    items = []
+    seen = set()
+    for row, candidates in documents:
+        key = (repository_key(row), row["branch"] or "")
+        if current and key in seen:
+            continue
+        seen.add(key)
+        candidates = [dict(f) for f in candidates]
+        reporting.prioritize(candidates)
         if not fid and query.get("group") == ["1"]:
             candidates = correlated(candidates)
         for f in candidates:
@@ -49,11 +62,20 @@ def search(query):
                 continue
             fields=[f.get(k) for k in ("id","cve","rule","message","path","package","engine")]
             fields.extend(source["engine"] for source in f.get("sources", []))
-            fields.extend([row["product"],row["repository"],row["branch"]])
+            fields.extend([row["product"],row["repository"] or row["source_name"],row["branch"]])
             if term and not any(term in str(v).casefold() for v in fields if v):
                 continue
-            if offset<=total<offset+30:
-                items.append({**f,"run":row["id"],"product":row["product"],"branch":row["branch"],
-                              "repository":row["repository"] or row["source_name"]})
-            total+=1
-    return {"items":items,"total":total}
+            item = {**f, "run":row["id"], "product":row["product"], "branch":row["branch"],
+                    "repository":row["repository"] or row["source_name"]}
+            if any(query.get(k, [""])[0] and query[k][0] != item.get(field)
+                   for k, field in (("severity","severity"), ("priority","priority"),
+                                    ("product","product"), ("repo","repository"))):
+                continue
+            engine = query.get("engine", [""])[0]
+            if engine and engine != f["engine"] and not any(s["engine"] == engine for s in f.get("sources", [])):
+                continue
+            if query.get("kev") == ["1"] and not f.get("en_kev"):
+                continue
+            items.append(item)
+    items.sort(key=alert_order)
+    return {"items":items[offset:offset+30],"total":len(items)}

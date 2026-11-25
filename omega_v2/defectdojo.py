@@ -29,6 +29,7 @@ MODES = ("desactivado", "supervisado", "automatico")
 def initialize() -> None:
     with data.connect() as con:
         con.executescript("""
+        CREATE TABLE IF NOT EXISTS defectdojo_scheduled(evaluation_id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS defectdojo_config(id INTEGER PRIMARY KEY CHECK(id=1), url TEXT NOT NULL,
           product_type TEXT NOT NULL, mode TEXT NOT NULL, verify_tls INTEGER NOT NULL DEFAULT 1,
           updated TEXT NOT NULL, updated_by TEXT NOT NULL);
@@ -160,7 +161,7 @@ def history(eid: str | None = None) -> list[dict]:
 def auto_pending() -> list[str]:
     """Evaluaciones terminadas aún no enviadas, para el modo automático."""
     cfg = config()
-    if cfg["mode"] != "automatico" or not cfg["listo"]:
+    if cfg["mode"] == "desactivado" or not cfg["listo"]:
         return []
     # Solo evaluaciones posteriores a la activación del modo automático, y hasta 3 intentos fallidos.
     with data.connect() as con:
@@ -169,7 +170,8 @@ def auto_pending() -> list[str]:
             "(SELECT evaluation_id FROM run_commands WHERE trial=1) AND id NOT IN "
             "(SELECT evaluation_id FROM defectdojo_sends WHERE state='enviado') AND id NOT IN "
             "(SELECT evaluation_id FROM defectdojo_sends WHERE state='error' GROUP BY evaluation_id HAVING count(*)>=3) "
-            "ORDER BY created LIMIT 5", (cfg.get("updated") or "",))]
+            "AND (?='automatico' OR id IN (SELECT evaluation_id FROM defectdojo_scheduled)) "
+            "ORDER BY created LIMIT 5", (cfg.get("updated") or "", cfg["mode"]))]
 
 
 def background(stop) -> None:

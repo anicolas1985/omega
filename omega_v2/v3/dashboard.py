@@ -11,7 +11,7 @@ def alert_order(f):
             reporting.SEV_ORDER.get(f["severity"], 9), f["rule"])
 
 
-def dashboard(filters):
+def scoped_runs(filters):
     scope = filters.get("scope","")
     ids = filters.get("ids",[])
     if not isinstance(ids,list) or any(not isinstance(x,str) for x in ids):
@@ -26,10 +26,10 @@ def dashboard(filters):
         if day:
             predicates.append("e.created "+op+" ?")
             values.append(datetime.combine(day,time.min,LOCAL).astimezone(timezone.utc).isoformat())
-    if scope == "production":
+    if scope == "production" or filters.get("production"):
         predicates.append("EXISTS (SELECT 1 FROM production_branches b WHERE b.repo_id=e.repository_id AND b.branch=e.branch AND b.branch!='')")
         catalog.production_branches()
-    elif scope not in ("","selected"):
+    if scope not in ("","selected","production"):
         group = next((c for c in catalog.portfolios() if c["id"]==scope),None)
         if group:
             ids_repo=set(group["repositories"])
@@ -44,6 +44,25 @@ def dashboard(filters):
     runs=[data.public(r) for r in rows if (scope!="selected" or r["id"] in ids) and
           (scope in ("","selected","production") or r["repository_id"] in ids_repo)]
     signatures={r["id"]:r["signature"] for r in rows}
+    return runs, signatures, start, end
+
+
+def repository_key(run):
+    if run["repository_id"]:
+        return ("catalog", run["repository_id"])
+    return ("source", run["source_name"])
+
+
+def evidence(runs, signatures):
+    for run in runs:
+        if run["state"] in ("partial", "succeeded") and signatures[run["id"]]:
+            doc = reporting.analyze(run["id"], enrich=False)
+            if doc and doc["engines"]:
+                yield run, doc
+
+
+def dashboard(filters):
+    runs, signatures, start, end = scoped_runs(filters)
     first=start or (datetime.fromisoformat(runs[-1]["created"]).astimezone(LOCAL).date() if runs else end or datetime.now(LOCAL).date())
     last=end or max(first,datetime.now(LOCAL).date())
     span=(last-first).days+1
@@ -53,23 +72,29 @@ def dashboard(filters):
     counts=Counter()
     with_evidence=0
     latest=None
-    for r in runs:
-        if r["state"] not in ("partial","succeeded") or not signatures[r["id"]]:
+    current = set()
+    repositories = set()
+    incomplete = set()
+    kev = 0
+    for r, doc in evidence(runs, signatures):
+        findings = doc["findings"]
+        day = datetime.fromisoformat(r["created"]).astimezone(LOCAL).date()
+        point = series[min(buckets-1, (day-first).days*buckets//span)]
+        point["lanes"] += 1
+        point["counts"].update(f["severity"] for f in findings)
+        repo = repository_key(r)
+        key = (repo, r["branch"] or "")
+        if key in current:
             continue
-        doc=reporting.analyze(r["id"],enrich=False)
-        if not doc or not doc["engines"]:
-            continue
-        findings=doc["findings"]
+        current.add(key)
+        repositories.add(repo)
+        if r["state"] == "partial":
+            incomplete.add(key)
         reporting.prioritize(findings)
-        if latest is None:
-            latest=r
-        with_evidence+=1
-        day=datetime.fromisoformat(r["created"]).astimezone(LOCAL).date()
-        point=series[min(buckets-1,(day-first).days*buckets//span)]
-        point["lanes"]+=1
-        for f in findings:
-            counts[f["severity"]]+=1
-            point["counts"][f["severity"]]+=1
+        counts.update(f["severity"] for f in findings)
+        kev += sum(bool(f.get("en_kev")) for f in findings)
+        latest = latest or r
+        with_evidence += 1
         evidence_dates = {a["motor"]: a["created"] for a in doc["artifacts"]}
         for f in sorted(findings, key=alert_order)[:10]:
             found.append({**f, "run": r["id"], "source": r["repository"] or r["source_name"],
@@ -77,4 +102,5 @@ def dashboard(filters):
                           "date": evidence_dates.get(f["engine"])})
         found.sort(key=alert_order)
         del found[10:]
-    return {"runs":len(runs),"with_evidence":with_evidence,"counts":counts,"latest":latest,"total":sum(counts.values()),"top":found[:10],"series":series,"recent":runs[:5]}
+    missing = {(repository_key(r), r["branch"] or "") for r in runs} - current
+    return {"repos":len(repositories),"kev":kev,"incomplete":len(incomplete | missing),"runs":len(runs),"with_evidence":with_evidence,"counts":counts,"latest":latest,"total":sum(counts.values()),"top":found[:10],"series":series,"recent":runs[:5]}

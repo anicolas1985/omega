@@ -463,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, descriptor(control,value))
                 except ValueError as exc:
                     return self.fail(400,str(exc))
-            if path in ("/api/v3/schedules","/api/v3/schedule-pause","/api/v3/repeat"):
+            if path in ("/api/v3/schedules","/api/v3/schedule-pause","/api/v3/schedule-resume","/api/v3/schedule-delete","/api/v3/repeat"):
                 user=self.require("evaluar")
                 if not user:
                     return
@@ -472,6 +472,11 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     if path.endswith("/schedules"):
                         return self.json(200,{"id":schedules.save(obj,user["username"])})
+                    if path.endswith(("/schedule-resume", "/schedule-delete")):
+                        action = path.rsplit("-", 1)[1]
+                        schedules.change(action, obj, user["username"])
+                        auth.audit(user["username"], "programacion." + action, obj["id"])
+                        return self.json(200, {"ok": True})
                     if path.endswith("/schedule-pause"):
                         with data.connect() as con:
                             changed=con.execute("UPDATE schedules SET state='paused',version=version+1 WHERE id=? AND owner=? AND version=?",
