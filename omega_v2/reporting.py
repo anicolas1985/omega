@@ -29,6 +29,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
         return None
     available = sorted(item["motor"] for item in evaluation["artifacts"])
     validated = set()
+    checkov_caps = set()
     findings = []
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
@@ -139,6 +140,15 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                 references=[r[:300] for r in refs if r.startswith("https://")][:3])
         elif motor in engines.extended.CATALOG:
             capability = engines.extended.CATALOG[motor][1]
+            if motor == "checkov":
+                selected = evaluation.get("checks") or []
+                expected = {engines.CHECKOV_CHECKS[c] for c in selected if c in engines.CHECKOV_CHECKS}
+                observed = set(artifact.get("frameworks") or [])
+                checkov_caps = {"Secretos" if framework == "secrets" else "IaC" for framework in observed}
+                if not expected and not observed:
+                    checkov_caps = {"IaC"}  # Receta histórica de infraestructura.
+                if expected - observed:
+                    issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
             for f in artifact["findings"]:
@@ -146,7 +156,10 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                 fid = hashlib.sha256(identity.encode()).hexdigest()[:24]
                 if fid not in seen:
                     seen.add(fid)
-                    findings.append({**f,"id":fid,"engine":motor,"capability":capability,"priority":"pendiente_contexto"})
+                    finding_cap = capability
+                    if motor == "checkov" and (f.get("framework") == "secrets" or checkov_caps == {"Secretos"}):
+                        finding_cap = "Secretos"
+                    findings.append({**f,"id":fid,"engine":motor,"capability":finding_cap,"priority":"pendiente_contexto"})
         elif motor == "cdxgen":
             for component in artifact.get("components", []):
                 if not isinstance(component, dict):
@@ -163,7 +176,10 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     for capability, motors in engines.coverage_plan().items():
         if capability == "Datos sensibles" and "data-rules" in (evaluation.get("checks") or []):
             motors = list(dict.fromkeys([*motors,"semgrep"]))
-        with_evidence = [m for m in motors if m in validated and capability in engines.capabilities_for(m,evaluation.get("checks"))]
+        if capability == "Secretos" and "checkov" in evaluation.get("motors", []) and "checkov-secrets" in (evaluation.get("checks") or []):
+            motors = list(dict.fromkeys([*motors, "checkov"]))
+        with_evidence = [m for m in motors if m in validated and capability in
+                         (checkov_caps if m == "checkov" else engines.capabilities_for(m, evaluation.get("checks")))]
         coverage[capability] = {
             "motores": motors,
             "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}

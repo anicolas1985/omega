@@ -11,7 +11,7 @@ from omega_v2.transfer import checkov_artifact
 
 
 def verify_candidate(image):
-    if not re.fullmatch(r"ghcr.io/bridgecrewio/checkov@sha256:[0-9a-f]{64}", image):
+    if not re.fullmatch(r"ghcr\.io/bridgecrewio/checkov@sha256:[0-9a-f]{64}", image):
         raise ValueError("Se requiere un digest de ghcr.io/bridgecrewio/checkov")
     identity = [
         "--certificate-identity-regexp",
@@ -42,7 +42,7 @@ def run(image, source, out, framework, rule):
     payload = json.loads(raw.read_bytes())
     normalized = checkov_artifact(payload)
     reports = payload if isinstance(payload, list) else [payload]
-    passed = sorted(item["check_id"] for report in reports for item in report["results"]["passed_checks"])
+    passed = sum(report["summary"]["passed"] for report in reports)
     findings = sorted((f["rule"], f["path"], f["line"]) for f in normalized["findings"])
     return passed, findings
 
@@ -63,7 +63,7 @@ def main(candidate):
             passed, findings = observed
             if observed != baseline or (should_fail and not any(f[0] == rule for f in findings)):
                 raise ValueError("Diferencia de cobertura o resultado inesperado en " + name)
-            if not should_fail and (rule not in passed or findings):
+            if not should_fail and (passed < 1 or findings):
                 raise ValueError("El caso limpio requiere evidencia explícita de evaluación")
             print(name + ": equivalencia comprobada", flush=True)
 

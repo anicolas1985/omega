@@ -57,6 +57,7 @@ def inspect(payload, mime, desired=None):
     from . import backlog
     gaps = backlog.missing(result, paths, engines.CHECKS if desired is None else desired)
     return {"coverage_gaps":sorted(gaps), "checks":checks, "input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
+            "dependencies": {row["motor"]: engines.CONTRACTS[row["motor"]]["depends"] for row in checks},
             "scans": scans}
 
 def scan_choices(profile, paths):

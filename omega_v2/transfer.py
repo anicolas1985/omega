@@ -74,6 +74,7 @@ def checkov_artifact(payload):
             raise ValueError("Checkov informó errores al interpretar la fuente")
         for finding in results["failed_checks"]:
             findings.append(dict(rule=finding["check_id"], message=finding["check_name"],
+                                 framework=report["check_type"],
                                  severity=severities.get(str(finding.get("severity")).upper(), "info"),
                                  path=finding["file_path"].lstrip("/"), line=(finding.get("file_line_range") or [0])[0]))
     return {"engine":"checkov", "schema":1, "findings":findings,

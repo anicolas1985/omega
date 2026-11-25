@@ -69,6 +69,9 @@ def evaluate(client, args):
         })["id"]
     if not re.fullmatch(r"ev-[0-9a-f]{20}", eid):
         raise ValueError("ID de evaluación inválido")
+    if output := os.getenv("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as stream:
+            print("evaluation-id=" + eid, file=stream)
     print("Evaluación: " + eid, file=sys.stderr, flush=True)
     path = "/api/evaluations/" + eid
     deadline = time.monotonic() + args.timeout

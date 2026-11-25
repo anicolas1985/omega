@@ -19,3 +19,23 @@ Para retomar la espera sin crear otra evaluación:
 ```sh
 python3 ops/v2/omega-ci.py --resume "$OMEGA_EVALUATION_ID" --fail-on alta
 ```
+
+## GitHub Actions
+
+Desde otro repositorio con acceso de lectura a OMEGA, invocar la acción compuesta desde un job que tenga conectividad al Core. Reemplazar COMMIT_OMEGA por el SHA de la versión integrada. El paso anterior debe generar el ZIP desde el checkout que se desea evaluar.
+
+```yaml
+- name: Evaluar infraestructura
+  id: omega
+  uses: anicolas1985/omega/.github/actions/omega-evaluate@COMMIT_OMEGA
+  with:
+    url: ${{ vars.OMEGA_URL }}
+    username: ${{ secrets.OMEGA_USER }}
+    password: ${{ secrets.OMEGA_PASSWORD }}
+    archive: ${{ runner.temp }}/source.zip
+    checks: checkov-dockerfile,checkov-secrets
+    branch: ${{ github.head_ref || github.ref_name }}
+    fail-on: alta
+```
+
+El output `steps.omega.outputs.evaluation-id` permite recuperar la corrida aunque se interrumpa la espera.

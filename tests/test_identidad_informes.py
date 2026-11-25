@@ -8,6 +8,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+import zipfile
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -109,6 +110,30 @@ class IdentityAndReportsTest(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), {
             "id": eid, "state": "partial", "coverage": "parcial", "findings": 1, "exit_code": 2,
         })
+
+    def test_cliente_pipeline_envia_zip_y_aplica_umbral(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "source.zip"
+            with zipfile.ZipFile(archive, "w") as source:
+                source.writestr("Dockerfile", "FROM busybox:1.36\n")
+            script = Path(__file__).resolve().parents[1] / "ops/v2/omega-ci.py"
+            env = {**os.environ, "OMEGA_URL": self.base, "OMEGA_USER": "ana.lista",
+                   "OMEGA_PASSWORD": "clave-de-ana.lista-segura", "GITHUB_OUTPUT": str(Path(temp) / "out")}
+            args = [sys.executable, str(script), "--zip", str(archive), "--check", "checkov-dockerfile",
+                    "--fail-on", "alta", "--timeout", "12"]
+            with subprocess.Popen(args, env=env, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+                line = proc.stderr.readline().strip()
+                self.assertRegex(line, r"^Evaluación: ev-[0-9a-f]{20}$")
+                eid = line.split()[-1]
+                self.assertEqual(Path(env["GITHUB_OUTPUT"]).read_text().strip(), "evaluation-id=" + eid)
+                evidence = {"engine":"checkov", "schema":1, "frameworks":["dockerfile"],
+                            "findings":[{"rule":"fixture", "message":"Caso de prueba", "severity":"alta",
+                                         "path":"Dockerfile", "line":1, "framework":"dockerfile"}]}
+                data.store_result(eid, "checkov", json.dumps(evidence).encode())
+                data.set_state(eid, "succeeded", "Fixture del worker")
+                stdout, stderr = proc.communicate(timeout=15)
+            self.assertEqual(proc.returncode, 1, stderr)
+            self.assertEqual(json.loads(stdout)["coverage"], "completa")
 
     def test_sin_sesion_no_hay_datos(self):
         anon = Client(self.base)
