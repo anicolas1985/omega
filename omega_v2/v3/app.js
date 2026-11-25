@@ -84,7 +84,7 @@ async function overview(){
   el("cover-label").textContent=d.runs?d.with_evidence+" con evidencia de "+d.runs+" evaluaciones":"Sin evaluaciones en el alcance";
   const latest=d.latest||d.recent[0],latestBox=el("latest-scan");latestBox.hidden=!latest;
   if(latest){latestBox.replaceChildren(node("h2",d.latest?"Última evaluación con evidencia":"Última evaluación del alcance"),node("strong",label(latest)),node("p",states[latest.state]||latest.state));
-    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#historial"));latestBox.append(link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
+    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#live/"+latest.id));latestBox.append(link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
   const profile=el("risk-profile");
   profile.replaceChildren(node("h3","Hallazgos por severidad"));
   const total=severities.reduce((sum,[key])=>sum+(d.counts[key]||0),0);
@@ -111,7 +111,7 @@ async function overview(){
   }
   if(!d.top.length){const msg=d.with_evidence?"Sin hallazgos en la evidencia del alcance.":d.runs?"Las evaluaciones seleccionadas todavía no tienen evidencia finalizada.":"No hay evaluaciones para esta selección.";
     el("alerts").textContent=el("findings").textContent=msg;}
-  el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[["succeeded","partial"].includes(e.state)?link(e.repository||e.source_name,report(e.id)):link(e.repository||e.source_name,"#historial"),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
+  el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[["succeeded","partial"].includes(e.state)?link(e.repository||e.source_name,report(e.id)):link(e.repository||e.source_name,"#live/"+e.id),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
 }
 async function loadInventory(){
   const d=await api("/api/v3/overview?days=7");
@@ -145,6 +145,7 @@ async function refresh(){
     const field=node("label",label(e)),box=document.createElement("input");box.type="checkbox";box.value=e.id;box.checked=selected.has(e.id);field.prepend(box);el("reference").append(field);
     const row=node("article",""),info=node("div",""),badge=node("span",states[e.state]||e.state),actions=node("div","");
     row.className="evaluation-card";badge.className="run-badge";badge.dataset.state=e.state;actions.className="evaluation-actions";
+    row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
     info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,new Date(e.created).toLocaleString("es-AR")].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
     if(["succeeded","partial"].includes(e.state)){const html=link("Descargar HTML",report(e.id)+"&download=1");html.download=e.id+".html";actions.append(link("Informe técnico",report(e.id)),html,link("PDF",report(e.id).replace("format=v3","format=pdf")));}
@@ -153,10 +154,24 @@ async function refresh(){
     details.onclick=()=>monitor(e.id,false);
     actions.append(details);
     el("history").append(row);}
-  if(!runs.length)el("history").textContent="Sin ejecuciones registradas.";
+  filterHistory();
 
   await overview();
 }
+function filterHistory(){
+  const query=el("history-query").value.trim().toLocaleLowerCase("es");
+  const kind=el("history-kind").value;
+  const statesByKind={report:["succeeded","partial"],active:["running","queued","cancelling"],failed:["failed","partial","interrupted","cleanup_failed","timed_out","blocked"]};
+  let visible=0;
+  for(const card of el("history").children){
+    const state=card.querySelector(".run-badge").dataset.state;
+    card.hidden=!card.dataset.search.includes(query) || Boolean(kind && !statesByKind[kind].includes(state));
+    if(!card.hidden)visible++;
+  }
+  el("history-count").textContent=!runs.length?"Todavía no hay evaluaciones.":!visible?"Sin coincidencias. Probá otra búsqueda o cambiá el filtro.":visible+" de "+runs.length+" evaluaciones";
+}
+el("history-query").oninput=filterHistory;
+el("history-kind").onchange=filterHistory;
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
 let canDraft=false,canScan=false,canConfigure=false,settingsReady=false,verifyTls=true;
@@ -193,7 +208,10 @@ function showView(){
   if(view!=="live")authenticatedRoute="";
   if(view==="hallazgos" && location.hash.includes("/")){el("finding-term").value=decodeURIComponent(location.hash.split("/").slice(1).join("/"));browseFindings();}
 
-  if(view==="ajustes"){loadInventory().catch(error);loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
+  if(view==="ajustes"){
+    if(hash==="catalogo"||hash==="controles")selectSettings(hash==="catalogo"?"assets":"controls");
+    else filterSettings();
+    loadInventory().catch(error);loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
 }
 window.addEventListener("hashchange",()=>{
   showView();
@@ -224,6 +242,7 @@ async function start(user){
   setProviders((await api("/api/v3/git-providers")).providers);
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   el("catalog-edit").hidden=!user.permissions.includes("catalogo");
+  filterSettings();
   await loadCatalog();
   await refresh();showView();
 
@@ -696,6 +715,7 @@ async function loadControls(){
     }
     if(d.pending_images?.length)list.append(node("p","Pendientes de imagen offline verificada: "+d.pending_images.join(", ")));
     previewCommands(d.recipes);
+    filterSettings();
   }
   el("library-view").onchange=render;render();
   el("save-controls").hidden=!canConfigure;el("save-controls").disabled=false;
@@ -764,28 +784,48 @@ function search(){
         loadInventory().then(()=>{for(const box of el("portfolio-inventory").children)box.open=box.dataset.component===n.id;}).catch(error);
       }closeSearch();};box.append(btn);}
   for(const e of runs.filter(e=>(label(e)+" "+e.id).toLowerCase().includes(q)).slice(0,5)){
-    const a=link(label(e),["succeeded","partial"].includes(e.state)?report(e.id):"#historial");a.onclick=closeSearch;box.append(a);}
+    const a=link(label(e),["succeeded","partial"].includes(e.state)?report(e.id):"#live/"+e.id);a.onclick=closeSearch;box.append(a);}
   const findingsLink=link("Buscar «"+q+"» en todos los hallazgos","#hallazgos/"+encodeURIComponent(q));findingsLink.onclick=closeSearch;box.append(findingsLink);
 }
 function closeSearch(){el("search-input").value="";el("results").hidden=true;}
 el("search-input").oninput=search;
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!el("global-search").hidden){e.preventDefault();el("search-input").focus();}if(e.key==="Escape")closeSearch();});
 
+let settingsArea="controls";
+function selectSettings(area){
+  settingsArea=area;
+  el("setting-query").value="";
+  filterSettings();
+}
+for(const button of el("settings-sections").querySelectorAll("button")){
+  button.onclick=()=>selectSettings(button.dataset.area);
+}
 function filterSettings(){
   const q=el("setting-query").value.trim().toLocaleLowerCase("es");
+  const matches=(element)=>element.textContent.toLocaleLowerCase("es").includes(q);
   let count=0;
-  for(const block of el("ajustes").children){
-    if(!block.id||["setting-count","settings-result","catalog-status"].includes(block.id)||block.hidden)continue;
-    const match=!q||block.textContent.toLocaleLowerCase("es").includes(q);
-    block.classList.toggle("filter-miss",!match);if(match)count++;
+  for(const button of el("settings-sections").querySelectorAll("button")){
+    button.hidden=!canConfigure && ["integrations","service"].includes(button.dataset.area);
+    button.setAttribute("aria-pressed",String(!q && settingsArea===button.dataset.area));
   }
-  for(const group of el("control-list").children){
-    if(group.tagName!=="DETAILS")continue;
-    const hits=group.textContent.toLowerCase().includes(q);
-    group.classList.toggle("filter-miss",!!q&&!hits);if(q&&hits)group.open=true;
+  for(const block of el("ajustes").querySelectorAll(":scope > [data-setting]")){
+    const visible=!block.hidden && (q?matches(block):block.dataset.setting===settingsArea);
+    block.classList.toggle("filter-miss",!visible);
+    if(visible){
+      count++;
+      if(block.tagName==="DETAILS")block.open=true;
+    }
   }
-  if(q && !el("controls-library").classList.contains("filter-miss"))el("controls-library").open=true;
+  for(const group of el("control-list").querySelectorAll(":scope > details")){
+    const groupMatch=matches(group.querySelector("summary"));
+    group.classList.toggle("filter-miss",!!q && !matches(group));
+    for(const control of group.querySelectorAll(":scope > article")){
+      control.classList.toggle("filter-miss",!!q && !groupMatch && !matches(control));
+    }
+    if(q && matches(group))group.open=true;
+  }
   el("setting-count").textContent=q&&!count?"Sin ajustes que coincidan.":"";
 }
 el("setting-query").oninput=filterSettings;
 api("/api/session").then(start).catch(e=>{if(el("login").hidden)error(e);});
+

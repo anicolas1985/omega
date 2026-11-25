@@ -241,3 +241,28 @@ button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro
 #coverage-backlog{grid-column:1/-1;min-width:0}#backlog-rows{overflow-x:auto}#control-list>details>strong{display:block;color:var(--text);margin:.3rem 0;font-weight:600}
 
 .technology-tags {display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0}.technology-tags span {padding:.15rem .5rem;border:1px solid currentColor;border-radius:.35rem;font-size:.8rem} #control-list article {padding:.75rem 0;border-bottom:1px solid var(--border)}
+
+
+#omega-v3 #ajustes{grid-template-columns:minmax(0,1fr)}
+#settings-sections,.history-filters{display:flex;gap:.65rem;flex-wrap:wrap;align-items:end}
+#settings-sections{border-bottom:1px solid var(--stroke);padding-bottom:1rem}
+#settings-sections button[aria-pressed=true]{background:#373478;color:white;border-color:#9992fd}
+#ajustes>label,#ajustes>#setting-count,#settings-sections{grid-column:1/-1}
+#setting-count:empty,#settings-result:empty{display:none}
+.history-filters label:first-child{flex:1 1 15rem}
+#history-count{color:var(--muted)}
+#latest-scan{display:flex;align-items:center;gap:.75rem 1.25rem;flex-wrap:wrap}
+#latest-scan h2{flex-basis:100%}
+#latest-scan strong{margin-right:auto}
+#latest-scan a,#history .evaluation-actions a{padding:.45rem .2rem}
+#omega-v3 :focus-visible{outline:2px solid #b9b5ff;outline-offset:3px}
+@media(max-width:600px){#settings-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#settings-sections button{white-space:normal;text-align:left}.history-filters label{width:100%}}
+
+@media(min-width:761px){.risk-board{grid-template-columns:minmax(0,2fr) minmax(185px,.8fr)}#risk-profile{padding-inline-start:clamp(16px,2vw,32px);border-inline-start:1px solid var(--stroke)}}
+#nuevo{max-width:70rem;width:100%;margin-inline:auto}
+#nuevo fieldset{border:0;padding:0;margin:0}
+#nuevo legend{font-size:1.12rem;font-weight:650;margin-bottom:.9rem}
+#nuevo .origenes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+#nuevo .origenes label{padding:.9rem;border:1px solid var(--stroke);border-radius:.65rem;cursor:pointer}
+#nuevo .origenes label:has(:checked){border-color:#aaa6ff;background:#29294d}
+#nuevo #plan{padding-top:1rem;border-top:1px solid var(--stroke)}
