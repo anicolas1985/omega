@@ -21,7 +21,9 @@ jobs:
       - name: Probar reintentos, evidencia y agrupación
         run: python -m unittest discover -s tests -p test_checkov_pilot.py
       - name: Instalar verificador de firmas
-        run: go install github.com/sigstore/cosign/v2/cmd/cosign@v2.5.3
+        uses: sigstore/cosign-installer@1fc5bd396d372bee37d608f955b336615edf79c8
+        with:
+          cosign-release: v2.5.3
       - name: Autenticar lectura de la imagen histórica
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -30,5 +32,4 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
-          export PATH="$(go env GOPATH)/bin:$PATH"
-          python ops/v2/compare-checkov.py docker.io/bridgecrew/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566
+          python ops/v2/compare-checkov.py ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566

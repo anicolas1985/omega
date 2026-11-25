@@ -11,11 +11,12 @@ from omega_v2.transfer import checkov_artifact
 
 
 def verify_candidate(image):
-    if not re.fullmatch(r"docker.io/bridgecrew/checkov@sha256:[0-9a-f]{64}", image):
-        raise ValueError("Se requiere un digest de docker.io/bridgecrew/checkov")
+    if not re.fullmatch(r"ghcr.io/bridgecrewio/checkov@sha256:[0-9a-f]{64}", image):
+        raise ValueError("Se requiere un digest de ghcr.io/bridgecrewio/checkov")
     identity = [
         "--certificate-identity-regexp",
-        r"^https://github\.com/bridgecrewio/checkov/\.github/workflows/[^@]+@refs/(tags|heads)/.+$",
+        r"^https://github\.com/bridgecrewio/(checkov/\.github/workflows/build\.yml|gha-reusable-workflows/\.github/workflows/publish-image\.yaml)@refs/(heads/main|tags/[^/]+)$",
+        "--certificate-github-workflow-repository", "bridgecrewio/checkov",
         "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
     ]
     subprocess.run(["cosign", "verify", *identity, image], check=True, stdout=subprocess.DEVNULL)
