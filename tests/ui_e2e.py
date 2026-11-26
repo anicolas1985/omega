@@ -302,6 +302,7 @@ def run(base, eid, datadir):
         expect(page.locator("#settings-result")).to_have_text("Cambios guardados.")
         page.get_by_role("link",name="Ajustes",exact=True).click()
         page.get_by_role("button",name="Productos y colecciones",exact=True).click()
+        expect(page.locator("#productos-back")).to_have_text("← Ajustes")
         page.locator("#catalog-edit summary").click()
         page.locator("#branch-repo").select_option(repo_value)
         page.locator("#production").fill("release/pagos")
@@ -359,6 +360,7 @@ def run(base, eid, datadir):
             con.execute("UPDATE evaluations SET state='partial' WHERE id=?", (newest,))
         expect(page.locator("#run-results")).to_contain_text("Cobertura pendiente",timeout=12000)
         assert page.url.endswith("#live/" + newest)
+        expect(page.locator("#live-back")).to_be_visible()
         page.get_by_role("button", name="Crear programación").click()
         page.locator("#schedule-frequency").select_option("daily")
         page.get_by_role("button", name="Guardar programación").click()
@@ -453,6 +455,7 @@ def run(base, eid, datadir):
         page.goto(base + "/v3#live/" + eid)
         page.get_by_role("link",name="Ver informe").click()
         expect(page.locator("#resumen .titulo-seccion")).to_have_text("Resumen",timeout=12000)
+        expect(page.get_by_role("link",name="← Evaluación en OMEGA")).to_have_attribute("href","/v3#live/"+eid)
         expect(page.locator("#herramientas")).to_contain_text("Semgrep")
         with page.expect_download() as event:
             page.get_by_role("link",name="Descargar informe HTML").click()
