@@ -2,7 +2,7 @@
 
 Requiere cel-python (fijado en CI). La prueba definitiva sigue siendo test-admission.sh contra el API server.
 """
-import copy, json, re, subprocess, sys
+import copy, json, sys
 import yaml, celpy
 from celpy import celtypes
 
