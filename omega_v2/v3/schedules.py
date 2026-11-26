@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from .. import auth, data, engines
 from ..control_commands import configured_command, settings
 from .git_source import inspect_git
+from . import variants
 
 UTC = timezone.utc
 LOCAL = timezone(timedelta(hours=-3))
@@ -119,6 +120,14 @@ def save(obj, user):
     with data.connect() as con:
         if source != "demo" and not con.execute("SELECT 1 FROM inputs WHERE id=?", (source,)).fetchone():
             raise ValueError("Fuente inexistente.")
+        if "selection" in obj:
+            selection=variants.resolve(con,obj["selection"])
+            profile=obj.get("profile_id") or ""
+            if profile and not con.execute("SELECT 1 FROM scan_profiles WHERE id=?",(profile,)).fetchone():
+                raise ValueError("Perfil inexistente.")
+            payload.update(profile_id=profile,selection=obj["selection"])
+            if obj["control_policy"]=="pinned":
+                payload["pinned_variants"]=selection
         if obj["control_policy"]=="pinned":
             configured=settings(con)
             payload["commands"]={m:configured_command(m,checks,configured) or engines.scan_command(m,checks) for m in motors}
@@ -183,6 +192,8 @@ def dispatch(row):
             con.execute("INSERT INTO defectdojo_scheduled VALUES(?,?)", (eid,row["id"]))
         con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
                     (data.now(),row["owner"],"evaluacion.alta",eid,row["id"]))
+    if "selection" in p:
+        return variants.launch({**p,"input_id":source},record,p.get("pinned_variants"))
     return data.create(source,p.get("priority","normal"),p["repository_id"],source_name=p["source_name"],branch=p["branch"],
                        checks=p["checks"],frozen=p.get("commands"),on_create=record)
 
