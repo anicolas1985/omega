@@ -7,6 +7,10 @@ on:
       - ops/v2/compare-checkov.py
       - .github/workflows/checkov-equivalence.yml
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   packages: read
