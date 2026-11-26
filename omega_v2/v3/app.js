@@ -292,10 +292,11 @@ el("copy").onclick=()=>navigator.clipboard.writeText(summary).then(()=>el("copy"
 function wizard(step){
   el("prepare").hidden=step!==1;
   el("plan").hidden=step===1;
+  el("technology-step").hidden=step!=="tech";
   el("control-step").hidden=step!==2;
   el("confirmation").hidden=step!==3;
 }
-el("change-source").onclick=()=>{wizard(1);el("prepare").querySelector(":checked")?.focus();};
+el("change-source").onclick=()=>wizard("tech");
 el("change-controls").onclick=()=>{wizard(2);el("confirm-step").focus();};
 el("confirm-step").onclick=()=>{wizard(3);el("run-priority").focus();};
 function resetPlan(){wizard(1);inspectSequence++;input=null;}
@@ -328,6 +329,30 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
       el("repo").dataset.auto=el("repo").value;
     }
     el("profile").replaceChildren(...[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].map(value=>node("span",value)));
+    preparedRevision=d.commit||"";
+    const fields=el("technology-fields");fields.replaceChildren();
+    for(const [key,title] of [["lenguajes","Lenguajes"],["tecnologias","Manifiestos y tecnologías"],["marcos_iac","Marcos de infraestructura"]]){
+      const area=node("fieldset",""),chips=node("div",""),entry=node("input","");
+      area.append(node("legend",title),chips);chips.className="technology-tags";chips.dataset.field=key;
+      const add=value=>{value=value.trim();if(!value||[...chips.children].some(b=>b.dataset.value===value))return;
+        const button=action(value+" ×",()=>button.remove());button.dataset.value=value;chips.append(button);};
+      for(const value of p[key])add(value);
+      area.append(field("Agregar tecnología",entry),action("Agregar",()=>{add(entry.value);entry.value="";}));fields.append(area);
+    }
+    el("use-technologies").onclick=async()=>{
+      try{
+        const changes=Object.fromEntries([...fields.querySelectorAll("[data-field]")].map(chips=>[chips.dataset.field,[...chips.children].map(b=>b.dataset.value)]));
+        const updated=await post("/api/v3/revise-technologies",{...changes,input_id:input});
+        if(seq!==inspectSequence)return;
+        await renderScanChoices(updated,seq);
+        wizard(2);updateRequestSummary();
+      }catch(err){error(err,el("use-technologies"));}
+    };
+    fields.append(action("Volver al origen",()=>wizard(1)));
+    wizard("tech");
+  }catch(err){error(err,button);}finally{button.disabled=false;}
+};
+async function renderScanChoices(d,seq){
     const gaps=d.coverage_gaps||[],panel=el("plan-gaps");
     panel.hidden=!gaps.length;panel.open=false;
     panel.querySelector("summary").textContent="Funciones sin herramienta aplicable · "+gaps.length;
@@ -354,10 +379,9 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     }
     el("run").disabled=!d.checks.length;
     variantLibrary=await api("/api/v3/variants");addScanVariants();
-    preparedRevision=d.commit||"";
-    wizard(2);updateRequestSummary();
-  }catch(err){error(err,button);}finally{button.disabled=false;}
-};
+    const available=new Set(d.checks.map(c=>c.id));
+    el("not-applicable").querySelector("ul").replaceChildren(...controls.controls.filter(c=>!available.has(c.id)).map(c=>node("li",c.label+" · Requiere "+c.applicability)));
+}
 el("run").onclick=async()=>{el("run").disabled=true;try{
   const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");
   const ev=await post("/api/v3/launch",preparedRequest());
