@@ -169,9 +169,8 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
 def store_file(temp: Path, filename: str = "repositorio.zip") -> str:
     """Mueve un ZIP ya escrito en disco a inputs/ y registra su hash. No lo carga en memoria.
 
-    Si ya hay una carga idéntica (mismo SHA-256) dentro del período de retención, reutiliza esa
-    entrada y renueva su fecha: volver a subir el mismo archivo no ocupa espacio de nuevo.
-    Las entradas importadas desde Git no se reutilizan, porque llevan su repositorio y commit.
+    Cada carga es independiente: no se reutilizan archivos por hash, porque el ZIP se borra
+    cuando se generan los informes.
     """
     validate_zip(temp)
     prune_inputs()
@@ -179,15 +178,6 @@ def store_file(temp: Path, filename: str = "repositorio.zip") -> str:
     with temp.open("rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             digest.update(chunk)
-    with connect() as con:
-        rows = con.execute("SELECT i.id FROM inputs i LEFT JOIN input_revisions r ON r.input_id=i.id "
-                           "WHERE i.sha256=? AND r.input_id IS NULL ORDER BY i.created DESC",
-                           (digest.hexdigest(),)).fetchall()
-        for row in rows:
-            if (ROOT / "inputs" / (row["id"] + ".zip")).is_file():
-                con.execute("UPDATE inputs SET created=? WHERE id=?", (now(), row["id"]))
-                temp.unlink(missing_ok=True)
-                return row["id"]
     input_id = "src-" + uuid.uuid4().hex[:20]
     dest = ROOT / "inputs" / (input_id + ".zip")
     os.chmod(temp, 0o600)
@@ -196,6 +186,18 @@ def store_file(temp: Path, filename: str = "repositorio.zip") -> str:
         con.execute("INSERT INTO inputs VALUES(?,?,?,?)",
                     (input_id, digest.hexdigest(), filename[:120], now()))
     return input_id
+
+
+def purge_input(eid: str) -> bool:
+    """Borra el ZIP de una evaluación una vez generados los informes. Conserva el registro."""
+    with connect() as con:
+        r = con.execute("SELECT input_id FROM evaluations WHERE id=?", (eid,)).fetchone()
+    if not r or r["input_id"] == "demo":
+        return False
+    path = ROOT / "inputs" / (r["input_id"] + ".zip")
+    existed = path.is_file()
+    path.unlink(missing_ok=True)
+    return existed
 
 
 def prune_inputs(days: int = RETENCION_DIAS) -> int:
