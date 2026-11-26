@@ -349,6 +349,17 @@ def _identidad_estable(findings: list) -> None:
         f["id"] = hashlib.sha256("\x00".join([str(v or "") for v in base] + [str(ocurrencia[base])]).encode("utf-8")).hexdigest()[:24]
 
 
+def _fragmentos(eid: str, findings: list) -> dict:
+    """Fragmentos de código ya tapados, guardados en el informe: el ZIP se borra después."""
+    try:
+        from .web import report as vista
+        from .web.informe import estructura
+        with data.open_input(eid) as archive:
+            return estructura.fragmentos(archive, [vista.finding(f) for f in findings])
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 TRIVY_SEVERITY = {"CRITICAL": "critica", "HIGH": "alta", "MEDIUM": "media", "LOW": "baja",
                   "UNKNOWN": "indeterminada"}
 
@@ -378,6 +389,7 @@ def report(eid: str, kind: str) -> dict | None:
             result["source_inventory"] = source_map.inventory(eid)
         except (OSError, ValueError):
             result["source_inventory"] = None
+        result["fragmentos"] = _fragmentos(eid, result.get("findings") or [])
     if kind == "ejecutivo":
         result["summary"] = {
             "evaluaciones": 1, "hallazgos_observados": base["findings_count"],
