@@ -5,7 +5,6 @@ import http.client
 import json
 import os
 import secrets
-import socket
 import socketserver
 import sys
 import time
