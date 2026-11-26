@@ -93,7 +93,7 @@ jobs:
           import json,os
           from datetime import datetime,timezone
           from pathlib import Path
-          path=Path("omega_v2/engine_lock.json")
+          path=Path("omega/engine_lock.json")
           lock=json.loads(path.read_text())
           lock["schema"]=1
           lock["trivy"]={
@@ -104,7 +104,7 @@ jobs:
           }
           path.write_text(json.dumps(lock,indent=2,ensure_ascii=False)+"\n")
           PY
-          git add omega_v2/engine_lock.json
+          git add omega/engine_lock.json
           git commit -m "bases(v2): fijar DB Trivy offline por digest" || exit 2
           git push origin main
           echo "Trivy offline con DB actualizado y publicado en lock. El workflow Core se activa automáticamente."

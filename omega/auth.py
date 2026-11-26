@@ -325,9 +325,9 @@ def ensure_user(actor: str, username: str, role: str, password: str) -> dict:
 def main() -> None:
     """Operación desde la terminal del Pod (recuperación y smokes de despliegue).
 
-    python3 -m omega_v2.auth restablecer USUARIO      < contraseña
-    python3 -m omega_v2.auth asegurar USUARIO ROL     < contraseña
-    python3 -m omega_v2.auth desactivar USUARIO
+    python3 -m omega.auth restablecer USUARIO      < contraseña
+    python3 -m omega.auth asegurar USUARIO ROL     < contraseña
+    python3 -m omega.auth desactivar USUARIO
     La contraseña llega por stdin para no quedar en la línea de comandos ni en el historial.
     """
     args = sys.argv[1:]

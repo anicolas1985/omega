@@ -1,7 +1,7 @@
 """Regresiones de procedencia para la reconciliación de arquitectura (#68)."""
 import unittest
 from unittest.mock import patch
-from omega_v2 import architecture
+from omega import architecture
 
 EID = "ev-" + "a" * 20
 REPO = "repo-test"
@@ -21,7 +21,7 @@ class ArchitectureEvidenceTests(unittest.TestCase):
              "rule": "TEST", "id": format(i, "024x")}
             for i in range(65)
         ]
-        with patch("omega_v2.reporting.analyze", return_value={"findings": findings}), \
+        with patch("omega.reporting.analyze", return_value={"findings": findings}), \
              patch.object(architecture.data, "artifact_bytes", side_effect=OSError("no sbom")):
             nodes = architecture.discover(EID)
         self.assertEqual(len(nodes), 65)

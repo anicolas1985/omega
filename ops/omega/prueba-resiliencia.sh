@@ -11,13 +11,13 @@ PF=$!
 WORK="$(mktemp -d)"
 restore_worker=no
 cleanup() { if [[ "$restore_worker" == yes ]]; then k -n omega-system scale deploy/omega-v2-worker --replicas=1 >/dev/null || true; fi
-            k -n omega-system exec deploy/omega-v2-core -- python3 -m omega_v2.auth desactivar smoke.resiliencia >/dev/null 2>&1 || true
+            k -n omega-system exec deploy/omega-v2-core -- python3 -m omega.auth desactivar smoke.resiliencia >/dev/null 2>&1 || true
             kill "$PF" 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 BASE="http://127.0.0.1:$PORT"
 for _ in $(seq 1 20); do curl --noproxy '*' -fsS "$BASE/salud" >/dev/null 2>&1 && break; sleep 1; done
 python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$WORK/pw"
-k -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega_v2.auth asegurar smoke.resiliencia analista < "$WORK/pw" >/dev/null
+k -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega.auth asegurar smoke.resiliencia analista < "$WORK/pw" >/dev/null
 python3 -c 'import json,sys; print(json.dumps({"username":"smoke.resiliencia","password":open(sys.argv[1]).read().strip()}))' "$WORK/pw" > "$WORK/login"
 curl --noproxy '*' -fsS -c "$WORK/jar" -X POST "$BASE/api/session" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$WORK/login" >/dev/null
 api() { curl --noproxy '*' -fsS -b "$WORK/jar" "$@"; }

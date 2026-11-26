@@ -132,7 +132,7 @@ CHECKS = {
 
 CHECKS.update({name:(label,name) for name,(label,_) in extended.CATALOG.items()})
 
-from .v3.deteccion import QUE_REVISA
+from .web.deteccion import QUE_REVISA
 
 CHECKOV_CHECKS = {"checkov-" + framework.replace("_", "-"): framework for framework in QUE_REVISA}
 CHECKS.update({key: ("Checkov · " + QUE_REVISA[framework], "checkov")

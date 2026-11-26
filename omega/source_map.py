@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import PurePosixPath
 
 from . import data, flow_evidence
-from .v3.informe.endpoints import (
+from .web.informe.endpoints import (
     _EXT_CODIGO,
     LIMITE_BYTES_ARCHIVO,
     LIMITE_ENDPOINTS,
@@ -18,7 +18,7 @@ from .v3.informe.endpoints import (
     extraer_de_openapi_json,
     extraer_de_openapi_yaml,
 )
-from .v3.informe.estructura import detectar_partes
+from .web.informe.estructura import detectar_partes
 
 
 def inventory(eid: str) -> dict:

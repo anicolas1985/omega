@@ -5,8 +5,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import catalog, data, engines
-from omega_v2.v3 import control_library, source
+from omega import catalog, data, engines
+from omega.web import control_library, source
 
 
 class LibraryTest(unittest.TestCase):

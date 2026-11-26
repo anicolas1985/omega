@@ -33,7 +33,7 @@ def prepare(datadir: Path, secret: Path) -> str:
     code = f"""
 import json, sys
 sys.path.insert(0, {str(ROOT)!r})
-from omega_v2 import data, auth, approvals, catalog
+from omega import data, auth, approvals, catalog
 data.initialize(); auth.initialize(); approvals.initialize()
 for name, (role, pw) in {USERS!r}.items():
     auth.create_user("e2e", name, name.title(), role, pw)
@@ -66,7 +66,7 @@ def main():
         port = free_port()
         env = dict(os.environ, OMEGA_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret), OMEGA_INTELIGENCIA_FONDO="0",
                    PYTHONPATH=str(ROOT), OMEGA_PORT=str(port))
-        server = subprocess.Popen([sys.executable, "-m", "omega_v2.api"], env=env, cwd=ROOT,
+        server = subprocess.Popen([sys.executable, "-m", "omega.api"], env=env, cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         base = f"http://127.0.0.1:{port}"
         try:
@@ -346,7 +346,7 @@ def run(base, eid, datadir):
         for check in ("sbom","cbom","sca","sast","data-rules","secrets","iac"):
             expect(page.locator(f'#motors input[value="{check}"]')).to_have_count(1)
         for engine in ("presidio","scorecard","grype","osv","bearer","guarddog"):
-            if engine in json.loads((ROOT / "omega_v2" / "extended_lock.json").read_text()):
+            if engine in json.loads((ROOT / "omega" / "extended_lock.json").read_text()):
                 expect(page.locator(f'#motors input[value="{engine}"]')).to_have_count(1)
         expect(page.locator('#motors input[value="cbom"]')).not_to_be_checked()
         for box in page.locator("#motors input").all():

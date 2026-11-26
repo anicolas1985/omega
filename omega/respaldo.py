@@ -101,7 +101,7 @@ def main() -> None:
         print(json.dumps(resultado, ensure_ascii=False))
         raise SystemExit(0 if resultado["ok"] else 2)
     else:
-        raise SystemExit("Uso: python3 -m omega_v2.respaldo respaldar > archivo.tar.gz | verificar DIR")
+        raise SystemExit("Uso: python3 -m omega.respaldo respaldar > archivo.tar.gz | verificar DIR")
 
 
 if __name__ == "__main__":

@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from omega_v2 import data, worker
-from omega_v2.kube import API, PVC, SECRET
+from omega import data, worker
+from omega.kube import API, PVC, SECRET
 
 
 class FakeKube:

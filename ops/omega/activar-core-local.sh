@@ -75,7 +75,7 @@ if [[ ! -s "$ACCESS_DIR/omega-password" ]]; then
   (umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(40))' > "$ACCESS_DIR/omega-password.tmp")
   mv "$ACCESS_DIR/omega-password.tmp" "$ACCESS_DIR/omega-password"
 fi
-kubectl --context "$CTX" -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega_v2.auth asegurar ssh.local admin < "$ACCESS_DIR/omega-password"
+kubectl --context "$CTX" -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega.auth asegurar ssh.local admin < "$ACCESS_DIR/omega-password"
 install -m 0600 "$(dirname "$0")/acceso-ssh.py" "$ACCESS_DIR/acceso-ssh.py"
 cat > "$HOME/.config/systemd/user/omega-acceso@.service" <<EOF
 [Unit]

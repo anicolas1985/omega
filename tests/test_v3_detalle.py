@@ -12,11 +12,11 @@ import unittest
 
 
 
-from omega_v2.v3.informe import contrato, datos_sensibles
+from omega.web.informe import contrato, datos_sensibles
 
-from omega_v2.v3.informe.endpoints import Endpoint
+from omega.web.informe.endpoints import Endpoint
 
-from omega_v2.v3.informe.modelo import Hallazgo
+from omega.web.informe.modelo import Hallazgo
 
 def hallazgo(tipo="sast", regla="r1", archivo="src/server.js", prioridad="P2", titulo="t", severidad="alta"):
     return Hallazgo(tipo=tipo, regla=regla, titulo=titulo, severidad=severidad, herramientas=("semgrep",),

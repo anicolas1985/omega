@@ -2,7 +2,7 @@ name: OMEGA | contratos de motores offline
 on:
   pull_request:
     paths:
-      - omega_v2/**
+      - omega/**
       - motores/**
       - prueba/repo-demo/**
       - ops/omega/verify-engine.py
@@ -55,7 +55,7 @@ jobs:
         run: |
           python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
           import os
-          from omega_v2.engines import enabled_images
+          from omega.engines import enabled_images
           print("ref=" + enabled_images()[os.environ["ENGINE"]])
           PYTHON
       - name: Liberar la copia local de la imagen validada
