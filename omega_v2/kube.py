@@ -214,8 +214,8 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                                                       "readOnlyRootFilesystem": True,
                                                       "capabilities": {"drop": ["ALL"]}},
                                   "resources": {
-                                      "requests": {"cpu": "250m", "memory": "512Mi"},
-                                      "limits": {"cpu": "2", "memory": "3Gi"}},
+                                      "requests": {"cpu": "250m", "memory": "512Mi", "ephemeral-storage": "2Gi"},
+                                      "limits": {"cpu": "2", "memory": "3Gi", "ephemeral-storage": "8Gi"}},
                                   "volumeMounts": mounts}],
                               "volumes": volumes}}}}
 
