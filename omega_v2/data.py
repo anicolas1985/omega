@@ -11,7 +11,7 @@ import sqlite3
 import stat
 import uuid
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(os.getenv("OMEGA_V2_DATA", "/datos"))
@@ -25,8 +25,9 @@ def enabled_motors() -> list[str]:
     return enabled_names()
 
 PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
-MAX_ZIP = 20 * 1024 * 1024
-MAX_UNZIPPED = 100 * 1024 * 1024
+MAX_ZIP = 600 * 1024 * 1024
+MAX_UNZIPPED = 2 * 1024 * 1024 * 1024
+RETENCION_DIAS = 7
 MAX_RESULT = 10 * 1024 * 1024
 
 
@@ -107,11 +108,17 @@ def initialize() -> None:
                 con.execute(f"ALTER TABLE engine_tasks ADD COLUMN {col} {ddl}")
 
 
-def validate_zip(blob: bytes) -> None:
-    if not blob or len(blob) > MAX_ZIP:
-        raise ValueError("ZIP vacío o superior al límite de 20 MiB")
+def _zip_file(source):
+    return zipfile.ZipFile(source if isinstance(source, Path) else io.BytesIO(source))
+
+
+def validate_zip(source) -> None:
+    """Valida un ZIP en memoria (bytes) o en disco (Path), sin copiarlo completo."""
+    size = source.stat().st_size if isinstance(source, Path) else len(source)
+    if not size or size > MAX_ZIP:
+        raise ValueError("ZIP vacío o superior al límite de 600 MiB")
     try:
-        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+        with _zip_file(source) as z:
             members = z.infolist()
             if not members or len(members) > 10000:
                 raise ValueError("ZIP vacío o con demasiados archivos")
@@ -130,6 +137,11 @@ def validate_zip(blob: bytes) -> None:
         raise ValueError("Archivo ZIP inválido") from exc
 
 
+def temp_input() -> Path:
+    """Ruta temporal dentro de inputs/, en el mismo volumen que las entradas guardadas."""
+    return ROOT / "inputs" / ("tmp-" + uuid.uuid4().hex + ".part")
+
+
 def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     validate_zip(blob)
     input_id = "src-" + uuid.uuid4().hex[:20]
@@ -141,6 +153,35 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
         con.execute("INSERT INTO inputs VALUES(?,?,?,?)",
                     (input_id, hashlib.sha256(blob).hexdigest(), filename[:120], now()))
     return input_id
+
+
+def store_file(temp: Path, filename: str = "repositorio.zip") -> str:
+    """Mueve un ZIP ya escrito en disco a inputs/ y registra su hash. No lo carga en memoria."""
+    validate_zip(temp)
+    prune_inputs()
+    input_id = "src-" + uuid.uuid4().hex[:20]
+    digest = hashlib.sha256()
+    with temp.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    dest = ROOT / "inputs" / (input_id + ".zip")
+    os.chmod(temp, 0o600)
+    os.replace(temp, dest)
+    with connect() as con:
+        con.execute("INSERT INTO inputs VALUES(?,?,?,?)",
+                    (input_id, digest.hexdigest(), filename[:120], now()))
+    return input_id
+
+
+def prune_inputs(days: int = RETENCION_DIAS) -> int:
+    """Borra las entradas guardadas hace más de `days` días y deja de poder repetirlas."""
+    cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    with connect() as con:
+        rows = con.execute("SELECT id FROM inputs WHERE created < ?", (cutoff,)).fetchall()
+        for row in rows:
+            (ROOT / "inputs" / (row["id"] + ".zip")).unlink(missing_ok=True)
+            con.execute("DELETE FROM inputs WHERE id=?", (row["id"],))
+    return len(rows)
 
 
 def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None, frozen=None, on_create=None, transaction=None) -> str:
@@ -364,6 +405,20 @@ def authenticated(eid: str, supplied: str) -> bool:
         row = con.execute("SELECT token,state FROM evaluations WHERE id=?", (eid,)).fetchone()
     return bool(row and row["state"] in ("running", "cancelling")
                 and hmac.compare_digest(str(row["token"]), supplied))
+
+
+def input_source(eid: str):
+    """Ruta del ZIP guardado para una evaluación, o bytes para la demostración."""
+    with connect() as con:
+        r = con.execute("SELECT input_id FROM evaluations WHERE id=?", (eid,)).fetchone()
+    if not r:
+        raise ValueError("Evaluación inexistente")
+    if r["input_id"] == "demo":
+        return input_bytes(eid)
+    path = ROOT / "inputs" / (r["input_id"] + ".zip")
+    if not path.is_file():
+        raise ValueError("Fuente inexistente o vencida")
+    return path
 
 
 def input_bytes(eid: str) -> bytes:
