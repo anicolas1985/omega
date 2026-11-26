@@ -12,7 +12,7 @@ import fcntl
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from omega_v2.extended import CATALOG, LOCK
+from omega.extended import CATALOG, LOCK
 
 
 def publish(name,base,snapshots,fixture):

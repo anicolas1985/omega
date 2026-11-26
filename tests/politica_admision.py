@@ -2,7 +2,7 @@
 
 Requiere cel-python (fijado en CI). La prueba definitiva sigue siendo test-admission.sh contra el API server.
 """
-import copy, json, re, subprocess, sys
+import copy, json, sys
 import yaml, celpy
 from celpy import celtypes
 
@@ -11,7 +11,7 @@ policy_file = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "infra/k8s/omega-
 kube_dir = sys.argv[2] if len(sys.argv) > 2 else str(ROOT)
 policy = list(yaml.safe_load_all(open(policy_file)))[0]["spec"]
 sys.path.insert(0, kube_dir)
-from omega_v2.kube import job_spec
+from omega.kube import job_spec
 
 def substring(s, start, end=None):
     return celtypes.StringType(str(s)[int(start):] if end is None else str(s)[int(start):int(end)])
@@ -47,7 +47,7 @@ IMG = {"cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:" + "2" * 64,
        "trivy": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64,
        "trivy-fs": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64}
-from omega_v2.extended import CATALOG
+from omega.extended import CATALOG
 IMG.update({n:"ghcr.io/anicolas1985/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
 errors = 0
 for motor in IMG:
@@ -61,6 +61,14 @@ for selection in (["checkov-terraform"], ["checkov-secrets", "checkov-kubernetes
     failures = evaluate(job_spec(EID, "checkov", "scan", IMG["checkov"], BACK, selection))
     errors += bool(failures)
     print("Checkov", selection, failures)
+
+# Renombre del paquete: durante una versión, un Job del Worker anterior (omega_v2.transfer) sigue permitido.
+for stage in ("prepare", "collect"):
+    previo = copy.deepcopy(job_spec(EID, "cdxgen", stage, IMG["cdxgen"], BACK))
+    previo["spec"]["template"]["spec"]["containers"][0]["command"][2] = "omega_v2.transfer"
+    failures = evaluate(previo)
+    print("transición omega_v2.transfer", stage, "->", "PERMITIDO" if not failures else "DENEGADO " + str(failures))
+    errors += bool(failures)
 
 def variant(name, motor, stage, mutate):
     global errors

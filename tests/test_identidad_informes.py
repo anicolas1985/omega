@@ -14,7 +14,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from omega_v2 import api, approvals, auth, data
+from omega import api, approvals, auth, data
 
 ADMIN_PASSWORD = "clave-inicial-de-prueba-2026"
 
@@ -99,7 +99,7 @@ class IdentityAndReportsTest(unittest.TestCase):
 
     def test_cliente_pipeline_reanuda_e_informa_cobertura_parcial(self):
         eid = self.finished_evaluation(self.user("ana.lista"))
-        script = Path(__file__).resolve().parents[1] / "ops/v2/omega-ci.py"
+        script = Path(__file__).resolve().parents[1] / "ops/omega/omega-ci.py"
         result = subprocess.run(
             [sys.executable, str(script), "--resume", eid, "--timeout", "10"],
             env={**os.environ, "OMEGA_URL": self.base, "OMEGA_USER": "ana.lista",
@@ -116,7 +116,7 @@ class IdentityAndReportsTest(unittest.TestCase):
             archive = Path(temp) / "source.zip"
             with zipfile.ZipFile(archive, "w") as source:
                 source.writestr("Dockerfile", "FROM busybox:1.36\n")
-            script = Path(__file__).resolve().parents[1] / "ops/v2/omega-ci.py"
+            script = Path(__file__).resolve().parents[1] / "ops/omega/omega-ci.py"
             env = {**os.environ, "OMEGA_URL": self.base, "OMEGA_USER": "ana.lista",
                    "OMEGA_PASSWORD": "clave-de-ana.lista-segura", "GITHUB_OUTPUT": str(Path(temp) / "out")}
             args = [sys.executable, str(script), "--zip", str(archive), "--check", "checkov-dockerfile",
@@ -137,7 +137,7 @@ class IdentityAndReportsTest(unittest.TestCase):
 
     def test_sin_sesion_no_hay_datos(self):
         anon = Client(self.base)
-        self.assertEqual(anon.call("GET", "/api/dashboard")[0], 401)
+        self.assertEqual(anon.call("GET", "/api/v3/overview")[0], 401)
         self.assertEqual(anon.call("GET", "/api/evaluations")[0], 401)
         self.assertEqual(anon.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "normal"})[0], 401)
         self.assertEqual(anon.call("GET", "/salud")[0], 200)
@@ -174,7 +174,7 @@ class IdentityAndReportsTest(unittest.TestCase):
 
     def test_permisos_por_rol(self):
         lector = self.user("lec.tor")
-        self.assertEqual(lector.call("GET", "/api/dashboard")[0], 200)
+        self.assertEqual(lector.call("GET", "/api/v3/overview")[0], 200)
         self.assertEqual(lector.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "normal"})[0], 403)
         self.assertEqual(lector.call("POST", "/api/catalog", {"kind": "institution", "name": "X Y"})[0], 403)
         self.assertEqual(lector.call("GET", "/api/users")[0], 403)

@@ -21,13 +21,13 @@ La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cual
 
 ### Alta inicial y recuperación
 
-- La primera vez, `ops/v2/bootstrap-cleanbreak.sh` genera una contraseña aleatoria en Ganimede, en `~/.local/share/omega-auth/admin-password` (permisos `0600`), y crea el Secret `omega-auth`. El Core lo monta en solo lectura. El script nunca imprime la contraseña ni la sube a Git.
+- La primera vez, `ops/omega/bootstrap-cleanbreak.sh` genera una contraseña aleatoria en Ganimede, en `~/.local/share/omega-auth/admin-password` (permisos `0600`), y crea el Secret `omega-auth`. El Core lo monta en solo lectura. El script nunca imprime la contraseña ni la sube a Git.
 - El Core crea el usuario `admin` desde ese Secret solo si la base no tiene usuarios. Después la contraseña se cambia desde **Administración → Usuarios y roles**.
 - Si se pierde el acceso, desde Ganimede:
 
   ```bash
   read -rs NUEVA && printf '%s\n' "$NUEVA" | kubectl --context k3d-security-lab -n omega-system \
-    exec -i deploy/omega-v2-core -- python3 -m omega_v2.auth restablecer admin; unset NUEVA
+    exec -i deploy/omega-v2-core -- python3 -m omega.auth restablecer admin; unset NUEVA
   ```
 
 ### Usuarios del smoke de despliegue

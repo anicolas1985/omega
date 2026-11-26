@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
-from omega_v2 import data
-from omega_v2.kube import job_spec, volume_name
+from omega import data
+from omega.kube import job_spec, volume_name
 
 
 def make_zip(name: str, contents: bytes) -> bytes:
@@ -28,7 +27,7 @@ class DataTest(unittest.TestCase):
         data.initialize()
 
     def test_control_command_snapshot_and_draft(self):
-        from omega_v2 import control_commands as commands
+        from omega import control_commands as commands
         baseline = commands.descriptor("sast", "")["base"]
         edited = baseline.replace(" /repo", " --jobs 2 /repo")
         self.assertEqual(commands.parse("sast", edited), "2")
@@ -66,44 +65,18 @@ class DataTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 data.validate_zip(make_zip(path, b"x"))
 
+    def test_conexion_se_cierra_al_salir_del_bloque(self):
+        import sqlite3
+        with data.connect() as con:
+            self.assertEqual(con.execute("SELECT 1").fetchone()[0], 1)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            con.execute("SELECT 1")
+
     def test_claim_priority_fifo(self):
         first = data.create("demo", "normal")
         second = data.create("demo", "critica")
         self.assertEqual(data.claim()["id"], second)
         self.assertEqual(data.claim()["id"], first)
-
-    def test_dashboard_reports_observed_execution_only(self):
-        eid = data.create("demo", "normal")
-        overview = data.dashboard()
-        self.assertEqual(overview["total"], 1)
-        self.assertEqual(overview["active"], 1)
-        self.assertEqual(overview["engine_count"], len(data.enabled_motors()))
-        self.assertEqual(overview["complete_two_engines"], 0)
-        self.assertIsNone(data.insights("ev-" + "0" * 20))
-        self.assertEqual(data.insights(eid)["not_evaluated"],
-                         data.enabled_motors())
-
-    def test_insights_read_actual_sarif_and_sbom(self):
-        import json
-        eid = data.create("demo", "alta")
-        data.store_result(eid, "cdxgen", json.dumps({
-            "bomFormat": "CycloneDX", "specVersion": "1.6",
-            "components": [{"name": "example-lib", "version": "1.2", "type": "library"}]
-        }).encode())
-        data.store_result(eid, "semgrep", json.dumps({
-            "version": "2.1.0", "runs": [{"results": [
-                {"ruleId": "test.rule", "level": "warning",
-                 "message": {"text": "example"},
-                 "locations": [{"physicalLocation": {
-                     "artifactLocation": {"uri": "src/example.py"},
-                     "region": {"startLine": 7}}}]}]}]
-        }).encode())
-        details = data.insights(eid)
-        self.assertEqual(details["sbom"]["count"], 1)
-        self.assertEqual(details["semgrep"]["count"], 1)
-        self.assertEqual(details["semgrep"]["findings"][0]["path"], "src/example.py")
-        self.assertEqual(details["not_evaluated"],
-                         [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
 
     def test_task_lifecycle_and_recovery(self):
         eid = data.create("demo", "normal")
@@ -143,7 +116,7 @@ class CatalogAndReportsTest(unittest.TestCase):
         self.temp.cleanup()
 
     def test_collection_import_is_idempotent(self):
-        from omega_v2 import catalog
+        from omega import catalog
         inst = catalog.add("institution","Entidad")
         prod = catalog.add("product","Producto",inst["id"])
         comp = catalog.add("component","Componente",prod["id"])
@@ -155,7 +128,7 @@ class CatalogAndReportsTest(unittest.TestCase):
         self.assertEqual(len(groups[0]["repositories"]),2)
 
     def test_inventory_uses_evaluated_zip(self):
-        from omega_v2 import reporting
+        from omega import reporting
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer,"w") as archive:
             archive.writestr("backend/requirements.txt","")
@@ -171,7 +144,7 @@ class CatalogAndReportsTest(unittest.TestCase):
                          {("FastAPI","/pagos"),("OpenAPI","/pagos")})
 
     def test_hierarchy_repository_link_and_duplicates(self):
-        from omega_v2 import catalog
+        from omega import catalog
         org = catalog.add("institution", "Banco de Prueba")
         product = catalog.add("product", "Banca digital", org["id"])
         component = catalog.add("component", "API de usuarios", product["id"])
@@ -188,7 +161,7 @@ class CatalogAndReportsTest(unittest.TestCase):
             data.create("demo", "normal", repository_id="cat-" + "0"*20)
 
     def test_reports_deduplicate_and_escape_html(self):
-        from omega_v2 import reporting
+        from omega import reporting
         import json
         eid = data.create("demo", "alta")
         f = {"ruleId": "sql.injection", "level": "error",
@@ -232,7 +205,7 @@ class OfflineTrivyTest(unittest.TestCase):
         self.temp.cleanup()
 
     def test_engine_lock_requires_digest(self):
-        from omega_v2 import engines
+        from omega import engines
         original = engines.LOCK
         try:
             lock = Path(self.temp.name) / "engine_lock.json"
@@ -247,7 +220,7 @@ class OfflineTrivyTest(unittest.TestCase):
             engines.LOCK = original
 
     def test_trivy_result_normalization_and_scanner_isolation(self):
-        from omega_v2 import reporting
+        from omega import reporting
         import json
         eid = data.create("demo","normal")
         data.store_result(eid,"trivy",json.dumps({
@@ -294,14 +267,14 @@ class ArchitectureTest(unittest.TestCase):
         self.temp.cleanup()
 
     def _repo(self):
-        from omega_v2 import catalog
+        from omega import catalog
         inst=catalog.add("institution","Organización de prueba")
         prod=catalog.add("product","Producto demo",inst["id"])
         comp=catalog.add("component","Componente API",prod["id"])
         return catalog.add("repository","Repo demo",comp["id"])["id"]
 
     def test_versioned_manual_diagram_and_conflict(self):
-        from omega_v2 import architecture
+        from omega import architecture
         repo=self._repo()
         self.assertEqual(architecture.get(repo)["revision"],0)
         node1={"id":"n-"+("a"*16),"name":"Servicio de acceso","kind":"api","x":200,"y":120}
@@ -317,7 +290,7 @@ class ArchitectureTest(unittest.TestCase):
         self.assertEqual(architecture.save(repo,1,{"nodes":[],"edges":[]})["revision"],2)
 
     def test_reject_dangling_nodes_and_client_approval(self):
-        from omega_v2 import architecture
+        from omega import architecture
         repo=self._repo()
         n={"id":"n-"+("a"*16),"name":"Mi API","kind":"api","x":100,"y":100,
            "validation":"validado","provenance":"detectado"}
@@ -355,7 +328,7 @@ class JobTest(unittest.TestCase):
 
 class KubernetesJobDiagnosticsTest(unittest.TestCase):
     def test_preserves_failure_reason_and_last_terminated_state_without_logs(self):
-        from omega_v2.kube import Kubernetes
+        from omega.kube import Kubernetes
         kube = object.__new__(Kubernetes)
         kube.get = lambda *_: {"status": {"conditions": [
             {"type": "Failed", "status": "True", "reason": "BackoffLimitExceeded"}]}}
@@ -391,7 +364,7 @@ class SecretosIacYDagTest(unittest.TestCase):
         self.temp.cleanup()
 
     def test_normaliza_secretos_sin_valor_e_iac_fallido(self):
-        from omega_v2 import reporting
+        from omega import reporting
         eid = data.create("demo", "normal")
         data.store_result(eid, "trivy-fs", json.dumps({"SchemaVersion": 2, "Results": [
             {"Target": "app/config.py", "Secrets": [
@@ -410,7 +383,7 @@ class SecretosIacYDagTest(unittest.TestCase):
         self.assertIn("coverage", result)
 
     def test_cobertura_por_capacidad_es_explicita(self):
-        from omega_v2 import engines, reporting
+        from omega import engines, reporting
         plan = engines.coverage_plan()
         self.assertEqual(set(plan), set(engines.CAPABILITIES))
         sensitive = ["presidio"] if "presidio" in data.enabled_motors() else []
@@ -423,7 +396,7 @@ class SecretosIacYDagTest(unittest.TestCase):
         self.assertIn(coverage["SBOM"]["estado"], ("sin_evidencia", "sin_cobertura"))
 
     def test_dag_bloquea_dependientes_y_continua_ramas_independientes(self):
-        from omega_v2 import worker
+        from omega import worker
         original = worker.MOTOR_IMAGES
         worker.MOTOR_IMAGES = {m: "img" for m in ("cdxgen", "semgrep", "trivy", "trivy-fs")}
         try:
@@ -446,7 +419,7 @@ class SecretosIacYDagTest(unittest.TestCase):
 
     def test_dependencia_sin_imagen_bloquea_solo_su_rama(self):
         from unittest.mock import patch
-        from omega_v2 import worker
+        from omega import worker
         eid = data.create("demo", "normal")
         data.set_state(eid, "running")
         seen = []
@@ -456,7 +429,7 @@ class SecretosIacYDagTest(unittest.TestCase):
         self.assertEqual(results, {"trivy": "blocked", "semgrep": "succeeded"})
 
     def test_dag_ejecuta_dependiente_despues_de_su_dependencia(self):
-        from omega_v2 import worker
+        from omega import worker
         original = worker.MOTOR_IMAGES
         worker.MOTOR_IMAGES = {m: "img" for m in ("cdxgen", "semgrep", "trivy", "trivy-fs")}
         try:

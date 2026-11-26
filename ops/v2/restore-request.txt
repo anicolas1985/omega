@@ -1,2 +1,0 @@
-# Cambiar el valor dispara una única prueba de recuperación histórica, separada de deploy.
-initial-20261122

@@ -2,7 +2,7 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega_v2/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
+El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
 
 ## Diseño
 
@@ -23,7 +23,7 @@ Todo dato y toda acción requieren sesión. Hay cuatro roles (lector, analista, 
 | Interfaz en Ganimede | URL |
 | --- | --- |
 | Argo CD | https://127.0.0.1:8081/ |
-| OMEGA v3 | http://127.0.0.1:8085/v3 |
+| OMEGA | http://127.0.0.1:8085/v3 |
 | ARGUS | http://127.0.0.1:8083/ |
 
 Desde otro equipo con acceso SSH a Ganimede:
@@ -38,7 +38,7 @@ Admite evaluar el repositorio sintético de demostración o subir un ZIP (máxim
 
 ## CI/CD y recuperación
 
-El workflow `.github/workflows/omega-v2-cleanbreak.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las tres Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
+El workflow `.github/workflows/omega-ci-cd.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las tres Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
 
 Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
@@ -46,7 +46,7 @@ Punto de recuperación del código anterior: rama `archive/omega-legacy-pre-v2-2
 
 ## Actualización de bases independiente
 
-El workflow `.github/workflows/omega-v2-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega_v2/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación; puede lanzarse manualmente desde Actions o dispararse mediante el archivo `ops/v2/base-update-request.txt`. La UX administrativa enlaza a ese workflow; el Core local sin autenticación no tiene un token de escritura para GitHub.
+El workflow `.github/workflows/omega-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación; puede lanzarse manualmente desde Actions o dispararse mediante el archivo `ops/omega/base-update-request.txt`. La UX administrativa enlaza a ese workflow; el Core local sin autenticación no tiene un token de escritura para GitHub.
 
 ## Límites pendientes
 

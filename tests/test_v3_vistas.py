@@ -1,34 +1,26 @@
 """1.3.0: lectura del código (partes, campos de endpoints, evidencias, fragmentos), modelo de vistas y página de diagramas."""
 
-import importlib
 
-import json
 
-import os
 
-import re
 
 import shutil
 
 import tempfile
 
-import threading
 
 import unittest
 
-import urllib.error
 
-import urllib.request
 
 from pathlib import Path
 
-from unittest import mock
 
-from omega_v2.v3.informe import analisis, contrato, estructura
+from omega.web.informe import analisis, contrato, estructura
 
-from omega_v2.v3.informe.endpoints import Endpoint, extraer_de_codigo
+from omega.web.informe.endpoints import Endpoint, extraer_de_codigo
 
-from omega_v2.v3.informe.modelo import Hallazgo
+from omega.web.informe.modelo import Hallazgo
 
 SPRING = """package app;
 @RestController

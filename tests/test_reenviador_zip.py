@@ -14,7 +14,7 @@ MIB = 1024 * 1024
 
 
 def cargar_reenviador():
-    spec = importlib.util.spec_from_file_location("acceso_ssh", ROOT / "ops/v2/acceso-ssh.py")
+    spec = importlib.util.spec_from_file_location("acceso_ssh", ROOT / "ops/omega/acceso-ssh.py")
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
@@ -84,7 +84,7 @@ class ReenviadorZip(unittest.TestCase):
     def test_omega3_reenvia_por_trozos_sobre_el_umbral(self):
         puerto = self.puerta("omega3")
         cuerpo = os.urandom(2 * MIB + 17)
-        estado, datos = self.pedir(puerto, "/api/upload", cuerpo)
+        estado, datos = self.pedir(puerto, "/api/v3/inspect", cuerpo)
         self.assertEqual(estado, 201)
         self.assertEqual(json.loads(datos)["sha"], hashlib.sha256(cuerpo).hexdigest())
 

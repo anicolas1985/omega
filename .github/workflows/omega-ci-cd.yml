@@ -1,0 +1,294 @@
+name: OMEGA · pruebas y despliegue
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'omega/**'
+      - 'Dockerfile'
+      - 'tests/**'
+      - 'motores/trivy/**'
+      - 'ops/omega/**'
+      - 'infra/k8s/omega-exec/**'
+      - 'infra/k8s/omega-system/**'
+      - 'infra/k8s/omega-bases/**'
+      - '.github/workflows/omega-ci-cd.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-v2-cleanbreak-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probar contratos Python
+        run: |
+          python3 -m omega.engines
+          python3 -m compileall -q omega
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          for f in omega/web/*.js; do node --check "$f"; done
+          if command -v kubectl >/dev/null; then
+            for ns in omega-system omega-exec omega-bases; do
+              kubectl kustomize "infra/k8s/$ns" >/dev/null
+            done
+          fi
+          for f in ops/omega/*.sh; do bash -n "$f"; done
+      - name: Política de admisión contra los Jobs reales del Worker
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/cel"
+          "$RUNNER_TEMP/cel/bin/pip" install --quiet 'cel-python==0.5.0' 'PyYAML==6.0.2'
+          "$RUNNER_TEMP/cel/bin/python" tests/politica_admision.py
+      - name: Construcción local del Core
+        run: |
+          docker build --file Dockerfile --tag omega-v2-local .
+      - name: Inventario del Core de OMEGA
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: docker:omega-v2-local
+          format: cyclonedx-json
+          artifact-name: omega-core.cdx.json
+          syft-version: v1.30.0
+          upload-release-assets: false
+      - name: Trivy offline en solo lectura con la imagen fijada
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          IMAGE="$(python3 -c 'import json;print((json.load(open("omega/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
+          [[ "$IMAGE" =~ ^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          docker pull --quiet "$IMAGE"
+          docker logout ghcr.io >/dev/null
+          W="$RUNNER_TEMP/trivy-ro"
+          mkdir -p "$W/repo" "$W/out"
+          chmod 777 "$W/out"
+          cat > "$W/repo/omega-generated-sbom.cdx.json" <<'JSON'
+          {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
+           "metadata":{"component":{"type":"application","name":"omega-synthetic","version":"1"}},
+           "components":[{"type":"library","name":"lodash","version":"4.17.20",
+                          "purl":"pkg:npm/lodash@4.17.20"}]}
+          JSON
+          # Mismos argumentos que el Job de Kubernetes: se generan desde omega.kube.
+          mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega.kube import job_spec
+          spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],"ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"0"*64)
+          pod=spec["spec"]["template"]["spec"]
+          assert "initContainers" not in pod
+          print("\n".join(pod["containers"][0]["command"]))' "$IMAGE")
+          [[ "${ARGS[0]}" == trivy ]] || exit 2
+          docker run --rm --network none --read-only --user 10001:10001 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
+            -v "$W/repo:/repo:ro" -v "$W/out:/salida" \
+            --entrypoint trivy "$IMAGE" "${ARGS[@]:1}"
+          python3 - "$W/out/trivy.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          assert isinstance(report.get("SchemaVersion"), int)
+          vulns = [v for r in report.get("Results") or [] for v in (r.get("Vulnerabilities") or [])]
+          assert vulns, "Trivy no leyó la base: lodash 4.17.20 debería tener CVE conocidos"
+          print("Trivy en solo lectura, sin red: %d vulnerabilidades sobre el SBOM sintético" % len(vulns))
+          PY
+          # Secretos e IaC sobre el repo de demostración, con los argumentos exactos de kube.py.
+          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega.kube import job_spec
+          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],"ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"0"*64)
+          print("\n".join(spec["spec"]["template"]["spec"]["containers"][0]["command"]))' "$IMAGE")
+          docker run --rm --network none --read-only --user 10001:10001 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
+            -v "$PWD/prueba/repo-demo:/repo:ro" -v "$W/out:/salida" \
+            --entrypoint trivy "$IMAGE" "${FS_ARGS[@]:1}"
+          python3 - "$W/out/trivy-fs.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          results = report.get("Results") or []
+          misconf = [m for r in results for m in (r.get("Misconfigurations") or []) if m.get("Status") == "FAIL"]
+          secrets = [x for r in results for x in (r.get("Secrets") or [])]
+          assert misconf, "Trivy fs no reportó IaC sobre el repo de demostración (Dockerfile y Terraform)"
+          print("Trivy fs en solo lectura, sin red: %d IaC fallidos y %d secretos" % (len(misconf), len(secrets)))
+          PY
+      - name: Resolver versión de Trivy
+        id: trivy
+        run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
+      - name: Inventario de Trivy offline
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          image: docker:${{ steps.trivy.outputs.image }}
+          format: cyclonedx-json
+          artifact-name: omega-trivy-offline.cdx.json
+          syft-version: v1.30.0
+          upload-release-assets: false
+      - name: Ejecutar capacidades de Checkov sobre la fuente de prueba aislada
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          image="$(python3 -c 'from omega.engines import CHECKOV_NATIVE_IMAGE; print(CHECKOV_NATIVE_IMAGE)')"
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          docker pull --quiet "$image"
+          docker logout ghcr.io >/dev/null
+          for scope in terraform dockerfile terraform,dockerfile; do
+            out=$(mktemp -d)
+            chmod 777 "$out"
+            mapfile -t args < <(python3 -c 'from omega.engines import scan_command; import sys; print("\n".join(scan_command("checkov", ["checkov-"+s for s in sys.argv[1].split(",")])))' "$scope")
+            docker run --rm --network none --read-only --user 10001:10001 --cap-drop ALL \
+              --security-opt no-new-privileges --tmpfs /tmp:rw,mode=1777,size=512m \
+              -v "$PWD/prueba/repo-demo:/repo:ro" -v "$out:/salida" \
+              --entrypoint "${args[0]}" "$image" "${args[@]:1}"
+            python3 -c 'import sys,json; from omega.transfer import checkov_artifact; r=checkov_artifact(json.load(open(sys.argv[1]))); assert set(r["frameworks"])==set(sys.argv[2].split(",")),r["frameworks"]' "$out/checkov.raw.json" "$scope"
+          done
+      - name: HTTP smoke sin Kubernetes
+        run: |
+          set -Eeuo pipefail
+          AUTH="$RUNNER_TEMP/omega-auth"; mkdir -p "$AUTH"
+          python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$AUTH/admin-password"
+          chmod 0644 "$AUTH/admin-password"
+          python3 -c 'import json,sys; print(json.dumps({"username":"admin","password":open(sys.argv[1]).read().strip()}))' "$AUTH/admin-password" > "$AUTH/login.json"
+          JAR="$RUNNER_TEMP/omega.jar"
+          docker run -d --name omega-v2-http-smoke -p 127.0.0.1:18888:8080 \
+            -v "$AUTH/admin-password:/run/omega-auth/admin-password:ro" \
+            -e OMEGA_BOOTSTRAP_ADMIN_FILE=/run/omega-auth/admin-password -e OMEGA_INTELIGENCIA_FONDO=0 \
+            --read-only --tmpfs /datos:rw,nosuid,nodev,mode=1777,size=128m \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m \
+            --security-opt no-new-privileges --cap-drop ALL omega-v2-local
+          trap 'docker logs omega-v2-http-smoke || true; docker rm -f omega-v2-http-smoke >/dev/null || true' EXIT
+          for i in {1..25}; do
+            if curl -fsS http://127.0.0.1:18888/salud >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS -o "$RUNNER_TEMP/omega-v3.html" http://127.0.0.1:18888/v3
+          grep -q 'id="login"' "$RUNNER_TEMP/omega-v3.html"
+          grep -q 'id="arch-canvas"' "$RUNNER_TEMP/omega-v3.html"
+          curl -fsS -o "$RUNNER_TEMP/omega-v3-admin.js" http://127.0.0.1:18888/v3/administracion.js
+          grep -q 'loadAdministration' "$RUNNER_TEMP/omega-v3-admin.js"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18888/api/v3/overview)" = 401
+          curl -fsS -c "$JAR" -X POST http://127.0.0.1:18888/api/session \
+            -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$AUTH/login.json" >/dev/null
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; v=json.load(sys.stdin); assert len(v["engines"]) >= 2'
+          curl -fsS http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; assert json.load(sys.stdin)["major"] == 3'
+          ORG="$(curl -fsS -b "$JAR" -X POST http://127.0.0.1:18888/api/catalog \
+            -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
+            -d '{"kind":"institution","name":"Institución de prueba"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["node"]["id"])')"
+          test -n "$ORG"
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/catalog | grep -q "Institución de prueba"
+          EID="$(curl -fsS -b "$JAR" -X POST http://127.0.0.1:18888/api/evaluations \
+            -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
+            -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/evaluations/"$EID"/normalized | grep -q 'findings_count'
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/evaluations/"$EID"/reports/ejecutivo | grep -q 'BORRADOR NO APROBADO'
+
+      - name: E2E de interfaz en Chrome (sesión, informes y aprobación SAE)
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/ui"
+          "$RUNNER_TEMP/ui/bin/pip" install --quiet 'playwright==1.63.0'
+          test -x /usr/bin/google-chrome
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
+      - name: Capturas de la E2E de interfaz
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-ui-e2e
+          path: ${{ runner.temp }}/ui-capturas
+          retention-days: 7
+          if-no-files-found: ignore
+
+  publicar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: probar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Construir y publicar backend por digest
+        id: image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/anicolas1985/omega-v2-backend:candidate-${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" --file Dockerfile --tag "$IMAGE" .
+          docker push "$IMAGE"
+          digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          docker logout ghcr.io
+      - name: Publicar digest inmutable en GitOps
+        env:
+          SHA256: ${{ steps.image.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$SHA256" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          git config user.name "omega-v2-gitops"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          git pull --ff-only origin main
+          FILE=infra/k8s/omega-system/deployment.yaml
+          sed -i -E "s#ghcr.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}#ghcr.io/anicolas1985/omega-v2-backend@$SHA256#g" "$FILE"
+          git add "$FILE"
+          if ! git diff --cached --quiet; then
+            git commit -m "build(v2): fijar backend validado por digest [skip ci]"
+            git push origin main
+          fi
+
+  desplegar:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: publicar
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Recuperar árbol GitOps actualizado y validar digest
+        env:
+          SHA256: ${{ needs.publicar.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          git fetch origin main
+          COMMIT="$(git rev-parse origin/main)"
+          mkdir -p "$RUNNER_TEMP/omega-v2-cleanbreak"
+          git archive "$COMMIT" ops/omega/bootstrap-cleanbreak.sh ops/omega/activar-core-local.sh ops/omega/acceso-ssh.py \
+            ops/omega/smoke-cleanbreak.sh ops/omega/check-ephemeral-pods.py argus/collector.py argus/catalog/k8s_controls.json ops/omega/test-admission.sh ops/omega/argocd-applicationset.yaml \
+            infra/k8s/omega-system infra/k8s/omega-exec infra/k8s/omega-bases \
+            | tar -x -C "$RUNNER_TEMP/omega-v2-cleanbreak"
+          grep -q "$SHA256" "$RUNNER_TEMP/omega-v2-cleanbreak/infra/k8s/omega-system/deployment.yaml"
+          echo "Árbol GitOps $COMMIT y digest $SHA256 validados"
+      - name: Sincronizar arquitectura OMEGA v2
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/bootstrap-cleanbreak.sh"
+      - name: Prueba E2E real con motores sin red
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/smoke-cleanbreak.sh"
+      - name: Validar admisión de Jobs en Kubernetes
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/test-admission.sh"
+      - name: Cambiar acceso local a OMEGA v3
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/activar-core-local.sh"
+      - name: Resumen
+        run: |
+          echo "### OMEGA · pruebas y despliegue" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Aplicaciones Argo CD: omega-system, omega-exec y omega-bases." >> "$GITHUB_STEP_SUMMARY"
+          echo "- E2E: fuente demo, motores offline, resultados en Core." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Acceso local: http://127.0.0.1:8085/v3 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"

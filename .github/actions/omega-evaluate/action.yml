@@ -49,4 +49,4 @@ runs:
         for check in "${checks[@]}"; do args+=(--check "$check"); done
         if [[ -n "$FAIL_INPUT" ]]; then args+=(--fail-on "$FAIL_INPUT"); fi
         if [[ -n "$REPO_INPUT" ]]; then args+=(--repository-id "$REPO_INPUT"); fi
-        python3 "$GITHUB_ACTION_PATH/../../../ops/v2/omega-ci.py" "${args[@]}"
+        python3 "$GITHUB_ACTION_PATH/../../../ops/omega/omega-ci.py" "${args[@]}"

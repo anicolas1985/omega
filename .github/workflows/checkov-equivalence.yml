@@ -2,9 +2,9 @@ name: Comparar Checkov offline
 on:
   pull_request:
     paths:
-      - omega_v2/**
+      - omega/**
       - tests/test_engine_evidence.py
-      - ops/v2/compare-checkov.py
+      - ops/omega/compare-checkov.py
       - .github/workflows/checkov-equivalence.yml
   workflow_dispatch:
 concurrency:
@@ -36,10 +36,10 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
-          python ops/v2/compare-checkov.py
+          python ops/omega/compare-checkov.py
       - name: Resolver versión upstream verificada
         id: image
-        run: python3 -c 'from omega_v2.engines import CHECKOV_NATIVE_IMAGE; print("ref="+CHECKOV_NATIVE_IMAGE)' >> "$GITHUB_OUTPUT"
+        run: python3 -c 'from omega.engines import CHECKOV_NATIVE_IMAGE; print("ref="+CHECKOV_NATIVE_IMAGE)' >> "$GITHUB_OUTPUT"
       - name: Inventario de Checkov upstream
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
