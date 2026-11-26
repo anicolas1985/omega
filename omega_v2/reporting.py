@@ -211,7 +211,6 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
 
 CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
 PRIORITIES = ("P0", "P1", "P2", "P3", "P4")
-PRIORITY_NAMES = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
 SEV_ORDER = {"critica": 0, "alta": 1, "media": 2, "baja": 3, "informativa": 4, "indeterminada": 5}
 PRIORITY_RULES = [("P0", "CVE en el catálogo KEV de CISA: se explota activamente, sea cual sea su severidad"),
                   ("P1", "Secreto expuesto, o EPSS de 10 % o más"),
