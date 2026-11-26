@@ -46,6 +46,8 @@ spec:
           volumeMounts:
             - name: datos
               mountPath: /datos
+            - name: entradas
+              mountPath: /datos/inputs
             - name: tmp
               mountPath: /tmp
             - name: auth
@@ -68,6 +70,8 @@ spec:
       volumes:
         - name: datos
           persistentVolumeClaim: {claimName: omega-v2-state}
+        - name: entradas
+          persistentVolumeClaim: {claimName: omega-v2-inputs}
         - name: tmp
           emptyDir: {sizeLimit: 128Mi}
         # Alta inicial del administrador. El Secret lo crea el bootstrap en Ganimede; no vive en Git.

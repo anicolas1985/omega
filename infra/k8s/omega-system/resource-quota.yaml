@@ -11,5 +11,5 @@ spec:
     requests.memory: 1Gi
     limits.cpu: "4"
     limits.memory: 3Gi
-    persistentvolumeclaims: "2"
-    requests.storage: 10Gi
+    persistentvolumeclaims: "3"
+    requests.storage: 30Gi
