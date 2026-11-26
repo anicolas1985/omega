@@ -331,7 +331,7 @@ for(const id of ["project","branch","token"])el(id).addEventListener("input",res
 el("file").onchange=()=>{input=null;el("plan").hidden=true;if(el("file").files.length)el("prepare").requestSubmit(el("prepare").querySelector("button"));};
 el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=providerValue(),file=el("file").files[0],button=e.submitter;
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
-  try{if(provider==="archivo" && file.size>20*1024*1024)throw Error("El máximo es 20 MiB.");
+  try{if(provider==="archivo" && file.size>600*1024*1024)throw Error("El máximo es 600 MiB.");
     const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";

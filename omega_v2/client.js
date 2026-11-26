@@ -402,7 +402,7 @@ el("new-evaluation").addEventListener("submit",async event=>{
     let input_id="demo", source_name="";
     if(el("source").value==="zip"){
       const file=el("zip").files[0];if(!file)throw new Error("Seleccioná un ZIP");
-      if(file.size>20*1024*1024)throw new Error("El ZIP supera 20 MiB");
+      if(file.size>600*1024*1024)throw new Error("El ZIP supera 600 MiB");
       const upload=await api("/api/upload",{method:"POST",headers:{"X-OMEGA-CSRF":"1","Content-Type":"application/zip"},body:file});
       input_id=upload.input_id; source_name=file.name;
     }

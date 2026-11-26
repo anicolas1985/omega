@@ -35,7 +35,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8082:127.0.0.1:8082
 
 `http://127.0.0.1:8082/v2` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. El acceso local usa identidad con roles. La integración con Entra ID requiere configurar el tenant. La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.
 
-Admite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 20 MiB comprimidos, 100 MiB descomprimidos). La interfaz v3 admite GitHub y GitLab y permite indicar un token de lectura. Resuelve el commit antes de descargar el archivo de esa revisión. Los motores no tienen red ni acceso a credenciales.
+Admite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 600 MiB comprimidos y 2 GiB descomprimidos; los ZIP se guardan 7 días). La interfaz v3 admite GitHub y GitLab y permite indicar un token de lectura. Resuelve el commit antes de descargar el archivo de esa revisión. Los motores no tienen red ni acceso a credenciales.
 
 ## CI/CD y recuperación
 

@@ -98,17 +98,43 @@ class Handler(BaseHTTPRequestHandler):
     def fail(self, status: int, message: str) -> None:
         self.json(status, {"error": message})
 
-    def read_body(self, limit: int) -> bytes:
+    def _body_size(self, limit: int) -> int:
         try:
             size = int(self.headers.get("Content-Length", "-1"))
         except ValueError:
             raise ValueError("Content-Length inválido")
         if not (0 <= size <= limit):
             raise ValueError("Tamaño de solicitud inválido")
+        return size
+
+    def read_body(self, limit: int) -> bytes:
+        size = self._body_size(limit)
         body = self.rfile.read(size)
         if len(body) != size:
             raise ValueError("Contenido incompleto")
         return body
+
+    def read_body_to_file(self, limit: int, dest: Path) -> None:
+        """Escribe el cuerpo en disco por partes; no ocupa memoria del tamaño del ZIP."""
+        remaining = self._body_size(limit)
+        with dest.open("xb") as f:
+            while remaining:
+                chunk = self.rfile.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    raise ValueError("Contenido incompleto")
+                f.write(chunk)
+                remaining -= len(chunk)
+
+    def reply_file(self, code: int, path: Path, kind: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(path.stat().st_size))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        with path.open("rb") as f:
+            while chunk := f.read(1024 * 1024):
+                self.wfile.write(chunk)
 
     def authorized(self, eid: str) -> bool:
         auth = self.headers.get("Authorization", "")
@@ -163,7 +189,10 @@ class Handler(BaseHTTPRequestHandler):
             if m := PATH_INPUT.fullmatch(path):
                 if not self.authorized(m[1]):
                     return
-                return self.reply(200, data.input_bytes(m[1]), "application/zip")
+                src = data.input_source(m[1])
+                if isinstance(src, bytes):
+                    return self.reply(200, src, "application/zip")
+                return self.reply_file(200, src, "application/zip")
             if m := PATH_INTERNAL_ART.fullmatch(path):
                 if not self.authorized(m[1]):
                     return
@@ -564,15 +593,24 @@ class Handler(BaseHTTPRequestHandler):
                 from .v3.backlog import desired_functions
                 with data.connect() as con:
                     desired=desired_functions(con)
-                return self.json(201, source.inspect(self.read_body(data.MAX_ZIP), self.headers.get("Content-Type", ""),desired))
+                tmp = data.temp_input()
+                try:
+                    self.read_body_to_file(data.MAX_ZIP, tmp)
+                    return self.json(201, source.inspect_file(tmp, self.headers.get("Content-Type", ""), desired))
+                finally:
+                    tmp.unlink(missing_ok=True)
             if path == "/api/upload":
                 user = self.require("evaluar")
                 if not user:
                     return
                 if self.headers.get("Content-Type", "").split(";")[0] != "application/zip":
                     return self.fail(415, "Se espera un archivo ZIP")
-                payload = self.read_body(data.MAX_ZIP)
-                src = data.store_input(payload)
+                tmp = data.temp_input()
+                try:
+                    self.read_body_to_file(data.MAX_ZIP, tmp)
+                    src = data.store_file(tmp)
+                finally:
+                    tmp.unlink(missing_ok=True)
                 auth.audit(user["username"], "fuente.zip", src)
                 return self.json(201, {"input_id": src})
             if m := PATH_ARCH.fullmatch(path):
