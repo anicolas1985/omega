@@ -99,7 +99,7 @@ class IdentityAndReportsTest(unittest.TestCase):
 
     def test_cliente_pipeline_reanuda_e_informa_cobertura_parcial(self):
         eid = self.finished_evaluation(self.user("ana.lista"))
-        script = Path(__file__).resolve().parents[1] / "ops/v2/omega-ci.py"
+        script = Path(__file__).resolve().parents[1] / "ops/omega/omega-ci.py"
         result = subprocess.run(
             [sys.executable, str(script), "--resume", eid, "--timeout", "10"],
             env={**os.environ, "OMEGA_URL": self.base, "OMEGA_USER": "ana.lista",
@@ -116,7 +116,7 @@ class IdentityAndReportsTest(unittest.TestCase):
             archive = Path(temp) / "source.zip"
             with zipfile.ZipFile(archive, "w") as source:
                 source.writestr("Dockerfile", "FROM busybox:1.36\n")
-            script = Path(__file__).resolve().parents[1] / "ops/v2/omega-ci.py"
+            script = Path(__file__).resolve().parents[1] / "ops/omega/omega-ci.py"
             env = {**os.environ, "OMEGA_URL": self.base, "OMEGA_USER": "ana.lista",
                    "OMEGA_PASSWORD": "clave-de-ana.lista-segura", "GITHUB_OUTPUT": str(Path(temp) / "out")}
             args = [sys.executable, str(script), "--zip", str(archive), "--check", "checkov-dockerfile",
