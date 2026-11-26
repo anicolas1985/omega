@@ -586,6 +586,11 @@ class Handler(BaseHTTPRequestHandler):
                 item = catalog.add(str(obj.get("kind", "")), obj.get("name"), obj.get("parent_id"))
                 auth.audit(user["username"], "catalogo.alta", item["id"], item["kind"] + " " + item["name"])
                 return self.json(201, {"node": item})
+            if path == "/api/v3/revise-technologies":
+                if not self.require("evaluar"):
+                    return
+                from .v3.source import revise
+                return self.json(200, revise(self.json_body(16384)))
             if path == "/api/v3/variant-preview":
                 if not self.require("leer"):
                     return
