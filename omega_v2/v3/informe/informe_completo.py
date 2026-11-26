@@ -10,26 +10,20 @@ hallazgos y abre todo al imprimir; sin él, el informe se lee igual.
 """
 from __future__ import annotations
 
-import json
 from collections import Counter
-from pathlib import Path
 
 from . import __version__, vistas
 from . import web_diagramas as dg
-from .html_comun import CSP
 from .modelo import ETIQUETA_SEVERIDAD, ETIQUETA_TIPO, PRIORIDADES, SEVERIDADES, Hallazgo
-from .priorizacion import REGLAS_NIVEL, REGLAS_PRIORIDAD, contar_tipo_por_columna, explicar_nivel, nivel_riesgo
+from .priorizacion import contar_tipo_por_columna, explicar_nivel, nivel_riesgo
 from .vistas import e, etiqueta, etiqueta_riesgo, fila, metrica, tabla
 
 # Sube cuando cambia lo que trae el informe: la web rearma los que tengan un número menor.
 FORMATO = 3
 MARCA = f'<meta name="omega-informe" content="{FORMATO}">'
-LIMITE_HALLAZGOS = 5000
+CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
 PRIMEROS = 25
 NOMBRE_P = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
-HERRAMIENTA_DE = {"osv": "osv-scanner", "trivy": "trivy", "grype": "grype", "semgrep": "semgrep", "checkov": "checkov",
-                  "bearer": "bearer", "cdxgen": "cdxgen", "scorecard": "scorecard", "zizmor": "zizmor",
-                  "guarddog": "guarddog"}
 
 ESTILO_INFORME = """
 body{background:#F6F7F9}

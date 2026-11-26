@@ -557,14 +557,6 @@ def tapar_fragmento(fragmento: dict | None, todo: bool, secretas: set[int] | fro
                                     for n, t in fragmento.get("lineas", [])]}
 
 
-def retapar_fragmentos(fragmentos: dict, hallazgos: list) -> dict:
-    """fragmentos.json ("archivo:línea" → fragmento) con todas sus líneas secretas tapadas."""
-    secretas = lineas_secretas(hallazgos)
-    valores = _valores_guardados(fragmentos, secretas)
-    return {clave: tapar_fragmento(f, False, secretas.get(clave.rsplit(":", 1)[0], frozenset()), valores)
-            for clave, f in (fragmentos or {}).items()}
-
-
 def retapar_modelo(modelo: object, hallazgos: list, fragmentos: dict) -> object:
     """Recorre el modelo de los diagramas (analisis.json) y vuelve a tapar cada fragmento que lleva adentro."""
     secretas = lineas_secretas(hallazgos)

@@ -182,19 +182,6 @@ def deteccion_a_dict(det: Deteccion) -> dict:
     return {k: list(v) if isinstance(v, tuple) else v for k, v in asdict(det).items()}
 
 
-def deteccion_desde_dict(datos: dict) -> Deteccion:
-    return Deteccion(
-        lenguajes=tuple(datos.get("lenguajes", ())),
-        tecnologias=tuple(datos.get("tecnologias", ())),
-        openapi=tuple(datos.get("openapi", ())),
-        node_sin_lock=tuple(datos.get("node_sin_lock", ())),
-        movil=bool(datos.get("movil", False)),
-        archivos=int(datos.get("archivos", 0)),
-        truncado=bool(datos.get("truncado", False)),
-        marcos_iac=tuple(datos.get("marcos_iac", ())),
-    )
-
-
 # Valores que OMEGA reconoce. La interfaz los ofrece en una lista y el backend solo acepta estos.
 OPCIONES = {
     "lenguajes": tuple(sorted(set(EXT_LENGUAJE.values()))),

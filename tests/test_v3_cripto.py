@@ -1,22 +1,14 @@
 """1.4.0: la CBOM en pantalla, y la descarga de la CBOM solo cuando se pidió."""
 
-import importlib
 
-import json
 
-import os
 
-import re
 
-import shutil
 
-import tempfile
 
 import unittest
 
-from pathlib import Path
 
-from unittest import mock
 
 from omega_v2.v3.informe import cripto
 
