@@ -56,6 +56,12 @@ details.nodo>summary::-webkit-details-marker{display:none}
 details.nodo[open]{outline:2px solid #2F5BEA;outline-offset:1px}
 details.nodo .hz-cuerpo{grid-template-columns:1fr;padding:0 12px 12px}
 .informe .tarjeta,.informe .grilla{margin-bottom:12px}.informe .grilla .tarjeta{margin-bottom:0}
+.arbol-dep,.arbol-dep ul{list-style:none;margin:0;padding-left:18px}
+.arbol-dep{padding-left:0}
+.arbol-dep li{margin:3px 0;border-left:1px solid #E3E6EB;padding-left:10px}
+.arbol-dep>li{border-left:0;padding-left:0}
+.arbol-dep summary{cursor:pointer}
+.arbol-dep .nota{margin-left:6px}
 .pie-informe{margin-top:40px;color:#5B6472;font-size:12px;border-top:1px solid #E3E6EB;padding-top:12px}
 @media print{@page{size:A4 landscape;margin:12mm}.informe{padding:0;max-width:none}.indice,.filtros,.contador{display:none}
 .seccion{break-before:page}.seccion:first-of-type{break-before:auto}.tarjeta,.hz,.ep,.accion{break-inside:avoid}}
@@ -235,6 +241,54 @@ def _datos(modelo: dict) -> str:
     return leer + sin_estructura + matriz + "".join(recorridos)
 
 
+def _rama(n: dict, abierta: bool) -> str:
+    etiqueta_p = etiqueta(n["prioridad"], f'e-{n["prioridad"]}') if n["prioridad"] else ""
+    arrastra = (f'<span class="nota">arrastra {e(n["arrastra"])}</span>'
+                if n["arrastra"] and n["arrastra"] != n["prioridad"] else "")
+    dev = '<span class="nota">desarrollo</span>' if n["desarrollo"] else ""
+    titulo = (f'<span class="mono">{e(n["nombre"])}</span> <span class="nota mono">{e(n["version"])}</span> '
+              f'{etiqueta_p}{arrastra}{dev}')
+    ocultos = f'<li class="nota">Y {n["ocultos"]} más.</li>' if n["ocultos"] else ""
+    if not n["hijos"]:
+        return f'<li class="hoja">{titulo}</li>' if not ocultos else f'<li>{titulo}<ul>{ocultos}</ul></li>'
+    hijos = "".join(_rama(h, False) for h in n["hijos"]) + ocultos
+    return f'<li><details{" open" if abierta else ""}><summary>{titulo}</summary><ul>{hijos}</ul></details></li>'
+
+
+def _dependencias(modelo: dict) -> str:
+    d = modelo.get("dependencias") or {}
+    if d.get("sin_sbom", True):
+        return '<div class="tarjeta"><p class="vacio">Esta evaluación no tiene SBOM: no se puede armar el grafo.</p></div>'
+    metricas = ('<div class="grilla angosta">'
+                + metrica("Componentes", str(d["total"]))
+                + metrica("Directas", str(len(d["directas"])))
+                + metrica("Con vulnerabilidades", str(d["vulnerables"]), "", "st-falla" if d["vulnerables"] else "")
+                + metrica("Solo de desarrollo", str(d["desarrollo"])) + '</div>')
+    leer = ('<div class="leer">' + vistas.icono("escudo") + '<div><b>Cómo leerlo.</b> Arriba están las dependencias que '
+            'declara el repo; adentro, las que cada una trae. «Arrastra» indica la peor prioridad que hay más abajo: '
+            'actualizar esa directa suele resolverla.</div></div>')
+    avisos = []
+    if d.get("sin_directas"):
+        avisos.append("El SBOM no indica cuáles son las dependencias directas.")
+    if d.get("recortado"):
+        avisos.append(f"Se muestran {d['mostrados']} componentes de {d['total']}; el resto está en el SBOM de la evaluación.")
+    avisos.append("En proyectos Maven sin lockfile solo se ven las dependencias declaradas: el SBOM se arma sin instalar nada.")
+    nota = "".join(f'<p class="nota">{e(a)}</p>' for a in avisos)
+    arbol = "".join(_rama(n, i == 0 and bool(n["arrastra"])) for i, n in enumerate(d["directas"]))
+    return leer + metricas + nota + f'<div class="tarjeta"><ul class="arbol-dep">{arbol}</ul></div>'
+
+
+DIAGRAMAS = (("dg-arquitectura", "1. Arquitectura de la aplicación"), ("dg-datos", "2. Flujo de datos"),
+             ("dg-dependencias", "3. Grafo de dependencias"), ("dg-endpoints", "4. Mapa de endpoints"))
+
+
+def armar_diagramas(modelo: dict, repo: str) -> str:
+    """Las cuatro vistas de un componente; las usa el informe y la pantalla Arquitectura de la web."""
+    cuerpos = (_partes(modelo, repo), _datos(modelo), _dependencias(modelo),
+               dg.vista_endpoints("", modelo, "", con_filtros=False))
+    return "".join(_sub(ident, titulo, cuerpo) for (ident, titulo), cuerpo in zip(DIAGRAMAS, cuerpos, strict=True))
+
+
 # ------------------------------------------------------------------------------------------------- herramientas y fuentes
 
 
@@ -268,18 +322,16 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
     primeros = [f for h, f in zip(hallazgos, fichas) if h.prioridad in ("P0", "P1", "P2")][:PRIMEROS]
     primeros_html = ("".join(dg.hallazgo(f, abierto=(i == 0)) for i, f in enumerate(primeros))
                      or '<div class="tarjeta"><p>No hay hallazgos P0, P1 ni P2.</p></div>')
-    diagramas = (_sub("dg-partes", "1. Partes y servicios", _partes(modelo, repo))
-                 + _sub("dg-actualizar", "2. Qué actualizo primero",
-                        dg.vista_actualizar(modelo).replace("están en el informe completo", "están en Todos los hallazgos"))
-                 + _sub("dg-datos", "3. Cómo viajan los datos", _datos(modelo))
-                 + _sub("dg-endpoints", "4. Endpoints y sus datos", dg.vista_endpoints("", modelo, "", con_filtros=False)))
+    actualizar = _sub("actualizar", "Qué actualizo primero",
+                      dg.vista_actualizar(modelo).replace("están en el informe completo", "están en la lista de abajo"))
     secciones = [
         _seccion("resumen", "Resumen", "Cuánto riesgo hay y de qué tipo.", avisos_html + _resumen(hallazgos, incompleta)),
         _seccion("primeros", "Lo primero a atender", f"Los {PRIMEROS} hallazgos P0, P1 y P2 más importantes, con su explicación.",
                  primeros_html),
         _seccion("hallazgos", "Todos los hallazgos", "Ordenados por prioridad. Se pueden filtrar por prioridad, tipo o texto.",
-                 _lista_hallazgos(hallazgos, fichas)),
-        _seccion("diagramas", "Diagramas", "Las cuatro vistas de la web: partes, actualizaciones, datos y endpoints.", diagramas),
+                 actualizar + _lista_hallazgos(hallazgos, fichas)),
+        _seccion("diagramas", "Diagramas", "Arquitectura de la aplicación, flujo de datos, grafo de dependencias y mapa de endpoints.",
+                 armar_diagramas(modelo, repo)),
         _seccion("datos-sensibles", "Datos sensibles", "Qué datos personales o secretos aparecen en el código, dónde y hacia quién viajan.",
                  datos),
         _seccion("cripto", "Criptografía (CBOM)", "Qué algoritmos, claves y certificados aparecen en el código, y cuáles son un riesgo.",
