@@ -115,6 +115,14 @@ def create_draft(actor: str, eid: str, kind: str) -> dict:
     return get(rid)
 
 
+def ultimo_contenido(eid: str, kind: str) -> dict | None:
+    """Contenido del informe guardado más reciente, o None si no hay ninguno."""
+    with data.connect() as con:
+        row = con.execute("SELECT content FROM report_versions WHERE evaluation_id=? AND kind=? "
+                          "ORDER BY version DESC LIMIT 1", (eid, kind)).fetchone()
+    return json.loads(row["content"]) if row else None
+
+
 def _purgar_si_completo(actor: str, eid: str) -> None:
     """Con los tres informes generados, el archivo analizado ya no hace falta y se borra."""
     with data.connect() as con:
