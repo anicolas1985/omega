@@ -193,3 +193,13 @@ def deteccion_desde_dict(datos: dict) -> Deteccion:
         truncado=bool(datos.get("truncado", False)),
         marcos_iac=tuple(datos.get("marcos_iac", ())),
     )
+
+
+# Valores que OMEGA reconoce. La interfaz los ofrece en una lista y el backend solo acepta estos.
+OPCIONES = {
+    "lenguajes": tuple(sorted(set(EXT_LENGUAJE.values()))),
+    "tecnologias": ("android", "ci", "compose", "docker", "helm", "ios", "kubernetes", "openapi", "terraform"),
+    "marcos_iac": ("ansible", "arm", "azure_pipelines", "bicep", "bitbucket_pipelines", "circleci_pipelines",
+                   "cloudformation", "dockerfile", "github_actions", "gitlab_ci", "helm", "kubernetes",
+                   "openapi", "serverless", "terraform"),
+}

@@ -72,7 +72,10 @@ def revise(obj):
         values=obj.get(field,[])
         if not isinstance(values,list) or len(values)>100 or any(not isinstance(v,str) or not v or len(v)>64 or not v.isprintable() for v in values):
             raise ValueError("Tecnología inválida.")
-        changes[field]=tuple(sorted(set(values)))
+        normalized={v.strip().lower() for v in values}
+        if not normalized <= set(deteccion.OPCIONES[field]):
+            raise ValueError("Tecnología no reconocida.")
+        changes[field]=tuple(sorted(normalized))
     return plan(replace(detected,**changes),paths,None)
 
 
@@ -103,7 +106,7 @@ def plan(result, paths, desired):
     gaps = backlog.missing(result, paths, engines.CHECKS if desired is None else desired)
     return {"coverage_gaps":sorted(gaps), "checks":checks, "profile": deteccion.deteccion_a_dict(result),
             "dependencies": {row["motor"]: engines.CONTRACTS[row["motor"]]["depends"] for row in checks},
-            "scans": scans}
+            "scans": scans, "opciones": deteccion.OPCIONES}
 
 def scan_choices(profile, paths, enabled=None):
     if enabled is None:
