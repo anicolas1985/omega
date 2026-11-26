@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import re
 from io import BytesIO
 from pathlib import PurePosixPath
 from zipfile import ZipFile
@@ -21,6 +22,52 @@ STYLE = vistas.ESTILO_BASE + web_diagramas.ESTILO_DG + informe_completo.ESTILO_I
 POLICY = ("default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
           f"style-src 'sha256-{digest(STYLE)}'; script-src 'sha256-{digest(informe_completo.SCRIPT)}'")
 
+# El id de la página le da a cada regla más peso que los estilos generales de la web (#omega-v3 p, #omega-v3 th…).
+AMBITO = "#omega-v3 .omega-diagramas"
+BASE_NEUTRA = AMBITO + " *{color:inherit;background-color:transparent;border-color:#E3E6EB;letter-spacing:normal}"
+
+
+def _acotar(selectores: str) -> str:
+    salida = []
+    for s in selectores.split(","):
+        s = s.strip()
+        if s in ("body", "html", ":root"):
+            salida.append(AMBITO)
+        elif s.startswith(("body ", "body>")):
+            salida.append(AMBITO + s[4:])
+        else:
+            salida.append(AMBITO + " " + s)
+    return ",".join(salida)
+
+
+def _acotar_css(css: str) -> str:
+    """Prefija cada regla con el contenedor de la web; deja afuera @page y las reglas de impresión."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    salida, i = [], 0
+    while i < len(css):
+        abre = css.find("{", i)
+        if abre < 0:
+            break
+        cabeza = css[i:abre].strip()
+        if cabeza.startswith("@"):
+            nivel, j = 1, abre + 1
+            while nivel and j < len(css):
+                nivel += {"{": 1, "}": -1}.get(css[j], 0)
+                j += 1
+            if cabeza.startswith("@media") and "print" not in cabeza:
+                salida.append(cabeza + "{" + _acotar_css(css[abre + 1:j - 1]) + "}")
+            i = j
+            continue
+        cierra = css.find("}", abre)
+        if cabeza:
+            salida.append(_acotar(cabeza) + "{" + css[abre + 1:cierra] + "}")
+        i = cierra + 1
+    return "\n".join(salida)
+
+
+DIAGRAMAS_CSS = BASE_NEUTRA + "\n" + _acotar_css(STYLE)
+
+
 def rows(headers, values):
     return tabla(headers, [fila(*(e(str(cell)) for cell in row)) for row in values], "Sin evidencia disponible.")
 
@@ -32,7 +79,8 @@ def finding(f):
                     f.get("fixed",""), f.get("cve",""), f["priority"], bool(f.get("en_kev")),
                     f.get("epss"), bool(f.get("nuevo")))
 
-def render(item):
+def preparar(item):
+    """Hallazgos, fichas y modelo de diagramas de una evaluación; base del informe y de la pantalla Arquitectura."""
     inv = item.get("source_inventory") or {}
     hs = [finding(f) for f in item["findings"]]
     eps = [Endpoint(**ep) for ep in inv.get("endpoints", [])]
@@ -59,6 +107,20 @@ def render(item):
     model = analisis.construir(hs, eps, layout, flow, sbom, snippets)
     model = estructura.retapar_modelo(model, hs, snippets)
     repo = (item.get("context") or {}).get("repository") or item.get("source_name") or item["id"]
+    return {"inv": inv, "hs": hs, "eps": eps, "layout": layout, "checks": checks, "cards": cards,
+            "sbom": sbom, "flow": flow, "model": model, "repo": repo}
+
+
+def diagramas(item):
+    """Fragmento HTML con las cuatro vistas, para insertar en la web (sin documento ni script)."""
+    base = preparar(item)
+    return informe_completo.armar_diagramas(base["model"], base["repo"])
+
+
+def render(item):
+    base = preparar(item)
+    inv, hs, eps, layout, checks = base["inv"], base["hs"], base["eps"], base["layout"], base["checks"]
+    cards, sbom, flow, model, repo = base["cards"], base["sbom"], base["flow"], base["model"], base["repo"]
     _, contract = contrato.construir(repo, "", eps, hs, (layout or {}).get("campos"))
     sensitive = vistas.cuerpo_datos_sensibles(datos_sensibles.resumir(hs, flow), repo)
     flows = inv.get("destinations", [])
