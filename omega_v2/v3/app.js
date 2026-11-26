@@ -217,12 +217,22 @@ async function loadSettings(){
   setProviders(git.providers);settingsReady=true;
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
+let currentView="",currentHash="",returnView="",returnHash="";
+const backLabels={historial:"Evaluaciones",productos:"Productos",ajustes:"Ajustes",hallazgos:"Hallazgos",revision:"Revisión SAE",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
 function showView(){
   if(el("workspace").hidden)return;
   const valid=["pipeline","programaciones","resumen","historial","hallazgos","revision","productos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"revision",publicaciones:"revision"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
+  if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
+  currentHash=location.hash;
+  const liveBack=el("live-back");
+  liveBack.href=returnView&&returnHash?returnHash:"#historial";
+  liveBack.textContent="← "+(returnView&&returnHash?backLabels[returnView]||"OMEGA":"Evaluaciones");
+  const productosBack=el("productos-back");
+  productosBack.href=returnView==="ajustes"?returnHash:"#ajustes";
+  productosBack.hidden=returnView!=="ajustes";
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
   const menu=({nuevo:"historial",live:"historial",arquitectura:"productos"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
