@@ -421,6 +421,13 @@ def authenticated(eid: str, supplied: str) -> bool:
                 and hmac.compare_digest(str(row["token"]), supplied))
 
 
+def open_input(eid: str) -> zipfile.ZipFile:
+    """Abre el ZIP de una evaluación leyéndolo desde disco: nunca lo carga entero en memoria."""
+    source = input_source(eid)
+    validate_zip(source)
+    return zipfile.ZipFile(source if isinstance(source, Path) else io.BytesIO(source))
+
+
 def input_source(eid: str):
     """Ruta del ZIP guardado para una evaluación, o bytes para la demostración."""
     with connect() as con:
