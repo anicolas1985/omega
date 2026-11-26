@@ -84,7 +84,7 @@ class ReenviadorZip(unittest.TestCase):
     def test_omega3_reenvia_por_trozos_sobre_el_umbral(self):
         puerto = self.puerta("omega3")
         cuerpo = os.urandom(2 * MIB + 17)
-        estado, datos = self.pedir(puerto, "/api/upload", cuerpo)
+        estado, datos = self.pedir(puerto, "/api/v3/inspect", cuerpo)
         self.assertEqual(estado, 201)
         self.assertEqual(json.loads(datos)["sha"], hashlib.sha256(cuerpo).hexdigest())
 

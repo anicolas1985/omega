@@ -12,7 +12,7 @@ BIN="$(command -v kubectl)"
 KCFG="${KUBECONFIG:-$HOME/.kube/config}"
 cat > "$UNIT" <<EOF
 [Unit]
-Description=OMEGA v2 Core UI, acceso local loopback
+Description=OMEGA Core, acceso local loopback
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -59,7 +59,7 @@ def get(path):
 version = get("/api/version")
 assert len(version["engines"]) >= 2, version["engines"]
 try:
-    get("/api/dashboard")
+    get("/api/v3/overview")
     raise SystemExit("ERROR: el tablero responde sin sesión")
 except urllib.error.HTTPError as exc:
     assert exc.code == 401, exc.code

@@ -137,7 +137,7 @@ class IdentityAndReportsTest(unittest.TestCase):
 
     def test_sin_sesion_no_hay_datos(self):
         anon = Client(self.base)
-        self.assertEqual(anon.call("GET", "/api/dashboard")[0], 401)
+        self.assertEqual(anon.call("GET", "/api/v3/overview")[0], 401)
         self.assertEqual(anon.call("GET", "/api/evaluations")[0], 401)
         self.assertEqual(anon.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "normal"})[0], 401)
         self.assertEqual(anon.call("GET", "/salud")[0], 200)
@@ -174,7 +174,7 @@ class IdentityAndReportsTest(unittest.TestCase):
 
     def test_permisos_por_rol(self):
         lector = self.user("lec.tor")
-        self.assertEqual(lector.call("GET", "/api/dashboard")[0], 200)
+        self.assertEqual(lector.call("GET", "/api/v3/overview")[0], 200)
         self.assertEqual(lector.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "normal"})[0], 403)
         self.assertEqual(lector.call("POST", "/api/catalog", {"kind": "institution", "name": "X Y"})[0], 403)
         self.assertEqual(lector.call("GET", "/api/users")[0], 403)

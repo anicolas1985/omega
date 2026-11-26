@@ -17,7 +17,6 @@ MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
 PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
-PATH_INSIGHTS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/insights$")
 PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/" + MOTOR + "$")
 PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/cdxgen$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
@@ -317,15 +316,15 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/catalog":
                 return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios(),"production_branches":catalog.production_branches()})
             if m := PATH_REPO_ARCH.fullmatch(path):
-                from .v3 import arquitectura
+                from .v3 import arquitectura_vista
                 eid = (query.get("evaluation") or [None])[0]
                 if eid is not None and not EID.fullmatch(eid):
                     return self.fail(400, "Evaluación inválida")
                 try:
                     if m[2] == "architecture":
-                        result = arquitectura.vista(m[1], eid)
+                        result = arquitectura_vista.vista(m[1], eid)
                         return self.json(200, result) if result else self.fail(404, "Repositorio no encontrado")
-                    fragment = arquitectura.diagramas(m[1], eid)
+                    fragment = arquitectura_vista.diagramas(m[1], eid)
                 except ValueError as exc:
                     return self.fail(404, str(exc))
                 if fragment is None:
@@ -339,8 +338,6 @@ class Handler(BaseHTTPRequestHandler):
                 if repo is not None and not re.fullmatch(r"cat-[a-f0-9]{20}", repo):
                     return self.fail(400, "Repositorio inválido")
                 return self.json(200, {"evaluations": data.list_evaluations(repo)})
-            if path == "/api/dashboard":
-                return self.json(200, data.dashboard())
             if path == "/api/reports":
                 return self.json(200, {"reports": approvals.listing(
                     (query.get("evaluation") or [None])[0], (query.get("state") or [None])[0])})
@@ -355,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
                     name = f"omega-{item['id']}-{item['report_type']}-v{item['approval_record']['version']}.pdf"
                     return self.reply(200, reporting.as_pdf(item), "application/pdf",
                                       {"Content-Disposition": 'attachment; filename="' + name + '"'})
-                return self.reply(200, reporting.as_html(item, edition="v3" if query.get("format") == ["v3"] else "v2"), "text/html; charset=utf-8")
+                return self.reply(200, reporting.as_html(item), "text/html; charset=utf-8")
             if m := re.fullmatch(r"/api/evaluations/(ev-[a-f0-9]{20})/runtime-contract",path):
                 ev = data.get(m[1])
                 if ev is None:
@@ -367,9 +364,6 @@ class Handler(BaseHTTPRequestHandler):
                     "product":ev["product"],"component":ev["component"],"branch":row["requested_ref"] if row else ev["branch"],
                     "repository":row["repository"] if row else None,"commit":row["revision"] if row else None,
                     "state":ev["state"],"artifacts":ev["artifacts"]})
-            if m := PATH_INSIGHTS.fullmatch(path):
-                result = data.insights(m[1])
-                return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
             if m := PATH_NORMALIZED.fullmatch(path):
                 result = reporting.analyze(m[1])
                 return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
@@ -388,7 +382,7 @@ class Handler(BaseHTTPRequestHandler):
                     from .v3 import report
                     headers = {"Content-Security-Policy": report.POLICY}
                     if query.get("download") == ["1"]:
-                        headers["Content-Disposition"] = f'attachment; filename="informe-omega-v3-{m[1]}.html"'
+                        headers["Content-Disposition"] = f'attachment; filename="informe-omega-{m[1]}.html"'
                     return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
                 return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
             if m := PATH_EVAL.fullmatch(path):
@@ -599,20 +593,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(201, source.inspect_file(tmp, self.headers.get("Content-Type", ""), desired))
                 finally:
                     tmp.unlink(missing_ok=True)
-            if path == "/api/upload":
-                user = self.require("evaluar")
-                if not user:
-                    return
-                if self.headers.get("Content-Type", "").split(";")[0] != "application/zip":
-                    return self.fail(415, "Se espera un archivo ZIP")
-                tmp = data.temp_input()
-                try:
-                    self.read_body_to_file(data.MAX_ZIP, tmp)
-                    src = data.store_file(tmp)
-                finally:
-                    tmp.unlink(missing_ok=True)
-                auth.audit(user["username"], "fuente.zip", src)
-                return self.json(201, {"input_id": src})
             if m := PATH_ARCH.fullmatch(path):
                 user = self.require("arquitectura")
                 if not user:
@@ -775,7 +755,7 @@ def main() -> None:
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
     server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("OMEGA_PORT", "8080"))), Handler)
-    print("OMEGA v2 Core: acceso local; identidad local con roles, sin TLS ni SSO", flush=True)
+    print("OMEGA Core: acceso local con identidad y roles", flush=True)
     try:
         server.serve_forever(poll_interval=0.5)
     finally:

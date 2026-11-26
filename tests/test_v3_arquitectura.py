@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from omega_v2 import architecture, auth, catalog, data
-from omega_v2.v3 import arquitectura, report
+from omega_v2.v3 import arquitectura_vista, report
 from omega_v2.v3.informe import analisis
 from omega_v2.v3.informe.modelo import Hallazgo
 from tests.test_arquitectura import fs_result
@@ -107,15 +107,15 @@ class PantallaArquitectura(unittest.TestCase):
         nueva = self.evaluation()
         sin_evidencia = data.create("demo", "normal", repository_id=self.repo)
         data.set_state(sin_evidencia, "failed", "")
-        v = arquitectura.vista(self.repo)
+        v = arquitectura_vista.vista(self.repo)
         self.assertEqual(v["repositorio"]["repository"], "repo")
         self.assertEqual({x["id"] for x in v["evaluaciones"]}, {vieja, nueva})
         self.assertIn(v["evaluacion"]["id"], {vieja, nueva})
         self.assertGreaterEqual(v["cambios_detectados"]["agregados"], 4)
-        self.assertEqual(arquitectura.vista(self.repo, vieja)["evaluacion"]["id"], vieja)
+        self.assertEqual(arquitectura_vista.vista(self.repo, vieja)["evaluacion"]["id"], vieja)
         with self.assertRaises(ValueError):
-            arquitectura.vista(self.repo, sin_evidencia)
-        self.assertIsNone(arquitectura.vista("cat-" + "0" * 20))
+            arquitectura_vista.vista(self.repo, sin_evidencia)
+        self.assertIsNone(arquitectura_vista.vista("cat-" + "0" * 20))
 
     def test_vista_previa_no_guarda(self):
         eid = self.evaluation()

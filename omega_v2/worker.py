@@ -229,7 +229,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: STOP.set())
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
     threads: dict[str, threading.Thread] = {}
-    print("OMEGA v2 Worker: aceptando evaluaciones", flush=True)
+    print("OMEGA Worker: aceptando evaluaciones", flush=True)
     kube = Kubernetes()
     last_reconcile = time.monotonic()
     while not STOP.is_set():
