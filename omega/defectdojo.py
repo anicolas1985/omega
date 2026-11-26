@@ -77,6 +77,8 @@ def payload(eid: str) -> tuple[dict, dict]:
     product = " / ".join(x for x in (ctx.get("product"), ctx.get("component")) if x) or "OMEGA sin catalogar"
     findings = []
     for f in analysis["findings"]:
+        if f.get("exceptuado"):
+            continue  # Las excepciones viven en OMEGA: a DefectDojo solo van los hallazgos reales.
         description = "\n".join(x for x in (
             f.get("message", ""), f.get("description", ""),
             f"Prioridad OMEGA: {f['priority']} · capacidad {f['capability']} · motor {f['engine']}",
