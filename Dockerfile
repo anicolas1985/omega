@@ -5,7 +5,7 @@ COPY omega_v2/ /opt/omega-v2/omega_v2/
 COPY prueba/repo-demo/ /opt/omega-v2/fixture/
 ARG OMEGA_BUILD_SHA=development
 LABEL org.opencontainers.image.source="https://github.com/anicolas1985/omega" org.opencontainers.image.revision="${OMEGA_BUILD_SHA}"
-ENV PYTHONPATH=/opt/omega-v2 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMEGA_V2_DATA=/datos HOME=/tmp OMEGA_RELEASE=${OMEGA_BUILD_SHA}
+ENV PYTHONPATH=/opt/omega-v2 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMEGA_DATA=/datos HOME=/tmp OMEGA_RELEASE=${OMEGA_BUILD_SHA}
 USER 10001:100
 ENTRYPOINT ["python3","-m"]
 CMD ["omega_v2.api"]
