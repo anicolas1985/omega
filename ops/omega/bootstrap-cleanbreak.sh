@@ -38,7 +38,7 @@ if ! k -n omega-system get secret omega-auth >/dev/null 2>&1; then
 fi
 [[ -s "$AUTH_DIR/admin-password" ]] || { echo "Falta $AUTH_DIR/admin-password para los smokes autenticados" >&2; exit 2; }
 
-k apply -f "$ROOT/ops/v2/argocd-applicationset-next.yaml"
+k apply -f "$ROOT/ops/omega/argocd-applicationset.yaml"
 for app in omega-exec omega-bases omega-system; do
   ok=no
   for _ in $(seq 1 45); do
