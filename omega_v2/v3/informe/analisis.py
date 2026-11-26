@@ -397,6 +397,76 @@ def vista_actualizar(hallazgos: list[Hallazgo], sbom: dict | None, partes: list[
     }
 
 
+# ------------------------------------------------------------------------------------------------- grafo de dependencias
+
+LIMITE_NODOS_GRAFO = 150
+PROFUNDIDAD_GRAFO = 4
+
+
+def vista_dependencias(hallazgos: list[Hallazgo], sbom: dict | None) -> dict:
+    """Árbol de dependencias desde las directas, con las vulnerables marcadas y primero.
+
+    Cada nodo trae su peor prioridad y la de su subárbol, para ver qué directa arrastra el riesgo."""
+    nombres, padres, directas, desarrollo = _grafo_sbom(sbom)
+    if not nombres:
+        return {"sin_sbom": True, "directas": [], "total": 0, "vulnerables": 0, "desarrollo": 0,
+                "mostrados": 0, "recortado": False}
+    version = {}
+    for c in (sbom or {}).get("components") or []:
+        if isinstance(c, dict) and c.get("bom-ref"):
+            version[c["bom-ref"]] = str(c.get("version") or "")
+    hijos: dict[str, list[str]] = defaultdict(list)
+    for hijo, ps in padres.items():
+        for p in ps:
+            if hijo in nombres:
+                hijos[p].append(hijo)
+    por_paquete: dict[str, list[Hallazgo]] = defaultdict(list)
+    for h in hallazgos:
+        if h.tipo == "sca" and h.paquete:
+            por_paquete[h.paquete].append(h)
+
+    def peor(hs: list[Hallazgo]) -> str:
+        return min((h.prioridad for h in hs if h.prioridad), key=lambda p: ORDEN_P[p], default="")
+
+    mostrados = 0
+    recortado = False
+
+    def nodo(ref: str, nivel: int, camino: frozenset) -> dict:
+        nonlocal mostrados, recortado
+        mostrados += 1
+        hs = por_paquete.get(nombres[ref], [])
+        propio = peor(hs)
+        hijos_vista = []
+        if nivel < PROFUNDIDAD_GRAFO:
+            candidatos = sorted({h for h in hijos.get(ref, []) if h not in camino}, key=lambda r: nombres[r])
+            for h in candidatos:
+                if mostrados >= LIMITE_NODOS_GRAFO:
+                    recortado = True
+                    break
+                hijos_vista.append(nodo(h, nivel + 1, camino | {ref}))
+        elif hijos.get(ref):
+            recortado = True
+        arrastra = min([propio, *(x["arrastra"] for x in hijos_vista)], key=lambda p: ORDEN_P.get(p, 5))
+        hijos_vista.sort(key=lambda x: (ORDEN_P.get(x["arrastra"], 5), ORDEN_P.get(x["prioridad"], 5), x["nombre"]))
+        return {"nombre": nombres[ref], "version": version.get(ref, ""), "prioridad": propio, "arrastra": arrastra,
+                "hallazgos": len(hs), "desarrollo": ref in desarrollo, "hijos": hijos_vista,
+                "ocultos": max(0, len(set(hijos.get(ref, [])) - camino) - len(hijos_vista))}
+
+    raices = sorted(directas & set(nombres), key=lambda r: nombres[r])
+    arbol = []
+    for r in raices:
+        if mostrados >= LIMITE_NODOS_GRAFO:
+            recortado = True
+            break
+        arbol.append(nodo(r, 1, frozenset()))
+    arbol.sort(key=lambda x: (x["desarrollo"], ORDEN_P.get(x["arrastra"], 5), x["nombre"]))
+    vulnerables = {n for n in nombres.values() if n in por_paquete}
+    return {"sin_sbom": False, "directas": arbol, "total": len(nombres), "vulnerables": len(vulnerables),
+            "desarrollo": len(desarrollo), "mostrados": mostrados,
+            "recortado": recortado or len(raices) > len(arbol),
+            "sin_directas": not raices}
+
+
 # ------------------------------------------------------------------------------------------------- 4. endpoints
 
 
@@ -665,6 +735,7 @@ def construir(hallazgos: list[Hallazgo], endpoints: list[Endpoint], estructura: 
         "hay_estructura": bool(estructura),
         "partes": vista_partes(partes, hallazgos, fichas, servicios, datos_archivo, fragmentos),
         "actualizar": vista_actualizar(hallazgos, sbom, partes),
+        "dependencias": vista_dependencias(hallazgos, sbom),
         "datos": vista_datos(hallazgos, fichas, estructura.get("evidencias") or {}, datos_archivo, servicios, fragmentos,
                              bool(estructura)),
         "endpoints": endpoints_vista,

@@ -142,6 +142,7 @@ async function loadInventory(){
     box.dataset.component=r.component_id;box.dataset.repo=r.id;
     box.append(node("summary",[r.product,r.component,r.name,r.branch||"Sin rama declarada",engines.length+" motores con evidencia"].join(" · ")));
     for(const [motor,e] of engines)box.append(link(motor+" · "+e.date,report(e.run)),node("br",""));
+    box.append(link("Ver arquitectura","#arquitectura/"+r.id),node("br",""));
     if(canScan){const btn=node("button","Analizar este repositorio");btn.onclick=()=>{el("repo").value=r.id;el("branch").value=r.branch;resetPlan();location.hash="nuevo";};box.append(btn);}
     el("portfolio-inventory").append(box);
   }
@@ -218,15 +219,17 @@ async function loadSettings(){
 }
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["pipeline","programaciones","resumen","historial","hallazgos","revision","productos","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["pipeline","programaciones","resumen","historial","hallazgos","revision","productos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"revision",publicaciones:"revision"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
-  const menu=({nuevo:"historial",live:"historial"})[view]||view;
+  const menu=({nuevo:"historial",live:"historial",arquitectura:"productos"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
   if(view==="revision"){selectReviewTab(hash==="publicaciones"||location.hash.endsWith("/publicados")?"publicados":"pendientes");if(catalogData)loadReviews().catch(error);}
   if(view==="productos" && catalogData)loadInventory().catch(error);
+  if(view==="arquitectura")openArchitecture().catch(error);
+  else archRoute="";
   if(view==="pipeline")openPipeline().catch(pipelineError);
   else closePipeline();
   if(view==="programaciones" && canScan)loadAgenda().catch(error);
@@ -274,7 +277,7 @@ async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canDraft=user.permissions.includes("borrador");
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  canApprove=user.permissions.includes("aprobar");
+  canApprove=user.permissions.includes("aprobar");setArchitecturePermissions(user.permissions);
   el("new-history").hidden=el("agenda-side").hidden=!canScan;el("review-shortcut").hidden=!canApprove;el("settings-nav").hidden=false;
   el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
@@ -513,6 +516,7 @@ async function drawReports(e){
   if(!ready){out.append(node("p",ACTIVE.includes(e.state)?"Los informes se generan al terminar la evaluación.":"Esta evaluación no tiene evidencia para generar informes."));return;}
   const links=node("div","");links.className="row";
   links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
+  if(e.repository_id)links.append(link("Arquitectura del componente","#arquitectura/"+e.repository_id+"/"+e.id));
   out.append(links);
   if(canDraft){
     const select=node("select","");select.setAttribute("aria-label","Tipo de informe");
