@@ -63,7 +63,7 @@ details.nodo .hz-cuerpo{grid-template-columns:1fr;padding:0 12px 12px}
 .arbol-dep summary{cursor:pointer}
 .arbol-dep .nota{margin-left:6px}
 .pie-informe{margin-top:40px;color:#5B6472;font-size:12px;border-top:1px solid #E3E6EB;padding-top:12px}
-@media print{@page{size:A4 landscape;margin:12mm}.informe{padding:0;max-width:none}.indice,.filtros,.contador{display:none}
+@media print{@page{size:A4 landscape;margin:12mm}.informe{padding:0;max-width:none}.indice,.filtros,.contador,.solo-pantalla{display:none}
 .seccion{break-before:page}.seccion:first-of-type{break-before:auto}.tarjeta,.hz,.ep,.accion{break-inside:avoid}}
 """
 
@@ -315,7 +315,8 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
                                     f'rama {e(meta["rama"])}' if meta.get("rama") else "",
                                     e(str(meta.get("fin") or meta.get("inicio") or "")[:16].replace("T", " ")) + " UTC" if meta.get("fin") or meta.get("inicio") else "",
                                     f'Omega {e(str(meta.get("version_escaner") or __version__))}'] if x)
-    portada = (f'<div class="marca-informe"><span class="marca-logo" aria-hidden="true">Ω</span>OMEGA · informe de seguridad del repositorio</div>'
+    portada = (f'<div class="marca-informe"><span class="marca-logo" aria-hidden="true">Ω</span>OMEGA · informe de seguridad del repositorio'
+               f' · <a class="solo-pantalla" href="/v3#live/{e(item["id"])}">← Evaluación en OMEGA</a></div>'
                f'<div class="portada"><div><h1>{e(repo)}</h1><p class="nota">{bajada}</p></div>'
                f'<div>{etiqueta_riesgo(None if incompleta and not hallazgos else nivel_riesgo(hallazgos))}</div></div>')
 
