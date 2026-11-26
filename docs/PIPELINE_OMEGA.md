@@ -6,7 +6,7 @@ Ejemplo desde un checkout, con el cliente incluido en este repositorio:
 
 ```sh
 git archive --format=zip --output="$RUNNER_TEMP/source.zip" HEAD
-python3 ops/v2/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
+python3 ops/omega/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
   --branch "$GITHUB_REF_NAME" --check checkov-dockerfile --fail-on alta
 ```
 
@@ -17,7 +17,7 @@ El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en 
 Para retomar la espera sin crear otra evaluación:
 
 ```sh
-python3 ops/v2/omega-ci.py --resume "$OMEGA_EVALUATION_ID" --fail-on alta
+python3 ops/omega/omega-ci.py --resume "$OMEGA_EVALUATION_ID" --fail-on alta
 ```
 
 ## GitHub Actions
