@@ -109,7 +109,7 @@ form, fieldset { min-width: 0; }
 .run-badge {border-radius:999px;padding:4px 10px;background:#263652;color:#d7e6ff;font-size:.82rem}
 .run-badge[data-state=succeeded] {background:#193c36;color:#94efd1}
 .run-badge:is([data-state=failed],[data-state=partial],[data-state=timed_out]) {background:#503438;color:#ffd0b4}
-#omega-v3 #ajustes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
+#omega-v3 #ajustes:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
 #ajustes>:is(h1,label,output,#catalogo,#controls-library) {grid-column:1/-1}
 #omega-v3 #ajustes>.tarjeta,#omega-v3 #ajustes>.panel {padding:clamp(20px,2.4vw,32px)}
 #ajustes form.row {padding-block:15px;border-top:1px solid var(--stroke);gap:16px}
@@ -173,3 +173,34 @@ form, fieldset { min-width: 0; }
 #pipeline-ci-example{overflow:auto;white-space:pre;padding:1rem;border:1px solid var(--stroke)}
 #pipeline-token-output{overflow-wrap:anywhere}
 @media(max-width:720px){.pipeline-selectors{grid-template-columns:1fr}}
+/* Arquitectura del componente */
+.omega-diagramas{padding:18px 20px;border-radius:12px;overflow-x:auto}
+.omega-diagramas>.sub-seccion{margin-top:0}
+.arch-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.arch-layout:has(.arch-editor:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(280px,360px)}
+.arch-editor{position:sticky;top:12px}
+.arch-canvas svg{width:100%;height:auto;background:#0d1524;border:1px solid var(--stroke);border-radius:10px}
+.nodo-arq rect{fill:#16233a;stroke:#5d6f8f;stroke-width:1.5}
+.nodo-arq:focus-visible rect,.nodo-arq:hover rect{stroke:#9992fd;stroke-width:2.5}
+.nodo-arq.estado-validado rect{stroke:#50d59e}
+.nodo-arq.estado-detectado rect{stroke:#64b7ff}
+.nodo-arq.estado-inferido rect{stroke:#ffd070;stroke-dasharray:6 4}
+.nodo-arq.estado-no_determinado rect{stroke:#8a97ad;stroke-dasharray:2 4}
+.nodo-arq.no-vigente{opacity:.45}
+.nodo-arq text{fill:#edf1ff;font-size:12px}
+.nodo-arq .nodo-tipo{fill:#a2b1c8;font-size:10px}
+.arista{stroke:#5d6f8f;stroke-width:1.5}
+.arista.estado-validado{stroke:#50d59e}
+.arista-texto{fill:#a2b1c8;font-size:10px}
+.flecha{fill:#5d6f8f}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;border:1px solid var(--stroke);font-size:12px;white-space:nowrap}
+.chip.estado-validado{border-color:#50d59e;color:#50d59e}
+.chip.estado-detectado{border-color:#64b7ff;color:#64b7ff}
+.chip.estado-inferido{border-color:#ffd070;color:#ffd070}
+.chip.estado-no_determinado{color:var(--muted)}
+.chip.no-vigente{opacity:.6}
+.tabla-scroll{overflow-x:auto}
+.tabla-scroll td{overflow-wrap:normal}
+.tabla-scroll td button{white-space:nowrap}
+.tabla-scroll .sub{display:block;color:var(--muted);font-size:12px}
+@media (max-width:900px){.arch-layout:has(.arch-editor:not([hidden])){grid-template-columns:minmax(0,1fr)}.arch-editor{position:static}}
