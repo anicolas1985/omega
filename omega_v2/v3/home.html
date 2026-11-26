@@ -1,4 +1,4 @@
-<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OMEGA v3 · Seguridad de desarrollos</title><link rel="stylesheet" href="/v3/style.css"><script defer src="/v3/app.js"></script><script defer src="/v3/profiles.js"></script></head><body id="omega-v3"><header class="omega-bar"><a aria-label="OMEGA v3" class="omega-brand" href="#resumen"><b>Ω</b><span>OMEGA <em>v3</em><small>Seguridad de aplicaciones</small></span></a>
+<!doctype html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OMEGA v3 · Seguridad de desarrollos</title><link rel="stylesheet" href="/v3/style.css"><script defer src="/v3/app.js"></script><script defer src="/v3/profiles.js"></script><script defer src="/v3/pipeline.js"></script></head><body id="omega-v3"><header class="omega-bar"><a aria-label="OMEGA v3" class="omega-brand" href="#resumen"><b>Ω</b><span>OMEGA <em>v3</em><small>Seguridad de aplicaciones</small></span></a>
 
 <div id="global-search" hidden><input id="search-input" type="search" aria-label="Buscar en OMEGA" placeholder="Buscar un producto, evaluación, CVE o regla…"><kbd>Ctrl K</kbd><div id="results" hidden></div></div>
 <span id="identity"></span><button id="logout" hidden>Salir</button></header>
@@ -7,10 +7,41 @@
 <a class="nav" href="#hallazgos"><i aria-hidden="true">⚑</i>Hallazgos</a>
 <a class="nav" href="#historial"><i aria-hidden="true">◷</i>Evaluaciones</a>
 <a class="nav" id="agenda-side" href="#programaciones" hidden><i aria-hidden="true">↻</i>Programaciones</a>
+<a class="nav" href="#pipeline"><i aria-hidden="true">↳</i>Pipeline</a>
 <a class="nav" href="#productos"><i aria-hidden="true">▦</i>Productos</a>
 <a class="nav" href="#revision"><i aria-hidden="true">✓</i>Revisión SAE</a>
 <a class="nav" id="settings-nav" href="#ajustes" hidden><i aria-hidden="true">⚙</i>Ajustes</a></nav></aside><main><div class="contenido"><p id="error" role="alert"></p><form id="login" class="tarjeta stack" hidden><h1>Ingresar a OMEGA</h1><div id="ssh-help" hidden><p>Para usar admin/admin, reemplazá el túnel anterior de 8085 por este comando en el equipo donde abrís el navegador. Después recargá esta página.</p><code>ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8085:/home/andy/.local/share/omega-acceso/omega3.sock andy@ganimede</code></div><label>Usuario<input name="username" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Ingresar</button></form><div id="workspace" class="stack" hidden>
 <aside id="run-notice" role="status" hidden></aside>
+<section id="pipeline" class="stack" hidden>
+  <h1>Pipeline</h1>
+  <div class="tabs row" role="group" aria-label="Secciones de Pipeline">
+    <button id="pipeline-result-tab" aria-pressed="true">Resultado</button>
+    <button id="pipeline-ci-tab" aria-pressed="false">Integración CI</button>
+  </div>
+  <div id="pipeline-result" class="stack">
+    <div class="pipeline-selectors">
+      <label>Repositorio<select id="pipeline-repository"></select></label>
+      <label>Rama<select id="pipeline-branch"></select></label>
+      <label>Commit<select id="pipeline-evaluation"></select></label>
+    </div>
+    <p id="pipeline-profile"></p>
+    <article id="pipeline-outcome" class="panel stack" aria-live="polite"></article>
+    <article class="panel stack"><h2>Controles de la evaluación</h2><div id="pipeline-controls" class="pipeline-table"></div></article>
+    <article class="panel stack"><h2 id="pipeline-history-title">Historial de la rama</h2><div id="pipeline-history" class="pipeline-table"></div></article>
+  </div>
+  <article id="pipeline-ci" class="panel stack" hidden>
+    <h2>Integración CI</h2>
+    <label>Repositorio del catálogo<select id="pipeline-token-repository"></select></label>
+    <p>El token solo puede consultar el resultado del gate de ese repositorio. Guardalo como secreto del pipeline.</p>
+    <div class="row" id="pipeline-token-actions"></div>
+    <div id="pipeline-token-output" class="row" hidden></div>
+    <label>Plataforma<select id="pipeline-platform"><option>GitHub Actions</option><option>GitLab CI</option></select></label>
+    <p>Configurá <code>OMEGA_URL</code> con la URL accesible desde el runner. El paso de evaluación debe pasar su identificador como <code>OMEGA_EVALUATION_ID</code>.</p>
+    <pre id="pipeline-ci-example"></pre>
+    <div id="pipeline-copy"></div>
+  </article>
+  <p id="pipeline-message" role="status"></p>
+</section>
 <section id="resumen" class="stack">
 <div class="hero"><div><h1>Panel de Seguridad</h1></div><a href="#nuevo" class="primary action" id="new-cta">+ Nueva evaluación</a></div>
 <div class="scopebar"><label>Producto o colección<select id="view-scope"></select></label>
