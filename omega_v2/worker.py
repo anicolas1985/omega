@@ -15,7 +15,8 @@ from .kube import API, PVC, SECRET, Kubernetes, credential_name, execution_detai
 from .engines import CONTRACTS, enabled_images
 MOTOR_IMAGES = enabled_images()
 
-IMAGE = os.environ.get("OMEGA_V2_IMAGE", "")
+# OMEGA_V2_IMAGE se sigue leyendo durante una versión, para despliegues que aún no la renombraron.
+IMAGE = os.environ.get("OMEGA_IMAGE") or os.environ.get("OMEGA_V2_IMAGE", "")
 DIGEST_IMAGE = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}$")
 STOP = threading.Event()
 
@@ -222,7 +223,7 @@ def reconcile(kube: Kubernetes) -> int:
 
 def main() -> None:
     if not DIGEST_IMAGE.fullmatch(IMAGE):
-        raise SystemExit("OMEGA_V2_IMAGE debe estar fijada por digest")
+        raise SystemExit("OMEGA_IMAGE debe estar fijada por digest")
     data.initialize()
     recover_stale()
     reconcile(Kubernetes())

@@ -5,8 +5,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'ops/v2/prueba-resiliencia.sh'
-      - '.github/workflows/omega-v2-resiliencia.yml'
+      - 'ops/omega/prueba-resiliencia.sh'
+      - '.github/workflows/omega-resiliencia.yml'
 
 permissions:
   contents: read
@@ -29,5 +29,5 @@ jobs:
           git fetch --depth=1 origin "$GITHUB_SHA"
           SNAP="$RUNNER_TEMP/omega-resiliencia"
           rm -rf "$SNAP" && mkdir -p "$SNAP"
-          git archive "$GITHUB_SHA" ops/v2/prueba-resiliencia.sh | tar -x -C "$SNAP"
-          bash "$SNAP/ops/v2/prueba-resiliencia.sh"
+          git archive "$GITHUB_SHA" ops/omega/prueba-resiliencia.sh | tar -x -C "$SNAP"
+          bash "$SNAP/ops/omega/prueba-resiliencia.sh"

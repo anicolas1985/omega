@@ -17,10 +17,10 @@ KEY = secrets.token_bytes(32)
 PUBLIC_PORTS = {"omega3": 8085, "argus": 8083}
 TARGETS = {"omega3": (18085, 28082), "argus": (18083, 28083)}
 MIB = 1024 * 1024
-# Tope de cuerpo por aplicación. OMEGA v3 acepta ZIP y tar.gz de hasta 600 MiB (data.MAX_ZIP).
+# Tope de cuerpo por aplicación. OMEGA acepta ZIP y tar.gz de hasta 600 MiB (data.MAX_ZIP).
 # ARGUS conserva su tope anterior: este cambio no altera su comportamiento.
 LIMITS = {"omega3": 600 * MIB, "argus": 20 * MIB}
-# Por encima de este tamaño el cuerpo de OMEGA v3 se reenvía en trozos, sin cargarlo en memoria.
+# Por encima de este tamaño el cuerpo de OMEGA se reenvía en trozos, sin cargarlo en memoria.
 STREAM_FROM = 1 * MIB
 # Procesar un ZIP grande en el Core puede tardar más que el tiempo de espera de respuesta normal.
 UPSTREAM_TIMEOUT = {"omega3": 900, "argus": 90}

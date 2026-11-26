@@ -5,7 +5,7 @@ on:
       - omega_v2/**
       - motores/**
       - prueba/repo-demo/**
-      - ops/v2/verify-engine.py
+      - ops/omega/verify-engine.py
       - .github/workflows/omega-engine-contracts.yml
   workflow_dispatch:
 concurrency:
@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - id: inventory
-        run: echo "engines=$(python3 ops/v2/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
+        run: echo "engines=$(python3 ops/omega/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
   contract:
     needs: inventory
     runs-on: ubuntu-24.04
@@ -47,7 +47,7 @@ jobs:
       - name: Ejecutar y validar evidencia
         env:
           ENGINE: ${{ matrix.engine }}
-        run: python3 ops/v2/verify-engine.py "$ENGINE"
+        run: python3 ops/omega/verify-engine.py "$ENGINE"
       - name: Identificar el digest ejecutado
         id: image
         env:
