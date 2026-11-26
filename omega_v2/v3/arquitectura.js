@@ -24,8 +24,9 @@ function archChip(estado,vigente=true){
 }
 
 let archRoute="";
+let archOrigen="";
 async function openArchitecture(force=false){
-  const [,repo,eid]=location.hash.slice(1).split("/");
+  const [,repo,eid,origen]=location.hash.slice(1).split("/");
   if(!/^cat-[a-f0-9]{20}$/.test(repo||"")){location.hash="productos";return;}
   if(!force&&location.hash===archRoute)return;
   if(!force&&archDirty){
@@ -33,7 +34,7 @@ async function openArchitecture(force=false){
     archDirty=false;
   }
   archRoute=location.hash;
-  const seq=++archSeq;archRepo=repo;
+  const seq=++archSeq;archRepo=repo;archOrigen=/^ev-[a-f0-9]{20}$/.test(origen||"")?origen:"";
   el("arch-title").textContent="Arquitectura";el("arch-context").textContent="Cargando…";
   const query=eid?"?evaluation="+encodeURIComponent(eid):"";
   const view=await api("/api/v3/repositories/"+repo+"/architecture"+query);
@@ -54,8 +55,11 @@ function drawArchitectureHead(){
   if(v.evaluacion)select.value=v.evaluacion.id;
   const links=el("arch-links");links.replaceChildren();
   if(v.evaluacion)links.append(link("Abrir informe técnico",report(v.evaluacion.id)),link("Ver evaluación","#live/"+v.evaluacion.id));
+  const back=el("arch-back");
+  if(archOrigen){back.textContent="← Evaluación";back.href="#live/"+archOrigen;}
+  else{back.textContent="← Productos";back.href="#productos";}
 }
-el("arch-evaluation").onchange=e=>{location.hash="arquitectura/"+archRepo+"/"+e.target.value;};
+el("arch-evaluation").onchange=e=>{location.hash="arquitectura/"+archRepo+"/"+e.target.value+(archOrigen?"/"+archOrigen:"");};
 
 function selectArchTab(name){
   archTab=name;
