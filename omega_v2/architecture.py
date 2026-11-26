@@ -224,12 +224,11 @@ def discover(eid: str) -> list[dict]:
     return sorted(found.values(), key=lambda n: n["id"])
 
 
-def reconcile(repo_id: str, eid: str, actor: str) -> dict:
-    """Nueva revisión con lo detectado en la evaluación. Nunca borra ni modifica lo que editó SAE:
+def _fusionar(repo_id: str, eid: str) -> tuple[dict, dict, dict]:
+    """Calcula la revisión que resultaría de reconciliar. Nunca borra ni modifica lo que editó SAE:
     - nodo nuevo → se agrega como «detectado» en una posición libre;
     - nodo existente → solo suma la evidencia y vuelve a quedar vigente;
     - nodo detectado antes que ya no aparece → queda, marcado como no vigente."""
-    from . import auth
     current = get(repo_id)
     if current is None:
         raise ValueError("Repositorio no registrado")
@@ -241,7 +240,7 @@ def reconcile(repo_id: str, eid: str, actor: str) -> dict:
     nodes = {n["id"]: dict(n) for n in current["nodes"]}
     discovered = discover(eid)
     seen = {d["id"] for d in discovered}
-    added = updated = stale = 0
+    cambios = {"agregados": [], "actualizados": [], "no_redetectados": []}
     free = [(110 + 175 * (i % 5), 80 + 110 * (i // 5)) for i in range(25)]
     taken = {(round(n["x"]), round(n["y"])) for n in nodes.values()}
     free = [p for p in free if p not in taken]
@@ -251,22 +250,47 @@ def reconcile(repo_id: str, eid: str, actor: str) -> dict:
             before = (set(node.get("evidence") or []), node.get("vigente", True))
             node["evidence"] = _bounded_evidence(set(node.get("evidence") or []) | set(d["evidence"]), eid)
             node["vigente"] = True
-            updated += before != (set(node["evidence"]), True)
+            if before != (set(node["evidence"]), True):
+                cambios["actualizados"].append(node["name"])
         else:
             if len(nodes) >= 100:
                 continue
             x, y = free.pop(0) if free else (480, 280)
             nodes[d["id"]] = {**d, "x": x, "y": y, "vigente": True}
-            added += 1
+            cambios["agregados"].append(d["name"])
     for nid, node in nodes.items():
         if node.get("origin") == "motor" and nid not in seen and node.get("vigente", True):
             node["vigente"] = False
-            stale += 1
-    if not (added or updated or stale):
-        return {"revision": current["revision"], "agregados": 0, "actualizados": 0, "no_redetectados": 0,
-                "detectados": len(discovered)}
-    saved = save(repo_id, current["revision"], {"nodes": list(nodes.values()), "edges": current["edges"]}, engine=True)
+            cambios["no_redetectados"].append(node["name"])
+    cambios["detectados"] = len(discovered)
+    return current, {"nodes": list(nodes.values()), "edges": current["edges"]}, cambios
+
+
+def _resumen(revision: int, cambios: dict) -> dict:
+    return {"revision": revision, "agregados": len(cambios["agregados"]), "actualizados": len(cambios["actualizados"]),
+            "no_redetectados": len(cambios["no_redetectados"]), "detectados": cambios["detectados"]}
+
+
+def preview(repo_id: str, eid: str) -> dict:
+    """Lo que cambiaría la reconciliación, sin guardar nada."""
+    current, _, cambios = _fusionar(repo_id, eid)
+    return {**_resumen(current["revision"], cambios),
+            "nombres": {k: sorted(v)[:50] for k, v in cambios.items() if isinstance(v, list)}}
+
+
+def reconcile(repo_id: str, eid: str, actor: str, expected_revision: int | None = None) -> dict:
+    """Nueva revisión con lo detectado en la evaluación (ver _fusionar).
+
+    Con expected_revision, falla si alguien guardó después de la vista previa."""
+    from . import auth
+    current, propuesta, cambios = _fusionar(repo_id, eid)
+    if expected_revision is not None and expected_revision != current["revision"]:
+        raise RevisionConflict("El diagrama fue modificado; recargá antes de guardar")
+    if not (cambios["agregados"] or cambios["actualizados"] or cambios["no_redetectados"]):
+        return _resumen(current["revision"], cambios)
+    saved = save(repo_id, current["revision"], propuesta, engine=True)
+    resumen = _resumen(saved["revision"], cambios)
     auth.audit(actor, "arquitectura.reconciliacion", repo_id,
-               f"{eid}: {added} agregados, {updated} con evidencia nueva, {stale} no redetectados")
-    return {"revision": saved["revision"], "agregados": added, "actualizados": updated, "no_redetectados": stale,
-            "detectados": len(discovered)}
+               f"{eid}: {resumen['agregados']} agregados, {resumen['actualizados']} con evidencia nueva, "
+               f"{resumen['no_redetectados']} no redetectados")
+    return resumen
