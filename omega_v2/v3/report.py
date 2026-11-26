@@ -3,9 +3,7 @@ import base64
 import hashlib
 import json
 import re
-from io import BytesIO
 from pathlib import PurePosixPath
-from zipfile import ZipFile
 from . import deteccion
 from .informe import estructura, practicas
 from .. import data, reporting
@@ -88,7 +86,7 @@ def preparar(item):
     snippets = {}
     checks = None
     if item.get("source_inventory") is not None:
-        with ZipFile(BytesIO(data.input_bytes(item["id"]))) as archive:
+        with data.open_input(item["id"]) as archive:
             paths = [m.filename for m in archive.infolist() if not m.is_dir() and
                      not deteccion.DIRS_IGNORADOS.intersection(PurePosixPath(m.filename).parts)]
             layout = estructura.leer_estructura(archive, paths, eps)
