@@ -4,7 +4,6 @@ Este catálogo no infiere ownership, código ni riesgos desde los nombres.
 """
 from __future__ import annotations
 
-import sqlite3
 import uuid
 from . import data
 
