@@ -218,7 +218,7 @@ async function loadSettings(){
 }
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["programaciones","resumen","historial","hallazgos","revision","productos","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["pipeline","programaciones","resumen","historial","hallazgos","revision","productos","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"revision",publicaciones:"revision"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
@@ -227,6 +227,8 @@ function showView(){
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
   if(view==="revision"){selectReviewTab(hash==="publicaciones"||location.hash.endsWith("/publicados")?"publicados":"pendientes");if(catalogData)loadReviews().catch(error);}
   if(view==="productos" && catalogData)loadInventory().catch(error);
+  if(view==="pipeline")openPipeline().catch(pipelineError);
+  else closePipeline();
   if(view==="programaciones" && canScan)loadAgenda().catch(error);
   if(view==="live" && authenticatedRoute!==location.hash){authenticatedRoute=location.hash;loadRunRoute();}
   if(view!=="live")authenticatedRoute="";
