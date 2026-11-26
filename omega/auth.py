@@ -17,14 +17,17 @@ from pathlib import Path
 
 from . import data
 
-ROLES = ("lector", "analista", "revisor", "admin")
-# Cada rol incluye los permisos de los anteriores.
+JERARQUIA = ("lector", "analista", "revisor", "admin")
+ROLES = JERARQUIA + ("auditor",)
+# En la jerarquía, cada rol incluye los permisos de los anteriores.
 PERMISSIONS = {
     "lector": {"leer"},
-    "analista": {"evaluar", "catalogo", "arquitectura", "borrador"},
-    "revisor": {"aprobar"},
+    "analista": {"evaluar", "catalogo", "arquitectura", "borrador", "ver_excepciones", "proponer_excepcion"},
+    "revisor": {"aprobar", "aprobar_excepcion"},
     "admin": {"usuarios", "auditoria", "ajustes"},
 }
+# El auditor queda fuera de la jerarquía: lee todo, incluidas excepciones y auditoría, y no modifica nada.
+PERMISOS_ESPECIALES = {"auditor": {"leer", "ver_excepciones", "auditoria"}}
 ITERATIONS = 390_000
 SESSION_HOURS = 8
 IDLE_MINUTES = 60
@@ -40,10 +43,12 @@ class AuthError(ValueError):
 
 
 def permissions(role: str) -> set[str]:
-    if role not in ROLES:
+    if role in PERMISOS_ESPECIALES:
+        return set(PERMISOS_ESPECIALES[role])
+    if role not in JERARQUIA:
         return set()
     result: set[str] = set()
-    for item in ROLES[:ROLES.index(role) + 1]:
+    for item in JERARQUIA[:JERARQUIA.index(role) + 1]:
         result |= PERMISSIONS[item]
     return result
 
