@@ -131,7 +131,7 @@ def _resumen(hallazgos: list[Hallazgo], incompleta: bool) -> str:
 
 def _lista_hallazgos(hallazgos: list[Hallazgo], fichas: list[dict]) -> str:
     tipos = [ETIQUETA_TIPO[t] for t in ETIQUETA_TIPO if any(h.tipo == t for h in hallazgos)]
-    filtros = ('<div class="filtros"><select id="f-prioridad" aria-label="Prioridad"><option value="">Todas las prioridades</option>'
+    filtros = ('<div class="filtros"><select id="f-prioridad" aria-label="Prioridad (P0–P4)"><option value="">Todas las prioridades</option>'
                + "".join(f'<option value="{p}">{p} · {NOMBRE_P[p]}</option>' for p in PRIORIDADES) + '</select>'
                '<select id="f-tipo" aria-label="Tipo"><option value="">Todos los tipos</option>'
                + "".join(f'<option value="{e(t)}">{e(t)}</option>' for t in tipos) + '</select>'
