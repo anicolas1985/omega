@@ -5,17 +5,13 @@ reconoce no aparece, en lugar de inventarse.
 """
 from __future__ import annotations
 
-import json
 import re
 from bisect import bisect_right
-from dataclasses import asdict, dataclass
-from pathlib import Path, PurePosixPath
+from dataclasses import dataclass
+from pathlib import PurePosixPath
 
-from .archivos import leer_texto
-from .errores import ArchivoDemasiadoGrande
 
 LIMITE_BYTES_ARCHIVO = 1024 * 1024
-LIMITE_ARCHIVOS = 50_000
 LIMITE_ENDPOINTS = 5000
 LIMITE_RUTA = 200
 METODOS = ("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD")
@@ -130,43 +126,3 @@ def extraer_de_openapi_yaml(texto: str, archivo: str) -> list[Endpoint]:
         if metodo and ruta_actual and sangria_ruta is not None and len(metodo.group(1)) > sangria_ruta:
             encontrados.append(Endpoint(metodo.group(2).upper(), _limpiar_ruta(ruta_actual[0]), archivo, numero, "OpenAPI"))
     return encontrados
-
-
-def extraer_endpoints(raiz: Path, rutas: list[str], openapi: tuple[str, ...]) -> list[Endpoint]:
-    encontrados: list[Endpoint] = []
-    candidatos = [r for r in rutas if PurePosixPath(r).suffix.lower() in _EXT_CODIGO][:LIMITE_ARCHIVOS]
-    for relativa in candidatos + list(openapi):
-        ruta = raiz / relativa
-        if ruta.is_symlink() or not ruta.is_file():
-            continue
-        try:
-            texto = leer_texto(ruta, LIMITE_BYTES_ARCHIVO)
-        except ArchivoDemasiadoGrande:
-            continue
-        if relativa in openapi:
-            encontrados.extend(_desde_openapi(texto, relativa))
-        else:
-            encontrados.extend(extraer_de_codigo(texto, relativa))
-        if len(encontrados) >= LIMITE_ENDPOINTS:
-            return encontrados[:LIMITE_ENDPOINTS]
-    return encontrados
-
-
-def _desde_openapi(texto: str, archivo: str) -> list[Endpoint]:
-    if archivo.lower().endswith(".json"):
-        try:
-            return extraer_de_openapi_json(json.loads(texto), archivo)
-        except json.JSONDecodeError:
-            return []
-    return extraer_de_openapi_yaml(texto, archivo)
-
-
-def endpoint_a_dict(endpoint: Endpoint) -> dict:
-    return asdict(endpoint)
-
-
-def endpoint_desde_dict(datos: dict) -> Endpoint:
-    return Endpoint(
-        metodo=str(datos["metodo"]), ruta=str(datos["ruta"]), archivo=str(datos["archivo"]),
-        linea=int(datos.get("linea", 0)), origen=str(datos.get("origen", "")),
-    )
