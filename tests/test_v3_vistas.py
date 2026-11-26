@@ -16,11 +16,11 @@ import unittest
 from pathlib import Path
 
 
-from omega_v2.v3.informe import analisis, contrato, estructura
+from omega.web.informe import analisis, contrato, estructura
 
-from omega_v2.v3.informe.endpoints import Endpoint, extraer_de_codigo
+from omega.web.informe.endpoints import Endpoint, extraer_de_codigo
 
-from omega_v2.v3.informe.modelo import Hallazgo
+from omega.web.informe.modelo import Hallazgo
 
 SPRING = """package app;
 @RestController

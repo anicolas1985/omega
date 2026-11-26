@@ -3,16 +3,16 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
-from omega_v2 import catalog, data
-from omega_v2.v3.portfolio import overview
+from omega import catalog, data
+from omega.web.portfolio import overview
 from tests.test_priorizacion import trivy
 
 class Panel(unittest.TestCase):
     def test_backlog_por_tecnologia_en_fuente_mixta(self):
         import io
         import zipfile
-        from omega_v2.v3 import backlog
-        from omega_v2.v3.control_library import controls
+        from omega.web import backlog
+        from omega.web.control_library import controls
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
             buf = io.BytesIO()
@@ -55,7 +55,7 @@ class Panel(unittest.TestCase):
             self.assertEqual(d["series"][-1]["lanes"],1)
 
     def test_seleccion_por_capacidad_se_conserva_hasta_el_worker(self):
-        from omega_v2.engines import scan_command
+        from omega.engines import scan_command
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
             eid = data.create("demo","normal",checks=["cbom","sca","data-rules","iac"])
@@ -70,8 +70,8 @@ class Panel(unittest.TestCase):
             self.assertIn("/salida/reglas_datos.yaml",scan_command("semgrep",claimed["checks"]))
 
     def test_todas_seleccion_y_periodo_incluyen_fuente_sin_catalogo(self):
-        from omega_v2.v3.dashboard import dashboard
-        from omega_v2.v3.control_library import controls
+        from omega.web.dashboard import dashboard
+        from omega.web.control_library import controls
         with tempfile.TemporaryDirectory() as tmp, patch.object(data,"ROOT",Path(tmp)):
             data.initialize()
             a=data.create("demo","normal",source_name="repo-a")

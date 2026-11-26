@@ -5,8 +5,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import data
-from omega_v2.v3 import deteccion, source
+from omega import data
+from omega.web import deteccion, source
 
 
 class OpcionesCerradas(unittest.TestCase):

@@ -9,8 +9,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import data
-from omega_v2.v3 import source
+from omega import data
+from omega.web import source
 
 
 def zip_grande(path: Path, megas: int) -> None:

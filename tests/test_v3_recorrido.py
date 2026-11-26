@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from unittest.mock import patch
 from urllib.request import Request
-from omega_v2.v3 import git_source, report, source
+from omega.web import git_source, report, source
 
 def archive(files):
     buf = io.BytesIO()

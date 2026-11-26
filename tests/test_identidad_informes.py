@@ -14,7 +14,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from omega_v2 import api, approvals, auth, data
+from omega import api, approvals, auth, data
 
 ADMIN_PASSWORD = "clave-inicial-de-prueba-2026"
 

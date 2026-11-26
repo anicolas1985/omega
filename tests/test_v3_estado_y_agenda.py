@@ -4,8 +4,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import data, defectdojo
-from omega_v2.v3 import dashboard, findings_search, schedules
+from omega import data, defectdojo
+from omega.web import dashboard, findings_search, schedules
 from tests.test_priorizacion import trivy
 
 

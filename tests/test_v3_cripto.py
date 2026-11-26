@@ -10,7 +10,7 @@ import unittest
 
 
 
-from omega_v2.v3.informe import cripto
+from omega.web.informe import cripto
 
 class Cripto(unittest.TestCase):
     def test_clasifica_claves_y_algoritmos(self):

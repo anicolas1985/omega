@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 
-from omega_v2.v3.informe import estructura
+from omega.web.informe import estructura
 
 
 SECRETO = "AKIAQWERTYUIOP123456"
@@ -50,7 +50,7 @@ class Tapado(unittest.TestCase):
         raiz = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, raiz, True)
         (raiz / "a.yml").write_text(f'clave: "{SECRETO}"\notra: x\neco {SECRETO}\n')
-        from omega_v2.v3.informe.modelo import Hallazgo
+        from omega.web.informe.modelo import Hallazgo
         hs = [Hallazgo(tipo="secreto", regla="r", titulo="t", severidad="alta", herramientas=("x",), archivo="a.yml", linea=1),
               Hallazgo(tipo="sast", regla="s", titulo="t", severidad="media", herramientas=("y",), archivo="a.yml", linea=3)]
         self.assertNotIn(SECRETO, json.dumps(estructura.fragmentos(raiz, hs)))

@@ -8,10 +8,10 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import architecture, auth, catalog, data
-from omega_v2.v3 import arquitectura_vista, report
-from omega_v2.v3.informe import analisis
-from omega_v2.v3.informe.modelo import Hallazgo
+from omega import architecture, auth, catalog, data
+from omega.web import arquitectura_vista, report
+from omega.web.informe import analisis
+from omega.web.informe.modelo import Hallazgo
 from tests.test_arquitectura import fs_result
 
 
