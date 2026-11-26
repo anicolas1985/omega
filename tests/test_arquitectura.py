@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from omega_v2 import architecture, auth, catalog, data
+from omega import architecture, auth, catalog, data
 
 
 def fs_result(dockerfile=True):

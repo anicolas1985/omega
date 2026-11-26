@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from omega_v2 import auth, catalog, data, inteligencia, reporting
+from omega import auth, catalog, data, inteligencia, reporting
 
 
 def trivy(*vulns):
@@ -36,7 +36,7 @@ class PriorizacionTest(unittest.TestCase):
         self.temp.cleanup()
 
     def test_alertas_por_explotabilidad_y_origen_de_la_evidencia(self):
-        from omega_v2.v3.dashboard import dashboard
+        from omega.web.dashboard import dashboard
         institution = catalog.add("institution", "Banco")["id"]
         product = catalog.add("product", "Pagos", institution)["id"]
         component = catalog.add("component", "Backend", product)["id"]

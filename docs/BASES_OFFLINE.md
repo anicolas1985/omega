@@ -4,7 +4,7 @@
 
 ## Origen y actualización
 
-La imagen base es el artefacto oficial `ghcr.io/aquasecurity/trivy`. Se resuelve a un digest inmutable en CI; la fuente y el digest resultante se guardan en `omega_v2/engine_lock.json`. Para esta PoC se parte de Trivy 0.76.2. Antes de actualizar versiones de proveedor hay que revisar seguridad de la cadena de suministro; fijar un digest no es garantía de procedencia.
+La imagen base es el artefacto oficial `ghcr.io/aquasecurity/trivy`. Se resuelve a un digest inmutable en CI; la fuente y el digest resultante se guardan en `omega/engine_lock.json`. Para esta PoC se parte de Trivy 0.76.2. Antes de actualizar versiones de proveedor hay que revisar seguridad de la cadena de suministro; fijar un digest no es garantía de procedencia.
 
 El workflow `omega-bases.yml` es **independiente** del pipeline normal de OMEGA. Se ejecuta por programación, manualmente desde GitHub Actions o por cambio de `ops/omega/base-update-request.txt`. Baja DB y Java DB durante el build y publica una imagen con ambas bases. Luego cambia el lock, disparando el build/deploy normal únicamente por ese cambio.
 
@@ -16,7 +16,7 @@ Cuando existe una imagen Trivy con digest válido:
 3. El scanner lee las bases directamente desde `/opt/trivy-cache` dentro de su propia imagen, con el sistema de archivos en solo lectura. No hay initContainer ni copia: Trivy 0.76.2 abre `trivy.db` con bbolt en modo `ReadOnly` y la base Java es SQLite, que se abre en lectura. El caché de artefactos usa `--cache-backend memory`.
 4. Trivy analiza el SBOM con `--offline-scan`, `--skip-db-update`, `--skip-java-db-update` y `--skip-version-check`, sin red.
 
-Antes de fusionar cualquier cambio, el job `probar` baja la imagen fijada en el lock y la ejecuta con los mismos argumentos que genera `omega_v2/kube.py`, con `--network none` y `--read-only`. La prueba exige vulnerabilidades sobre un SBOM sintético (lodash 4.17.20), para comprobar que la base se leyó de verdad. El workflow de bases hace la misma prueba antes de publicar una imagen nueva.
+Antes de fusionar cualquier cambio, el job `probar` baja la imagen fijada en el lock y la ejecuta con los mismos argumentos que genera `omega/kube.py`, con `--network none` y `--read-only`. La prueba exige vulnerabilidades sobre un SBOM sintético (lodash 4.17.20), para comprobar que la base se leyó de verdad. El workflow de bases hace la misma prueba antes de publicar una imagen nueva.
 
 Motivo del cambio (22/11/2026): el snapshot pesa ~3,2 GB y se copiaba en cada escaneo a un `emptyDir` limitado a 1 GiB. Eso tardaba ~2,5 minutos y dejaba el Pod expuesto a desalojo por exceder el límite.
 5. Un recolector confiable entrega JSON al Core.

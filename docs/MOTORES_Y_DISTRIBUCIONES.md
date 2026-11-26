@@ -1,6 +1,6 @@
 # Distribución y comprobación de motores
 
-La selección funcional, los comandos y las dependencias se resuelven en `omega_v2/engines.py`. Las referencias desplegables de las herramientas adicionales están en `extended_lock.json`. Consultar el detalle del job para identificar la imagen realmente ejecutada en una evaluación histórica.
+La selección funcional, los comandos y las dependencias se resuelven en `omega/engines.py`. Las referencias desplegables de las herramientas adicionales están en `extended_lock.json`. Consultar el detalle del job para identificar la imagen realmente ejecutada en una evaluación histórica.
 
 | Componente | Qué se empaqueta y por qué | Evidencia en GitHub Actions |
 |---|---|---|

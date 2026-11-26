@@ -13,9 +13,9 @@ import unittest
 from pathlib import Path
 
 
-from omega_v2.v3.informe import practicas
+from omega.web.informe import practicas
 
-from omega_v2.v3.deteccion import detectar_repo
+from omega.web.deteccion import detectar_repo
 
 SCORECARD = {"score": 4.5, "checks": [
     {"name": "Dangerous-Workflow", "score": 0, "reason": "dangerous workflow patterns detected",

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from omega_v2 import approvals, auth, data, respaldo
+from omega import approvals, auth, data, respaldo
 
 
 class RespaldoTest(unittest.TestCase):

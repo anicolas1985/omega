@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import auth, catalog, data
-from omega_v2.v3 import pipeline, variants
+from omega import auth, catalog, data
+from omega.web import pipeline, variants
 
 
 class Pipeline(unittest.TestCase):

@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'omega_v2/**'
+      - 'omega/**'
       - 'Dockerfile'
       - 'tests/**'
       - 'motores/trivy/**'
@@ -36,10 +36,10 @@ jobs:
           persist-credentials: false
       - name: Probar contratos Python
         run: |
-          python3 -m omega_v2.engines
-          python3 -m compileall -q omega_v2
+          python3 -m omega.engines
+          python3 -m compileall -q omega
           python3 -m unittest discover -s tests -p 'test_*.py' -v
-          for f in omega_v2/v3/*.js; do node --check "$f"; done
+          for f in omega/web/*.js; do node --check "$f"; done
           if command -v kubectl >/dev/null; then
             for ns in omega-system omega-exec omega-bases; do
               kubectl kustomize "infra/k8s/$ns" >/dev/null
@@ -68,7 +68,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          IMAGE="$(python3 -c 'import json;print((json.load(open("omega_v2/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
+          IMAGE="$(python3 -c 'import json;print((json.load(open("omega/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
           [[ "$IMAGE" =~ ^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           docker pull --quiet "$IMAGE"
@@ -82,8 +82,8 @@ jobs:
            "components":[{"type":"library","name":"lodash","version":"4.17.20",
                           "purl":"pkg:npm/lodash@4.17.20"}]}
           JSON
-          # Mismos argumentos que el Job de Kubernetes: se generan desde omega_v2.kube.
-          mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega_v2.kube import job_spec
+          # Mismos argumentos que el Job de Kubernetes: se generan desde omega.kube.
+          mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega.kube import job_spec
           spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],"ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"0"*64)
           pod=spec["spec"]["template"]["spec"]
           assert "initContainers" not in pod
@@ -103,7 +103,7 @@ jobs:
           print("Trivy en solo lectura, sin red: %d vulnerabilidades sobre el SBOM sintético" % len(vulns))
           PY
           # Secretos e IaC sobre el repo de demostración, con los argumentos exactos de kube.py.
-          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega_v2.kube import job_spec
+          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega.kube import job_spec
           spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],"ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"0"*64)
           print("\n".join(spec["spec"]["template"]["spec"]["containers"][0]["command"]))' "$IMAGE")
           docker run --rm --network none --read-only --user 10001:10001 \
@@ -122,7 +122,7 @@ jobs:
           PY
       - name: Resolver versión de Trivy
         id: trivy
-        run: python3 -c 'from omega_v2.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
+        run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
       - name: Inventario de Trivy offline
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
@@ -136,19 +136,19 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          image="$(python3 -c 'from omega_v2.engines import CHECKOV_NATIVE_IMAGE; print(CHECKOV_NATIVE_IMAGE)')"
+          image="$(python3 -c 'from omega.engines import CHECKOV_NATIVE_IMAGE; print(CHECKOV_NATIVE_IMAGE)')"
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           docker pull --quiet "$image"
           docker logout ghcr.io >/dev/null
           for scope in terraform dockerfile terraform,dockerfile; do
             out=$(mktemp -d)
             chmod 777 "$out"
-            mapfile -t args < <(python3 -c 'from omega_v2.engines import scan_command; import sys; print("\n".join(scan_command("checkov", ["checkov-"+s for s in sys.argv[1].split(",")])))' "$scope")
+            mapfile -t args < <(python3 -c 'from omega.engines import scan_command; import sys; print("\n".join(scan_command("checkov", ["checkov-"+s for s in sys.argv[1].split(",")])))' "$scope")
             docker run --rm --network none --read-only --user 10001:10001 --cap-drop ALL \
               --security-opt no-new-privileges --tmpfs /tmp:rw,mode=1777,size=512m \
               -v "$PWD/prueba/repo-demo:/repo:ro" -v "$out:/salida" \
               --entrypoint "${args[0]}" "$image" "${args[@]:1}"
-            python3 -c 'import sys,json; from omega_v2.transfer import checkov_artifact; r=checkov_artifact(json.load(open(sys.argv[1]))); assert set(r["frameworks"])==set(sys.argv[2].split(",")),r["frameworks"]' "$out/checkov.raw.json" "$scope"
+            python3 -c 'import sys,json; from omega.transfer import checkov_artifact; r=checkov_artifact(json.load(open(sys.argv[1]))); assert set(r["frameworks"])==set(sys.argv[2].split(",")),r["frameworks"]' "$out/checkov.raw.json" "$scope"
           done
       - name: HTTP smoke sin Kubernetes
         run: |

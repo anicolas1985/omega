@@ -21,7 +21,7 @@ trap 'kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 # Usuarios descartables del smoke: contraseña aleatoria por stdin, desactivados al terminar.
 ensure_user() {
   python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$WORK/$1.pw"
-  k -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega_v2.auth asegurar "$1" "$2" < "$WORK/$1.pw" >/dev/null
+  k -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega.auth asegurar "$1" "$2" < "$WORK/$1.pw" >/dev/null
   python3 - "$1" "$WORK/$1.pw" > "$WORK/$1.login" <<'PY'
 import json, sys
 print(json.dumps({"username": sys.argv[1], "password": open(sys.argv[2]).read().strip()}))
@@ -32,7 +32,7 @@ PY
 }
 disable_smoke_users() {
   for u in smoke.analista smoke.revisor; do
-    k -n omega-system exec deploy/omega-v2-core -- python3 -m omega_v2.auth desactivar "$u" >/dev/null 2>&1 || true
+    k -n omega-system exec deploy/omega-v2-core -- python3 -m omega.auth desactivar "$u" >/dev/null 2>&1 || true
   done
 }
 trap 'disable_smoke_users; kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT

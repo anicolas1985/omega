@@ -6,7 +6,7 @@ import unittest
 import urllib.error
 from pathlib import Path
 
-from omega_v2 import auth, catalog, data, defectdojo, inteligencia
+from omega import auth, catalog, data, defectdojo, inteligencia
 
 
 class FakeResponse(io.BytesIO):

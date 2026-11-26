@@ -6,7 +6,7 @@ Desde un host Linux con Docker, acceso de lectura a la imagen histórica y escri
 
     python3 motores/adicionales/publicar.py --base "$BASE" --snapshots "$SNAPSHOTS" --fixture "$FIXTURE" grype osv checkov bearer presidio scorecard zizmor guarddog
 
-Cada candidato debe ejecutar la receta sin red y producir su artefacto antes de publicarse. Incorporar el cambio de omega_v2/extended_lock.json a Git y desplegar la nueva versión del backend para que el selector habilite esos motores.
+Cada candidato debe ejecutar la receta sin red y producir su artefacto antes de publicarse. Incorporar el cambio de omega/extended_lock.json a Git y desplegar la nueva versión del backend para que el selector habilite esos motores.
 
 ## Colectores ARGUS
 

@@ -174,9 +174,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/arquitectura.js", "/v3/administracion.js"):
                 name, mime = {"/v3/administracion.js":("administracion.js","text/javascript"),"/v3/arquitectura.js":("arquitectura.js","text/javascript"),"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
-                return self.reply(200, (HERE / "v3" / name).read_bytes(), mime + "; charset=utf-8")
+                return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8")
             if path == "/v3/diagramas.css":
-                from .v3 import report
+                from .web import report
                 return self.reply(200, report.DIAGRAMAS_CSS.encode(), "text/css; charset=utf-8")
             if path == "/v2" or path.startswith("/v2/"):
                 # La interfaz v2 se retiró: los marcadores viejos llegan a v3.
@@ -264,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, {"events": auth.audit_events()})
                 return
             if m := PATH_GATE.fullmatch(path):
-                from .v3 import pipeline
+                from .web import pipeline
                 header = self.headers.get("Authorization","")
                 scope = pipeline.token_scope(header) if header else None
                 if header and not scope:
@@ -278,16 +278,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require("leer"):
                 return
             if path == "/api/v3/pipeline":
-                from .v3 import pipeline
+                from .web import pipeline
                 return self.json(200,{"evaluations":pipeline.history()})
             if path == "/api/v3/variants":
-                from .v3 import variants
+                from .web import variants
                 return self.json(200, variants.listing())
             if path == "/api/v3/git-providers":
-                from .v3.git_source import allowed_providers
+                from .web.git_source import allowed_providers
                 return self.json(200, {"providers": allowed_providers()})
             if path == "/api/v3/schedules":
-                from .v3 import schedules
+                from .web import schedules
                 user=self.require("evaluar")
                 if user:
                     return self.json(200,{"items":schedules.listing(user["username"])})
@@ -295,20 +295,20 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v3/decisions":
                 return self.json(200, {"items":approvals.decisions()})
             if path == "/api/v3/backlog":
-                from .v3.backlog import listing
+                from .web.backlog import listing
                 return self.json(200, {"items":listing()})
             if path == "/api/v3/findings-search":
-                from .v3.findings_search import search
+                from .web.findings_search import search
                 return self.json(200,search(query))
             if path == "/api/v3/controls":
-                from .v3.control_library import controls, recipes
+                from .web.control_library import controls, recipes
                 return self.json(200, {"controls":controls(product=query.get("product",[""])[0]),"recipes":recipes(),"pending_images":[label for motor,(label,_) in engines.extended.CATALOG.items() if motor not in engines.enabled_names()]})
             if path == "/api/v3/evaluations":
                 with data.connect() as con:
                     rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")
                     return self.json(200, {"evaluations":[data.public(row) for row in rows]})
             if path == "/api/v3/overview":
-                from .v3.portfolio import overview
+                from .web.portfolio import overview
                 period = query.get("days", ["30"])[0]
                 if period not in ("7","30","90"):
                     return self.fail(400, "Período inválido")
@@ -316,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/catalog":
                 return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios(),"production_branches":catalog.production_branches()})
             if m := PATH_REPO_ARCH.fullmatch(path):
-                from .v3 import arquitectura_vista
+                from .web import arquitectura_vista
                 eid = (query.get("evaluation") or [None])[0]
                 if eid is not None and not EID.fullmatch(eid):
                     return self.fail(400, "Evaluación inválida")
@@ -379,7 +379,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, reporting.as_pdf(result), "application/pdf",
                                       {"Content-Disposition": 'attachment; filename="' + name + '"'})
                 if fmt == "v3" and m[2] == "tecnico":
-                    from .v3 import report
+                    from .web import report
                     headers = {"Content-Security-Policy": report.POLICY}
                     if query.get("download") == ["1"]:
                         headers["Content-Disposition"] = f'attachment; filename="informe-omega-{m[1]}.html"'
@@ -391,7 +391,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.fail(404, "Evaluación no encontrada")
                 with data.connect() as con:
                     created = con.execute("SELECT actor FROM audit_log WHERE resource=? AND action='evaluacion.alta' ORDER BY id LIMIT 1", (m[1],)).fetchone()
-                from .v3.schedules import source_info
+                from .web.schedules import source_info
                 result["revision"] = source_info(result["input_id"])
                 result["requested_by"] = created["actor"] if created else None
                 return self.json(200, result)
@@ -490,14 +490,14 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.require("ajustes")
                 if not user:
                     return
-                from .v3.git_source import set_providers
+                from .web.git_source import set_providers
                 result = set_providers(self.json_body(1024).get("providers"))
                 auth.audit(user["username"], "ajustes.git", ", ".join(result["providers"]))
                 return self.json(200, result)
             if path == "/api/v3/dashboard":
                 if not self.require("leer"):
                     return
-                from .v3.dashboard import dashboard
+                from .web.dashboard import dashboard
                 return self.json(200, dashboard(self.json_body(1024*1024)))
             if m := re.fullmatch(r"/api/v3/controls/([a-z0-9-]+)/(test|command)", path):
                 control, action = m.groups()
@@ -528,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
                 user=self.require("evaluar")
                 if not user:
                     return
-                from .v3 import schedules
+                from .web import schedules
                 obj=self.json_body(16384)
                 try:
                     if path.endswith("/schedules"):
@@ -563,7 +563,7 @@ class Handler(BaseHTTPRequestHandler):
                 user = self.require("ajustes")
                 if not user:
                     return
-                from .v3.control_library import controls
+                from .web.control_library import controls
                 obj = self.json_body(4096)
                 selected = obj.get("defaults",False)
                 result = controls(selected, product=obj.get("product"))
@@ -572,9 +572,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v3/inspect-git":
                 if not self.require("evaluar"):
                     return
-                from .v3.git_source import inspect_git
+                from .web.git_source import inspect_git
                 try:
-                    from .v3.backlog import desired_functions
+                    from .web.backlog import desired_functions
                     with data.connect() as con:
                         desired=desired_functions(con)
                     return self.json(201, inspect_git(self.json_body(8192),desired))
@@ -583,8 +583,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v3/inspect":
                 if not self.require("evaluar"):
                     return
-                from .v3 import source
-                from .v3.backlog import desired_functions
+                from .web import source
+                from .web.backlog import desired_functions
                 with data.connect() as con:
                     desired=desired_functions(con)
                 tmp = data.temp_input()
@@ -645,7 +645,7 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(user["username"], "catalogo.alta", item["id"], item["kind"] + " " + item["name"])
                 return self.json(201, {"node": item})
             if path == "/api/v3/pipeline-token":
-                from .v3 import pipeline
+                from .web import pipeline
                 user = self.require("ajustes")
                 if not user:
                     return
@@ -654,16 +654,16 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/v3/revise-technologies":
                 if not self.require("evaluar"):
                     return
-                from .v3.source import revise
+                from .web.source import revise
                 return self.json(200, revise(self.json_body(16384)))
             if path == "/api/v3/variant-preview":
                 if not self.require("leer"):
                     return
-                from .v3 import variants
+                from .web import variants
                 obj=self.json_body(2048)
                 return self.json(200, {"command":variants.preview(obj)})
             if path in ("/api/v3/variants", "/api/v3/profiles", "/api/v3/launch"):
-                from .v3 import variants
+                from .web import variants
                 user=self.require("evaluar" if path.endswith("/launch") else "ajustes")
                 if not user:
                     return
@@ -747,7 +747,7 @@ def main() -> None:
     oidc.initialize()
     import threading
     stop = threading.Event()
-    from .v3 import pipeline, schedules
+    from .web import pipeline, schedules
     pipeline.initialize()
     schedules.initialize()
     threading.Thread(target=schedules.background,args=(stop,),daemon=True,name="agenda").start()

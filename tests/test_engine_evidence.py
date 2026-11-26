@@ -4,8 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import data, reporting
-from omega_v2.v3.findings_search import correlated
+from omega import data, reporting
+from omega.web.findings_search import correlated
 
 
 class EngineEvidenceTests(unittest.TestCase):
@@ -37,7 +37,7 @@ class EngineEvidenceTests(unittest.TestCase):
 
     def test_evidencia_checkov_por_marco(self):
         import json
-        from omega_v2.transfer import checkov_artifact
+        from omega.transfer import checkov_artifact
         self.addCleanup(setattr, data, "ROOT", data.ROOT)
         with tempfile.TemporaryDirectory() as root:
             data.ROOT = Path(root)

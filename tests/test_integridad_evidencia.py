@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from omega_v2 import data, reporting
+from omega import data, reporting
 
 
 class IntegridadEvidencia(unittest.TestCase):

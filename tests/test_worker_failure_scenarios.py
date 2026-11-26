@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from omega_v2 import worker
+from omega import worker
 
 
 EVALUATION = {"id": "ev-" + "a" * 20}

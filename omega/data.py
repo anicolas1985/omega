@@ -16,7 +16,7 @@ from pathlib import Path
 
 # OMEGA_V2_DATA se sigue leyendo durante una versión, para despliegues que aún no la renombraron.
 ROOT = Path(os.getenv("OMEGA_DATA") or os.getenv("OMEGA_V2_DATA") or "/datos")
-FIXTURE = Path("/opt/omega-v2/fixture")
+FIXTURE = Path("/opt/omega/fixture")
 from .engines import CHECKS, CONTRACTS
 MOTORS = {name: contract["output"] for name, contract in CONTRACTS.items()}
 
@@ -59,7 +59,7 @@ def initialize() -> None:
     for directory in ("inputs", "results"):
         (ROOT / directory).mkdir(mode=0o700, exist_ok=True)
     with connect() as con:
-        from .v3 import variants
+        from .web import variants
         variants.initialize(con)
         con.executescript("""
         CREATE TABLE IF NOT EXISTS coverage_backlog(
@@ -229,7 +229,7 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         with connect() as con:
             if con.execute("SELECT 1 FROM inputs WHERE id=?", (input_id,)).fetchone() is None:
                 raise ValueError("Fuente no encontrada")
-    from .v3 import backlog
+    from .web import backlog
     profile = backlog.profile_for(input_id) if trial is None else None
     eid = "ev-" + uuid.uuid4().hex[:20]
     from contextlib import nullcontext

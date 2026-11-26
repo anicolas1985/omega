@@ -5,8 +5,8 @@ import re
 import subprocess
 import tempfile
 
-from omega_v2 import engines
-from omega_v2.transfer import checkov_artifact
+from omega import engines
+from omega.transfer import checkov_artifact
 
 
 def verify_candidate(image):
