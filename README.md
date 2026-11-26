@@ -23,7 +23,7 @@ Todo dato y toda acción requieren sesión. Hay cuatro roles (lector, analista, 
 | Interfaz en Ganimede | URL |
 | --- | --- |
 | Argo CD | https://127.0.0.1:8081/ |
-| OMEGA v3 | http://127.0.0.1:8085/v3 |
+| OMEGA | http://127.0.0.1:8085/v3 |
 | ARGUS | http://127.0.0.1:8083/ |
 
 Desde otro equipo con acceso SSH a Ganimede:
