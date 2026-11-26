@@ -174,10 +174,10 @@ jobs:
           grep -q 'id="arch-canvas"' "$RUNNER_TEMP/omega-v3.html"
           curl -fsS -o "$RUNNER_TEMP/omega-v3-admin.js" http://127.0.0.1:18888/v3/administracion.js
           grep -q 'loadAdministration' "$RUNNER_TEMP/omega-v3-admin.js"
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18888/api/dashboard)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18888/api/v3/overview)" = 401
           curl -fsS -c "$JAR" -X POST http://127.0.0.1:18888/api/session \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$AUTH/login.json" >/dev/null
-          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] >= 2'
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; v=json.load(sys.stdin); assert len(v["engines"]) >= 2'
           curl -fsS http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; assert json.load(sys.stdin)["major"] == 3'
           ORG="$(curl -fsS -b "$JAR" -X POST http://127.0.0.1:18888/api/catalog \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \

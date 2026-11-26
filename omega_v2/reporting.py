@@ -353,7 +353,7 @@ def report(eid: str, kind: str) -> dict | None:
     return result
 
 
-def as_html(item: dict, *, edition: str = "v2") -> bytes:
+def as_html(item: dict) -> bytes:
     esc = lambda x: html.escape(str(x), quote=True)
     typ = TITLES.get(item["report_type"], "Informe")
     context = item.get("context") or {}
@@ -362,7 +362,7 @@ def as_html(item: dict, *, edition: str = "v2") -> bytes:
     parts = [
         "<!doctype html><html lang='es-AR'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-        "<title>OMEGA " + esc(edition) + " - " + esc(typ) + "</title>",
+        "<title>OMEGA · " + esc(typ) + "</title>",
         "<style>" + REPORT_STYLE + "</style></head><body>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
         "<p class='status'><strong>" + esc(approval_banner(item)) + "</strong> · " + esc(item["id"]) + "</p>",

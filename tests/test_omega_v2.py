@@ -72,39 +72,6 @@ class DataTest(unittest.TestCase):
         self.assertEqual(data.claim()["id"], second)
         self.assertEqual(data.claim()["id"], first)
 
-    def test_dashboard_reports_observed_execution_only(self):
-        eid = data.create("demo", "normal")
-        overview = data.dashboard()
-        self.assertEqual(overview["total"], 1)
-        self.assertEqual(overview["active"], 1)
-        self.assertEqual(overview["engine_count"], len(data.enabled_motors()))
-        self.assertEqual(overview["complete_two_engines"], 0)
-        self.assertIsNone(data.insights("ev-" + "0" * 20))
-        self.assertEqual(data.insights(eid)["not_evaluated"],
-                         data.enabled_motors())
-
-    def test_insights_read_actual_sarif_and_sbom(self):
-        import json
-        eid = data.create("demo", "alta")
-        data.store_result(eid, "cdxgen", json.dumps({
-            "bomFormat": "CycloneDX", "specVersion": "1.6",
-            "components": [{"name": "example-lib", "version": "1.2", "type": "library"}]
-        }).encode())
-        data.store_result(eid, "semgrep", json.dumps({
-            "version": "2.1.0", "runs": [{"results": [
-                {"ruleId": "test.rule", "level": "warning",
-                 "message": {"text": "example"},
-                 "locations": [{"physicalLocation": {
-                     "artifactLocation": {"uri": "src/example.py"},
-                     "region": {"startLine": 7}}}]}]}]
-        }).encode())
-        details = data.insights(eid)
-        self.assertEqual(details["sbom"]["count"], 1)
-        self.assertEqual(details["semgrep"]["count"], 1)
-        self.assertEqual(details["semgrep"]["findings"][0]["path"], "src/example.py")
-        self.assertEqual(details["not_evaluated"],
-                         [m for m in data.enabled_motors() if m not in ("cdxgen", "semgrep")])
-
     def test_task_lifecycle_and_recovery(self):
         eid = data.create("demo", "normal")
         data.start_task(eid, "semgrep", "prepare")

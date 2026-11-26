@@ -43,7 +43,7 @@ post_as() { local who="$1" path="$2" body="${3:-}"; [[ -n "$body" ]] || body='{}
 curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="login"'
 curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="arch-canvas"'
 curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="catalogo"'
-[[ "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "$BASE/api/dashboard")" == 401 ]] || {
+[[ "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "$BASE/api/v3/overview")" == 401 ]] || {
   echo "ERROR: el Core entrega datos sin sesión" >&2; exit 2; }
 ensure_user smoke.analista analista
 ensure_user smoke.revisor revisor

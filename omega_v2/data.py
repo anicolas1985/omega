@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(os.getenv("OMEGA_V2_DATA", "/datos"))
 FIXTURE = Path("/opt/omega-v2/fixture")
-from .engines import CHECKS, CONTRACTS, coverage_plan
+from .engines import CHECKS, CONTRACTS
 MOTORS = {name: contract["output"] for name, contract in CONTRACTS.items()}
 
 
@@ -569,106 +569,3 @@ def interrupt_tasks() -> None:
         con.execute("UPDATE engine_tasks SET state='interrupted',finished=?,detail=? "
                     "WHERE state='running'",
                     (now(), "Worker reiniciado; se requiere nueva evaluación"))
-
-
-def dashboard() -> dict:
-    """Datos reales del Core; cobertura de dos motores, sin inferir riesgo."""
-    with connect() as con:
-        rows = con.execute("""SELECT e.*, s.motors AS planned FROM evaluation_display e
-            LEFT JOIN run_selection s ON s.evaluation_id=e.id ORDER BY e.created DESC LIMIT 100""").fetchall()
-        artifacts = con.execute("SELECT evaluation_id,motor FROM artifacts "
-                                "WHERE evaluation_id IN "
-                                "(SELECT id FROM evaluations ORDER BY created DESC LIMIT 100)").fetchall()
-    mapping: dict[str, set[str]] = {}
-    for item in artifacts:
-        mapping.setdefault(item["evaluation_id"], set()).add(item["motor"])
-    states: dict[str, int] = {}
-    for item in rows:
-        states[item["state"]] = states.get(item["state"], 0) + 1
-    complete = sum(1 for item in rows if item["state"] == "succeeded"
-                   and mapping.get(item["id"])
-                   and (not item["planned"] or set(json.loads(item["planned"])) <= mapping[item["id"]]))
-    return {"window": "ultimas_100", "total": len(rows), "states": states,
-            "complete_enabled": complete, "complete_two_engines": complete,
-            "capabilities": [{"name": cap, "engines": motors}
-                             for cap, motors in coverage_plan().items()],
-            "active": sum(states.get(s, 0) for s in ("queued", "running", "cancelling")),
-            "engine_count": len(enabled_motors()),
-            "engines": enabled_motors(),
-            "latest": [public(item) for item in rows[:6]]}
-
-
-def insights(eid: str) -> dict | None:
-    """Extrae evidencia limitada de artefactos v2; no genera informes aprobados."""
-    evaluation = get(eid)
-    if evaluation is None:
-        return None
-    result: dict = {
-        "id": eid, "state": evaluation["state"],
-        "available": [a["motor"] for a in evaluation["artifacts"]],
-        "enabled": enabled_motors(),
-        "not_evaluated": [name for name in enabled_motors() if name not in
-                          {a["motor"] for a in evaluation["artifacts"]}],
-        "semgrep": None, "sbom": None, "sca": None, "limitations": [
-            "Resultado técnico de una fotografía, no evaluación de riesgo.",
-            "Los hallazgos no están normalizados ni validados por SAE.",
-            "No se ejecuta el catálogo completo de herramientas."
-        ]
-    }
-    for motor in result["available"]:
-        try:
-            value = json.loads(artifact_bytes(eid, motor))
-        except (OSError, ValueError, json.JSONDecodeError):
-            result["limitations"].append("Artefacto " + motor + " ilegible")
-            continue
-        if motor == "semgrep":
-            all_findings = []
-            for run in value.get("runs", []):
-                if isinstance(run, dict):
-                    all_findings.extend(x for x in run.get("results", [])
-                                        if isinstance(x, dict))
-            findings = []
-            for item in all_findings[:80]:
-                locations = item.get("locations", [])
-                physical = (locations[0].get("physicalLocation", {}) if locations
-                            and isinstance(locations[0], dict) else {})
-                artifact = physical.get("artifactLocation", {})
-                region = physical.get("region", {})
-                msg = item.get("message", {})
-                findings.append({
-                    "rule": str(item.get("ruleId", "Sin regla"))[:140],
-                    "level": str(item.get("level", "warning"))[:30],
-                    "message": str(msg.get("text", "") if isinstance(msg, dict) else msg)[:500],
-                    "path": str(artifact.get("uri", ""))[:300],
-                    "line": region.get("startLine")
-                })
-            result["semgrep"] = {
-                "count": len(all_findings), "shown": len(findings),
-                "findings": findings, "truncated": len(all_findings) > len(findings)}
-        elif motor == "cdxgen":
-            comps = [c for c in value.get("components", []) if isinstance(c, dict)]
-            result["sbom"] = {
-                "count": len(comps), "shown": min(80, len(comps)),
-                "components": [{"name": str(c.get("name", ""))[:180],
-                                "version": str(c.get("version", ""))[:100],
-                                "type": str(c.get("type", ""))[:40]}
-                               for c in comps[:80]],
-                "truncated": len(comps) > 80,
-                "specVersion": str(value.get("specVersion", ""))}
-        elif motor == "trivy":
-            findings = []
-            for group in value.get("Results", []):
-                if not isinstance(group, dict):
-                    continue
-                for vuln in group.get("Vulnerabilities") or []:
-                    if isinstance(vuln, dict):
-                        findings.append({
-                            "id": str(vuln.get("VulnerabilityID", ""))[:80],
-                            "severity": str(vuln.get("Severity", "UNKNOWN"))[:25],
-                            "package": str(vuln.get("PkgName", ""))[:120],
-                            "target": str(group.get("Target", ""))[:220]
-                        })
-            result["sca"] = {"count": len(findings), "shown": min(80, len(findings)),
-                             "vulnerabilities": findings[:80],
-                             "truncated": len(findings) > 80}
-    return result

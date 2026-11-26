@@ -23,7 +23,7 @@ curl --noproxy '*' -fsS -c "$WORK/jar" -X POST "$BASE/api/session" -H 'X-OMEGA-C
 api() { curl --noproxy '*' -fsS -b "$WORK/jar" "$@"; }
 post() { local b="${2:-}"; [[ -n "$b" ]] || b='{}'; api -X POST "$BASE$1" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d "$b"; }
 field() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)"; }
-ACTIVE="$(api "$BASE/api/dashboard" | field '["active"]')"
+ACTIVE="$(api "$BASE/api/evaluations" | python3 -c 'import json,sys; print(sum(e["state"] in ("queued","running","cancelling") for e in json.load(sys.stdin)["evaluations"]))')"
 [[ "$ACTIVE" == 0 ]] || { echo "Hay $ACTIVE evaluaciones activas: no se interrumpe el Worker" >&2; exit 3; }
 new_eval() { post /api/evaluations '{"input_id":"demo","priority":"normal"}' | field '["id"]'; }
 state() { api "$BASE/api/evaluations/$1" | field '["state"]'; }
