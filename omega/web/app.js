@@ -146,10 +146,10 @@ async function loadInventory(){
   for(const r of repos){
     const box=node("details",""),engines=Object.entries(r.evidence);
     box.dataset.component=r.component_id;box.dataset.repo=r.id;
-    box.append(node("summary",[r.product,r.component,r.name,r.branch||"Sin rama declarada",engines.length+" motores con evidencia"].join(" · ")));
+    box.append(node("summary",[r.product,r.component,r.name,r.branch||"Sin rama declarada",engines.length+" herramientas con evidencia"].join(" · ")));
     for(const [motor,e] of engines)box.append(link(motor+" · "+e.date,report(e.run)),node("br",""));
     box.append(link("Ver arquitectura","#arquitectura/"+r.id),node("br",""));
-    if(canScan){const btn=node("button","Analizar este repositorio");btn.onclick=()=>{el("repo").value=r.id;el("branch").value=r.branch;resetPlan();location.hash="nuevo";};box.append(btn);}
+    if(canScan){const btn=node("button","Analizar este repositorio");btn.onclick=()=>{keepNewForm=true;el("repo").value=r.id;el("branch").value=r.branch;resetPlan();location.hash="nuevo";};box.append(btn);}
     el("portfolio-inventory").append(box);
   }
   if(!repos.length)el("portfolio-inventory").textContent="Este alcance todavía no tiene repositorios registrados.";
@@ -219,7 +219,7 @@ async function loadSettings(){
   el("dojo-url").value=dojo.url||"";el("dojo-type").value=dojo.product_type;el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
   verifyTls=Boolean(dojo.verify_tls);
-  el("service-status").textContent="Motores habilitados: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
+  el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
   el("bases-status").textContent=version.engines.includes("trivy")?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git.":"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
   setProviders(git.providers);settingsReady=true;
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
@@ -232,6 +232,7 @@ function showView(){
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"revision",publicaciones:"revision"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
+  if(view==="nuevo" && currentView!=="nuevo"){if(keepNewForm)keepNewForm=false;else clearNewEvaluation();}
   if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
   currentHash=location.hash;
   const liveBack=el("live-back");
@@ -323,6 +324,16 @@ el("change-source").onclick=()=>wizard("tech");
 el("change-controls").onclick=()=>{wizard(2);el("confirm-step").focus();};
 el("confirm-step").onclick=()=>{wizard(3);el("run-priority").focus();};
 function resetPlan(){wizard(1);inspectSequence++;input=null;}
+let keepNewForm=false;
+function clearNewEvaluation(){
+  resetPlan();
+  el("prepare").reset();
+  for(const id of ["project","branch","token","file"])el(id).value="";
+  el("repo").value="";delete el("repo").dataset.auto;
+  el("plan").hidden=true;el("error").textContent="";
+  el("motors").replaceChildren();el("profile").replaceChildren();preparedName="";
+  changeOrigin();
+}
 function changeOrigin(){
   resetPlan();const provider=providerValue(),archive=provider==="archivo";
   if(el("repo").dataset.auto===el("repo").value)el("repo").value="";
@@ -407,11 +418,11 @@ async function renderScanChoices(d,seq){
     const available=new Set(d.checks.map(c=>c.id));
     el("not-applicable").querySelector("ul").replaceChildren(...controls.controls.filter(c=>!available.has(c.id)).map(c=>node("li",c.label+" · Requiere "+c.applicability)));
 }
-el("run").onclick=async()=>{el("run").disabled=true;try{
+el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disabled=true;el("run").textContent="Preparando la evaluación…";try{
   const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");
   const ev=await post("/api/v3/launch",preparedRequest());
   wizard(1);monitor(ev.id,true);
-}catch(err){error(err,el("run"));}finally{updateRequestSummary();}};
+}catch(err){error(err,el("run"));}finally{el("run").textContent=etiqueta;updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
 const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
 function drawWorkflow(e){
@@ -508,10 +519,23 @@ function elapsed(e){
   const s=Math.max(0,Math.round((end-Date.parse(e.created))/1000));
   return s<60?s+" s":Math.floor(s/60)+" min "+(s%60)+" s";
 }
+const etapas={prepare:"preparando la fuente",scan:"analizando",collect:"recogiendo evidencia",cleanup:"liberando recursos"};
+function estimate(e,rows){
+  const hechas=rows.filter(r=>r.state==="succeeded"&&r.seconds>0),restantes=rows.filter(r=>!(r.state==="succeeded"||FAILED.includes(r.state)||r.state==="omitted"));
+  if(!ACTIVE.includes(e.state)||!hechas.length||!restantes.length)return "";
+  const promedio=hechas.reduce((t,r)=>t+r.seconds,0)/hechas.length,enCurso=Math.max(1,restantes.filter(r=>r.state==="running").length);
+  const min=Math.max(1,Math.round(promedio*restantes.length/enCurso/60));
+  return "Tiempo restante aprox. "+min+" min";
+}
 function drawProgress(e,rows){
   const done=rows.filter(r=>r.state==="succeeded"||FAILED.includes(r.state)||r.state==="omitted").length,box=el("run-progress");
   const bar=document.createElement("progress");bar.max=Math.max(rows.length,1);bar.value=done;
-  box.replaceChildren(node("strong",done+" de "+rows.length+" motores listos"),bar,node("span",(ACTIVE.includes(e.state)?"En curso hace ":"Duración total ")+elapsed(e)));
+  const ahora=(e.tasks||[]).filter(t=>t.state==="running").map(t=>(motorNames[t.motor]||t.motor)+" · "+(etapas[t.stage]||t.stage));
+  box.replaceChildren(node("strong",done+" de "+rows.length+" herramientas listas"),bar,node("span",(ACTIVE.includes(e.state)?"En curso hace ":"Duración total ")+elapsed(e)));
+  if(ACTIVE.includes(e.state)){
+    box.append(node("span",ahora.length?"Ahora: "+ahora.join(" · "):"Esperando un lugar para ejecutar…"));
+    const tiempo=estimate(e,rows);if(tiempo)box.append(node("span",tiempo));
+  }
   if(ACTIVE.includes(e.state)&&canScan&&e.state!=="cancelling")box.append(action("Cancelar evaluación",async()=>{
     if(!confirm("¿Cancelar la evaluación? Los resultados ya recibidos se conservan."))return;
     await post("/api/evaluations/"+encodeURIComponent(e.id)+"/cancel",{});
@@ -519,7 +543,7 @@ function drawProgress(e,rows){
 }
 function drawSummary(e,rows){
   const out=el("run-summary");
-  out.replaceChildren(node("h2","Motores"),table(["Motor","Estado","Duración","Depende de"],rows.map(r=>{
+  out.replaceChildren(node("h2","Herramientas"),table(["Herramienta","Estado","Duración","Depende de"],rows.map(r=>{
     const badge=node("span",states[r.state]||({omitted:"Sin ejecutar"})[r.state]||r.state);badge.className="run-badge";badge.dataset.state=r.state;
     return [motorNames[r.motor]||r.motor,badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
   })));
@@ -533,7 +557,7 @@ function drawSummary(e,rows){
 async function drawRawEvidence(e,out){
   try{
     const ev=await api("/api/evaluations/"+encodeURIComponent(e.id));
-    const box=node("div","");box.className="stack";box.append(node("h3","Evidencia cruda de los motores"));
+    const box=node("div","");box.className="stack";box.append(node("h3","Evidencia cruda de las herramientas"));
     if(!ev.artifacts?.length)box.append(node("p","Sin artefactos de motor recuperados."));
     for(const art of ev.artifacts||[]){
       const a=link(art.motor+" · Artefacto JSON original · SHA-256 "+art.sha256,"/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/"+art.motor);
@@ -541,6 +565,12 @@ async function drawRawEvidence(e,out){
     }
     out.append(box);
   }catch(err){out.append(node("p",err.message));}
+}
+function drawPartialReport(e){
+  const out=el("run-reports");out.replaceChildren(node("h2","Informe parcial"));
+  if(!(e.artifacts||[]).length){out.append(node("p","Todavía no hay resultados. El informe parcial aparece cuando termina la primera herramienta."));return;}
+  out.append(node("p","Evaluación en curso: el informe incluye solo las herramientas ya terminadas y se completa al finalizar."),
+             link("Ver informe parcial",report(e.id)));
 }
 async function drawReports(e){
   const out=el("run-reports"),ready=["succeeded","partial"].includes(e.state);
@@ -613,7 +643,7 @@ function loadRunRoute(){
         if(path[0]==="#evidencia")await showEvidence(id,path[2]);
         return;
       }
-      drawActions(e,id);el("run-reports").replaceChildren(node("p","Los informes se generan al terminar la evaluación."));
+      drawActions(e,id);drawPartialReport(e);
       timer=setTimeout(poll,3000);
     }catch(err){if(route===location.hash)error(err);}
   }poll();
