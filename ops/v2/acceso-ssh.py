@@ -14,16 +14,16 @@ from pathlib import Path
 
 ROOT = Path.home() / ".local/share/omega-acceso"
 KEY = secrets.token_bytes(32)
-PUBLIC_PORTS = {"omega2": 8082, "omega3": 8085, "argus": 8083}
-TARGETS = {"omega2": (18082, 28082), "omega3": (18085, 28082), "argus": (18083, 28083)}
+PUBLIC_PORTS = {"omega3": 8085, "argus": 8083}
+TARGETS = {"omega3": (18085, 28082), "argus": (18083, 28083)}
 MIB = 1024 * 1024
 # Tope de cuerpo por aplicación. OMEGA v3 acepta ZIP y tar.gz de hasta 600 MiB (data.MAX_ZIP).
 # ARGUS conserva su tope anterior: este cambio no altera su comportamiento.
-LIMITS = {"omega2": 20 * MIB, "omega3": 600 * MIB, "argus": 20 * MIB}
+LIMITS = {"omega3": 600 * MIB, "argus": 20 * MIB}
 # Por encima de este tamaño el cuerpo de OMEGA v3 se reenvía en trozos, sin cargarlo en memoria.
 STREAM_FROM = 1 * MIB
 # Procesar un ZIP grande en el Core puede tardar más que el tiempo de espera de respuesta normal.
-UPSTREAM_TIMEOUT = {"omega2": 90, "omega3": 900, "argus": 90}
+UPSTREAM_TIMEOUT = {"omega3": 900, "argus": 90}
 HOP = {"connection","keep-alive","transfer-encoding","content-length","host","upgrade","proxy-authorization","accept-encoding"}
 ARGUS_JS = b"""const form = document.getElementById("login-form");
 form.addEventListener("submit", async function(event) {
@@ -89,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
         local, upstream = TARGETS[app]
         host = self.headers.get("Host","")
         origin = self.headers.get("Origin")
-        public_entry = (self.command == "GET" and self.path in ("/", "/v3", "/v2")
+        public_entry = (self.command == "GET" and self.path in ("/", "/v3")
                         and self.headers.get("Sec-Fetch-Mode") == "navigate"
                         and self.headers.get("Sec-Fetch-Dest") == "document")
         ports = {local, PUBLIC_PORTS[app]}

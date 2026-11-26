@@ -70,7 +70,7 @@ class ReenviadorZip(unittest.TestCase):
     def test_limites_por_aplicacion(self):
         self.assertEqual(self.acceso.LIMITS["omega3"], 600 * MIB)
         self.assertEqual(self.acceso.LIMITS["argus"], 20 * MIB)
-        self.assertEqual(self.acceso.LIMITS["omega2"], 20 * MIB)
+        self.assertNotIn("omega2", self.acceso.LIMITS)
 
     def test_omega3_recibe_zip_de_25_mib_integro(self):
         puerto = self.puerta("omega3")

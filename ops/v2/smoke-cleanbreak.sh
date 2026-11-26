@@ -40,9 +40,9 @@ as_user() { local who="$1"; shift; curl --noproxy '*' -fsS -b "$WORK/$who.jar" "
 post_as() { local who="$1" path="$2" body="${3:-}"; [[ -n "$body" ]] || body='{}'; as_user "$who" -X POST "$BASE$path" \
   -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d "$body"; }
 
-curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'catalog-form'
-curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'architecture-canvas'
-curl --noproxy '*' -fsS "$BASE/v2" | grep -q 'login-form'
+curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="login"'
+curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="arch-canvas"'
+curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="catalogo"'
 [[ "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "$BASE/api/dashboard")" == 401 ]] || {
   echo "ERROR: el Core entrega datos sin sesión" >&2; exit 2; }
 ensure_user smoke.analista analista
