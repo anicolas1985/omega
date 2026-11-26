@@ -33,6 +33,29 @@ def inspect(payload, mime, desired=None):
     elif mime != "application/zip":
         raise ValueError("Elegí un ZIP o tar.gz")
     result, paths = profile_archive(payload)
+    return {**plan(result,paths,desired), "input_id":data.store_input(payload)}
+
+
+def revise(obj):
+    from dataclasses import replace
+    import re
+    key=obj.get("input_id","")
+    if not isinstance(key,str) or not re.fullmatch(r"src-[a-f0-9]{20}",key):
+        raise ValueError("Fuente inválida.")
+    path=data.ROOT / "inputs" / (key+".zip")
+    if not path.is_file():
+        raise ValueError("Fuente inexistente.")
+    detected,paths=profile_archive(path.read_bytes())
+    changes={}
+    for field in ("lenguajes","tecnologias","marcos_iac"):
+        values=obj.get(field,[])
+        if not isinstance(values,list) or len(values)>100 or any(not isinstance(v,str) or not v or len(v)>64 or not v.isprintable() for v in values):
+            raise ValueError("Tecnología inválida.")
+        changes[field]=tuple(sorted(set(values)))
+    return plan(replace(detected,**changes),paths,None)
+
+
+def plan(result, paths, desired):
     enabled = engines.enabled_names()
     scans = scan_choices(result, paths, enabled)
     available = {scan["motor"]:scan["reason"] for scan in scans}
@@ -57,7 +80,7 @@ def inspect(payload, mime, desired=None):
         checks.append({"id":key,"label":label,"motor":motor,"reason":reason})
     from . import backlog
     gaps = backlog.missing(result, paths, engines.CHECKS if desired is None else desired)
-    return {"coverage_gaps":sorted(gaps), "checks":checks, "input_id": data.store_input(payload), "profile": deteccion.deteccion_a_dict(result),
+    return {"coverage_gaps":sorted(gaps), "checks":checks, "profile": deteccion.deteccion_a_dict(result),
             "dependencies": {row["motor"]: engines.CONTRACTS[row["motor"]]["depends"] for row in checks},
             "scans": scans}
 
