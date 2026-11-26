@@ -110,7 +110,7 @@ form, fieldset { min-width: 0; }
 .run-badge[data-state=succeeded] {background:#193c36;color:#94efd1}
 .run-badge:is([data-state=failed],[data-state=partial],[data-state=timed_out]) {background:#503438;color:#ffd0b4}
 #omega-v3 #ajustes:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
-#ajustes>:is(h1,label,output,#catalogo,#controls-library) {grid-column:1/-1}
+#ajustes>:is(h1,label,output,#catalogo,#controls-library,[data-setting="access"],[data-setting="audit"]) {grid-column:1/-1}
 #omega-v3 #ajustes>.tarjeta,#omega-v3 #ajustes>.panel {padding:clamp(20px,2.4vw,32px)}
 #ajustes form.row {padding-block:15px;border-top:1px solid var(--stroke);gap:16px}
 #ajustes>form button {justify-self:start}
