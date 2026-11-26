@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - network-policy.yaml
   - state-pvc.yaml
+  - inputs-pvc.yaml
   - deployment.yaml
   - service.yaml
   - worker-cilium-policy.yaml
