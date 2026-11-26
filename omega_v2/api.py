@@ -170,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                                        "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
             if path == "/":
                 self.send_response(302)
-                self.send_header("Location", "/v3" if self.headers.get("Host", "").endswith(":8085") else "/v2")
+                self.send_header("Location", "/v3")
                 self.end_headers()
                 return
             if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/arquitectura.js", "/v3/administracion.js"):
@@ -179,12 +179,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v3/diagramas.css":
                 from .v3 import report
                 return self.reply(200, report.DIAGRAMAS_CSS.encode(), "text/css; charset=utf-8")
-            if path in ("/v2", "/v2/client.js", "/v2/findings-filter.js", "/v2/style.css", "/v2/report.css"):
-                name = {"/v2": "index.html", "/v2/client.js": "client.js", "/v2/findings-filter.js": "findings-filter.js",
-                        "/v2/style.css": "style.css", "/v2/report.css": "report.css"}[path]
-                mime = "text/html; charset=utf-8" if name.endswith(".html") else (
-                    "text/javascript; charset=utf-8" if name.endswith(".js") else "text/css; charset=utf-8")
-                return self.reply(200, (HERE / name).read_bytes(), mime)
+            if path == "/v2" or path.startswith("/v2/"):
+                # La interfaz v2 se retiró: los marcadores viejos llegan a v3.
+                self.send_response(302)
+                self.send_header("Location", "/v3")
+                self.end_headers()
+                return
             # Rutas internas: solo Jobs de transferencia con credencial de la evaluación.
             if m := PATH_INPUT.fullmatch(path):
                 if not self.authorized(m[1]):
