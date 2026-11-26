@@ -114,7 +114,7 @@ class ZipGrande(unittest.TestCase):
             self.assertNotEqual(data.store_file(subida), desde_git)
 
     def test_inventario_lee_el_zip_desde_disco(self):
-        from omega_v2 import source_map
+        from omega import source_map
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
             temp = data.temp_input()
