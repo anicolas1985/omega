@@ -1,4 +1,4 @@
-name: OMEGA v2 clean break (PoC local)
+name: OMEGA · pruebas y despliegue
 
 on:
   pull_request:
@@ -178,7 +178,7 @@ jobs:
           curl -fsS -c "$JAR" -X POST http://127.0.0.1:18888/api/session \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$AUTH/login.json" >/dev/null
           curl -fsS -b "$JAR" http://127.0.0.1:18888/api/dashboard | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["engine_count"] >= 2'
-          curl -fsS http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; assert json.load(sys.stdin)["major"] == 2'
+          curl -fsS http://127.0.0.1:18888/api/version | python3 -c 'import json,sys; assert json.load(sys.stdin)["major"] == 3'
           ORG="$(curl -fsS -b "$JAR" -X POST http://127.0.0.1:18888/api/catalog \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
             -d '{"kind":"institution","name":"Institución de prueba"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["node"]["id"])')"
@@ -288,7 +288,7 @@ jobs:
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/activar-core-local.sh"
       - name: Resumen
         run: |
-          echo "### OMEGA v2 clean break" >> "$GITHUB_STEP_SUMMARY"
+          echo "### OMEGA · pruebas y despliegue" >> "$GITHUB_STEP_SUMMARY"
           echo "- Aplicaciones Argo CD: omega-system, omega-exec y omega-bases." >> "$GITHUB_STEP_SUMMARY"
           echo "- E2E: fuente demo, motores offline, resultados en Core." >> "$GITHUB_STEP_SUMMARY"
           echo "- Acceso local: http://127.0.0.1:8085/v3 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"

@@ -49,7 +49,7 @@ ensure_user smoke.analista analista
 ensure_user smoke.revisor revisor
 as_user smoke.analista "$BASE/api/session" | python3 -c 'import json,sys; assert json.load(sys.stdin)["role"] == "analista"'
 as_user smoke.analista "$BASE/api/catalog" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["nodes"], list)'
-curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 2 and v["release"] != "development"'
+curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["major"] == 3 and v["release"] != "development"'
 as_user smoke.analista "$BASE/api/v3/backlog" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin)["items"],list)'
 as_user smoke.analista "$BASE/v3" | python3 -c 'import sys
 page=sys.stdin.read()

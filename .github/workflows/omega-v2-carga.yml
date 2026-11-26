@@ -1,4 +1,4 @@
-name: OMEGA v2 - Prueba de carga concurrente
+name: OMEGA · prueba de carga concurrente
 
 on:
   workflow_dispatch:
