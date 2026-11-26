@@ -541,8 +541,8 @@ class Handler(BaseHTTPRequestHandler):
                     if path.endswith("/schedule-pause"):
                         with data.connect() as con:
                             changed=con.execute("UPDATE schedules SET state='paused',version=version+1 WHERE id=? AND owner=? AND version=?",
-                                                (obj.get("id"),user["username"],obj.get("version")))
-                        if not changed.rowcount:
+                                                (obj.get("id"),user["username"],obj.get("version"))).rowcount
+                        if not changed:
                             raise ValueError("Recargá las programaciones.")
                         return self.json(200,{"paused":True})
                     ev=data.get(str(obj.get("id","")))
