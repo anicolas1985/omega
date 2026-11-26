@@ -1,4 +1,4 @@
-name: OMEGA v2 - Resiliencia (cancelación y reinicio del Worker)
+name: OMEGA · resiliencia (cancelación y reinicio del Worker)
 
 on:
   workflow_dispatch:
