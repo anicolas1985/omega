@@ -26,6 +26,7 @@ PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
 PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconcile$")
+PATH_REPO_ARCH = re.compile(r"^/api/v3/repositories/(cat-[a-f0-9]{20})/(architecture|diagrams)$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
 PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
 PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
@@ -146,9 +147,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/v3" if self.headers.get("Host", "").endswith(":8085") else "/v2")
                 self.end_headers()
                 return
-            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js"):
-                name, mime = {"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
+            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/arquitectura.js"):
+                name, mime = {"/v3/arquitectura.js":("arquitectura.js","text/javascript"),"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
                 return self.reply(200, (HERE / "v3" / name).read_bytes(), mime + "; charset=utf-8")
+            if path == "/v3/diagramas.css":
+                from .v3 import report
+                return self.reply(200, report.DIAGRAMAS_CSS.encode(), "text/css; charset=utf-8")
             if path in ("/v2", "/v2/client.js", "/v2/findings-filter.js", "/v2/style.css", "/v2/report.css"):
                 name = {"/v2": "index.html", "/v2/client.js": "client.js", "/v2/findings-filter.js": "findings-filter.js",
                         "/v2/style.css": "style.css", "/v2/report.css": "report.css"}[path]
@@ -283,6 +287,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, overview(query.get("scope", [""])[0], int(period)))
             if path == "/api/catalog":
                 return self.json(200, {"nodes": catalog.nodes(),"collections":catalog.portfolios(),"production_branches":catalog.production_branches()})
+            if m := PATH_REPO_ARCH.fullmatch(path):
+                from .v3 import arquitectura
+                eid = (query.get("evaluation") or [None])[0]
+                if eid is not None and not EID.fullmatch(eid):
+                    return self.fail(400, "Evaluación inválida")
+                try:
+                    if m[2] == "architecture":
+                        result = arquitectura.vista(m[1], eid)
+                        return self.json(200, result) if result else self.fail(404, "Repositorio no encontrado")
+                    fragment = arquitectura.diagramas(m[1], eid)
+                except ValueError as exc:
+                    return self.fail(404, str(exc))
+                if fragment is None:
+                    return self.fail(404, "Este repositorio todavía no tiene una evaluación con evidencia")
+                return self.reply(200, fragment, "text/html; charset=utf-8")
             if m := PATH_ARCH.fullmatch(path):
                 diagram = architecture.get(m[1])
                 return self.json(200, diagram) if diagram else self.fail(404, "Repositorio no encontrado")
@@ -574,8 +593,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not user:
                     return
                 obj = self.json_body(1024)
+                eid, expected = str(obj.get("evaluation_id", "")), obj.get("revision")
+                if expected is not None and (isinstance(expected, bool) or not isinstance(expected, int)):
+                    return self.fail(400, "Revisión esperada inválida")
                 try:
-                    return self.json(200, architecture.reconcile(m[1], str(obj.get("evaluation_id", "")), user["username"]))
+                    if obj.get("preview") is True:
+                        return self.json(200, architecture.preview(m[1], eid))
+                    return self.json(200, architecture.reconcile(m[1], eid, user["username"], expected))
                 except ValueError as exc:
                     return self.fail(409, str(exc))
             if path == "/api/v3/production-branch":
