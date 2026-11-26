@@ -67,28 +67,29 @@ class ZipGrande(unittest.TestCase):
             self.assertFalse((Path(tmp) / "inputs" / (viejo + ".zip")).exists())
             self.assertTrue((Path(tmp) / "inputs" / (nuevo + ".zip")).exists())
 
-    def test_misma_carga_reutiliza_la_entrada(self):
+    def test_misma_carga_no_se_reutiliza(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
             original = data.temp_input()
             zip_grande(original, 2)
             contenido = original.read_bytes()
             primera = data.store_file(original)
-            hace_3_dias = (datetime.now(UTC) - timedelta(days=3)).isoformat()
-            con = sqlite3.connect(Path(tmp) / "omega-v2.sqlite3")
-            con.execute("UPDATE inputs SET created=? WHERE id=?", (hace_3_dias, primera))
-            con.commit()
-            con.close()
             repetida = data.temp_input()
             repetida.write_bytes(contenido)
             segunda = data.store_file(repetida)
-            self.assertEqual(primera, segunda)
-            self.assertFalse(repetida.exists())
-            self.assertEqual(len(list((Path(tmp) / "inputs").glob("*.zip"))), 1)
-            con = sqlite3.connect(Path(tmp) / "omega-v2.sqlite3")
-            creada = con.execute("SELECT created FROM inputs WHERE id=?", (primera,)).fetchone()[0]
-            con.close()
-            self.assertGreater(creada, hace_3_dias)
+            self.assertNotEqual(primera, segunda)
+            self.assertEqual(len(list((Path(tmp) / "inputs").glob("*.zip"))), 2)
+
+    def test_purge_input_borra_el_archivo_y_conserva_el_registro(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
+            data.initialize()
+            origen = data.temp_input()
+            zip_grande(origen, 2)
+            entrada = data.store_file(origen)
+            eid = data.create(entrada, "normal")
+            self.assertTrue(data.purge_input(eid))
+            self.assertFalse((Path(tmp) / "inputs" / (entrada + ".zip")).exists())
+            self.assertFalse(data.purge_input(eid))
 
     def test_archivo_distinto_no_se_reutiliza(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
