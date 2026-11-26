@@ -113,6 +113,20 @@ class ZipGrande(unittest.TestCase):
             subida.write_bytes(buffer.getvalue())
             self.assertNotEqual(data.store_file(subida), desde_git)
 
+    def test_inventario_lee_el_zip_desde_disco(self):
+        from omega_v2 import source_map
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
+            data.initialize()
+            temp = data.temp_input()
+            with zipfile.ZipFile(temp, "w") as z:
+                z.writestr("app/api.py", "@app.get('/salud')\ndef salud():\n    return 'ok'\n")
+            eid = data.create(data.store_file(temp), "normal")
+            with patch.object(data, "input_bytes", side_effect=AssertionError("no cargar el ZIP en memoria")):
+                inventario = source_map.inventory(eid)
+                with data.open_input(eid) as archivo:
+                    self.assertEqual(archivo.namelist(), ["app/api.py"])
+            self.assertEqual([e["ruta"] for e in inventario["endpoints"]], ["/salud"])
+
     def test_tar_gz_grande_en_disco(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
