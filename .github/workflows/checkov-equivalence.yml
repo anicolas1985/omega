@@ -4,7 +4,7 @@ on:
     paths:
       - omega_v2/**
       - tests/test_engine_evidence.py
-      - ops/v2/compare-checkov.py
+      - ops/omega/compare-checkov.py
       - .github/workflows/checkov-equivalence.yml
   workflow_dispatch:
 permissions:
@@ -32,7 +32,7 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
-          python ops/v2/compare-checkov.py
+          python ops/omega/compare-checkov.py
       - name: Resolver versión upstream verificada
         id: image
         run: python3 -c 'from omega_v2.engines import CHECKOV_NATIVE_IMAGE; print("ref="+CHECKOV_NATIVE_IMAGE)' >> "$GITHUB_OUTPUT"
