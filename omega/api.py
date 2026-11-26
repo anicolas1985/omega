@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import approvals, architecture, auth, catalog, data, defectdojo, engines, inteligencia, oidc, reporting
+from . import alcance, approvals, architecture, auth, catalog, data, defectdojo, engines, excepciones, inteligencia, oidc, reporting
 
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
@@ -76,6 +76,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if permission not in user["permissions"]:
             self.fail(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción")
+            return None
+        if not alcance.permite(user, self.path):
+            self.fail(HTTPStatus.FORBIDDEN, "Tu alcance de productos y colecciones no incluye este recurso")
             return None
         return user
 
@@ -294,6 +297,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/v3/decisions":
                 return self.json(200, {"items":approvals.decisions()})
+            if path == "/api/v3/exceptions":
+                if not self.require("ver_excepciones"):
+                    return
+                return self.json(200, {"items": excepciones.listado((query.get("repository") or [None])[0],
+                                                                   (query.get("state") or [None])[0]),
+                                       "caps": excepciones.topes()})
             if path == "/api/v3/backlog":
                 from .web.backlog import listing
                 return self.json(200, {"items":listing()})
@@ -706,6 +715,41 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(user["username"], "evaluacion.cancelacion", m[1],
                            "solicitada" if changed else "sin efecto")
                 return self.json(200, {"requested": changed, "state": data.state(m[1])})
+            if m := re.fullmatch(r"/api/v3/users/([a-z][a-z0-9._-]{2,31})/scope", path):
+                user = self.require("usuarios")
+                if not user:
+                    return
+                try:
+                    return self.json(200, {"scope": alcance.asignar(user["username"], m[1], self.json_body(8192).get("nodes"))})
+                except alcance.AlcanceError as exc:
+                    return self.fail(400, str(exc))
+            if path == "/api/v3/exceptions":
+                user = self.require("proponer_excepcion")
+                if not user:
+                    return
+                obj = self.json_body(8192)
+                try:
+                    return self.json(201, excepciones.proponer(user["username"], obj.get("repository_id"),
+                                                               obj.get("finding") or {}, obj.get("reason"), obj.get("expires")))
+                except excepciones.ExcepcionError as exc:
+                    return self.fail(409, str(exc))
+            if path == "/api/v3/exceptions/caps":
+                user = self.require("ajustes")
+                if not user:
+                    return
+                try:
+                    return self.json(200, {"caps": excepciones.definir_topes(user["username"], self.json_body(1024).get("caps"))})
+                except excepciones.ExcepcionError as exc:
+                    return self.fail(400, str(exc))
+            if m := re.fullmatch(r"/api/v3/exceptions/(exc-[a-f0-9]{20})/(approve|reject|revoke)", path):
+                user = self.require("aprobar_excepcion")
+                if not user:
+                    return
+                accion = {"approve": excepciones.aprobar, "reject": excepciones.rechazar, "revoke": excepciones.revocar}[m[2]]
+                try:
+                    return self.json(200, accion(user["username"], m[1], str(self.json_body(2048).get("note") or "")))
+                except excepciones.ExcepcionError as exc:
+                    return self.fail(409, str(exc))
             if m := PATH_DRAFT.fullmatch(path):
                 user = self.require("borrador")
                 if not user:
@@ -748,6 +792,8 @@ def main() -> None:
     data.initialize()
     auth.initialize()
     approvals.initialize()
+    excepciones.initialize()
+    alcance.initialize()
     inteligencia.initialize()
     defectdojo.initialize()
     oidc.initialize()
