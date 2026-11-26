@@ -36,8 +36,18 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+class _Conexion(sqlite3.Connection):
+    """Al salir del bloque with, además de confirmar o deshacer, cierra la conexión."""
+
+    def __exit__(self, *excepcion):
+        try:
+            return super().__exit__(*excepcion)
+        finally:
+            self.close()
+
+
 def connect() -> sqlite3.Connection:
-    con = sqlite3.connect(ROOT / "omega-v2.sqlite3", timeout=30, isolation_level=None)
+    con = sqlite3.connect(ROOT / "omega-v2.sqlite3", timeout=30, isolation_level=None, factory=_Conexion)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA busy_timeout=30000")
     con.execute("PRAGMA journal_mode=WAL")

@@ -65,6 +65,13 @@ class DataTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 data.validate_zip(make_zip(path, b"x"))
 
+    def test_conexion_se_cierra_al_salir_del_bloque(self):
+        import sqlite3
+        with data.connect() as con:
+            self.assertEqual(con.execute("SELECT 1").fetchone()[0], 1)
+        with self.assertRaises(sqlite3.ProgrammingError):
+            con.execute("SELECT 1")
+
     def test_claim_priority_fifo(self):
         first = data.create("demo", "normal")
         second = data.create("demo", "critica")
