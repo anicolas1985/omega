@@ -86,12 +86,16 @@ def preparar(item):
     snippets = {}
     checks = None
     if item.get("source_inventory") is not None:
-        with data.open_input(item["id"]) as archive:
-            paths = [m.filename for m in archive.infolist() if not m.is_dir() and
-                     not deteccion.DIRS_IGNORADOS.intersection(PurePosixPath(m.filename).parts)]
-            layout = estructura.leer_estructura(archive, paths, eps)
-            snippets = estructura.fragmentos(archive, hs)
-            checks = practicas.higiene(archive, paths, deteccion.detectar(paths, {}))
+        try:
+            with data.open_input(item["id"]) as archive:
+                paths = [m.filename for m in archive.infolist() if not m.is_dir() and
+                         not deteccion.DIRS_IGNORADOS.intersection(PurePosixPath(m.filename).parts)]
+                layout = estructura.leer_estructura(archive, paths, eps)
+                snippets = estructura.fragmentos(archive, hs)
+                checks = practicas.higiene(archive, paths, deteccion.detectar(paths, {}))
+        except (OSError, ValueError):
+            # El archivo ya se borró: se usan los fragmentos guardados en el informe.
+            snippets = item.get("fragmentos") or {}
     cards = []
     for h, f in zip(hs, item["findings"]):
         card = analisis.ficha_hallazgo(h, snippets)
