@@ -47,7 +47,7 @@ fi
 # Verificar que el puerto del host entregue la UX integrada, no solamente una respuesta /salud.
 HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:28082/v3)"
 [[ "$HTML" == *'id="omega-v3"'* && "$HTML" == *'id="login"'* ]] || {
-  echo "ERROR: el puerto 28082 responde, pero no entrega OMEGA v3" >&2
+  echo "ERROR: el puerto 28082 responde, pero no entrega OMEGA" >&2
   exit 2
 }
 # La cantidad de motores sale del Core (lock de imágenes), no de un número fijo en el script.
@@ -65,8 +65,8 @@ except urllib.error.HTTPError as exc:
     assert exc.code == 401, exc.code
 print("Motores habilitados:", ", ".join(version["engines"]), "· datos protegidos por sesión")
 PY
-echo "OMEGA v3 verificada vía HTTP del host: página de ingreso y API protegida por sesión."
-echo "OMEGA v3 Core disponible en http://127.0.0.1:28082/v3, no público."
+echo "OMEGA verificada vía HTTP del host: página de ingreso y API protegida por sesión."
+echo "OMEGA Core disponible en http://127.0.0.1:28082/v3, no público."
 
 # El túnel abre estos sockets con los permisos del usuario SSH (sin listener TCP adicional).
 ACCESS_DIR="$HOME/.local/share/omega-acceso"
