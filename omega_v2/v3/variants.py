@@ -115,7 +115,7 @@ def save_profile(obj):
     return key
 
 
-def launch(obj, on_create=None):
+def launch(obj, on_create=None, pinned=None):
     with data.connect() as con:
         con.execute("BEGIN IMMEDIATE")
         profile=obj.get("profile_id") or ""
@@ -123,7 +123,7 @@ def launch(obj, on_create=None):
         if profile and not row:
             raise ValueError("Perfil inexistente.")
         selection=obj.get("selection", json.loads(row[0]) if row else {})
-        items=resolve(con,selection)
+        items=pinned if pinned is not None else resolve(con,selection)
         # Las recetas base se agrupan como antes; las variantes propias tienen ejecución independiente.
         base=[v for v in items if v["predefined"]]
         groups=([base] if base else [])+[[v] for v in items if not v["predefined"]]
