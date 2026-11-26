@@ -142,7 +142,7 @@ def run(base, eid, datadir):
             expect(tab.locator("#report-filters output")).to_contain_text("1 de 2")
             offline.close()
         page.locator("#run-tabs").get_by_role("button", name="Informes").click()
-        expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de los motores")
+        expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de las herramientas")
         expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
         page.locator("#run-reports select[aria-label='Tipo de informe']").select_option("tecnico")
         page.locator("#run-reports").get_by_role("button", name="Crear borrador").click()
@@ -306,7 +306,7 @@ def run(base, eid, datadir):
         page.locator("#branch-repo").select_option(repo_value)
         page.locator("#production").fill("release/pagos")
         page.locator("#branch-form button").click()
-        expect(page.locator("#portfolio-inventory")).to_contain_text("2 motores con evidencia")
+        expect(page.locator("#portfolio-inventory")).to_contain_text("2 herramientas con evidencia")
         page.locator("#collection-form [name=name]").fill("Pagos comité")
         page.locator("#member-component").select_option(label="Institución E2E / Home Banking / API de pagos")
         page.locator("#collection-form [name=repos]").fill("pagos-api")
@@ -341,10 +341,22 @@ def run(base, eid, datadir):
         page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
 
         expect(page.locator("#technology-fields")).to_contain_text("python")
+        # Al salir y volver a "Nueva evaluación" no queda nada de la anterior.
+        page.evaluate("location.hash='#historial'")
+        page.evaluate("location.hash='#nuevo'")
+        expect(page.locator("#plan")).to_be_hidden()
+        expect(page.locator("#file")).to_have_value("")
+        expect(page.locator("#repo")).to_have_value("")
+        page.get_by_role("radio",name="Archivo ZIP o tar.gz").check()
+        page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
+        expect(page.locator("#technology-fields")).to_contain_text("python")
         page.get_by_role("button",name="Elegir controles").click()
         expect(page.locator("#profile")).to_contain_text("python")
-        for check in ("sbom","cbom","sca","sast","data-rules","secrets","iac"):
+        for check in ("sbom","cbom","sca","sast","data-rules","secrets"):
             expect(page.locator(f'#motors input[value="{check}"]')).to_have_count(1)
+        # Sin Dockerfile, Kubernetes ni Terraform, IaC no aplica y se informa por qué.
+        expect(page.locator('#motors input[value="iac"]')).to_have_count(0)
+        expect(page.locator("#not-applicable")).to_contain_text("IaC")
         for engine in ("presidio","scorecard","grype","osv","bearer","guarddog"):
             if engine in json.loads((ROOT / "omega" / "extended_lock.json").read_text()):
                 expect(page.locator(f'#motors input[value="{engine}"]')).to_have_count(1)
