@@ -83,13 +83,16 @@ def plan(result, paths, desired):
     enabled = engines.enabled_names()
     scans = scan_choices(result, paths, enabled)
     available = {scan["motor"]:scan["reason"] for scan in scans}
-    if "semgrep" in enabled:
-        available["data-rules"] = "Ocho reglas genéricas de v1.5.6"
+    codigo = set(result.lenguajes) & extended.LANGUAGES["semgrep"]
+    if "semgrep" in enabled and codigo:
+        available["data-rules"] = "Ocho reglas genéricas de v1.5.6 sobre " + ", ".join(sorted(codigo))
     checks = []
     for key, (label,motor) in engines.CHECKS.items():
         source = "data-rules" if key == "data-rules" else motor
         if key == "checkov":
             continue  # Solo para repetir selecciones históricas.
+        if key == "iac" and not result.marcos_iac:
+            continue  # Sin Dockerfile, Kubernetes ni Terraform detectados, IaC no aplica.
         if key in engines.CHECKOV_CHECKS:
             framework = engines.CHECKOV_CHECKS[key]
             if motor not in enabled or (framework != "secrets" and framework not in result.marcos_iac):
