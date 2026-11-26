@@ -72,7 +72,8 @@ def result(eid):
         for rule in policy:
             motor = rule["motor"]
             findings = [f for f in (document or {}).get("findings", [])
-                        if f["engine"] == motor and origin_control(f) == rule["template"]]
+                        if f["engine"] == motor and origin_control(f) == rule["template"]
+                        and not f.get("exceptuado")]
             unknown = motor == "checkov" and any(
                 f["engine"] == motor and origin_control(f) == motor
                 for f in (document or {}).get("findings", []))
