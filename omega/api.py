@@ -368,7 +368,13 @@ class Handler(BaseHTTPRequestHandler):
                 result = reporting.analyze(m[1])
                 return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
             if m := PATH_REPORT.fullmatch(path):
-                result = reporting.report(m[1], m[2])
+                result = None
+                try:
+                    data.open_input(m[1]).close()
+                except (OSError, ValueError):
+                    # El archivo analizado ya se borró: se sirve el último informe guardado.
+                    result = approvals.ultimo_contenido(m[1], m[2])
+                result = result or reporting.report(m[1], m[2])
                 if not result:
                     return self.fail(404, "Evaluación no encontrada")
                 fmt = (query.get("format") or ["html"])[0]
