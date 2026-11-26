@@ -31,7 +31,7 @@ form, fieldset { min-width: 0; }
 #omega-v3 :focus-visible{outline:2px solid #ac9bff;outline-offset:3px}
 #omega-v3 .primary{background:#6153d9;border-color:#8073fa;color:white;font-weight:650;text-decoration:none}
 .omega-bar{display:flex;gap:24px;align-items:center;padding:0 22px;min-height:68px;background:#0c1220;border-bottom:1px solid var(--stroke);position:relative;z-index:3}
-#omega-v3 .omega-brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:white;min-width:185px;line-height:1.15;font-size:22px;font-weight:750}.omega-brand em{font-style:normal;font-size:.8em}.omega-brand small{display:block;font-size:10px;font-weight:500;letter-spacing:.025em;color:var(--muted);margin-top:3px}
+#omega-v3 .omega-brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:white;min-width:185px;line-height:1.15;font-size:22px;font-weight:750}.omega-brand small{display:block;font-size:10px;font-weight:500;letter-spacing:.025em;color:var(--muted);margin-top:3px}
 #omega-v3 .omega-brand b{color:#9888ff;font-size:46px;line-height:1}
 .workspaces{display:flex;gap:18px}.workspaces a{text-decoration:none;font-weight:630;font-size:14px}
 #global-search{position:relative;margin-left:auto;width:min(32vw,510px)}#global-search input{width:100%;padding-right:58px}#global-search kbd{position:absolute;right:8px;top:7px;font-size:11px;padding:3px;background:#273246;border-radius:4px;color:#c3cde2}#results{position:absolute;top:100%;right:0;width:max(100%,300px);background:#142032;border:1px solid var(--stroke);border-radius:8px;padding:8px;box-shadow:0 15px 24px #0006;max-height:55vh;overflow:auto}#results>*{display:block;text-align:left;width:100%;padding:8px}
