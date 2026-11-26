@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from omega_v2 import data, engines
+from omega import data, engines
 
 
 def verify(name):

@@ -40,10 +40,10 @@ BACKEND="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.te
 SCANNER="ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:$(printf '%064d' 0)"
 EV=ev-aaaaaaaaaaaaaaaaaaaa
 SUFFIX="${EV#ev-}"
-TRANSFER_CMD="[\"python3\",\"-m\",\"omega_v2.transfer\",\"prepare\",\"$EV\",\"cdxgen\"]"
+TRANSFER_CMD="[\"python3\",\"-m\",\"omega.transfer\",\"prepare\",\"$EV\",\"cdxgen\"]"
 SCAN_CMD='["cdxgen","-r","--no-install-deps","-o","/salida/sbom.cdx.json","/repo"]'
 
-# mkjob IMAGEN ROL COMANDO_JSON: Job con la misma forma que genera omega_v2/kube.py.
+# mkjob IMAGEN ROL COMANDO_JSON: Job con la misma forma que genera omega/kube.py.
 mkjob() {
   local image="$1" role="$2" command="$3" credential=""
   if [[ "$role" == transfer ]]; then
@@ -126,7 +126,7 @@ mkjob 'docker.io/library/alpine:latest' transfer "$TRANSFER_CMD" | assert_denied
 mkjob "$SCANNER" transfer "$TRANSFER_CMD" | assert_denied scanner-como-transfer
 mkjob "$BACKEND" scanner "$SCAN_CMD" | assert_denied backend-como-scanner
 mkjob "$BACKEND" transfer '["python3","-c","print(1)"]' | assert_denied transfer-comando-arbitrario
-mkjob "$BACKEND" transfer "[\"python3\",\"-m\",\"omega_v2.transfer\",\"prepare\",\"ev-bbbbbbbbbbbbbbbbbbbb\",\"cdxgen\"]" |
+mkjob "$BACKEND" transfer "[\"python3\",\"-m\",\"omega.transfer\",\"prepare\",\"ev-bbbbbbbbbbbbbbbbbbbb\",\"cdxgen\"]" |
   assert_denied transfer-otra-evaluacion
 mkjob "$SCANNER" scanner '["sh","-c","id"]' | assert_denied scanner-shell
 mkjob "$BACKEND" transfer "$TRANSFER_CMD" | sed "s/omega-cred-$SUFFIX/omega-cred-bbbbbbbbbbbbbbbbbbbb/" |
