@@ -53,7 +53,7 @@ data.store_result(eid, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results": [
 data.set_state(eid, "partial", "semgrep: succeeded, trivy-fs: succeeded, cdxgen: failed")
 print(eid)
 """
-    env = dict(os.environ, OMEGA_V2_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
+    env = dict(os.environ, OMEGA_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
     return subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip().splitlines()[-1]
 
 
@@ -64,7 +64,7 @@ def main():
         secret.write_text(ADMIN)
         eid = prepare(tmp / "datos", secret)
         port = free_port()
-        env = dict(os.environ, OMEGA_V2_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret), OMEGA_INTELIGENCIA_FONDO="0",
+        env = dict(os.environ, OMEGA_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret), OMEGA_INTELIGENCIA_FONDO="0",
                    PYTHONPATH=str(ROOT), OMEGA_PORT=str(port))
         server = subprocess.Popen([sys.executable, "-m", "omega_v2.api"], env=env, cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -474,7 +474,7 @@ def run(base, eid, datadir):
             offline.close()
         # Probar el formulario contra el adaptador SSH y el Core, con una sesión vacía.
         import importlib.util, socketserver, threading
-        spec = importlib.util.spec_from_file_location("ssh_gateway", ROOT / "ops/v2/acceso-ssh.py")
+        spec = importlib.util.spec_from_file_location("ssh_gateway", ROOT / "ops/omega/acceso-ssh.py")
         gateway = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(gateway)
         gateway.ROOT = datadir.parent
