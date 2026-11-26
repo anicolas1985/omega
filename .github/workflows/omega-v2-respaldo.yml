@@ -1,4 +1,4 @@
-name: OMEGA v2 - Respaldo del estado y prueba de restauración
+name: OMEGA · respaldo del estado y prueba de restauración
 
 on:
   workflow_dispatch:

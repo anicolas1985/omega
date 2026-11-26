@@ -140,6 +140,6 @@ def render(item):
     tools = rows(["Motor", "Capacidad", "Estado", "Imagen configurada", "Base configurada"],
                  [(t["label"], ", ".join(t["capabilities"]), t["estado"], t["image"], t["bases"] or "—")
                   for t in item["tools"]])
-    sources = rows(["Prioridad", "Criterio"], reporting.PRIORITY_RULES) + rows(["Riesgo", "Criterio"], reporting.RISK_RULES)
+    sources = rows(["Prioridad (P0–P4)", "Criterio"], reporting.PRIORITY_RULES) + rows(["Riesgo", "Criterio"], reporting.RISK_RULES)
     return informe_completo.armar(item, hs, cards, model, sensitive, crypto, hygiene,
                                   vistas.cuerpo_contrato(contract), sources, tools).encode()

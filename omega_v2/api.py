@@ -163,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"status": "ok", "component": "omega-v2-core",
                                        "release": os.getenv("OMEGA_RELEASE", "development")})
             if path == "/api/version":
-                return self.json(200, {"product": "OMEGA", "major": 2,
+                return self.json(200, {"product": "OMEGA", "major": 3,
                                        "release": os.getenv("OMEGA_RELEASE", "development"),
                                        "ui": "security-workspace-v2",
                                        "engines": engines.enabled_names(),

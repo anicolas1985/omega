@@ -920,7 +920,7 @@ async function loadControls(){
 el("control-product").onchange=()=>{el("control-result").textContent="";loadControls().catch(error);};
 el("controls-form").onsubmit=async e=>{
   e.preventDefault();const b=e.submitter;b.disabled=true;
-  try{await post("/api/v3/controls",{product:el("control-product").value,defaults:[...el("control-list").querySelectorAll(":checked")].map(x=>x.value)});el("control-result").textContent="Selección guardada para nuevos escaneos.";}
+  try{await post("/api/v3/controls",{product:el("control-product").value,defaults:[...el("control-list").querySelectorAll(":checked")].map(x=>x.value)});el("control-result").textContent="Selección guardada para nuevas evaluaciones.";}
   catch(err){el("control-result").textContent=err.message;}finally{b.disabled=false;}
 };
 el("coverage-backlog").ontoggle=async()=>{

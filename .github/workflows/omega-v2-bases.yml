@@ -1,4 +1,4 @@
-name: OMEGA v2 - Actualización independiente de bases Trivy
+name: OMEGA · actualización de bases Trivy
 
 on:
   workflow_dispatch:
