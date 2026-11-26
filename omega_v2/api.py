@@ -173,8 +173,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/v3" if self.headers.get("Host", "").endswith(":8085") else "/v2")
                 self.end_headers()
                 return
-            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/arquitectura.js"):
-                name, mime = {"/v3/arquitectura.js":("arquitectura.js","text/javascript"),"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
+            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/arquitectura.js", "/v3/administracion.js"):
+                name, mime = {"/v3/administracion.js":("administracion.js","text/javascript"),"/v3/arquitectura.js":("arquitectura.js","text/javascript"),"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
                 return self.reply(200, (HERE / "v3" / name).read_bytes(), mime + "; charset=utf-8")
             if path == "/v3/diagramas.css":
                 from .v3 import report
