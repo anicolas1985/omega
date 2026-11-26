@@ -6,6 +6,7 @@ Levanta el Core en un puerto local con datos temporales; no usa Kubernetes.
 import json
 import os
 import re
+import sqlite3
 import socket
 import subprocess
 import sys
@@ -89,18 +90,18 @@ def shot(page, name):
 
 
 def login(page, base, user, password):
-    page.goto(base + "/v2")
-    expect(page.locator("#login-screen")).to_be_visible()
-    page.fill("#login-user", user)
-    page.fill("#login-password", password)
-    page.click("#login-form button[type=submit]")
-    expect(page.locator("#login-screen")).to_be_hidden()
-    expect(page.locator("#session-user")).to_contain_text(user.title() if user != "admin" else "Administración")
+    page.goto(base + "/v3")
+    expect(page.locator("#login")).to_be_visible()
+    page.fill("#login [name=username]", user)
+    page.fill("#login [name=password]", password)
+    page.click("#login button")
+    expect(page.locator("#workspace")).to_be_visible()
+    expect(page.locator("#identity")).to_contain_text(user.title() if user != "admin" else "Administración")
 
 
 def logout(page):
     page.click("#logout")
-    expect(page.locator("#login-screen")).to_be_visible()
+    expect(page.locator("#login")).to_be_visible()
 
 
 def run(base, eid, datadir):
@@ -113,39 +114,23 @@ def run(base, eid, datadir):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
-        # Sin sesión: no hay datos, solo la pantalla de ingreso.
-        page.goto(base + "/v2")
-        expect(page.locator("#login-screen")).to_be_visible()
+        # Sin sesión: solo la pantalla de ingreso.
+        page.goto(base + "/v3")
+        expect(page.locator("#login")).to_be_visible()
         shot(page, "01-login")
-        page.fill("#login-user", "ana.lista")
-        page.fill("#login-password", "clave-incorrecta-xx")
-        page.click("#login-form button[type=submit]")
-        expect(page.locator("#login-status")).to_contain_text("incorrectos")
-        # Analista: prepara y envía el borrador.
+        page.fill("#login [name=username]", "ana.lista")
+        page.fill("#login [name=password]", "clave-incorrecta-xx")
+        page.click("#login button")
+        expect(page.locator("#login .action-notice")).to_contain_text("incorrectos")
+        # Analista: ve sus evaluaciones, prepara el borrador y lo envía a revisión.
         login(page, base, "ana.lista", USERS["ana.lista"][1])
-        page.goto(base + "/v2#evaluaciones")
-        finished = page.locator("#evaluations tr", has_text="release/pagos")
-        expect(finished).to_contain_text("Home Banking")
-        finished.get_by_role("button", name="Ver resultado").click()
-        expect(page.locator("#detail-body")).to_contain_text("pagos-api")
-        expect(page.locator("#detail-body a", has_text="Abrir informe técnico")).to_be_visible()
-        page.fill("#run-branch", "test/seguimiento")
-        page.click("#new-evaluation button[type=submit]")
-        expect(page.locator("#detail-body")).to_contain_text("test/seguimiento")
-        expect(page.locator("#detail-body")).to_contain_text("Esperando la primera etapa")
-        runtime_path = page.locator("#detail-body .meta").inner_text().split(" · ")[2]
-        import sqlite3
-        with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
-            con.execute("UPDATE evaluations SET state='running' WHERE id=?", (runtime_path,))
-            con.execute("INSERT INTO engine_tasks(evaluation_id,motor,stage,state,started) VALUES(?,?,?,?,?)",
-                        (runtime_path,"semgrep","scan","running","2026-01-01T12:00:00+00:00"))
-        expect(page.locator("#detail-body .run-stage", has_text="Analizar").filter(has_text="En ejecución")).to_be_visible(timeout=12000)
-        shot(page, "02-seguimiento")
-        page.goto(base + "/v2#hallazgos")
-        page.select_option("#finding-evaluation", eid)
-        page.select_option("#finding-filters [name=engine]", "semgrep")
-        expect(page.locator("#findings-body tr")).to_have_count(1)
-        expect(page.locator("#finding-filters output")).to_contain_text("1 de 2")
+        page.goto(base + "/v3#ajustes")
+        expect(page.locator('#settings-sections button[data-area="audit"]')).to_be_hidden()
+        expect(page.locator('#settings-sections button[data-area="access"]')).to_be_hidden()
+        page.goto(base + "/v3#live/" + eid)
+        expect(page.locator("#live")).to_contain_text("pagos-api")
+        page.locator("#run-tabs").get_by_role("button", name="Hallazgos").click()
+        expect(page.locator("#run-results")).to_contain_text("Clave embebida")
         document = page.request.get(base+"/api/evaluations/"+eid+"/reports/tecnico")
         with tempfile.TemporaryDirectory() as local:
             saved = Path(local) / "report.html"
@@ -156,44 +141,49 @@ def run(base, eid, datadir):
             tab.fill("#report-filters [name=query]","infra/main.tf")
             expect(tab.locator("#report-filters output")).to_contain_text("1 de 2")
             offline.close()
-        page.goto(base + "/v2#informes")
-        page.select_option("#reports-evaluation", eid)
-        row = page.locator(".report-row", has_text="Evaluación Técnica")
-        row.get_by_role("button", name="Crear borrador versionado").click()
-        page.goto(base + "/v2#aprobaciones")
-        page.select_option("#approvals-filter", "")
-        version_row = page.locator("#approvals-body tr", has_text="Evaluación Técnica")
-        expect(version_row).to_contain_text("Borrador")
-        version_row.get_by_role("button", name="Enviar a revisión").click()
+        page.locator("#run-tabs").get_by_role("button", name="Informes").click()
+        expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de los motores")
+        expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
+        page.locator("#run-reports select[aria-label='Tipo de informe']").select_option("tecnico")
+        page.locator("#run-reports").get_by_role("button", name="Crear borrador").click()
+        expect(page.locator("#revision")).to_be_visible()
+        expect(page.locator("#review-list tbody tr", has_text="Evaluación")).to_contain_text("Borrador")
+        page.locator("#review-list tbody tr", has_text="Evaluación").get_by_role("button", name="Enviar a revisión").click()
+        version_row = page.locator("#review-list tbody tr", has_text="Evaluación")
         expect(version_row).to_contain_text("En revisión")
-        expect(version_row).to_contain_text("Cuatro ojos")
         expect(version_row.get_by_role("button", name="Aprobar")).to_have_count(0)
         shot(page, "02-analista-en-revision")
         # Arquitectura: reconciliar con la evaluación agrega lo detectado sin tocar lo manual.
-        page.goto(base + "/v2#arquitectura")
-        repo_value = page.locator("#architecture-repository option", has_text="pagos-api").get_attribute("value")
-        page.select_option("#architecture-repository", repo_value)
-        page.click("#architecture-load")
-        page.select_option("#architecture-evaluation", eid)
-        page.click("#architecture-reconcile")
-        expect(page.locator("#architecture-node-list")).to_contain_text("aws_s3_bucket.comprobantes")
-        expect(page.locator("#architecture-status")).to_contain_text("Reconciliado: 1 agregados")
+        page.goto(base + "/v3#live/" + eid)
+        page.locator("#run-tabs").get_by_role("button", name="Informes").click()
+        arch_link = page.locator("#run-reports").get_by_role("link", name="Arquitectura del componente")
+        repo_value = arch_link.get_attribute("href").split("/")[1]
+        arch_link.click()
+        expect(page.locator("#arch-title")).to_be_visible()
+        page.locator("#arch-tabs").get_by_role("button", name="Arquitectura validada").click()
+        page.get_by_role("button", name="Reconciliar con esta evaluación").click()
+        expect(page.locator("#arch-nodes")).to_contain_text("aws_s3_bucket.comprobantes")
         shot(page, "02b-arquitectura-reconciliada")
         logout(page)
         # Revisor: parcial sin justificación falla; con justificación aprueba y publica.
         login(page, base, "rev.sae", USERS["rev.sae"][1])
-        page.goto(base + "/v2#aprobaciones")
-        version_row = page.locator("#approvals-body tr", has_text="Evaluación Técnica")
+        page.goto(base + "/v3#revision")
+        version_row = page.locator("#review-list tbody tr", has_text="Evaluación")
+        version_row.locator("summary").click()
         version_row.get_by_role("button", name="Aprobar").click()
-        page.click("#approval-confirm")
-        expect(page.locator("#approval-status")).to_contain_text("parcial")
-        page.fill("#approval-justification", "Se acepta el resultado parcial: falta SBOM; SCA no se informa en esta versión.")
-        page.click("#approval-confirm")
+        expect(page.locator(".action-notice", has_text="parcial")).to_be_visible()
+        version_row.get_by_label("Justificación de la decisión").fill("Se acepta el resultado parcial: falta SBOM; SCA no se informa en esta versión.")
+        version_row.get_by_role("button", name="Aprobar").click()
         expect(version_row).to_contain_text("Aprobado")
-        version_row.get_by_role("button", name="Publicar").click()
-        expect(version_row).to_contain_text("Publicado")
+        version_row.get_by_role("button", name="Publicar informe").click()
+        published = page.locator("#published-list tbody tr", has_text="Evaluación")
+        expect(published).to_be_visible()
         shot(page, "03-revisor-publicado")
-        href = version_row.get_by_role("link", name="HTML").get_attribute("href")
+        href = published.locator("a").first.get_attribute("href")
+        json_href = published.get_by_role("link", name="JSON").get_attribute("href")
+        pdf_href = published.get_by_role("link", name="PDF").get_attribute("href")
+        assert json.loads(page.request.get(base + json_href).body())["state"] == "publicado"
+        assert page.request.get(base + pdf_href).body()[:5] == b"%PDF-"
         doc = browser.new_page()
         doc.context.add_cookies(page.context.cookies())
         doc.goto(base + href)
@@ -202,18 +192,27 @@ def run(base, eid, datadir):
         shot(doc, "04-informe-publicado")
         doc.close()
         logout(page)
-        # Administración: usuarios y auditoría visibles solo para admin.
+        # Administración: usuarios, auditoría, SSO y KEV/EPSS en Ajustes, solo para admin.
         login(page, base, "admin", ADMIN)
-        page.goto(base + "/v2#panel")
-        expect(page.locator("#capability-coverage")).to_contain_text("Datos sensibles")
-        if json.loads((ROOT / "omega_v2" / "extended_lock.json").read_text()).get("presidio"):
-            expect(page.locator("#capability-coverage")).to_contain_text("presidio", ignore_case=True)
-        else:
-            expect(page.locator("#capability-coverage")).to_contain_text("Sin cobertura")
-        shot(page, "05a-panel-cobertura")
-        page.goto(base + "/v2#administracion")
+        page.goto(base + "/v3#ajustes")
+        nav = page.locator("#settings-sections")
+        nav.get_by_role("button", name="Acceso y usuarios").click()
         expect(page.locator("#users-body")).to_contain_text("rev.sae")
+        page.locator("#user-form").get_by_label("Usuario", exact=True).fill("nuevo.auditor")
+        page.locator("#user-form").get_by_label("Nombre visible").fill("Nuevo Auditor")
+        page.locator("#user-form").get_by_label("Contraseña inicial (mínimo 12)").fill("clave-nueva-segura-01")
+        page.locator("#user-form button").click()
+        expect(page.locator("#user-status")).to_contain_text("Usuario creado.")
+        expect(page.locator("#users-body")).to_contain_text("nuevo.auditor")
+        nav.get_by_role("button", name="Auditoría").click()
         expect(page.locator("#audit-body")).to_contain_text("informe.publicado")
+        nav.get_by_role("button", name="Identidad (SSO)").click()
+        expect(page.locator("#sso-chip")).to_be_visible()
+        nav.get_by_role("button", name="Integraciones").click()
+        expect(page.locator("#intel-status")).to_contain_text("KEV")
+        nav.get_by_role("button", name="Priorización y servicio").click()
+        expect(page.locator("#bases-status")).to_contain_text("Trivy")
+        shot(page, "05-administracion")
         shot(page, "05-admin-auditoria")
         # La interfaz v3 debe preparar una fuente real y persistir la selección del usuario.
         import io, zipfile
