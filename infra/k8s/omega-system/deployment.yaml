@@ -27,7 +27,7 @@ spec:
       containers:
         - name: core
           image: ghcr.io/anicolas1985/omega-v2-backend@sha256:58faff809f9a708c460c1ca8a72c91325a76aa4dca0b18a813b3fbc362f7faae
-          command: ["python3","-m","omega_v2.api"]
+          command: ["python3","-m","omega.api"]
           ports:
             - name: http
               containerPort: 8080
@@ -129,7 +129,7 @@ spec:
       containers:
         - name: worker
           image: ghcr.io/anicolas1985/omega-v2-backend@sha256:58faff809f9a708c460c1ca8a72c91325a76aa4dca0b18a813b3fbc362f7faae
-          command: ["python3","-m","omega_v2.worker"]
+          command: ["python3","-m","omega.worker"]
           env:
             - name: OMEGA_DATA
               value: /datos
