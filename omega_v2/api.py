@@ -145,8 +145,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/v3" if self.headers.get("Host", "").endswith(":8085") else "/v2")
                 self.end_headers()
                 return
-            if path in ("/v3", "/v3/app.js", "/v3/style.css"):
-                name, mime = {"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
+            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js"):
+                name, mime = {"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
                 return self.reply(200, (HERE / "v3" / name).read_bytes(), mime + "; charset=utf-8")
             if path in ("/v2", "/v2/client.js", "/v2/findings-filter.js", "/v2/style.css", "/v2/report.css"):
                 name = {"/v2": "index.html", "/v2/client.js": "client.js", "/v2/findings-filter.js": "findings-filter.js",
@@ -232,6 +232,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self.require("leer"):
                 return
+            if path == "/api/v3/variants":
+                from .v3 import variants
+                return self.json(200, variants.listing())
             if path == "/api/v3/git-providers":
                 from .v3.git_source import allowed_providers
                 return self.json(200, {"providers": allowed_providers()})
@@ -583,6 +586,26 @@ class Handler(BaseHTTPRequestHandler):
                 item = catalog.add(str(obj.get("kind", "")), obj.get("name"), obj.get("parent_id"))
                 auth.audit(user["username"], "catalogo.alta", item["id"], item["kind"] + " " + item["name"])
                 return self.json(201, {"node": item})
+            if path == "/api/v3/variant-preview":
+                if not self.require("leer"):
+                    return
+                from .v3 import variants
+                obj=self.json_body(2048)
+                return self.json(200, {"command":variants.preview(obj)})
+            if path in ("/api/v3/variants", "/api/v3/profiles", "/api/v3/launch"):
+                from .v3 import variants
+                user=self.require("evaluar" if path.endswith("/launch") else "ajustes")
+                if not user:
+                    return
+                obj=self.json_body(32768)
+                if path.endswith("/launch"):
+                    key=variants.launch(obj)
+                elif path.endswith("/profiles"):
+                    key=variants.save_profile(obj)
+                else:
+                    key=variants.save_variant(obj,user["username"])
+                auth.audit(user["username"],path.rsplit("/",1)[1],key)
+                return self.json(201,{"id":key})
             if path == "/api/evaluations":
                 user = self.require("evaluar")
                 if not user:

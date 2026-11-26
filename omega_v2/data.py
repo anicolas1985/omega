@@ -47,6 +47,8 @@ def initialize() -> None:
     for directory in ("inputs", "results"):
         (ROOT / directory).mkdir(mode=0o700, exist_ok=True)
     with connect() as con:
+        from .v3 import variants
+        variants.initialize(con)
         con.executescript("""
         CREATE TABLE IF NOT EXISTS coverage_backlog(
           evaluation_id TEXT NOT NULL, capability TEXT NOT NULL, technology TEXT NOT NULL,
@@ -141,7 +143,7 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     return input_id
 
 
-def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None, frozen=None, on_create=None) -> str:
+def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None, frozen=None, on_create=None, transaction=None) -> str:
     if checks is not None:
         if motors is not None or not isinstance(checks,list) or not checks or any(not isinstance(c,str) or c not in CHECKS for c in checks):
             raise ValueError("Selección de capacidades inválida")
@@ -178,8 +180,10 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
     from .v3 import backlog
     profile = backlog.profile_for(input_id) if trial is None else None
     eid = "ev-" + uuid.uuid4().hex[:20]
-    with connect() as con:
-        con.execute("BEGIN IMMEDIATE")
+    from contextlib import nullcontext
+    with (nullcontext(transaction) if transaction is not None else connect()) as con:
+        if transaction is None:
+            con.execute("BEGIN IMMEDIATE")
         con.execute("INSERT INTO evaluations VALUES(?,?,?,?,?,?,?,?)",
                     (eid, input_id, priority, "queued", secrets.token_urlsafe(32),
                      "", now(), now()))

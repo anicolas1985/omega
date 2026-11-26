@@ -353,13 +353,14 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
       field.prepend(box);field.append(node("small",scan.motor+" · "+scan.reason),technologyTags(cap));groups.get(cap.group).append(field);
     }
     el("run").disabled=!d.checks.length;
+    variantLibrary=await api("/api/v3/variants");addScanVariants();
     preparedRevision=d.commit||"";
     wizard(2);updateRequestSummary();
   }catch(err){error(err,button);}finally{button.disabled=false;}
 };
 el("run").onclick=async()=>{el("run").disabled=true;try{
   const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");
-  const ev=await post("/api/evaluations",preparedRequest());
+  const ev=await post("/api/v3/launch",preparedRequest());
   wizard(1);monitor(ev.id,true);
 }catch(err){error(err,el("run"));}finally{updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
@@ -607,9 +608,11 @@ async function browseFindings(offset=0){
 }
 el("all-findings").onsubmit=e=>{e.preventDefault();history.replaceState(null,"","#hallazgos");browseFindings().catch(error);};
 function preparedRequest(){
-  const checks=[...el("motors").querySelectorAll(":checked")].map(x=>x.value);
+  const selected=[...el("motors").querySelectorAll("input:checked")];
+  const checks=[...new Set(selected.map(x=>x.dataset.template||x.value))];
+  const selection=Object.fromEntries(selected.map(x=>[x.value,overrideValue(el("motors").querySelector('select[data-variant="'+x.value+'"]'))]));
   if(!input||!checks.length)throw Error("Elegí una fuente y al menos un control.");
-  return {input_id:input,checks,priority:el("run-priority").value,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null};
+  return {input_id:input,checks,selection,profile_id:el("scan-profile").value,priority:el("run-priority").value,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null};
 }
 let preparedDependencies = {};
 function updateRequestSummary(){
@@ -821,12 +824,13 @@ async function loadControls(){
   const generation=++libraryGeneration,list=el("control-list");
   el("save-controls").disabled=true;
   const d=await api(controlsUrl(el("control-product").value));
+  variantLibrary=await api("/api/v3/variants");profileList();
   if(generation!==libraryGeneration)return;
   const entries=d.controls.map(c=>{
     const item=node("article",""),field=node("label",c.label),box=document.createElement("input");
     box.type="checkbox";box.value=c.id;box.checked=c.default;box.disabled=!canConfigure;field.prepend(box);
     item.append(field,node("small",c.group+" · "+c.motor),technologyTags(c),node("p",c.description),
-                node("small",c.applicability),controlCard(c,d.recipes[c.motor]));
+                node("small",c.applicability),controlCard(c,d.recipes[c.motor]),variantButtons(c.id));
     return {c,item};
   });
   function render(){
