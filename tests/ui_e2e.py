@@ -333,6 +333,8 @@ def run(base, eid, datadir):
         expect(page.locator("#git-project")).to_be_hidden()
         page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
 
+        expect(page.locator("#technology-fields")).to_contain_text("python")
+        page.get_by_role("button",name="Elegir controles").click()
         expect(page.locator("#profile")).to_contain_text("python")
         for check in ("sbom","cbom","sca","sast","data-rules","secrets","iac"):
             expect(page.locator(f'#motors input[value="{check}"]')).to_have_count(1)
