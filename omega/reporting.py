@@ -10,7 +10,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from . import catalog, data, engines, source_map
+from . import catalog, data, engines, excepciones, source_map
 
 FILTER_SCRIPT = Path(__file__).with_name("findings-filter.js").read_text(encoding="utf-8")
 FILTER_HASH = base64.b64encode(hashlib.sha256(FILTER_SCRIPT.encode()).digest()).decode()
@@ -169,6 +169,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                 str(component.get("type") or "")[:40]))
     _controles_fallidos(evaluation, validated, findings)
     _identidad_estable(findings)
+    exceptuados = excepciones.aplicar(evaluation.get("repository_id"), findings)
+    activos = [f for f in findings if not f.get("exceptuado")]
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
     previous = previous_ids(evaluation) if enrich else None
     for f in findings:
@@ -193,8 +195,9 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
             "findings": sorted(findings, key=lambda x: (PRIORITIES.index(x["priority"]) if x["priority"] in PRIORITIES else 9,
                                                         SEV_ORDER.get(x["severity"], 9), x["rule"], x["path"])),
-            "priority_counts": {p: sum(f["priority"] == p for f in findings) for p in PRIORITIES},
-            "risk_level": risk_level(findings), "risk_reason": risk_reason(findings),
+            "priority_counts": {p: sum(f["priority"] == p for f in activos) for p in PRIORITIES},
+            "risk_level": risk_level(activos), "risk_reason": risk_reason(activos),
+            "exceptuados": exceptuados,
             "intelligence": intel, "previous_evaluation": previous is not None,
             "tools": tool_versions(evaluation),
             "new_findings": sum(f["nuevo"] for f in findings),
