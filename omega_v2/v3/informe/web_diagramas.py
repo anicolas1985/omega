@@ -6,17 +6,11 @@ así la página respeta la misma política de seguridad (CSP) que el resto de la
 from __future__ import annotations
 
 import html
-import json
-from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 from . import vistas
 
 e = html.escape
-VISTAS = [("partes", "1. Partes y servicios", "¿Qué tiene el repo y con quién habla?"),
-          ("actualizar", "2. Qué actualizo primero", "Dependencias, como lista de tareas"),
-          ("datos", "3. Cómo viajan los datos", "Recorrido y nivel de protección"),
-          ("endpoints", "4. Endpoints y sus datos", "Qué entra, qué sale, qué riesgo")]
 SIMBOLO = {"ok": ("✓", "s-ok", "verificado"), "mal": ("✗", "s-mal", "hallazgo de protección"), "aviso": ("!", "s-aviso", "revisar evidencia"),
            "nose": ("?", "s-nose", "no verificado")}
 NOMBRE_CATEGORIA = {"credencial": "contraseña", "token": "token", "tarjeta": "tarjeta", "secreto": "secreto",
@@ -24,7 +18,6 @@ NOMBRE_CATEGORIA = {"credencial": "contraseña", "token": "token", "tarjeta": "t
 CLASE_CATEGORIA = {"credencial": "e-critico", "token": "e-critico", "tarjeta": "e-critico", "secreto": "e-critico",
                    "financiero": "e-alto", "personal": "e-alto", "email": "e-medio", "sin_clasificar": ""}
 CLASE_NIVEL = {"Crítico": "e-critico", "Alto": "e-alto", "Medio": "e-medio"}
-MAX_HALLAZGOS_PAGINA = 60
 
 ESTILO_DG = """
 .vistas{display:flex;gap:8px;flex-wrap:wrap}
@@ -98,11 +91,6 @@ ESTILO_DG = """
 .ficha .hz>summary{padding:8px 10px;gap:8px}
 .secciones a.activo{background:#EAF0FF;color:#2F5BEA;font-weight:600}
 """
-
-
-def _web():
-    from . import web
-    return web
 
 
 def enlace(rel: str, **params) -> str:
@@ -238,56 +226,6 @@ def svg_partes(rel: str, partes: list[dict], seleccion: str, repo: str, destino=
     return "".join(piezas)
 
 
-def vista_partes(rel: str, modelo: dict, repo: str, parte: str, fp: str, todos: bool) -> str:
-    w = vistas
-    m = modelo["partes"]
-    partes = m["partes"]
-    ocultas = [p for p in partes if not _relevante(p)]
-    leer = ('<div class="leer">' + w.icono("escudo") + '<div><b>Cómo leerlo.</b> En el medio están las partes del repo; a la '
-            'derecha, los servicios externos que el código usa. Cada flecha dice <b>qué datos</b> viajan (rojo: datos delicados). '
-            'Las partes con borde punteado no llegan a producción. <b>Tocá una parte</b> para ver sus hallazgos.</div></div>')
-    leyenda = ('<div class="leyenda"><span><span class="cuadro cu-P1"></span>tiene P0 o P1</span><span><span class="cuadro cu-P2">'
-               '</span>peor P2</span><span><span class="cuadro cu-P3"></span>peor P3</span><span><span class="cuadro cu-ok">'
-               '</span>sin hallazgos graves</span></div>')
-    nota_ocultas = (f'<p class="nota">Y {len(ocultas)} parte(s) sin hallazgos ni servicios: '
-                    f'{e(", ".join(p["nombre"] for p in ocultas[:8]))}.</p>') if ocultas else ""
-    urgentes = "".join(f"<li>{e(u)}</li>" for u in m["urgentes"])
-    libs = sorted({s["nombre"] for s in m["servicios"] if not s["en_codigo"]})
-    tarjetas = ('<div class="grilla">'
-                + (f'<div class="tarjeta compacta"><div class="metrica-etiqueta">Lo más urgente fuera de dependencias</div>'
-                   f'<ul class="cves">{urgentes}</ul></div>' if urgentes else "")
-                + (f'<div class="tarjeta compacta"><div class="metrica-etiqueta">Librerías de servicios incluidas (sin uso directo visto)</div>'
-                   f'<p class="nota">{e(", ".join(libs))}</p></div>' if libs else "") + '</div>')
-    detalle = ""
-    elegida = next((p for p in partes if p["id"] == parte), None)
-    if elegida:
-        hs = elegida["hallazgos"]
-        if fp:
-            hs = [h for h in hs if h["p"] == fp]
-        conteo = elegida["conteo"]
-        filtros = (f'<a class="filtro{" activo" if not fp else ""}" href="{e(enlace(rel, v="partes", parte=parte))}#hallazgos-parte">'
-                   f'Todos ({elegida["total"]})</a>'
-                   + "".join(f'<a class="filtro{" activo" if fp == p else ""}" href="{e(enlace(rel, v="partes", parte=parte, fp=p))}'
-                             f'#hallazgos-parte">{p} ({conteo[p]})</a>' for p in ("P0", "P1", "P2", "P3", "P4") if conteo[p]))
-        visibles = hs if todos else hs[:MAX_HALLAZGOS_PAGINA]
-        mas = ""
-        if len(hs) > len(visibles):
-            mas = (f'<p><a class="boton chico" href="{e(enlace(rel, v="partes", parte=parte, fp=fp, todos="1"))}#hallazgos-parte">'
-                   f'Ver los {len(hs)}</a></p>')
-        if elegida.get("hallazgos_ocultos"):
-            mas += f'<p class="nota">Hay {elegida["hallazgos_ocultos"]} más de baja prioridad; están en el informe completo.</p>'
-        detalle = (f'<div class="tarjeta" id="hallazgos-parte"><div class="titulo-tarjeta"><div><h2>Hallazgos de {e(elegida["nombre"])}</h2>'
-                   f'<span class="nota">{e(elegida["carpeta"] or "raíz del repo")}</span></div>'
-                   f'<a class="boton chico" href="{e(enlace(rel, v="partes"))}">Cerrar</a></div>'
-                   f'<div class="filtros">{filtros}</div>'
-                   + ("".join(hallazgo(h, abierto=(i == 0)) for i, h in enumerate(visibles)) or '<p class="vacio">Sin hallazgos.</p>')
-                   + mas + '</div>')
-    return (leer + f'<div class="lienzo">{svg_partes(rel, partes, parte, repo)}</div>' + leyenda + nota_ocultas + detalle + tarjetas)
-
-
-# ------------------------------------------------------------------------------------------------- vista 2
-
-
 SIN_ARCHIVO = {"Node.js", "Java", "Python", "Go", "Ruby", "PHP", "Rust", ".NET", "npm", "Maven", "PyPI"}
 
 
@@ -335,86 +273,6 @@ def vista_actualizar(modelo: dict) -> str:
 
 
 # ------------------------------------------------------------------------------------------------- vista 3
-
-
-def vista_datos(rel: str, modelo: dict, dato: str, paso: str, todos: bool = False) -> str:
-    w = vistas
-    d = modelo["datos"]
-    filas_modelo = d["filas"]
-    identificadas = [f for f in filas_modelo if f.get("detectada", True)]
-    filas_visibles = filas_modelo if todos else identificadas
-    if not filas_modelo:
-        return '<div class="tarjeta"><p class="vacio">Sin categorías de datos configuradas.</p></div>'
-    controles = d["controles"]
-    identificados_url = e(enlace(rel, v="datos"))
-    todos_url = e(enlace(rel, v="datos", todos="1"))
-    selector = ('<div class="leyenda"><span>Vista:</span>'
-                f'<a href="{identificados_url}" aria-current="{"false" if todos else "page"}">Solo identificados ({len(identificadas)})</a>'
-                f'<a href="{todos_url}" aria-current="{"page" if todos else "false"}">Todas las categorías ({len(filas_modelo)})</a></div>')
-    if not filas_visibles:
-        return ('<div class="tarjeta"><p>Este escaneo no identificó categorías con la cobertura disponible. '
-                'Eso no prueba que no existan datos sensibles.</p>' + selector + '</div>')
-    elegida = next((f for f in filas_visibles if f["id"] == dato), None) or min(
-        filas_visibles, key=lambda f: (f["cumple"] / max(f["total"], 1),
-                                    -{"Crítico": 3, "Alto": 2, "Medio": 1}.get(f["nivel"], 0)))
-    leyenda = "".join(f'<span>{sello(k)} {SIMBOLO[k][2]}</span>' for k in SIMBOLO)
-    filas = []
-    for f in filas_visibles:
-        url = e(enlace(rel, v="datos", dato=f["id"], todos="1" if todos else "")) + "#recorrido"
-        celdas = "".join(f'<td class="centro"><a href="{url}">{sello(f["estados"][c]) if c in f["estados"] else sello("na")}</a></td>'
-                         for c, _ in controles)
-        ancho = round(f["cumple"] / max(f["total"], 1) * 20) * 5
-        fuentes = ", ".join(f.get("fuentes") or [])
-        deteccion = "Identificado" if f.get("detectada", True) else "Sin evidencia de presencia"
-        sub = deteccion + (f" · {fuentes}" if fuentes else "")
-        verificados = f'{f["cumple"]} de {f["total"]} verificados' if f["total"] else "Por clasificar"
-        filas.append(f'<tr class="fila-dato{" sel" if f is elegida else ""}"><td><a href="{url}"><b>{e(f["nombre"])}</b>'
-                     f'<span class="sub">{e(f["ejemplo"])}</span><span class="sub">{e(sub)}</span></a></td>'
-                     f'<td><a href="{url}"><span class="etiqueta {CLASE_NIVEL.get(f["nivel"], "")}">{e(f["nivel"])}</span></a></td>{celdas}'
-                     f'<td><a href="{url}"><b>{verificados}</b><div class="barrita"><span class="w-{ancho}"></span></div></a></td></tr>')
-    matriz = (f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Nivel de protección por dato</h2><div class="leyenda">{leyenda}</div></div>'
-              + selector + '<div class="tabla"><table><thead><tr><th>Dato</th><th>Qué tan delicado</th>'
-              + "".join(f'<th class="centro">{e(n)}</th>' for _, n in controles) + '<th>Verificados</th></tr></thead><tbody>'
-              + "".join(filas) + '</tbody></table></div></div>')
-
-    requisitos = "".join(f'<span class="r" title="{e(r["nota"])}">{sello(r["estado"])}{e(r["texto"])}</span>' for r in elegida["requisitos"])
-    columnas, seleccion = [], None
-    for i, (etapa, nodos) in enumerate(elegida["recorrido"]):
-        tarjetas = []
-        for j, n in enumerate(nodos):
-            clave = f"{i}-{j}"
-            if clave == paso:
-                seleccion = n
-            etiqueta_p = f' <span class="etiqueta e-{e(n["p"])}">{e(n["p"])}</span>' if n.get("p") else ""
-            tarjetas.append(f'<a class="nodo n-{n["e"]}{" sel" if clave == paso else ""}" '
-                            f'href="{e(enlace(rel, v="datos", dato=elegida["id"], paso=clave))}#detalle-paso">'
-                            f'<span class="nodo-t">{e(n["n"])}</span>' + (f'<span class="sub mono">{e(n["d"])}</span>' if n["d"] else "")
-                            + f'<span class="nodo-c">{sello(n["e"])}{e(n["c"])}{etiqueta_p}</span></a>')
-        columnas.append(f'<div class="etapa"><div class="etapa-nombre">{e(etapa)}</div>{"".join(tarjetas)}</div>')
-    camino = '<div class="paso-flecha" aria-hidden="true">→</div>'.join(columnas)
-    if seleccion:
-        detalle = (f'<div class="hz-cuerpo"><div><p class="dato-hz"><b>Control esperado</b>{sello(seleccion["e"])} {e(seleccion["c"])} — '
-                   f'{SIMBOLO.get(seleccion["e"], ("", "", ""))[2]}</p>'
-                   + (f'<p class="dato-hz"><b>Qué pasa hoy</b>{e(seleccion["x"])}</p>' if seleccion["x"] else "")
-                   + (f'<p class="dato-hz"><b>Cómo arreglarlo</b>{e(seleccion["f"])}</p>' if seleccion["f"] else "")
-                   + f'</div><div><p class="dato-hz"><b>Dónde está</b><span class="mono">{e(seleccion["d"] or "—")}</span></p>'
-                   + (codigo(seleccion.get("frag"), True) or '<p class="nota">Sin fragmento de código para este paso.</p>') + '</div></div>')
-    else:
-        detalle = '<p class="nota">Tocá un paso del recorrido para ver la evidencia y cómo arreglarlo.</p>'
-    sin_estructura = ("" if d.get("hay_estructura") else
-                      '<p class="aviso">Este escaneo es anterior a 1.3.0: no tiene los datos de cada endpoint ni los controles '
-                      'leídos del código. Volvé a escanear el repo para ver el recorrido completo.</p>')
-    recorrido = (f'<div class="tarjeta" id="recorrido"><div class="titulo-tarjeta"><div><h2>Recorrido: {e(elegida["nombre"])}</h2>'
-                 f'<span class="nota">{e(elegida["ejemplo"])} · nivel {e(elegida["nivel"].lower())}</span></div></div>'
-                 f'<p class="nota">Protección que necesita (pasá el mouse para ver por qué):</p><div class="req">{requisitos}</div>'
-                 f'<div class="camino">{camino}</div><div class="formulario" id="detalle-paso">{detalle}</div></div>')
-    leer = ('<div class="leer">' + w.icono("escudo") + '<div><b>Cómo leerlo.</b> Identificado no significa expuesto '
-            'y sin hallazgos no significa protegido. El <b>?</b> significa no verificado, '
-            'el <b>!</b> evidencia indicativa o revisión necesaria. Seleccioná una categoría para ver su evidencia.</div></div>')
-    return leer + sin_estructura + matriz + recorrido
-
-
-# ------------------------------------------------------------------------------------------------- vista 4
 
 
 def _campos(lista: list[dict]) -> str:

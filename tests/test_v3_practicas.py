@@ -1,12 +1,8 @@
 """1.4.0: buenas prácticas del repo, con Scorecard en modo local y la lista de higiene de Omega."""
 
-import importlib
 
-import json
 
-import os
 
-import re
 
 import shutil
 
@@ -16,11 +12,10 @@ import unittest
 
 from pathlib import Path
 
-from unittest import mock
 
 from omega_v2.v3.informe import practicas
 
-from omega_v2.v3.deteccion import Deteccion, detectar_repo
+from omega_v2.v3.deteccion import detectar_repo
 
 SCORECARD = {"score": 4.5, "checks": [
     {"name": "Dangerous-Workflow", "score": 0, "reason": "dangerous workflow patterns detected",

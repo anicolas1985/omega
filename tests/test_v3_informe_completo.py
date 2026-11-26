@@ -1,32 +1,24 @@
 """1.5.0: informe completo en un solo archivo, rearmado de informes viejos y tapado de secretos."""
 
-import importlib
 
 import json
 
-import os
 
-import re
 
 import shutil
 
 import tempfile
 
-import threading
 
 import unittest
 
-import urllib.request
 
-import zipfile
 
 from pathlib import Path
 
-from unittest import mock
 
-from omega_v2.v3.informe import estructura, informe_completo
+from omega_v2.v3.informe import estructura
 
-from omega_v2.v3.informe.archivos import comprimir
 
 SECRETO = "AKIAQWERTYUIOP123456"
 

@@ -1,28 +1,20 @@
 """1.3.0: lectura del código (partes, campos de endpoints, evidencias, fragmentos), modelo de vistas y página de diagramas."""
 
-import importlib
 
-import json
 
-import os
 
-import re
 
 import shutil
 
 import tempfile
 
-import threading
 
 import unittest
 
-import urllib.error
 
-import urllib.request
 
 from pathlib import Path
 
-from unittest import mock
 
 from omega_v2.v3.informe import analisis, contrato, estructura
 
