@@ -21,6 +21,15 @@ from . import data
 INCLUIR = ("results", "inputs")
 
 
+def _sha256(path: Path) -> str:
+    """Huella por partes: las entradas pueden pesar cientos de MiB y esto corre dentro del Core."""
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def respaldar(out=None) -> dict:
     out = out or sys.stdout.buffer
     tmp = data.ROOT / ".respaldo.sqlite3"
@@ -34,7 +43,7 @@ def respaldar(out=None) -> dict:
     try:
         with tarfile.open(fileobj=out, mode="w|gz") as tar:
             def add(path: Path, name: str) -> None:
-                digest = hashlib.sha256(path.read_bytes()).hexdigest()
+                digest = _sha256(path)
                 manifest["archivos"][name] = digest
                 tar.add(path, arcname=name, recursive=False)
             add(tmp, "omega-v2.sqlite3")
@@ -56,7 +65,7 @@ def verificar(folder: Path) -> dict:
     manifest = json.loads((folder / "MANIFIESTO.json").read_text())
     malos = [name for name, digest in manifest["archivos"].items()
              if not (folder / name).is_file()
-             or hashlib.sha256((folder / name).read_bytes()).hexdigest() != digest]
+             or _sha256(folder / name) != digest]
     con = sqlite3.connect(f"file:{folder / 'omega-v2.sqlite3'}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     integridad = con.execute("PRAGMA integrity_check").fetchone()[0]

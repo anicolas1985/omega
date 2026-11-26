@@ -60,7 +60,7 @@ class Diagramas(unittest.TestCase):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
             z.writestr("package.json", "{}")
-        with patch.object(report.data, "input_bytes", return_value=buf.getvalue()), \
+        with patch.object(report.data, "open_input", side_effect=lambda _eid: zipfile.ZipFile(io.BytesIO(buf.getvalue()))), \
                 patch.object(report.data, "artifact_bytes", return_value=json.dumps(sbom()).encode()):
             return fn(self.item()).decode() if fn is report.render else fn(self.item())
 

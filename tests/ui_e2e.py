@@ -332,6 +332,12 @@ def run(base, eid, datadir):
             expect(page.locator("#token")).to_be_visible()
         page.get_by_role("radio",name="Archivo ZIP o tar.gz").check()
         expect(page.locator("#git-project")).to_be_hidden()
+        # Un rechazo del acceso al servidor (página HTML, no JSON) se explica con un mensaje legible.
+        page.route("**/api/v3/inspect", lambda route: route.fulfill(status=413, content_type="text/html", body="<!DOCTYPE HTML><html><body>413</body></html>"))
+        page.locator("#file").set_input_files({"name":"grande.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
+        expect(page.locator("#prepare")).to_contain_text("HTTP 413")
+        expect(page.locator("#prepare")).not_to_contain_text("Unexpected token")
+        page.unroute("**/api/v3/inspect")
         page.locator("#file").set_input_files({"name":"demo.zip", "mimeType":"application/zip", "buffer":archive.getvalue()})
 
         expect(page.locator("#technology-fields")).to_contain_text("python")

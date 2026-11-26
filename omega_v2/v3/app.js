@@ -16,8 +16,14 @@ function error(e, control=document.activeElement){
     notice.textContent=e.message;
   }else el("error").textContent=e.message;
 }
+function httpProblem(status){
+  if(status===413)return "El servidor rechazó el archivo por tamaño (HTTP 413). OMEGA acepta hasta 600 MiB; si el archivo pesa menos, el acceso al servidor tiene un límite más bajo y hay que avisar a quien administra OMEGA.";
+  if([502,503,504].includes(status))return "OMEGA no respondió a tiempo (HTTP "+status+"). Probá de nuevo en unos minutos.";
+  return "El servidor respondió con un error inesperado (HTTP "+status+").";
+}
 async function api(path,options={}){
   const response=await fetch(path,{cache:"no-store",...options});
+  if(!(response.headers.get("Content-Type")||"").includes("application/json"))throw Error(httpProblem(response.status));
   const result=await response.json();
   if(response.status===401){el("workspace").hidden=true;el("login").hidden=false;}
   if(!response.ok)throw Error(result.error||"Falló la consulta");

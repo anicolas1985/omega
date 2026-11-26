@@ -10,8 +10,6 @@ import re
 from bisect import bisect_right
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
-from zipfile import ZipFile
-from io import BytesIO
 
 from . import data, flow_evidence
 
@@ -189,7 +187,7 @@ def detectar_partes(rutas: list[str]) -> list[dict]:
 
 def inventory(eid: str) -> dict:
     """Lee el ZIP validado de la evaluación en memoria, sin ejecutar el código."""
-    with ZipFile(BytesIO(data.input_bytes(eid))) as source:
+    with data.open_input(eid) as source:
         files = [f for f in source.infolist() if not f.is_dir()]
         paths = [f.filename for f in files]
         endpoints = []

@@ -44,6 +44,24 @@ class RespaldoTest(unittest.TestCase):
         self.assertEqual(result["conteos"]["users"], 1)
         self.assertFalse((data.ROOT / ".respaldo.sqlite3").exists())
 
+    def test_entradas_grandes_se_respaldan_sin_leerlas_enteras(self):
+        import hashlib
+        from unittest.mock import patch
+        entrada = data.ROOT / "inputs" / "src-aaaaaaaaaaaaaaaaaaaa.zip"
+        contenido = b"x" * (3 * 1024 * 1024 + 7)
+        entrada.write_bytes(contenido)
+        self.assertEqual(respaldo._sha256(entrada), hashlib.sha256(contenido).hexdigest())
+        original = Path.read_bytes
+
+        def sin_zip_entero(ruta):
+            if ruta.suffix == ".zip":
+                raise AssertionError("el respaldo no debe cargar un ZIP entero en memoria")
+            return original(ruta)
+
+        with patch.object(Path, "read_bytes", sin_zip_entero):
+            result = respaldo.verificar(self.restore())
+        self.assertTrue(result["ok"], result)
+
     def test_detecta_informe_alterado_y_artefacto_faltante(self):
         target = self.restore()
         con = sqlite3.connect(target / "omega-v2.sqlite3")
