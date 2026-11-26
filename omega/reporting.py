@@ -167,6 +167,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                 components.add((str(component.get("name") or "")[:180],
                                 str(component.get("version") or "")[:100],
                                 str(component.get("type") or "")[:40]))
+    _controles_fallidos(evaluation, validated, findings)
+    _identidad_estable(findings)
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
     previous = previous_ids(evaluation) if enrich else None
     for f in findings:
@@ -302,6 +304,49 @@ def previous_ids(evaluation: dict) -> set | None:
         return None
     before = analyze(row["id"], enrich=False)
     return {f["id"] for f in (before or {}).get("findings", [])}
+
+
+FALLOS = {"failed": "falló", "timed_out": "superó el tiempo límite", "blocked": "bloqueado por la política",
+          "cancelled": "cancelado", "interrupted": "interrumpido", "cleanup_failed": "falló la limpieza"}
+ACTIVAS = {"queued", "running", "cancelling"}
+
+
+def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> None:
+    """Cada herramienta seleccionada que no entregó evidencia queda como hallazgo, con su causa."""
+    causas: dict[str, str] = {}
+    for task in evaluation.get("tasks") or []:
+        estado = task.get("state")
+        if estado in FALLOS:
+            texto = FALLOS[estado] + (" · " + str(task.get("detail")) if task.get("detail") else "")
+            causas.setdefault(task.get("motor"), task.get("stage", "") + ": " + texto)
+    terminada = evaluation.get("state") not in ACTIVAS
+    con_tarea = {task.get("motor") for task in evaluation.get("tasks") or []}
+    for motor in sorted((set(evaluation.get("motors", [])) & con_tarea) - validated):
+        causa = causas.get(motor) or ("sin evidencia al terminar la evaluación" if terminada else "")
+        if not causa:
+            continue  # Todavía en curso: no es un fallo.
+        identidad = "\x00".join((motor, "control-no-ejecutado"))
+        findings.append({"id": hashlib.sha256(identidad.encode("utf-8")).hexdigest()[:24], "engine": motor,
+                         "capability": "Control no ejecutado", "rule": "control-no-ejecutado",
+                         "severity": "alta", "priority": "pendiente_contexto", "path": "", "line": None,
+                         "message": motor + ": " + causa[:400],
+                         "remediation": "Revisar el diagnóstico de la ejecución, corregir la causa y repetir la evaluación."})
+
+
+def _identidad_estable(findings: list) -> None:
+    """Identidad sin número de línea: regla + archivo (+ paquete) + orden de aparición.
+
+    Un hallazgo que solo cambia de línea conserva su identificador. Los que repiten regla y archivo
+    se distinguen por el orden en que aparecen, de arriba hacia abajo.
+    """
+    ocurrencia: dict[tuple, int] = {}
+    for f in sorted(findings, key=lambda x: (x.get("line") or 0, x["id"])):
+        if f.get("rule") == "control-no-ejecutado":
+            continue
+        base = (f.get("engine"), f.get("capability"), f.get("rule"), f.get("path"),
+                f.get("package"), f.get("installed"))
+        ocurrencia[base] = ocurrencia.get(base, 0) + 1
+        f["id"] = hashlib.sha256("\x00".join([str(v or "") for v in base] + [str(ocurrencia[base])]).encode("utf-8")).hexdigest()[:24]
 
 
 TRIVY_SEVERITY = {"CRITICAL": "critica", "HIGH": "alta", "MEDIUM": "media", "LOW": "baja",
