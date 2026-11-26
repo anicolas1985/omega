@@ -10,7 +10,7 @@ def profile_for(input_id):
         if data.FIXTURE.is_dir():
             return deteccion.detectar_repo(data.FIXTURE)
         return None
-    return source.profile_archive((data.ROOT / "inputs" / (input_id + ".zip")).read_bytes())
+    return source.profile_archive(data.ROOT / "inputs" / (input_id + ".zip"))
 
 
 def desired_functions(con, extra=()):
