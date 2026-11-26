@@ -67,6 +67,52 @@ class ZipGrande(unittest.TestCase):
             self.assertFalse((Path(tmp) / "inputs" / (viejo + ".zip")).exists())
             self.assertTrue((Path(tmp) / "inputs" / (nuevo + ".zip")).exists())
 
+    def test_misma_carga_reutiliza_la_entrada(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
+            data.initialize()
+            original = data.temp_input()
+            zip_grande(original, 2)
+            contenido = original.read_bytes()
+            primera = data.store_file(original)
+            hace_3_dias = (datetime.now(UTC) - timedelta(days=3)).isoformat()
+            con = sqlite3.connect(Path(tmp) / "omega-v2.sqlite3")
+            con.execute("UPDATE inputs SET created=? WHERE id=?", (hace_3_dias, primera))
+            con.commit()
+            con.close()
+            repetida = data.temp_input()
+            repetida.write_bytes(contenido)
+            segunda = data.store_file(repetida)
+            self.assertEqual(primera, segunda)
+            self.assertFalse(repetida.exists())
+            self.assertEqual(len(list((Path(tmp) / "inputs").glob("*.zip"))), 1)
+            con = sqlite3.connect(Path(tmp) / "omega-v2.sqlite3")
+            creada = con.execute("SELECT created FROM inputs WHERE id=?", (primera,)).fetchone()[0]
+            con.close()
+            self.assertGreater(creada, hace_3_dias)
+
+    def test_archivo_distinto_no_se_reutiliza(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
+            data.initialize()
+            uno, dos = data.temp_input(), data.temp_input()
+            zip_grande(uno, 1)
+            zip_grande(dos, 1)
+            self.assertNotEqual(data.store_file(uno), data.store_file(dos))
+            self.assertEqual(len(list((Path(tmp) / "inputs").glob("*.zip"))), 2)
+
+    def test_entrada_de_git_no_se_reutiliza(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
+            data.initialize()
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as z:
+                z.writestr("app.py", "print(1)")
+            desde_git = data.store_input(buffer.getvalue())
+            with data.connect() as con:
+                con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",
+                            (desde_git, "https://github.com/org/repo", "a" * 40, "main"))
+            subida = data.temp_input()
+            subida.write_bytes(buffer.getvalue())
+            self.assertNotEqual(data.store_file(subida), desde_git)
+
     def test_tar_gz_grande_en_disco(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
