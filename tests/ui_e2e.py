@@ -5,6 +5,7 @@ Levanta el Core en un puerto local con datos temporales; no usa Kubernetes.
 """
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -402,6 +403,46 @@ def run(base, eid, datadir):
         shot(page,"v3-evaluaciones")
         page.locator("#run-notice a").click()
         expect(page.locator("#run-title")).to_have_text("Fallida")
+        # Arquitectura del componente: diagramas, reconciliación con vista previa y edición de SAE.
+        page.goto(base + "/v3#productos")
+        repo_box = page.locator("#portfolio-inventory details").filter(has_text="pagos-api").first
+        repo_box.locator("summary").click()
+        repo_box.get_by_role("link", name="Ver arquitectura").click()
+        expect(page.locator("#arch-title")).to_contain_text("pagos-api")
+        expect(page.locator('#sidebar a[href="#productos"]')).to_have_attribute("aria-current", "page")
+        expect(page.locator("#arch-diagram-tabs button")).to_have_count(4)
+        expect(page.locator("#dg-arquitectura")).to_be_visible(timeout=12000)
+        page.locator("#arch-diagram-tabs").get_by_role("button", name="Grafo de dependencias").click()
+        expect(page.locator("#dg-dependencias")).to_be_visible()
+        expect(page.locator("#dg-arquitectura")).to_be_hidden()
+        assert page.locator("#arch-diagrams script").count() == 0
+        page.locator("#arch-tabs").get_by_role("button", name="Arquitectura validada").click()
+        # La parte v2 de esta prueba ya reconcilió el repositorio: se parte de esa revisión.
+        expect(page.locator("#arch-revision")).to_contain_text("Revisión")
+        revision = lambda: int(re.search(r"Revisión (\d+)", page.locator("#arch-revision").inner_text())[1])
+        inicial = revision()
+        expect(page.locator("#arch-pending")).to_contain_text("ya incluye todo")
+        expect(page.locator("#arch-canvas .nodo-arq").first).to_be_visible()
+        page.locator("#arch-edit").click()
+        page.locator("#arch-node-name").fill("Usuarios finales")
+        page.locator("#arch-node-kind").select_option("external")
+        page.locator("#arch-node-submit").click()
+        expect(page.locator("#arch-dirty")).to_be_visible()
+        page.locator("#arch-save").click()
+        expect(page.locator("#arch-revision")).to_contain_text(f"Revisión {inicial + 1}")
+        expect(page.locator("#arch-nodes")).to_contain_text("Usuarios finales")
+        # Quitar un elemento detectado hace que la evaluación lo vuelva a proponer, sin tocar lo de SAE.
+        page.locator("#arch-nodes tr").filter(has_text="aws_s3_bucket.comprobantes").get_by_role("button", name="Editar").click()
+        page.locator("#arch-node-remove").click()
+        page.locator("#arch-save").click()
+        expect(page.locator("#arch-revision")).to_contain_text(f"Revisión {inicial + 2}")
+        expect(page.locator("#arch-pending")).to_contain_text("1 elementos nuevos")
+        page.get_by_role("button", name="Reconciliar con esta evaluación").click()
+        expect(page.locator("#arch-status")).to_contain_text("reconciliada")
+        expect(page.locator("#arch-revision")).to_contain_text(f"Revisión {inicial + 3}")
+        expect(page.locator("#arch-nodes")).to_contain_text("aws_s3_bucket.comprobantes")
+        expect(page.locator("#arch-nodes")).to_contain_text("Usuarios finales")
+        shot(page, "v3-arquitectura")
         page.goto(base + "/v3#live/" + eid)
         page.get_by_role("link",name="Ver informe").click()
         expect(page.locator("#resumen .titulo-seccion")).to_have_text("Resumen",timeout=12000)
