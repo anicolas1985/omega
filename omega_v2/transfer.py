@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import io
 import os
 import sys
 import urllib.request
@@ -25,17 +24,31 @@ def request(method: str, path: str, body: bytes | None = None) -> bytes:
         return resp.read(MAX_ZIP + 1)
 
 
+def download(path: str, dest: Path) -> None:
+    """Baja la entrada por partes a disco; el ZIP nunca ocupa memoria completo."""
+    secret = TOKEN.read_text().strip()
+    req = urllib.request.Request(CORE + path, method="GET", headers={"Authorization": "Bearer " + secret})
+    with urllib.request.urlopen(req, timeout=600) as resp, dest.open("xb") as out:
+        total = 0
+        while chunk := resp.read(1024 * 1024):
+            total += len(chunk)
+            if total > MAX_ZIP:
+                raise ValueError("ZIP superior al límite de 600 MiB")
+            out.write(chunk)
+
+
 def prepare(eid: str, motor: str) -> None:
     if motor not in MOTORS:
         raise ValueError("Motor desconocido")
-    data = request("GET", "/internal/input/" + eid)
-    validate_zip(data)
+    archive = WORK / "input.zip"
+    download("/internal/input/" + eid, archive)
+    validate_zip(archive)
     repo = WORK / "repo"
     repo.mkdir(parents=True, exist_ok=False)
     (WORK / "out").mkdir(parents=True, exist_ok=False)
     if motor == "semgrep":
         (WORK / "out" / "reglas_datos.yaml").write_bytes(Path(__file__).with_name("reglas_datos.yaml").read_bytes())
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
+    with zipfile.ZipFile(archive) as z:
         for member in z.infolist():
             path = repo / member.filename.replace("\\", "/")
             if member.is_dir():
@@ -58,6 +71,7 @@ def prepare(eid: str, motor: str) -> None:
         else:
             path.chmod(0o440)
     repo.chmod(0o550)
+    archive.unlink()
     (WORK / "out").chmod(0o770)
     print("Fuente preparada para motor offline")
 
