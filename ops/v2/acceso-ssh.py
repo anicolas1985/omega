@@ -16,6 +16,14 @@ ROOT = Path.home() / ".local/share/omega-acceso"
 KEY = secrets.token_bytes(32)
 PUBLIC_PORTS = {"omega2": 8082, "omega3": 8085, "argus": 8083}
 TARGETS = {"omega2": (18082, 28082), "omega3": (18085, 28082), "argus": (18083, 28083)}
+MIB = 1024 * 1024
+# Tope de cuerpo por aplicación. OMEGA v3 acepta ZIP y tar.gz de hasta 600 MiB (data.MAX_ZIP).
+# ARGUS conserva su tope anterior: este cambio no altera su comportamiento.
+LIMITS = {"omega2": 20 * MIB, "omega3": 600 * MIB, "argus": 20 * MIB}
+# Por encima de este tamaño el cuerpo de OMEGA v3 se reenvía en trozos, sin cargarlo en memoria.
+STREAM_FROM = 1 * MIB
+# Procesar un ZIP grande en el Core puede tardar más que el tiempo de espera de respuesta normal.
+UPSTREAM_TIMEOUT = {"omega2": 90, "omega3": 900, "argus": 90}
 HOP = {"connection","keep-alive","transfer-encoding","content-length","host","upgrade","proxy-authorization","accept-encoding"}
 ARGUS_JS = b"""const form = document.getElementById("login-form");
 form.addEventListener("submit", async function(event) {
@@ -47,6 +55,22 @@ def valid(value):
     except (TypeError, ValueError, UnicodeError):
         return False
 
+class LimitedReader:
+    """Entrega al cliente HTTP solo los bytes declarados por el navegador, leyendo del socket por trozos."""
+    def __init__(self, raw, remaining):
+        self.raw = raw
+        self.remaining = remaining
+
+    def read(self, size=-1):
+        if self.remaining <= 0:
+            return b""
+        want = self.remaining if size is None or size < 0 else min(size, self.remaining)
+        chunk = self.raw.read(want)
+        if not chunk:
+            raise OSError("el cliente cortó la subida")
+        self.remaining -= len(chunk)
+        return chunk
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -76,14 +100,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(400)
         try:
             length = int(self.headers.get("Content-Length","0"))
-            if not 0 <= length <= 20*1024*1024:
+            if not 0 <= length <= LIMITS[app]:
                 return self.send_error(413)
-            body = self.rfile.read(length) if length else None
             headers = {k:v for k,v in self.headers.items() if k.lower() not in HOP}
             headers["Host"] = f"127.0.0.1:{upstream}"
             if origin:
                 headers["Origin"] = "http://"+headers["Host"]
             path = "/v3" if app == "omega3" and self.path == "/" else self.path
+            streaming = (app == "omega3" and length > STREAM_FROM
+                         and path.split("?",1)[0] not in ("/api/session","/ssh/session"))
+            body = None if streaming or not length else self.rfile.read(length)
             if self.command=="POST" and path in ("/api/session","/ssh/session") and (app=="argus") == (path=="/ssh/session"):
                 if self.headers.get("X-OMEGA-CSRF")!="1" or length>2048:
                     return self.send_error(403)
@@ -101,8 +127,12 @@ class Handler(BaseHTTPRequestHandler):
                 token=self.headers.get("Authorization","").removeprefix("Bearer ")
                 if valid(token):
                     headers["Authorization"]="Bearer "+(Path.home()/".local/share/argus-auth/admin-token").read_text().strip()
-            conn=http.client.HTTPConnection("127.0.0.1",upstream,timeout=90)
+            conn=http.client.HTTPConnection("127.0.0.1",upstream,timeout=UPSTREAM_TIMEOUT[app])
             try:
+                if streaming:
+                    conn.blocksize = MIB
+                    headers["Content-Length"] = str(length)
+                    body = LimitedReader(self.rfile, length)
                 conn.request(self.command,path,body=body,headers=headers)
                 resp=conn.getresponse()
                 result=resp.read()
