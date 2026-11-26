@@ -45,9 +45,9 @@ if [[ "$ok" != yes ]]; then
   exit 2
 fi
 # Verificar que el puerto del host entregue la UX integrada, no solamente una respuesta /salud.
-HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:28082/v2)"
-[[ "$HTML" == *"Panel de Seguridad"* && "$HTML" == *"SECURITY WORKSPACE"* && "$HTML" == *"login-form"* ]] || {
-  echo "ERROR: el puerto 8082 responde, pero no entrega la UX integrada" >&2
+HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:28082/v3)"
+[[ "$HTML" == *'id="omega-v3"'* && "$HTML" == *'id="login"'* ]] || {
+  echo "ERROR: el puerto 28082 responde, pero no entrega OMEGA v3" >&2
   exit 2
 }
 # La cantidad de motores sale del Core (lock de imágenes), no de un número fijo en el script.
@@ -65,8 +65,8 @@ except urllib.error.HTTPError as exc:
     assert exc.code == 401, exc.code
 print("Motores habilitados:", ", ".join(version["engines"]), "· datos protegidos por sesión")
 PY
-echo "UX integrada verificada vía HTTP del host: Panel de Seguridad, Security Workspace y API de métricas."
-echo "OMEGA v2 Core disponible en http://127.0.0.1:28082/v2, no público."
+echo "OMEGA v3 verificada vía HTTP del host: página de ingreso y API protegida por sesión."
+echo "OMEGA v3 Core disponible en http://127.0.0.1:28082/v3, no público."
 
 # El túnel abre estos sockets con los permisos del usuario SSH (sin listener TCP adicional).
 ACCESS_DIR="$HOME/.local/share/omega-acceso"
@@ -110,12 +110,14 @@ EOF
 systemctl --user disable --now omega-versiones.service
 systemctl --user daemon-reload
 systemctl --user restart argus-core-port-forward.service
-for app in omega2 omega3 argus; do
+# La interfaz v2 se retiró: sus servicios de acceso dejan de existir en el host.
+systemctl --user disable --now omega-acceso@omega2.service omega-web@omega2.service 2>/dev/null || true
+for app in omega3 argus; do
   systemctl --user enable "omega-acceso@$app.service" "omega-web@$app.service"
   systemctl --user restart "omega-acceso@$app.service" "omega-web@$app.service"
 done
-for app in omega2 omega3 argus; do
-  case "$app" in omega2) port=8082; page=/v2;; omega3) port=8085; page=/v3;; argus) port=8083; page=/;; esac
+for app in omega3 argus; do
+  case "$app" in omega3) port=8085; page=/v3;; argus) port=8083; page=/;; esac
   base="http://127.0.0.1:$port"
   curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base$page" >/dev/null
   if [[ "$app" == argus ]]; then
