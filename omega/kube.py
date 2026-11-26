@@ -182,7 +182,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                {"name": "TMPDIR", "value": "/tmp"},
                {"name": "SEMGREP_SEND_METRICS", "value": "off"}]
     else:
-        cmd = ["python3", "-m", "omega_v2.transfer", stage, eid, motor]
+        cmd = ["python3", "-m", "omega.transfer", stage, eid, motor]
         labels = tags(eid, "transfer")
         mounts = [{"name": "data", "mountPath": "/work"},
                   {"name": "credential", "mountPath": "/run/omega", "readOnly": True},
