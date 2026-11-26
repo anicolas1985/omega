@@ -111,7 +111,16 @@ def create_draft(actor: str, eid: str, kind: str) -> dict:
                     (rid, eid, kind, version, "borrador",
                      int(content.get("status") != "completa"), canonical, sha, actor, data.now()))
     auth.audit(actor, "informe.borrador", rid, f"{eid} {kind} v{version} sha256={sha[:16]}")
+    _purgar_si_completo(actor, eid)
     return get(rid)
+
+
+def _purgar_si_completo(actor: str, eid: str) -> None:
+    """Con los tres informes generados, el archivo analizado ya no hace falta y se borra."""
+    with data.connect() as con:
+        hechos = {r[0] for r in con.execute("SELECT DISTINCT kind FROM report_versions WHERE evaluation_id=?", (eid,))}
+    if set(KINDS) <= hechos and data.purge_input(eid):
+        auth.audit(actor, "fuente.borrada", eid, "Archivo analizado borrado tras generar los informes")
 
 
 def _transition(rid: str, expected: str, sets: str, values: tuple) -> None:
