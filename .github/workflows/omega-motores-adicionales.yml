@@ -49,8 +49,8 @@ jobs:
             fi
           fi
           python3 motores/adicionales/publicar.py --base "$base" --snapshots "$cache" --fixture prueba/repo-demo "$ENGINE"
-          cat omega_v2/extended_lock.json >> "$GITHUB_STEP_SUMMARY"
+          cat omega/extended_lock.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: lock-${{ matrix.engine }}
-          path: omega_v2/extended_lock.json
+          path: omega/extended_lock.json
