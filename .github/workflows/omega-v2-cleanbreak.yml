@@ -274,7 +274,7 @@ jobs:
           COMMIT="$(git rev-parse origin/main)"
           mkdir -p "$RUNNER_TEMP/omega-v2-cleanbreak"
           git archive "$COMMIT" ops/v2/bootstrap-cleanbreak.sh ops/v2/activar-core-local.sh ops/v2/acceso-ssh.py \
-            ops/v2/smoke-cleanbreak.sh ops/v2/check-ephemeral-pods.py argus/collector.py argus/catalog/k8s_controls.json ops/v2/test-admission.sh ops/v2/auditar-y-limpiar-legacy.sh ops/v2/argocd-applicationset-next.yaml \
+            ops/v2/smoke-cleanbreak.sh ops/v2/check-ephemeral-pods.py argus/collector.py argus/catalog/k8s_controls.json ops/v2/test-admission.sh ops/v2/argocd-applicationset-next.yaml \
             infra/k8s/omega-system infra/k8s/omega-exec infra/k8s/omega-bases \
             | tar -x -C "$RUNNER_TEMP/omega-v2-cleanbreak"
           grep -q "$SHA256" "$RUNNER_TEMP/omega-v2-cleanbreak/infra/k8s/omega-system/deployment.yaml"
@@ -285,14 +285,11 @@ jobs:
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/smoke-cleanbreak.sh"
       - name: Validar admisión de Jobs en Kubernetes
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/test-admission.sh"
-      - name: Cambiar acceso local a Core v2
+      - name: Cambiar acceso local a OMEGA v3
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/activar-core-local.sh"
-      - name: Auditar y retirar cualquier runtime legacy residual
-        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/v2/auditar-y-limpiar-legacy.sh"
       - name: Resumen
         run: |
           echo "### OMEGA v2 clean break" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Auditoría de legacy: sin workloads residuales; PVC histórico y backup preservados." >> "$GITHUB_STEP_SUMMARY"
           echo "- Aplicaciones Argo CD: omega-system, omega-exec y omega-bases." >> "$GITHUB_STEP_SUMMARY"
           echo "- E2E: fuente demo, motores offline, resultados en Core." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Acceso local: http://127.0.0.1:8082/v2 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Acceso local: http://127.0.0.1:8085/v3 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"
