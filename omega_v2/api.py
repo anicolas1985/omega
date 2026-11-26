@@ -22,6 +22,7 @@ PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/" + MOTOR 
 PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/cdxgen$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
+PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
 PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconcile$")
@@ -145,8 +146,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/v3" if self.headers.get("Host", "").endswith(":8085") else "/v2")
                 self.end_headers()
                 return
-            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js"):
-                name, mime = {"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
+            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js"):
+                name, mime = {"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
                 return self.reply(200, (HERE / "v3" / name).read_bytes(), mime + "; charset=utf-8")
             if path in ("/v2", "/v2/client.js", "/v2/findings-filter.js", "/v2/style.css", "/v2/report.css"):
                 name = {"/v2": "index.html", "/v2/client.js": "client.js", "/v2/findings-filter.js": "findings-filter.js",
@@ -230,8 +231,23 @@ class Handler(BaseHTTPRequestHandler):
                 if self.require("auditoria"):
                     return self.json(200, {"events": auth.audit_events()})
                 return
+            if m := PATH_GATE.fullmatch(path):
+                from .v3 import pipeline
+                header = self.headers.get("Authorization","")
+                scope = pipeline.token_scope(header) if header else None
+                if header and not scope:
+                    return self.fail(401,"Token de CI inválido")
+                if not header and not self.require("leer"):
+                    return
+                evaluation = data.get(m[1])
+                if not evaluation or (scope and evaluation["repository_id"] != scope):
+                    return self.fail(404,"Evaluación inexistente")
+                return self.json(200,pipeline.result(m[1]))
             if not self.require("leer"):
                 return
+            if path == "/api/v3/pipeline":
+                from .v3 import pipeline
+                return self.json(200,{"evaluations":pipeline.history()})
             if path == "/api/v3/variants":
                 from .v3 import variants
                 return self.json(200, variants.listing())
@@ -586,6 +602,13 @@ class Handler(BaseHTTPRequestHandler):
                 item = catalog.add(str(obj.get("kind", "")), obj.get("name"), obj.get("parent_id"))
                 auth.audit(user["username"], "catalogo.alta", item["id"], item["kind"] + " " + item["name"])
                 return self.json(201, {"node": item})
+            if path == "/api/v3/pipeline-token":
+                from .v3 import pipeline
+                user = self.require("ajustes")
+                if not user:
+                    return
+                obj=self.json_body(4096)
+                return self.json(200,pipeline.update_token(obj.get("repository"),obj.get("action"),user["username"]))
             if path == "/api/v3/revise-technologies":
                 if not self.require("evaluar"):
                     return
@@ -682,7 +705,8 @@ def main() -> None:
     oidc.initialize()
     import threading
     stop = threading.Event()
-    from .v3 import schedules
+    from .v3 import pipeline, schedules
+    pipeline.initialize()
     schedules.initialize()
     threading.Thread(target=schedules.background,args=(stop,),daemon=True,name="agenda").start()
     if os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1":
