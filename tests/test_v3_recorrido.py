@@ -59,7 +59,7 @@ class Recorrido(unittest.TestCase):
                  severity="alta",priority="P1",path="src/app.py",line=1,remediation="Rotar la clave.")
         item = dict(findings=[f],source_inventory={"endpoints":[],"crypto_files":["tls.crt"]},tools=[],engines=["trivy-fs"],
                     source_name="pagos<&>",context={},id="ev-demo",status="parcial",limitations=[],created="2026")
-        with patch.object(report.data,"input_bytes",return_value=blob):
+        with patch.object(report.data,"open_input",side_effect=lambda _eid: zipfile.ZipFile(io.BytesIO(blob))):
             html = report.render(item).decode()
         self.assertEqual(re.findall(r'<section class="seccion" id="([^"]+)"', html),
                          ["resumen","primeros","hallazgos","diagramas","datos-sensibles","cripto","practicas","contrato","herramientas","fuentes"])
