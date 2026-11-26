@@ -1036,5 +1036,8 @@ function filterSettings(){
   el("setting-count").textContent=q&&!count?"Sin ajustes que coincidan.":"";
 }
 el("setting-query").oninput=filterSettings;
-api("/api/session").then(start).catch(e=>{if(el("login").hidden)error(e);});
+// start() usa funciones de los otros scripts diferidos (administración, arquitectura).
+// app.js es diferido: corre antes de DOMContentLoaded, que se dispara cuando terminaron todos los scripts diferidos.
+const scriptsListos=new Promise(listo=>document.readyState==="complete"?listo():document.addEventListener("DOMContentLoaded",listo,{once:true}));
+Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).catch(e=>{if(el("login").hidden)error(e);});
 
