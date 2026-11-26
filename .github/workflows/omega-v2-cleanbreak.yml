@@ -39,7 +39,7 @@ jobs:
           python3 -m omega_v2.engines
           python3 -m compileall -q omega_v2
           python3 -m unittest discover -s tests -p 'test_*.py' -v
-          node --check omega_v2/client.js
+          for f in omega_v2/v3/*.js; do node --check "$f"; done
           if command -v kubectl >/dev/null; then
             for ns in omega-system omega-exec omega-bases; do
               kubectl kustomize "infra/k8s/$ns" >/dev/null
@@ -169,12 +169,11 @@ jobs:
             if curl -fsS http://127.0.0.1:18888/salud >/dev/null; then break; fi
             sleep 2
           done
-          curl -fsS -o "$RUNNER_TEMP/omega-v2.html" http://127.0.0.1:18888/v2
-          grep -q 'Evaluaciones de seguridad' "$RUNNER_TEMP/omega-v2.html"
-          grep -q 'Panel de Seguridad' "$RUNNER_TEMP/omega-v2.html"
-          grep -q 'architecture-canvas' "$RUNNER_TEMP/omega-v2.html"
-          curl -fsS -o "$RUNNER_TEMP/omega-v2-client.js" http://127.0.0.1:18888/v2/client.js
-          grep -q 'renderDashboard' "$RUNNER_TEMP/omega-v2-client.js"
+          curl -fsS -o "$RUNNER_TEMP/omega-v3.html" http://127.0.0.1:18888/v3
+          grep -q 'id="login"' "$RUNNER_TEMP/omega-v3.html"
+          grep -q 'id="arch-canvas"' "$RUNNER_TEMP/omega-v3.html"
+          curl -fsS -o "$RUNNER_TEMP/omega-v3-admin.js" http://127.0.0.1:18888/v3/administracion.js
+          grep -q 'loadAdministration' "$RUNNER_TEMP/omega-v3-admin.js"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18888/api/dashboard)" = 401
           curl -fsS -c "$JAR" -X POST http://127.0.0.1:18888/api/session \
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$AUTH/login.json" >/dev/null
