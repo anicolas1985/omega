@@ -347,12 +347,14 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     preparedRevision=d.commit||"";
     const fields=el("technology-fields");fields.replaceChildren();
     for(const [key,title] of [["lenguajes","Lenguajes"],["tecnologias","Manifiestos y tecnologías"],["marcos_iac","Marcos de infraestructura"]]){
-      const area=node("fieldset",""),chips=node("div",""),entry=node("input","");
+      const area=node("fieldset",""),chips=node("div",""),entry=node("select","");
+      entry.append(new Option("Elegí una opción",""));
+      for(const value of (d.opciones||{})[key]||[])entry.append(new Option(value,value));
       area.append(node("legend",title),chips);chips.className="technology-tags";chips.dataset.field=key;
       const add=value=>{value=value.trim();if(!value||[...chips.children].some(b=>b.dataset.value===value))return;
         const button=action(value+" ×",()=>button.remove());button.dataset.value=value;chips.append(button);};
       for(const value of p[key])add(value);
-      area.append(field("Agregar tecnología",entry),action("Agregar",()=>{add(entry.value);entry.value="";}));fields.append(area);
+      area.append(field("Agregar tecnología",entry),action("Agregar",()=>{if(entry.value)add(entry.value);entry.value="";}));fields.append(area);
     }
     el("use-technologies").onclick=async()=>{
       try{
