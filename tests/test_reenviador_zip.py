@@ -14,7 +14,7 @@ MIB = 1024 * 1024
 
 
 def cargar_reenviador():
-    spec = importlib.util.spec_from_file_location("acceso_ssh", ROOT / "ops/v2/acceso-ssh.py")
+    spec = importlib.util.spec_from_file_location("acceso_ssh", ROOT / "ops/omega/acceso-ssh.py")
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo

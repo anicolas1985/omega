@@ -7,8 +7,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'ops/v2/base-update-request.txt'
-      - '.github/workflows/omega-v2-bases.yml'
+      - 'ops/omega/base-update-request.txt'
+      - '.github/workflows/omega-bases.yml'
 
 permissions:
   contents: read

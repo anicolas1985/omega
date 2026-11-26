@@ -6,7 +6,7 @@
 
 La imagen base es el artefacto oficial `ghcr.io/aquasecurity/trivy`. Se resuelve a un digest inmutable en CI; la fuente y el digest resultante se guardan en `omega_v2/engine_lock.json`. Para esta PoC se parte de Trivy 0.76.2. Antes de actualizar versiones de proveedor hay que revisar seguridad de la cadena de suministro; fijar un digest no es garantía de procedencia.
 
-El workflow `omega-v2-bases.yml` es **independiente** del pipeline normal de OMEGA. Se ejecuta por programación, manualmente desde GitHub Actions o por cambio de `ops/v2/base-update-request.txt`. Baja DB y Java DB durante el build y publica una imagen con ambas bases. Luego cambia el lock, disparando el build/deploy normal únicamente por ese cambio.
+El workflow `omega-bases.yml` es **independiente** del pipeline normal de OMEGA. Se ejecuta por programación, manualmente desde GitHub Actions o por cambio de `ops/omega/base-update-request.txt`. Baja DB y Java DB durante el build y publica una imagen con ambas bases. Luego cambia el lock, disparando el build/deploy normal únicamente por ese cambio.
 
 ## Contrato de ejecución
 

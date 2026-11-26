@@ -9,8 +9,8 @@ on:
   push:
     branches: [main]
     paths:
-      - 'ops/v2/prueba-carga.sh'
-      - '.github/workflows/omega-v2-carga.yml'
+      - 'ops/omega/prueba-carga.sh'
+      - '.github/workflows/omega-carga.yml'
 
 permissions:
   contents: read
@@ -36,5 +36,5 @@ jobs:
           git fetch --depth=1 origin "$GITHUB_SHA"
           SNAP="$RUNNER_TEMP/omega-carga"
           rm -rf "$SNAP" && mkdir -p "$SNAP"
-          git archive "$GITHUB_SHA" ops/v2/prueba-carga.sh | tar -x -C "$SNAP"
-          bash "$SNAP/ops/v2/prueba-carga.sh" "$N"
+          git archive "$GITHUB_SHA" ops/omega/prueba-carga.sh | tar -x -C "$SNAP"
+          bash "$SNAP/ops/omega/prueba-carga.sh" "$N"

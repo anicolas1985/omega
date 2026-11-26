@@ -8,8 +8,8 @@ on:
     branches: [main]
     paths:
       - 'omega_v2/respaldo.py'
-      - 'ops/v2/respaldar-estado.sh'
-      - '.github/workflows/omega-v2-respaldo.yml'
+      - 'ops/omega/respaldar-estado.sh'
+      - '.github/workflows/omega-respaldo.yml'
 
 permissions:
   contents: read
@@ -32,6 +32,6 @@ jobs:
           git fetch --depth=1 origin "$GITHUB_SHA"
           SNAP="$RUNNER_TEMP/omega-respaldo"
           rm -rf "$SNAP" && mkdir -p "$SNAP"
-          git archive "$GITHUB_SHA" omega_v2 ops/v2/respaldar-estado.sh | tar -x -C "$SNAP"
-          bash "$SNAP/ops/v2/respaldar-estado.sh" "$SNAP" | tee "$RUNNER_TEMP/respaldo.log"
+          git archive "$GITHUB_SHA" omega_v2 ops/omega/respaldar-estado.sh | tar -x -C "$SNAP"
+          bash "$SNAP/ops/omega/respaldar-estado.sh" "$SNAP" | tee "$RUNNER_TEMP/respaldo.log"
           { echo "### Respaldo OMEGA v2"; sed 's/^/- /' "$RUNNER_TEMP/respaldo.log"; } >> "$GITHUB_STEP_SUMMARY"

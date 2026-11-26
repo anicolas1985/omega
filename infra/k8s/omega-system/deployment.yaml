@@ -32,7 +32,7 @@ spec:
             - name: http
               containerPort: 8080
           env:
-            - name: OMEGA_V2_DATA
+            - name: OMEGA_DATA
               value: /datos
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
@@ -131,9 +131,9 @@ spec:
           image: ghcr.io/anicolas1985/omega-v2-backend@sha256:58faff809f9a708c460c1ca8a72c91325a76aa4dca0b18a813b3fbc362f7faae
           command: ["python3","-m","omega_v2.worker"]
           env:
-            - name: OMEGA_V2_DATA
+            - name: OMEGA_DATA
               value: /datos
-            - name: OMEGA_V2_IMAGE
+            - name: OMEGA_IMAGE
               value: ghcr.io/anicolas1985/omega-v2-backend@sha256:58faff809f9a708c460c1ca8a72c91325a76aa4dca0b18a813b3fbc362f7faae
           resources:
             requests: {cpu: 100m, memory: 128Mi}

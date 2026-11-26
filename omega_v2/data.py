@@ -14,7 +14,8 @@ import zipfile
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
-ROOT = Path(os.getenv("OMEGA_V2_DATA", "/datos"))
+# OMEGA_V2_DATA se sigue leyendo durante una versión, para despliegues que aún no la renombraron.
+ROOT = Path(os.getenv("OMEGA_DATA") or os.getenv("OMEGA_V2_DATA") or "/datos")
 FIXTURE = Path("/opt/omega-v2/fixture")
 from .engines import CHECKS, CONTRACTS
 MOTORS = {name: contract["output"] for name, contract in CONTRACTS.items()}
