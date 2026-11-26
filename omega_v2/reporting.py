@@ -485,7 +485,7 @@ def as_html(item: dict, *, edition: str = "v2") -> bytes:
             if not sca:
                 parts.append("<p>Sin hallazgos de dependencias en la evidencia disponible.</p>")
             if sca:
-                parts.append("<table><thead><tr><th>Prioridad</th><th>Dependencia</th><th>Instalada</th><th>Corrección informada</th></tr></thead><tbody>")
+                parts.append("<table><thead><tr><th>Prioridad (P0–P4)</th><th>Dependencia</th><th>Instalada</th><th>Corrección informada</th></tr></thead><tbody>")
                 for f in sca:
                     parts.append("<tr>"+"".join("<td>"+esc(v)+"</td>" for v in
                                  (f["priority"],f["package"],f["installed"],f["fixed"] or "Sin versión informada"))+"</tr>")
