@@ -1,32 +1,22 @@
 """1.2.0: progreso en vivo, contrato OpenAPI, datos sensibles y las páginas de detalle de la web."""
 
-import importlib
 
-import json
 
-import os
 
-import shutil
 
-import tempfile
 
-import threading
 
 import unittest
 
-import urllib.error
 
-import urllib.request
 
-from pathlib import Path
 
-from unittest import mock
 
 from omega_v2.v3.informe import contrato, datos_sensibles
 
 from omega_v2.v3.informe.endpoints import Endpoint
 
-from omega_v2.v3.informe.modelo import Hallazgo, ResultadoCarril
+from omega_v2.v3.informe.modelo import Hallazgo
 
 def hallazgo(tipo="sast", regla="r1", archivo="src/server.js", prioridad="P2", titulo="t", severidad="alta"):
     return Hallazgo(tipo=tipo, regla=regla, titulo=titulo, severidad=severidad, herramientas=("semgrep",),
