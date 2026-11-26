@@ -1,17 +1,21 @@
 """Inspección de paquetes con el detector de OMEGA v1, sin extracción en disco."""
 import io
+import shutil
 import tarfile
 import zipfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from .. import data, engines, extended
 from . import deteccion
 
-def tar_to_zip(payload):
-    output = io.BytesIO()
+def tar_to_zip(payload, target=None):
+    """Convierte un tar.gz a ZIP en disco (target) sin cargar cada archivo completo en memoria."""
+    output = target if target is not None else io.BytesIO()
     total = 0
     names = set()
     try:
-        with tarfile.open(fileobj=io.BytesIO(payload), mode="r|gz") as source, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as dest:
+        with (payload.open("rb") if isinstance(payload, Path) else io.BytesIO(payload)) as raw, \
+             tarfile.open(fileobj=raw, mode="r|gz") as source, \
+             zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as dest:
             for index, item in enumerate(source):
                 path = PurePosixPath(item.name.replace("\\", "/"))
                 if index >= 10000 or path.is_absolute() or ".." in path.parts:
@@ -22,10 +26,27 @@ def tar_to_zip(payload):
                 if not item.isfile() or item.size < 0 or total > data.MAX_UNZIPPED or path in names:
                     raise ValueError("Entrada TAR duplicada, especial o demasiado grande")
                 names.add(path)
-                dest.writestr(str(path), source.extractfile(item).read())
+                with source.extractfile(item) as src, dest.open(str(path), "w", force_zip64=True) as out:
+                    shutil.copyfileobj(src, out, 1024 * 1024)
     except (tarfile.TarError, EOFError, OSError) as exc:
         raise ValueError("Archivo tar.gz inválido") from exc
-    return output.getvalue()
+    return output.getvalue() if target is None else target
+
+
+def inspect_file(path, mime, desired=None):
+    """Igual que inspect, pero con el ZIP o tar.gz ya escrito en disco: nunca se carga completo."""
+    if mime == "application/gzip":
+        zip_path = data.temp_input()
+        try:
+            tar_to_zip(path, zip_path)
+            result, paths = profile_archive(zip_path)
+            return {**plan(result, paths, desired), "input_id": data.store_file(zip_path)}
+        finally:
+            zip_path.unlink(missing_ok=True)
+    if mime != "application/zip":
+        raise ValueError("Elegí un ZIP o tar.gz")
+    result, paths = profile_archive(path)
+    return {**plan(result, paths, desired), "input_id": data.store_file(path)}
 
 def inspect(payload, mime, desired=None):
     if mime == "application/gzip":
@@ -45,7 +66,7 @@ def revise(obj):
     path=data.ROOT / "inputs" / (key+".zip")
     if not path.is_file():
         raise ValueError("Fuente inexistente.")
-    detected,paths=profile_archive(path.read_bytes())
+    detected,paths=profile_archive(path)
     changes={}
     for field in ("lenguajes","tecnologias","marcos_iac"):
         values=obj.get(field,[])
@@ -115,7 +136,7 @@ def scan_choices(profile, paths, enabled=None):
 
 def profile_archive(payload):
     data.validate_zip(payload)
-    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+    with (zipfile.ZipFile(payload) if isinstance(payload, Path) else zipfile.ZipFile(io.BytesIO(payload))) as archive:
         paths = [entry.filename for entry in archive.infolist() if not entry.is_dir()
                  and not deteccion.DIRS_IGNORADOS.intersection(PurePosixPath(entry.filename).parts)]
         headers = {}
