@@ -597,9 +597,10 @@ function drawPartialReport(e){
              link("Ver informe parcial",report(e.id)));
 }
 async function drawReports(e){
-  const out=el("run-reports"),ready=["succeeded","partial"].includes(e.state);
+  const out=el("run-reports"),ready=["succeeded","partial"].includes(e.state)||(!ACTIVE.includes(e.state)&&(e.artifacts||[]).length>0);
   out.replaceChildren(node("h2","Informes"));
   if(!ready){out.append(node("p",ACTIVE.includes(e.state)?"Los informes se generan al terminar la evaluación.":"Esta evaluación no tiene evidencia para generar informes."));return;}
+  if(!["succeeded","partial"].includes(e.state))out.append(node("p","La evaluación terminó sin completarse: el informe es parcial e incluye solo las herramientas que entregaron evidencia."));
   const links=node("div","");links.className="row";
   links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
   if(e.repository_id)links.append(link("Arquitectura del componente","#arquitectura/"+e.repository_id+"/"+e.id+"/"+e.id));
