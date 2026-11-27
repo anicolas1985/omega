@@ -11,16 +11,15 @@
 from __future__ import annotations
 
 import json
-import os
 import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
+from . import config
 from . import auth, data, reporting
 
-TOKEN_FILE = Path(os.getenv("OMEGA_DEFECTDOJO_TOKEN_FILE", "/run/omega-defectdojo/token"))
+TOKEN_FILE = config.DEFECTDOJO_TOKEN_FILE
 SEVERITY = {"critica": "Critical", "alta": "High", "media": "Medium", "baja": "Low",
             "informativa": "Info", "indeterminada": "Info"}
 MODES = ("desactivado", "supervisado", "automatico")

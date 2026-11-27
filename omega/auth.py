@@ -8,13 +8,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import os
 import re
 import secrets
 import sys
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
+from . import config
 from . import data
 
 JERARQUIA = ("lector", "analista", "revisor", "admin")
@@ -34,7 +33,7 @@ IDLE_MINUTES = 60
 MAX_FAILURES = 5
 LOCK_MINUTES = 10
 USERNAME = re.compile(r"^[a-z][a-z0-9._-]{2,31}$")
-BOOTSTRAP_FILE = Path(os.getenv("OMEGA_BOOTSTRAP_ADMIN_FILE", "/run/omega-auth/admin-password"))
+BOOTSTRAP_FILE = config.BOOTSTRAP_ADMIN_FILE
 COOKIE = "omega_sesion"
 
 

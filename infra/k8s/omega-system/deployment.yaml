@@ -130,6 +130,15 @@ spec:
         - name: worker
           image: ghcr.io/anicolas1985/omega-v2-backend@sha256:7f49205b50e8a0b8a22efa44e46c2988663657211bb798b2e7eff82ee39921ee
           command: ["python3","-m","omega.worker"]
+          # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
+          # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
+          livenessProbe:
+            exec:
+              command: ["python3","-c","import os,sys,time;sys.exit(time.time()-os.stat('/tmp/omega-worker-latido').st_mtime>600)"]
+            initialDelaySeconds: 120
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 3
           env:
             - name: OMEGA_DATA
               value: /datos
