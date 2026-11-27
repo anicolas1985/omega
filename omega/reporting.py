@@ -169,6 +169,10 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                 str(component.get("type") or "")[:40]))
     _controles_fallidos(evaluation, validated, findings)
     _identidad_estable(findings)
+    for fid, huella in excepciones.huellas(eid, findings).items():
+        for f in findings:
+            if f["id"] == fid:
+                f["huella"] = huella
     exceptuados = excepciones.aplicar(evaluation.get("repository_id"), findings)
     activos = [f for f in findings if not f.get("exceptuado")]
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
@@ -356,6 +360,15 @@ def _identidad_estable(findings: list) -> None:
                 f.get("package"), f.get("installed"))
         ocurrencia[base] = ocurrencia.get(base, 0) + 1
         f["id"] = hashlib.sha256("\x00".join([str(v or "") for v in base] + [str(ocurrencia[base])]).encode("utf-8")).hexdigest()[:24]
+
+
+def huella_de(eid: str, repository_id: str, finding_id: str) -> str | None:
+    """Huella de un hallazgo de esta evaluación, si pertenece al repositorio y el ZIP todavía está."""
+    evaluation = data.get(eid)
+    if not evaluation or evaluation.get("repository_id") != repository_id:
+        return None
+    result = analyze(eid, enrich=False)
+    return next((f.get("huella") for f in (result or {}).get("findings", []) if f.get("id") == finding_id), None)
 
 
 def _fragmentos(eid: str, findings: list) -> dict:

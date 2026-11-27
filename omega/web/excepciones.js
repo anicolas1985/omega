@@ -12,7 +12,8 @@ const exceptionStates = {propuesta: "Propuesta", aprobada: "Aprobada", rechazada
 
 function exceptionStateText(item) {
   if (item.vencida) return "Vencida";
-  return exceptionStates[item.state] || item.state;
+  const text = exceptionStates[item.state] || item.state;
+  return item.state === "aprobada" && !item.huella ? text + " (sin huella del código)" : text;
 }
 
 function exceptionButton(text, handler) {

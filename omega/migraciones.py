@@ -93,10 +93,20 @@ TABLAS = frozenset({
     "v3_pipeline_tokens",
 })
 
+
+def _3_excepciones_huella(con: sqlite3.Connection) -> None:
+    # La tabla se crea al primer uso; en una base nueva ya nace con la columna.
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='excepciones'").fetchone():
+        columnas = {fila[1] for fila in con.execute("PRAGMA table_info(excepciones)")}
+        if "huella" not in columnas:
+            con.execute("ALTER TABLE excepciones ADD COLUMN huella TEXT")
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
     ("users: origen de la cuenta e identificador externo", _2_users_origen),
+    ("excepciones: huella de la línea de código del hallazgo", _3_excepciones_huella),
 ]
 
 
