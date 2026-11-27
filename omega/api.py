@@ -728,8 +728,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 obj = self.json_body(8192)
                 try:
+                    huella = reporting.huella_de(obj.get("run"), obj.get("repository_id"), (obj.get("finding") or {}).get("id")) \
+                        if isinstance(obj.get("run"), str) else None
                     return self.json(201, excepciones.proponer(user["username"], obj.get("repository_id"),
-                                                               obj.get("finding") or {}, obj.get("reason"), obj.get("expires")))
+                                                               obj.get("finding") or {}, obj.get("reason"), obj.get("expires"), huella))
                 except excepciones.ExcepcionError as exc:
                     return self.fail(409, str(exc))
             if path == "/api/v3/exceptions/caps":
