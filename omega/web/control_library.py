@@ -64,7 +64,6 @@ def controls(defaults=None, product=None):
         if not item or item["kind"] != "product":
             raise ValueError("Producto inexistente")
     with data.connect() as con:
-        con.execute("CREATE TABLE IF NOT EXISTS v3_check_defaults (id INTEGER PRIMARY KEY, value TEXT NOT NULL)")
         con.execute("CREATE TABLE IF NOT EXISTS product_check_defaults (product TEXT PRIMARY KEY, value TEXT NOT NULL)")
         if defaults is not None:
             if not isinstance(defaults,list) or any(not isinstance(k,str) or k not in INFO for k in defaults):

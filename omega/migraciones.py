@@ -48,7 +48,6 @@ def _2_users_origen(con: sqlite3.Connection) -> None:
 
 # Tablas del esquema, una por línea en orden alfabético. Cada `CREATE TABLE IF NOT EXISTS` de `omega/`
 # debe figurar acá; `tests/test_migraciones.py` falla si aparece una tabla nueva sin registrarla.
-# `v3_check_defaults` se crea en dos módulos con la misma definición.
 TABLAS = frozenset({
     "alcance_lector",
     "architecture_revisions",
