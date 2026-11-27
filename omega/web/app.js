@@ -331,7 +331,7 @@ function clearNewEvaluation(){
   for(const id of ["project","branch","token","file"])el(id).value="";
   el("repo").value="";delete el("repo").dataset.auto;
   el("plan").hidden=true;el("error").textContent="";
-  el("motors").replaceChildren();el("profile").replaceChildren();preparedName="";
+  el("motors").replaceChildren();el("profile").replaceChildren();el("plan-summary").replaceChildren();preparedName="";
   changeOrigin();
 }
 function changeOrigin(){
@@ -388,11 +388,20 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     wizard("tech");
   }catch(err){error(err,button);}finally{button.disabled=false;}
 };
+const GROUP_HELP={
+  "SBOM":"Lista los componentes y dependencias del código. Es un inventario: no encuentra problemas.",
+  "CBOM":"Lista la criptografía que usa el código (algoritmos y librerías). También es un inventario.",
+  "SCA":"Busca vulnerabilidades conocidas en esas dependencias. Genera hallazgos.",
+  "SAST":"Analiza el código fuente en busca de vulnerabilidades. Genera hallazgos.",
+  "Secretos":"Busca credenciales y claves en los archivos. Genera hallazgos.",
+  "IaC":"Revisa configuraciones de infraestructura como Dockerfile, Kubernetes y Terraform. Genera hallazgos.",
+  "Datos sensibles":"Busca datos sensibles en el código, como tarjetas, CBU, registros y tokens. Genera hallazgos."
+};
 async function renderScanChoices(d,seq){
     const gaps=d.coverage_gaps||[],panel=el("plan-gaps");
-    panel.hidden=!gaps.length;panel.open=false;
-    panel.querySelector("summary").textContent="Funciones sin herramienta aplicable · "+gaps.length;
-    panel.querySelector("ul").replaceChildren(...gaps.map(([group,tech])=>node("li",group+" · "+tech)));
+    panel.hidden=!gaps.length;panel.open=true;
+    panel.querySelector("summary").textContent="Sin herramienta · "+gaps.length;
+    panel.querySelector("ul").replaceChildren(...gaps.map(([group,tech])=>node("li",group+" · "+tech+": sin herramienta, queda en el backlog de cobertura")));
     const repo=catalogData.nodes.find(n=>n.id===el("repo").value);
     const component=catalogData.nodes.find(n=>n.id===repo?.parent_id);
     const product=catalogData.nodes.find(n=>n.id===component?.parent_id);
@@ -402,21 +411,30 @@ async function renderScanChoices(d,seq){
     el("profile").append(node("strong","Perfil: "+(product?.name||"General")));
     const controlsById = new Map(controls.controls.map(c => [c.id, c]));
     const groups = new Map();
-    el("motors").replaceChildren();for(const scan of d.checks){
+    el("motors").replaceChildren();let shown=0;for(const scan of d.checks){
       const cap=controlsById.get(scan.id);
       if(!cap)continue;
+      shown++;
       if(!groups.has(cap.group)){
         const section=node("fieldset","");section.append(node("legend",cap.group));
+        if(GROUP_HELP[cap.group]){const help=node("p",GROUP_HELP[cap.group]);help.className="group-help";section.append(help);}
         groups.set(cap.group,section);el("motors").append(section);
       }
       const field=node("label",scan.label),box=document.createElement("input");
       box.type="checkbox";box.value=scan.id;box.dataset.motor=scan.motor;box.checked=defaults.has(scan.id);
-      field.prepend(box);field.append(node("small",scan.motor+" · "+scan.reason),technologyTags(cap));groups.get(cap.group).append(field);
+      field.prepend(box);field.append(node("small",scan.motor+" · "+scan.reason));
+      if(scan.detectado?.length)field.append(node("small","Detectado en este código: "+scan.detectado.join(", ")));
+      field.append(node("small",cap.kind==="inventario"?"Resultado: inventario, no genera hallazgos":"Resultado: genera hallazgos"));
+      field.append(node("small","Compatible con: "+cap.technologies.join(", ")));
+      groups.get(cap.group).append(field);
     }
     el("run").disabled=!d.checks.length;
     variantLibrary=await api("/api/v3/variants");addScanVariants();
     const available=new Set(d.checks.map(c=>c.id));
-    el("not-applicable").querySelector("ul").replaceChildren(...controls.controls.filter(c=>!available.has(c.id)).map(c=>node("li",c.label+" · Requiere "+c.applicability)));
+    const notApplicable=controls.controls.filter(c=>!available.has(c.id));
+    el("not-applicable").querySelector("summary").textContent="No aplican a este código · "+notApplicable.length;
+    el("not-applicable").querySelector("ul").replaceChildren(...notApplicable.map(c=>node("li",c.label+" · No aplica: requiere "+c.applicability)));
+    el("plan-summary").textContent=shown+" controles aplican · "+notApplicable.length+" no aplican · "+gaps.length+" sin herramienta";
 }
 el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disabled=true;el("run").textContent="Preparando la evaluación…";try{
   const checks=[...el("motors").querySelectorAll("input:checked")].map(e=>e.value);if(!checks.length)throw Error("Elegí al menos un análisis.");

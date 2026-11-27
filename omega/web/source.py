@@ -79,6 +79,28 @@ def revise(obj):
     return plan(replace(detected,**changes),paths,None)
 
 
+ECOSISTEMAS = {"package.json": "npm", "pom.xml": "Maven", "build.gradle": "Gradle", "build.gradle.kts": "Gradle",
+               "go.mod": "Go", "cargo.toml": "Cargo", "requirements.txt": "Python", "pyproject.toml": "Python",
+               "composer.json": "PHP", "gemfile": "Ruby"}
+INVENTARIOS = {"sbom", "sca", "cbom", "grype", "osv"}
+
+
+def detectado(key, result, paths):
+    """Qué del código justifica que el control aplique; vacío si no hay un dato concreto que mostrar."""
+    if key in INVENTARIOS:
+        names = {PurePosixPath(p).name.lower() for p in paths}
+        ecosistemas = sorted({ECOSISTEMAS[n] for n in names if n in ECOSISTEMAS})
+        return ecosistemas or sorted(result.lenguajes)
+    if key in ("sast", "data-rules"):
+        return sorted(set(result.lenguajes) & extended.LANGUAGES["semgrep"])
+    if key == "iac":
+        return list(result.marcos_iac)
+    framework = engines.CHECKOV_CHECKS.get(key)
+    if framework and framework != "secrets":
+        return [framework]
+    return []
+
+
 def plan(result, paths, desired):
     enabled = engines.enabled_names()
     scans = scan_choices(result, paths, enabled)
@@ -97,14 +119,15 @@ def plan(result, paths, desired):
             framework = engines.CHECKOV_CHECKS[key]
             if motor not in enabled or (framework != "secrets" and framework not in result.marcos_iac):
                 continue
-            checks.append(dict(id=key, label=label, motor=motor, reason=deteccion.QUE_REVISA[framework]))
+            checks.append(dict(id=key, label=label, motor=motor, reason=deteccion.QUE_REVISA[framework],
+                               detectado=detectado(key, result, paths)))
             continue
         if source not in available:
             continue
         reason = {"cbom":"cdxgen con inventario criptográfico habilitado",
                   "secrets":"Detección de secretos en archivos del repositorio",
                   "iac":"Configuraciones reconocidas por Trivy"}.get(key,available[source])
-        checks.append({"id":key,"label":label,"motor":motor,"reason":reason})
+        checks.append({"id":key,"label":label,"motor":motor,"reason":reason,"detectado":detectado(key, result, paths)})
     from . import backlog
     gaps = backlog.missing(result, paths, engines.CHECKS if desired is None else desired)
     return {"coverage_gaps":sorted(gaps), "checks":checks, "profile": deteccion.deteccion_a_dict(result),

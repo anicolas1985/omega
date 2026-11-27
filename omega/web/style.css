@@ -204,3 +204,13 @@ form, fieldset { min-width: 0; }
 .tabla-scroll td button{white-space:nowrap}
 .tabla-scroll .sub{display:block;color:var(--muted);font-size:12px}
 @media (max-width:900px){.arch-layout:has(.arch-editor:not([hidden])){grid-template-columns:minmax(0,1fr)}.arch-editor{position:static}}
+
+#motors{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:1.25rem 1.5rem;align-items:start}
+#motors legend{font-weight:650;margin-bottom:.25rem}
+#motors .group-help{margin:0 0 .75rem;padding:.5rem .65rem;border:1px solid var(--stroke);border-radius:.5rem;font-size:.85rem;color:var(--muted)}
+#motors label:has(>input[type=checkbox]){display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:start;margin-top:.75rem;font-weight:600}
+#motors label:has(>input[type=checkbox])>small{grid-column:2;display:block;font-weight:400;color:var(--muted)}
+#motors label:not(:has(>input[type=checkbox])){display:grid;gap:.25rem;margin:.25rem 0 .5rem 26px;font-size:.85rem}
+#plan-summary{margin:.5rem 0}
+#plan-gaps{margin-top:1rem;padding:.5rem .75rem;border:1px solid var(--stroke);border-radius:.5rem}
+@media(max-width:780px){#motors{grid-template-columns:1fr}}

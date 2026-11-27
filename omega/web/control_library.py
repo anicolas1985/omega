@@ -82,7 +82,7 @@ def controls(defaults=None, product=None):
     chosen=set(json.loads(row[0])) if row else set(INFO)
     if "checkov" in chosen:
         chosen.update(key for key, framework in engines.CHECKOV_CHECKS.items() if framework != "secrets")
-    return [{"technologies":technologies(k),"id":k,"label":engines.CHECKS[k][0],"motor":engines.CHECKS[k][1],"group":group,"applicability":applicability(k),"description":description,"default":k in chosen, **descriptor(k, configured.get(k,""))}
+    return [{"technologies":technologies(k),"kind":"inventario" if k in ("sbom","cbom") else "hallazgos","id":k,"label":engines.CHECKS[k][0],"motor":engines.CHECKS[k][1],"group":group,"applicability":applicability(k),"description":description,"default":k in chosen, **descriptor(k, configured.get(k,""))}
             for k,(group,description) in INFO.items() if engines.CHECKS[k][1] in engines.enabled_names()]
 
 
