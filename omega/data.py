@@ -303,6 +303,11 @@ def get(eid: str) -> dict | None:
         row = con.execute("SELECT checks FROM run_checks WHERE evaluation_id=?", (eid,)).fetchone()
         result["checks"] = json.loads(row[0]) if row else None
         result["dependencies"] = {m: CONTRACTS[m]["depends"] for m in result["motors"]}
+        # Función que cumple cada herramienta en esta evaluación: los controles elegidos, o sus capacidades por defecto.
+        elegidos = result["checks"]
+        result["functions"] = {m: ([CHECKS[c][0] for c in elegidos if c in CHECKS and CHECKS[c][1] == m]
+                                   if elegidos is not None else []) or list(CONTRACTS[m]["capabilities"])
+                               for m in result["motors"]}
         result["tasks"] = []
         for task in tasks:
             item = dict(task)

@@ -443,6 +443,7 @@ el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disab
   wizard(1);monitor(ev.id,true);
 }catch(err){error(err,el("run"));}finally{el("run").textContent=etiqueta;updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
+const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado por la política",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
 const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
 function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
@@ -530,7 +531,9 @@ function motorRows(e){
   return (e.motors||[]).map(m=>{
     const ts=(e.tasks||[]).filter(t=>t.motor===m),bad=ts.find(t=>FAILED.includes(t.state));
     const state=(e.artifacts||[]).some(a=>a.motor===m)?"succeeded":bad?bad.state:ts.some(t=>t.state==="running")?"running":ACTIVE.includes(e.state)?"queued":"omitted";
-    return {motor:m,state,seconds:ts.reduce((s,t)=>s+(t.duration_s||0),0),deps:e.dependencies?.[m]||[]};
+    return {motor:m,state,seconds:Math.round(ts.reduce((s,t)=>s+(t.duration_s||0),0)*10)/10,deps:e.dependencies?.[m]||[],
+            functions:e.functions?.[m]||[],reason:bad?[etapas[bad.stage]||bad.stage,FAILED_TEXT[bad.state]||bad.state,
+            bad.exit_code!=null?"código de salida "+bad.exit_code:"",bad.detail].filter(Boolean).join(" · "):""};
   });
 }
 function elapsed(e){
@@ -562,10 +565,12 @@ function drawProgress(e,rows){
 }
 function drawSummary(e,rows){
   const out=el("run-summary");
-  out.replaceChildren(node("h2","Herramientas"),table(["Herramienta","Estado","Duración","Depende de"],rows.map(r=>{
+  out.replaceChildren(node("h2","Herramientas"),table(["Herramienta","Función","Estado","Duración","Depende de"],rows.map(r=>{
     const badge=node("span",states[r.state]||({omitted:"Sin ejecutar"})[r.state]||r.state);badge.className="run-badge";badge.dataset.state=r.state;
-    return [motorNames[r.motor]||r.motor,badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
+    return [motorNames[r.motor]||r.motor,r.functions.join(" · ")||"—",badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
   })));
+  for(const r of rows.filter(r=>FAILED.includes(r.state)))
+    out.append(node("p","Falló "+(motorNames[r.motor]||r.motor)+(r.functions.length?" ("+r.functions.join(" · ")+")":"")+": "+(r.reason||"sin detalle")+". OMEGA no guarda el registro de la herramienta; el diagnóstico es el estado del Job."));
   const pending=rows.filter(r=>FAILED.includes(r.state)||(e.state==="partial"&&r.state!=="succeeded"));
   const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note||"Evaluación parcial");
   if(pending.length||e.note||e.state==="partial")out.append(node("p",coverage));
