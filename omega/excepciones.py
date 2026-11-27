@@ -7,6 +7,7 @@ gate ni se envía a DefectDojo. Al vencer, vuelve a ser un hallazgo real sin nin
 from __future__ import annotations
 
 import hashlib
+import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -175,6 +176,18 @@ def vigentes(repository_id: str | None) -> dict[str, dict]:
     return {e["finding_id"]: e for e in listado(repository_id, "aprobada") if e["vigente"]}
 
 
+_LITERAL = re.compile(r"(\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')")
+
+
+def _normalizar(linea: str) -> str:
+    """Quita el espacio de formato (sangría, espacios repetidos) y conserva el de los literales:
+    cambiar `"abc def"` por `"abc  def"` cambia el valor y debe cambiar la huella."""
+    partes = _LITERAL.split(linea)
+    for i in range(0, len(partes), 2):
+        partes[i] = re.sub(r"\s+", " ", partes[i])
+    return "".join(partes).strip()
+
+
 def huellas(eid: str, findings: list) -> dict[str, str]:
     """Huella de la línea de código de cada hallazgo, por identificador. Sin el ZIP no hay huellas.
 
@@ -195,7 +208,7 @@ def huellas(eid: str, findings: list) -> dict[str, str]:
                     lineas[ruta] = texto.splitlines() if texto else None
                 if not lineas[ruta] or numero > len(lineas[ruta]):
                     continue
-                normal = " ".join(lineas[ruta][numero - 1].split())
+                normal = _normalizar(lineas[ruta][numero - 1])
                 salida[f["id"]] = hashlib.sha256(f"{f['id']}\x00{normal}".encode("utf-8")).hexdigest()[:32]
     except (OSError, ValueError, KeyError):
         return {}
@@ -205,14 +218,18 @@ def huellas(eid: str, findings: list) -> dict[str, str]:
 def aplicar(repository_id: str | None, findings: list) -> int:
     """Marca los hallazgos con excepción vigente. Devuelve cuántos quedaron exceptuados.
 
-    Si la excepción guarda la huella de la línea y el código cambió, no se aplica: el hallazgo vuelve a contar."""
+    Si la excepción guarda la huella de la línea, solo se aplica cuando el código actual la confirma: si cambió o no se puede verificar, el hallazgo vuelve a contar."""
     activas = vigentes(repository_id)
     total = 0
     for f in findings:
         excepcion = activas.get(f.get("id"))
         if not excepcion:
             continue
-        if excepcion.get("huella") and f.get("huella") and excepcion["huella"] != f["huella"]:
+        if excepcion.get("huella") and not f.get("huella"):
+            # Sin el código no se puede comprobar que sea el mismo: la excepción no se aplica.
+            f["excepcion_sin_efecto"] = "No se pudo verificar el código de la excepción " + excepcion["id"] + " (la fuente ya no está disponible)"
+            continue
+        if excepcion.get("huella") and excepcion["huella"] != f["huella"]:
             f["excepcion_sin_efecto"] = "El código cambió desde que se aprobó la excepción " + excepcion["id"]
             continue
         f["exceptuado"] = {"id": excepcion["id"], "vence": excepcion["expires"],

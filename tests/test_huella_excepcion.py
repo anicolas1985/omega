@@ -28,6 +28,10 @@ class Huella(unittest.TestCase):
     def test_cambiar_la_linea_cambia_la_huella(self):
         self.assertNotEqual(self.huella("a\nx = 1;\nb"), self.huella("a\nx = 2;\nb"))
 
+    def test_el_espacio_dentro_de_un_literal_si_cambia_la_huella(self):
+        self.assertNotEqual(self.huella('a\npassword = "abc def";\nb'), self.huella('a\npassword = "abc  def";\nb'))
+        self.assertEqual(self.huella('a\npassword = "abc def";\nb'), self.huella('a\n  password   =   "abc def";\nb'))
+
     def test_cambiar_otra_linea_no_cambia_la_huella(self):
         self.assertEqual(self.huella("a\nx = 1;\nb"), self.huella("otra\nx = 1;\nc"))
 
@@ -57,6 +61,12 @@ class AplicarConHuella(unittest.TestCase):
         total, f = self.aplicar("aaa", "bbb")
         self.assertEqual(total, 0)
         self.assertIn("El código cambió", f["excepcion_sin_efecto"])
+
+    def test_con_huella_y_sin_codigo_para_verificar_no_exceptua(self):
+        total, f = self.aplicar("aaa", None)
+        self.assertEqual(total, 0)
+        self.assertIn("No se pudo verificar", f["excepcion_sin_efecto"])
+        self.assertNotIn("exceptuado", f)
 
     def test_excepcion_sin_huella_se_aplica_y_se_marca(self):
         total, f = self.aplicar(None, "bbb")
