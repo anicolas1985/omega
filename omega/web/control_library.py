@@ -5,7 +5,7 @@ INFO = {
     "sbom":("SBOM","Inventaría componentes y versiones en CycloneDX."),
     "sca":("SCA","Compara el SBOM con la base offline de vulnerabilidades de Trivy. Incluye la generación de SBOM."),
     "cbom":("CBOM","Busca activos criptográficos que cdxgen puede reconocer en la tecnología analizada."),
-    "sast":("SAST","Aplica reglas locales de código para JavaScript, TypeScript y Python."),
+    "sast":("SAST","Aplica reglas locales de código para JavaScript, TypeScript, Python, Java y Spring."),
     "data-rules":("Datos sensibles","Ocho reglas de v1.5.6 para PAN, CBU, registros sensibles, tokens, HTTP, debug y CORS."),
     "secrets":("Secretos","Busca credenciales y otros secretos en archivos."),
     "iac":("IaC","Revisa configuraciones de infraestructura compatibles con Trivy."),

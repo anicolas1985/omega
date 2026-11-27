@@ -10,3 +10,124 @@ rules:
     severity: ERROR
     message: "Uso de eval: revisar fuente de entrada y exposición."
     pattern: eval(...)
+
+  # Java y Spring (reglas propias, sin descarga: viajan dentro de la imagen)
+  - id: omega-java-sql-concatenado
+    languages: [java]
+    severity: ERROR
+    message: "Consulta SQL armada con concatenación: usar PreparedStatement con parámetros."
+    metadata: {category: security, cwe: "CWE-89"}
+    pattern-either:
+      - pattern: $S.executeQuery($A + ...)
+      - pattern: $S.executeUpdate($A + ...)
+      - pattern: $S.execute($A + ...)
+      - pattern: $S.prepareStatement($A + ...)
+      - pattern: $S.createQuery($A + ...)
+      - pattern: $S.createNativeQuery($A + ...)
+      - pattern: $S.queryForList($A + ...)
+      - pattern: $S.queryForObject($A + ..., ...)
+  - id: omega-java-ejecucion-comandos
+    languages: [java]
+    severity: ERROR
+    message: "Ejecución de comandos del sistema: validar que la entrada no provenga del usuario."
+    metadata: {category: security, cwe: "CWE-78"}
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec(...)
+      - pattern: new ProcessBuilder(...)
+  - id: omega-java-deserializacion-insegura
+    languages: [java]
+    severity: ERROR
+    message: "Deserialización de objetos Java: puede ejecutar código si el origen no es confiable."
+    metadata: {category: security, cwe: "CWE-502"}
+    pattern: new ObjectInputStream(...)
+  - id: omega-java-xxe-sin-deshabilitar
+    languages: [java]
+    severity: WARNING
+    message: "Procesador XML creado sin deshabilitar entidades externas (XXE)."
+    metadata: {category: security, cwe: "CWE-611"}
+    patterns:
+      - pattern: $F.newInstance()
+      - metavariable-regex:
+          metavariable: $F
+          regex: (.*\.)?(DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)
+  - id: omega-java-hash-debil
+    languages: [java]
+    severity: WARNING
+    message: "Algoritmo de hash débil (MD5 o SHA-1)."
+    metadata: {category: security, cwe: "CWE-327"}
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA-1")
+      - pattern: MessageDigest.getInstance("SHA1")
+  - id: omega-java-cifrado-debil
+    languages: [java]
+    severity: ERROR
+    message: "Cifrado débil o modo inseguro (DES, RC4 o AES/ECB)."
+    metadata: {category: security, cwe: "CWE-327"}
+    patterns:
+      - pattern: Cipher.getInstance("$ALG")
+      - metavariable-regex:
+          metavariable: $ALG
+          regex: (?i)^(DES.*|RC[24].*|AES|AES/ECB/.*|Blowfish.*)$
+  - id: omega-java-aleatorio-no-seguro
+    languages: [java]
+    severity: WARNING
+    message: "java.util.Random no es apto para tokens, claves ni contraseñas: usar SecureRandom."
+    metadata: {category: security, cwe: "CWE-338"}
+    pattern: new java.util.Random(...)
+  - id: omega-java-tls-sin-validar
+    languages: [java]
+    severity: ERROR
+    message: "Se desactiva la validación de certificados o del nombre de host."
+    metadata: {category: security, cwe: "CWE-295"}
+    pattern-either:
+      - pattern: |
+          new HostnameVerifier() { ... }
+      - pattern: $X.setHostnameVerifier(...)
+      - pattern: NoopHostnameVerifier.INSTANCE
+      - pattern: new X509TrustManager() { ... }
+  - id: omega-spring-csrf-deshabilitado
+    languages: [java]
+    severity: WARNING
+    message: "Protección CSRF deshabilitada en Spring Security: justificar o mantenerla activa."
+    metadata: {category: security, cwe: "CWE-352"}
+    pattern-either:
+      - pattern: $H.csrf().disable()
+      - pattern: $H.csrf(...).disable()
+      - pattern: $H.csrf($C -> $C.disable())
+  - id: omega-spring-cors-abierto
+    languages: [java]
+    severity: WARNING
+    message: "CORS abierto a cualquier origen."
+    metadata: {category: security, cwe: "CWE-942"}
+    pattern-either:
+      - pattern: '@CrossOrigin("*")'
+      - pattern: '@CrossOrigin(origins = "*")'
+      - pattern: $C.addAllowedOrigin("*")
+      - pattern: $C.allowedOrigins("*")
+  - id: omega-spring-endpoints-sin-autenticacion
+    languages: [java]
+    severity: WARNING
+    message: "Ruta con permitAll: confirmar que es pública a propósito."
+    metadata: {category: security, cwe: "CWE-306"}
+    pattern: $X.permitAll()
+  - id: omega-spring-redireccion-abierta
+    languages: [java]
+    severity: WARNING
+    message: "Redirección con destino tomado de un parámetro del request."
+    metadata: {category: security, cwe: "CWE-601"}
+    pattern-either:
+      - pattern: $R.sendRedirect($REQ.getParameter(...))
+      - pattern: return "redirect:" + $REQ.getParameter(...);
+  - id: omega-java-credencial-escrita
+    languages: [java]
+    severity: ERROR
+    message: "Credencial escrita en el código: sacarla a un gestor de secretos."
+    metadata: {category: security, cwe: "CWE-798"}
+    patterns:
+      - pattern-either:
+          - pattern: String $N = "...";
+          - pattern: $X.setPassword("...")
+      - metavariable-regex:
+          metavariable: $N
+          regex: (?i).*(password|passwd|secret|apikey|api_key|token).*
