@@ -76,13 +76,11 @@ spec:
          variables.pod.containers.all(c,
            (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog)@sha256:[a-f0-9]{64}$'))))
       message: "Los Jobs de transferencia y scanner requieren las imágenes de su rol."
-    # Renombre del paquete: durante una versión se acepta también omega_v2.transfer, para los Jobs que
-    # cree el Worker anterior mientras se despliega el nuevo. Después queda solo omega.transfer.
     - expression: >-
         variables.role != 'transfer' ||
         variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
           c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
-          c.command[2] in ['omega.transfer', 'omega_v2.transfer'] && c.command[3] in ['prepare', 'collect'] &&
+          c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
           c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog'])
       message: "La transferencia solo ejecuta omega.transfer para su propia evaluación."
     - expression: >-
