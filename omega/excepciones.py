@@ -14,7 +14,6 @@ from . import auth, data
 SEVERIDADES = ("critica", "alta", "media", "baja", "informativa", "indeterminada")
 # Plazo máximo, en días desde la aprobación. Ajustable por el administrador.
 TOPES_INICIALES = {"critica": 10, "alta": 30, "media": 60, "baja": 90, "informativa": 90, "indeterminada": 30}
-ESTADOS = ("propuesta", "aprobada", "rechazada", "revocada")
 
 
 class ExcepcionError(ValueError):

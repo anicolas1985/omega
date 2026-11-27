@@ -1,4 +1,4 @@
-"""Persistencia local, transaccional y sin dependencias externas para la PoC."""
+"""Persistencia local, transaccional y sin dependencias externas."""
 from __future__ import annotations
 
 import hashlib

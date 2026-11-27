@@ -92,7 +92,7 @@ print("Comando, imagen y UID verificados en", len(scans), "Jobs de escaneo")' <<
     for engine in $ENGINES; do
       as_user smoke.analista "$BASE/api/evaluations/$EID/artifacts/$engine" >/dev/null
     done
-    echo "OMEGA v2: E2E aprobado, $EXPECTED artefactos recuperados ($ENGINES)"
+    echo "OMEGA: E2E aprobado, $EXPECTED artefactos recuperados ($ENGINES)"
     PASSED=yes
     break
   fi
@@ -248,4 +248,4 @@ scan=next(t for t in v["tasks"] if t["stage"]=="scan")
 assert scan["execution_details"]["command"]==sys.argv[1]
 print("Prueba de biblioteca aprobada:",v["id"],scan["execution_details"]["command"])' "$candidate" <<< "$detail"
 done
-echo "OMEGA v2: E2E, catálogo, informes, aprobación SAE y denegación de red verificados"
+echo "OMEGA: E2E, catálogo, informes, aprobación SAE y denegación de red verificados"

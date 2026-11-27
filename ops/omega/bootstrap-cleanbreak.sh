@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OMEGA v2: reconciliación GitOps idempotente. No depende del runtime legacy.
+# OMEGA: reconciliación GitOps idempotente. No depende del runtime legacy.
 set -Eeuo pipefail
 [[ "$(hostname -s)" == "ganimede" ]] || { echo "Destino distinto de Ganimede" >&2; exit 2; }
 CTX=k3d-security-lab
@@ -72,4 +72,4 @@ k -n omega-system rollout status deployment/omega-v2-core --timeout=300s
 k -n omega-system rollout status deployment/omega-v2-worker --timeout=300s
 k -n omega-exec get networkpolicy default-deny >/dev/null
 k -n omega-system get svc omega-v2-core
-echo "OMEGA v2 sincronizada; ningún recurso legacy modificado."
+echo "OMEGA sincronizada; ningún recurso legacy modificado."
