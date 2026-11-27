@@ -2,16 +2,15 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import urllib.request
 import zipfile
 from pathlib import Path
 
+from . import config
 from .data import MOTORS, MAX_RESULT, MAX_ZIP, validate_zip
 
-CORE = os.environ.get("OMEGA_CORE_URL",
-                      "http://omega-v2-core.omega-system.svc.cluster.local:8080")
+CORE = config.CORE_URL
 WORK = Path("/work")
 TOKEN = Path("/run/omega/token")
 
