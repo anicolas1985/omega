@@ -88,10 +88,10 @@ async function showPipelineResult(){
   if(gate.status!=="running")header.append(link("Abrir informe técnico",report(id)));
   outcome.replaceChildren(header);
   for(const c of gate.controls.filter(c=>c.blocking&&(c.findings||!c.complete)))
-    outcome.append(node("p",c.engine+" · "+c.variant+" — "+(c.findings?c.findings+" hallazgos":c.status==="running"?"En ejecución":"Sin evidencia completa")));
+    outcome.append(node("p",c.engine+" · "+c.variant+" — "+(c.findings?c.findings+" hallazgos":c.status==="running"?"En ejecución":"Falló: no se obtuvo evidencia completa. Cuenta como hallazgo; ver el diagnóstico en el informe técnico")));
   controls.replaceChildren(table(["Control","Variante","Política","Resultado","Evidencia"],gate.controls.map(c=>[
     c.engine,c.variant,c.blocking?"Bloqueante":"Informativa",
-    c.findings?c.findings+" hallazgos":({running:"En curso",clear:"0 hallazgos",incomplete:"Sin evidencia completa"})[c.status],
+    c.findings?c.findings+" hallazgos":({running:"En curso",clear:"0 hallazgos",failed:"Falló (bloquea)"})[c.status],
     evidenceLink(c)
   ])));
   if(gate.status==="running"||gate.controls.some(c=>c.status==="running"))

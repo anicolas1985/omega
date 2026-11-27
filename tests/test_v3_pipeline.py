@@ -30,7 +30,7 @@ class Pipeline(unittest.TestCase):
         data.set_state(eid, "succeeded")
         self.assertEqual(pipeline.result(eid)["status"], "running")
         data.set_state(child, "failed")
-        self.assertEqual(pipeline.result(eid)["status"], "incomplete")
+        self.assertEqual(pipeline.result(eid)["status"], "not_approved")
         eid = variants.launch({"input_id":"demo","selection":{"sast":True,variant:None}})
         with data.connect() as con:
             child = con.execute("SELECT eid FROM scan_members WHERE root=? AND eid<>?", (eid,eid)).fetchone()[0]

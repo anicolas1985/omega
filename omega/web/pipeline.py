@@ -80,13 +80,13 @@ def result(eid):
             complete = (document is not None and document["status"] == "completa"
                         and motor in document["engines"] and not unknown)
             status = ("running" if row["state"] in ACTIVE else
-                      "findings" if findings else "clear" if complete else "incomplete")
+                      "findings" if findings else "clear" if complete else "failed")
             controls.append({"evaluation_id":row["id"], "engine":engines.CONTRACTS[motor]["label"],
                              "variant":rule["name"],"blocking":rule["blocking"],"status":status,
                              "complete":complete,"findings":len(findings),
                              "first_finding":findings[0]["id"] if findings else None})
     blockers = [c for c in controls if c["blocking"]]
-    if any(c["findings"] for c in blockers):
+    if any(c["findings"] or c["status"] == "failed" for c in blockers):
         status = "not_approved"
     elif any(c["status"] == "running" for c in controls):
         status = "running"
@@ -96,6 +96,6 @@ def result(eid):
         status = "approved"
     root = root_row["root"] if root_row else eid
     return {"evaluation_id":root, "status":status, "controls":controls,
-            "blocking_failures":[c for c in blockers if c["findings"]],
-            "incomplete_controls":[c for c in blockers if not c["complete"] and c["status"] != "running"],
+            "blocking_failures":[c for c in blockers if c["findings"] or c["status"] == "failed"],
+            "incomplete_controls":[c for c in blockers if c["status"] == "failed"],
             "report_url":f"/api/evaluations/{root}/reports/tecnico?format=v3"}
