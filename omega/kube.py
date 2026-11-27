@@ -127,6 +127,16 @@ class Kubernetes:
         return explicar(notes)
 
 
+    def wait_deleted(self, name: str, timeout: int = 60) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.get(API, name).get("_missing"):
+                return
+            time.sleep(2)
+        raise RuntimeError("El Job no confirmó su eliminación: " + name)
+
+
+
 CAUSAS = (
     (":exit124", "Cortado por el plazo (timeout) del comando del control"),
     ("OOMKilled", "Sin memoria: superó el límite del contenedor"),
@@ -146,15 +156,6 @@ def explicar(notes: list[str]) -> str:
     if not causa and "exit" in tecnico and "exit0" not in tecnico:
         causa = "La herramienta terminó con error"
     return ((causa + " · " if causa else "") + tecnico)[:300] or "no_pod_status"
-
-    def wait_deleted(self, name: str, timeout: int = 60) -> None:
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            if self.get(API, name).get("_missing"):
-                return
-            time.sleep(2)
-        raise RuntimeError("El Job no confirmó su eliminación: " + name)
-
 
 
 def tags(eid: str, kind: str) -> dict:
