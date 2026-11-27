@@ -1,4 +1,4 @@
-"""Core HTTP de la PoC. Acceso solo por port-forward local; NO publicar en Internet."""
+"""Core HTTP de OMEGA. Acceso solo por port-forward local; NO publicar en Internet."""
 from __future__ import annotations
 
 import hmac
@@ -36,7 +36,7 @@ PATH_USER = re.compile(r"^/api/users/([a-z][a-z0-9._-]{2,31})$")
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "OMEGA-v2-PoC"
+    server_version = "OMEGA"
     sys_version = ""
 
     def reply(self, code: int, content: bytes, kind: str = "application/json; charset=utf-8",
