@@ -46,6 +46,12 @@ jobs:
             done
           fi
           for f in ops/omega/*.sh; do bash -n "$f"; done
+      - name: Firmas de las imágenes de terceros (cosign)
+        run: |
+          set -Eeuo pipefail
+          # Toda imagen de terceros debe estar en la política (firma verificada) o declarada
+          # sobre base oficial. Cosign solo se invoca si la política tiene imágenes firmadas.
+          python3 ops/omega/verificar_firmas.py --exigir
       - name: Política de admisión contra los Jobs reales del Worker
         run: |
           set -Eeuo pipefail

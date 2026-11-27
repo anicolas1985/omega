@@ -1,0 +1,10 @@
+{
+  "nota": "politica: imagen de terceros con firma keyless de cosign; se exige identidad y emisor exactos. sobre_base_oficial: imagen sin firma, fijada por digest en una base oficial. Toda imagen de terceros nueva debe quedar en una de las dos listas.",
+  "politica": [],
+  "sobre_base_oficial": [
+    "docker.io/library/python",
+    "docker.io/library/node",
+    "docker.io/aquasec/trivy",
+    "ghcr.io/bridgecrewio/checkov"
+  ]
+}
