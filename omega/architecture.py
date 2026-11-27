@@ -32,7 +32,7 @@ def normalize(payload: dict, previous: dict | None = None, can_validate: bool = 
     if not isinstance(raw_nodes, list) or not isinstance(raw_edges, list):
         raise ValueError("Se requieren nodos y relaciones")
     if len(raw_nodes) > 100 or len(raw_edges) > 200:
-        raise ValueError("Diagrama excede límites de la PoC")
+        raise ValueError("El diagrama excede los límites admitidos")
     nodes = []
     ids = set()
     for item in raw_nodes:
