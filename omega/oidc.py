@@ -47,11 +47,7 @@ def initialize() -> None:
         CREATE TABLE IF NOT EXISTS oidc_pending(state TEXT PRIMARY KEY, nonce TEXT NOT NULL, verifier TEXT NOT NULL,
           created REAL NOT NULL);
         """)
-        cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
-        if "source" not in cols:
-            con.execute("ALTER TABLE users ADD COLUMN source TEXT NOT NULL DEFAULT 'local'")
-        if "external_id" not in cols:
-            con.execute("ALTER TABLE users ADD COLUMN external_id TEXT")
+        # Las columnas de origen de users las agrega la migración 2 (omega/migraciones.py).
 
 
 def config() -> dict:
