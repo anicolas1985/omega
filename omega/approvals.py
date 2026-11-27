@@ -15,6 +15,12 @@ KINDS = {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
          "remediacion": "Plan de Remediación"}
 STATES = ("borrador", "en_revision", "aprobado", "rechazado", "publicado")
 REPORTABLE = ("succeeded", "partial")
+# Evaluaciones que terminaron sin completarse pero dejaron evidencia: se informan como parciales.
+CON_EVIDENCIA = ("cancelled", "failed", "timed_out", "interrupted")
+
+
+def reportable(evaluation: dict) -> bool:
+    return evaluation["state"] in REPORTABLE or (evaluation["state"] in CON_EVIDENCIA and bool(evaluation.get("artifacts")))
 
 
 class ApprovalError(ValueError):
@@ -95,8 +101,8 @@ def create_draft(actor: str, eid: str, kind: str) -> dict:
     evaluation = data.get(eid)
     if evaluation is None:
         raise ApprovalError("Evaluación inexistente")
-    if evaluation["state"] not in REPORTABLE:
-        raise ApprovalError("Solo se versionan evaluaciones finalizadas o parciales")
+    if not reportable(evaluation):
+        raise ApprovalError("Solo se versionan evaluaciones finalizadas, parciales o con evidencia de alguna herramienta")
     content = reporting.report(eid, kind)
     content.pop("approval", None)
     canonical = _canonical(content)

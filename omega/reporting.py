@@ -239,7 +239,10 @@ def tool_versions(evaluation: dict) -> list[dict]:
             "motor": motor, "label": engines.CONTRACTS[motor]["label"],
             "capabilities": engines.capabilities_for(motor, evaluation.get("checks")),
             "image": image or "Sin digest registrado",
-            "estado": task.get("state", "sin ejecución registrada"),
+            "estado": " · ".join(x for x in (
+                task.get("state", "sin ejecución registrada"),
+                f"código de salida {task['exit_code']}" if task.get("state") in FALLOS and task.get("exit_code") is not None else "",
+                str(task.get("detail") or "") if task.get("state") in FALLOS else "") if x),
             "bases": lock.get("created", "") if motor in ("trivy", "trivy-fs") and image and image == lock.get("image") else "",
         })
     return versions
@@ -321,18 +324,21 @@ def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> Non
         estado = task.get("state")
         if estado in FALLOS:
             texto = FALLOS[estado] + (" · " + str(task.get("detail")) if task.get("detail") else "")
-            causas.setdefault(task.get("motor"), task.get("stage", "") + ": " + texto)
+            salida = f" · código de salida {task['exit_code']}" if task.get("exit_code") is not None else ""
+            causas.setdefault(task.get("motor"), task.get("stage", "") + ": " + texto + salida)
     terminada = evaluation.get("state") not in ACTIVAS
     con_tarea = {task.get("motor") for task in evaluation.get("tasks") or []}
     for motor in sorted((set(evaluation.get("motors", [])) & con_tarea) - validated):
         causa = causas.get(motor) or ("sin evidencia al terminar la evaluación" if terminada else "")
         if not causa:
             continue  # Todavía en curso: no es un fallo.
+        pedidas = (evaluation.get("functions") or {}).get(motor) or []
+        funcion = " (" + "; ".join(pedidas) + ")" if pedidas else ""
         identidad = "\x00".join((motor, "control-no-ejecutado"))
         findings.append({"id": hashlib.sha256(identidad.encode("utf-8")).hexdigest()[:24], "engine": motor,
                          "capability": "Control no ejecutado", "rule": "control-no-ejecutado",
                          "severity": "alta", "priority": "pendiente_contexto", "path": "", "line": None,
-                         "message": motor + ": " + causa[:400],
+                         "message": motor + funcion + ": " + causa[:400],
                          "remediation": "Revisar el diagnóstico de la ejecución, corregir la causa y repetir la evaluación."})
 
 

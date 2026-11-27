@@ -40,6 +40,16 @@ class ControlesFallidos(unittest.TestCase):
         self.assertEqual(hallazgos[0]["severity"], "alta")
         self.assertIn("limit exceeded", hallazgos[0]["message"])
 
+    def test_el_hallazgo_dice_que_funciones_se_pidieron_y_el_codigo_de_salida(self):
+        hallazgos = []
+        ev = {**self.evaluacion("partial", [{"motor": "checkov", "stage": "scan", "state": "failed",
+                                             "detail": "", "exit_code": 2}]),
+              "functions": {"checkov": ["Checkov · Dockerfile", "Checkov · Kubernetes"]}}
+        reporting._controles_fallidos(ev, {"semgrep"}, hallazgos)
+        mensaje = hallazgos[0]["message"]
+        self.assertIn("Checkov · Dockerfile; Checkov · Kubernetes", mensaje)
+        self.assertIn("código de salida 2", mensaje)
+
     def test_en_curso_no_es_fallo(self):
         hallazgos = []
         reporting._controles_fallidos(self.evaluacion("running", []), set(), hallazgos)
