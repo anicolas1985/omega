@@ -23,7 +23,7 @@ def images():
     return values
 
 LANGUAGES = {
-    "semgrep": {"python", "javascript", "typescript"},
+    "semgrep": {"python", "javascript", "typescript", "java"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
     "bearer": {"python", "golang", "ruby", "typescript", "javascript", "java", "php"},
 }
