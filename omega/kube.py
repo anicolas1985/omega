@@ -124,7 +124,28 @@ class Kubernetes:
                                      ":exit" + str(terminated.get("exitCode", "?")))
             if not statuses:
                 notes.append("pod:" + str(status.get("phase", "unknown"))[:40])
-        return "; ".join(notes)[:300] or "no_pod_status"
+        return explicar(notes)
+
+
+CAUSAS = (
+    (":exit124", "Cortado por el plazo (timeout) del comando del control"),
+    ("OOMKilled", "Sin memoria: superó el límite del contenedor"),
+    ("DeadlineExceeded", "Superó el tiempo máximo del Job"),
+    ("ImagePull", "No se pudo descargar la imagen"),
+)
+
+
+def explicar(notes: list[str]) -> str:
+    """Antepone la causa en lenguaje claro al diagnóstico técnico.
+
+    `BackoffLimitExceeded` solo indica que no quedan reintentos (backoffLimit 0); la causa real
+    es el código de salida del contenedor, que se traduce cuando es reconocible.
+    """
+    tecnico = "; ".join(notes)
+    causa = next((texto for marca, texto in CAUSAS if marca in tecnico), "")
+    if not causa and "exit" in tecnico and "exit0" not in tecnico:
+        causa = "La herramienta terminó con error"
+    return ((causa + " · " if causa else "") + tecnico)[:300] or "no_pod_status"
 
     def wait_deleted(self, name: str, timeout: int = 60) -> None:
         deadline = time.monotonic() + timeout
