@@ -4,7 +4,8 @@ let exceptionUser = "";
 
 function setExceptionPermissions(user) {
   exceptionUser = user.username || "";
-  exceptionPerm = {view: user.permissions.includes("ver_excepciones"), decide: user.permissions.includes("aprobar_excepcion")};
+  exceptionPerm = {view: user.permissions.includes("ver_excepciones"), decide: user.permissions.includes("aprobar_excepcion"),
+                   propose: user.permissions.includes("proponer_excepcion")};
   el("exceptions-nav").hidden = !exceptionPerm.view;
 }
 
@@ -68,3 +69,38 @@ async function openExceptions() {
 }
 
 el("exceptions-state").onchange = () => openExceptions().catch(error);
+
+// Formulario para proponer una excepción desde un hallazgo (solo repositorios del catálogo).
+function exceptionForm(finding) {
+  const box = node("form", "");
+  box.className = "stack";
+  const reason = document.createElement("textarea");
+  reason.required = true; reason.minLength = 10; reason.maxLength = 1000; reason.rows = 3;
+  reason.setAttribute("aria-label", "Motivo de la excepción");
+  const expires = document.createElement("input");
+  expires.type = "date"; expires.required = true;
+  expires.setAttribute("aria-label", "Vencimiento");
+  const label1 = node("label", "Motivo (10 a 1000 caracteres)"); label1.append(reason);
+  const label2 = node("label", "Vence"); label2.append(expires);
+  const submit = node("button", "Enviar propuesta"); submit.type = "submit";
+  const msg = node("small", "");
+  box.append(label1, label2, submit, msg);
+  box.onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await post("/api/v3/exceptions", {repository_id: finding.repository_id, reason: reason.value, expires: expires.value,
+        finding: {id: finding.id, engine: finding.engine, rule: finding.rule || finding.control || "", severity: finding.severity, path: finding.path || ""}});
+      msg.textContent = "Propuesta enviada. La decide otra persona desde Excepciones.";
+      submit.disabled = true;
+    } catch (err) { msg.textContent = err.message; }
+  };
+  return box;
+}
+
+function exceptionAction(finding) {
+  if (!exceptionPerm.propose || !finding.repository_id) return null;
+  const holder = node("div", "");
+  const open = exceptionButton("Proponer excepción", () => { open.remove(); holder.append(exceptionForm(finding)); });
+  holder.append(open);
+  return holder;
+}

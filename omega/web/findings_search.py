@@ -82,7 +82,8 @@ def search(query):
             if term and not any(term in str(v).casefold() for v in fields if v):
                 continue
             item = {**f, "run":row["id"], "product":row["product"], "branch":row["branch"],
-                    "repository":row["repository"] or row["source_name"]}
+                    "repository":row["repository"] or row["source_name"],
+                    "repository_id":row["repository_id"] if "repository_id" in row.keys() else None}
             if any(query.get(k, [""])[0] and query[k][0] != item.get(field)
                    for k, field in (("severity","severity"), ("priority","priority"),
                                     ("product","product"), ("repo","repository"))):
