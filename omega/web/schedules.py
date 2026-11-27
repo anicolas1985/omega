@@ -1,12 +1,11 @@
 """Programaciones persistentes. El alta de la evaluación y el avance de la agenda son atómicos."""
 import calendar
 import json
-import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from .. import auth, data, engines
+from .. import auth, config, data, engines
 from ..control_commands import configured_command, settings
 from .git_source import inspect_git
 from . import variants
@@ -64,7 +63,7 @@ def latest(input_id, token=""):
     provider = {"github.com":"github","gitlab.com":"gitlab"}.get(url.hostname)
     # Secreto opcional por URL exacta, administrado en el entorno del Core.
     if not token:
-        token = json.loads(os.environ.get("OMEGA_SCHEDULE_GIT_TOKENS", "{}")).get(info["repository"], "")
+        token = config.schedule_git_tokens().get(info["repository"], "")
     return inspect_git(dict(provider=provider, project=info["repository"], branch=info["requested_ref"], token=token))["input_id"]
 
 
