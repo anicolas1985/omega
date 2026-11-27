@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import hmac
 import json
-import os
 import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, approvals, architecture, auth, catalog, data, defectdojo, engines, excepciones, inteligencia, oidc, reporting
+from . import alcance, approvals, config, architecture, auth, catalog, data, defectdojo, engines, excepciones, inteligencia, oidc, reporting
 
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
@@ -163,10 +162,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/salud":
                 return self.json(200, {"status": "ok", "component": "omega-v2-core",
-                                       "release": os.getenv("OMEGA_RELEASE", "development")})
+                                       "release": config.RELEASE})
             if path == "/api/version":
                 return self.json(200, {"product": "OMEGA", "major": 3,
-                                       "release": os.getenv("OMEGA_RELEASE", "development"),
+                                       "release": config.RELEASE,
                                        "ui": "security-workspace-v2",
                                        "engines": engines.enabled_names(),
                                        "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
@@ -237,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(302)
                 self.send_header("Location", "/v3")
                 self.send_header("Set-Cookie", "omega_oidc_state=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0")
-                self.send_header("Set-Cookie", auth.cookie_header(token, os.getenv("OMEGA_COOKIE_SECURE") == "1"))
+                self.send_header("Set-Cookie", auth.cookie_header(token, config.COOKIE_SECURE))
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 return
@@ -437,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
                     token, user = auth.login(obj.get("username"), obj.get("password"))
                 except auth.AuthError as exc:
                     return self.fail(401, str(exc))
-                secure = os.getenv("OMEGA_COOKIE_SECURE") == "1"
+                secure = config.COOKIE_SECURE
                 return self.json(200, user, {"Set-Cookie": auth.cookie_header(token, secure)})
             if path == "/api/session/logout":
                 user = self.current_user()
@@ -789,6 +788,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    config.arrancar("core")
     data.initialize()
     auth.initialize()
     approvals.initialize()
@@ -803,10 +803,10 @@ def main() -> None:
     pipeline.initialize()
     schedules.initialize()
     threading.Thread(target=schedules.background,args=(stop,),daemon=True,name="agenda").start()
-    if os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1":
+    if config.INTELIGENCIA_FONDO:
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
-    server = ThreadingHTTPServer(("0.0.0.0", int(os.getenv("OMEGA_PORT", "8080"))), Handler)
+    server = ThreadingHTTPServer(("0.0.0.0", config.PORT), Handler)
     print("OMEGA Core: acceso local con identidad y roles", flush=True)
     try:
         server.serve_forever(poll_interval=0.5)
