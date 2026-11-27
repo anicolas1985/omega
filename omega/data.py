@@ -574,7 +574,7 @@ def finish_task(eid: str, motor: str, stage: str, state: str,
     with connect() as con:
         con.execute("UPDATE engine_tasks SET state=?,finished=?,detail=? "
                     "WHERE evaluation_id=? AND motor=? AND stage=?",
-                    (state, now(), detail[:200], eid, motor, stage))
+                    (state, now(), detail[:300], eid, motor, stage))
 
 
 def interrupt_tasks() -> None:
