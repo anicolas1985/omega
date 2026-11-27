@@ -533,7 +533,7 @@ function motorRows(e){
     const state=(e.artifacts||[]).some(a=>a.motor===m)?"succeeded":bad?bad.state:ts.some(t=>t.state==="running")?"running":ACTIVE.includes(e.state)?"queued":"omitted";
     return {motor:m,state,seconds:Math.round(ts.reduce((s,t)=>s+(t.duration_s||0),0)*10)/10,deps:e.dependencies?.[m]||[],
             functions:e.functions?.[m]||[],reason:bad?[etapas[bad.stage]||bad.stage,FAILED_TEXT[bad.state]||bad.state,
-            bad.exit_code!=null?"código de salida "+bad.exit_code:"",bad.detail].filter(Boolean).join(" · "):""};
+            bad.exit_code!=null?"código de salida "+bad.exit_code:"",bad.detail].filter(Boolean).join(" · "):"",log:bad?.execution_details?.log||""};
   });
 }
 function elapsed(e){
@@ -569,8 +569,10 @@ function drawSummary(e,rows){
     const badge=node("span",states[r.state]||({omitted:"Sin ejecutar"})[r.state]||r.state);badge.className="run-badge";badge.dataset.state=r.state;
     return [motorNames[r.motor]||r.motor,r.functions.join(" · ")||"—",badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
   })));
-  for(const r of rows.filter(r=>FAILED.includes(r.state)))
-    out.append(node("p","Falló "+(motorNames[r.motor]||r.motor)+(r.functions.length?" ("+r.functions.join(" · ")+")":"")+": "+(r.reason||"sin detalle")+". OMEGA no guarda el registro de la herramienta; el diagnóstico es el estado del Job."));
+  for(const r of rows.filter(r=>FAILED.includes(r.state))){
+    out.append(node("p","Falló "+(motorNames[r.motor]||r.motor)+(r.functions.length?" ("+r.functions.join(" · ")+")":"")+": "+(r.reason||"sin detalle")+". El registro completo no se guarda; abajo, las últimas líneas si se pudieron leer."));
+    if(r.log){const box=node("details","");box.append(node("summary","Últimas líneas del registro de "+(motorNames[r.motor]||r.motor)),node("pre",r.log));out.append(box);}
+  }
   const pending=rows.filter(r=>FAILED.includes(r.state)||(e.state==="partial"&&r.state!=="succeeded"));
   const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note||"Evaluación parcial");
   if(pending.length||e.note||e.state==="partial")out.append(node("p",coverage));

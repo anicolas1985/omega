@@ -47,12 +47,16 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 created.append(name)
                 data.record_execution(eid, motor, stage, execution_details(admitted))
                 data.heartbeat(eid, motor, stage, name)
+                captured = []
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
                                         timeout=900 if stage == "scan" else 180,
-                                        tick=lambda: data.heartbeat(eid, motor, stage))
+                                        tick=lambda: data.heartbeat(eid, motor, stage),
+                                        before_timeout_delete=lambda: captured.append(kube.log_tail(name)))
                 data.set_exit_code(eid, motor, stage, kube.exit_code(name) if outcome in ("succeeded", "failed") else None)
                 detail = kube.job_diagnostic(name) if outcome != "succeeded" else ""
                 data.finish_task(eid, motor, stage, outcome, detail)
+                if outcome in ("failed", "timed_out"):
+                    data.record_log(eid, motor, stage, captured[0] if captured else kube.log_tail(name))
                 if detail:
                     print("OMEGA Worker:", motor, stage, outcome, detail, flush=True)
                 current_stage = None
