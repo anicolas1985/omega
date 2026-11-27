@@ -1,0 +1,81 @@
+"""Migraciones de la base: cambios de esquema versionados con `PRAGMA user_version`.
+
+Reglas:
+- Cada `CREATE TABLE IF NOT EXISTS` de un módulo describe siempre el esquema completo y actual de su
+  tabla: una base nueva nace al día sin pasar por las migraciones.
+- Todo cambio sobre una tabla que ya puede existir en producción (agregar una columna, un índice o
+  mover datos) se agrega también acá, como una migración nueva al final de `MIGRACIONES`, para poner
+  al día las bases existentes.
+- Una migración publicada no se edita ni se reordena. Debe ser idempotente y tolerar que su tabla
+  todavía no exista (en ese caso la crea completa su módulo).
+
+`aplicar()` corre al inicializar la base, en el Core y en el Worker; si ambos arrancan a la vez, el
+bloqueo de escritura hace que solo uno aplique cada migración.
+"""
+from __future__ import annotations
+
+import re
+import sqlite3
+from typing import Callable
+
+NOMBRE = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+def existe_tabla(con: sqlite3.Connection, tabla: str) -> bool:
+    return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tabla,)).fetchone() is not None
+
+
+def agregar_columna(con: sqlite3.Connection, tabla: str, columna: str, definicion: str) -> None:
+    """Agrega la columna si la tabla existe y todavía no la tiene."""
+    if not (NOMBRE.fullmatch(tabla) and NOMBRE.fullmatch(columna)):
+        raise ValueError("Nombre de tabla o columna inválido")
+    if not existe_tabla(con, tabla):
+        return
+    if columna not in {fila[1] for fila in con.execute(f"PRAGMA table_info({tabla})")}:
+        con.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {definicion}")
+
+
+def _1_engine_tasks_ejecucion(con: sqlite3.Connection) -> None:
+    for columna, definicion in (("exit_code", "INTEGER"), ("heartbeat", "TEXT"),
+                                ("job", "TEXT"), ("execution_details", "TEXT")):
+        agregar_columna(con, "engine_tasks", columna, definicion)
+
+
+def _2_users_origen(con: sqlite3.Connection) -> None:
+    agregar_columna(con, "users", "source", "TEXT NOT NULL DEFAULT 'local'")
+    agregar_columna(con, "users", "external_id", "TEXT")
+
+
+# Orden definitivo: la posición de cada migración es su número de versión.
+MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
+    ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
+    ("users: origen de la cuenta e identificador externo", _2_users_origen),
+]
+
+
+def version(con: sqlite3.Connection) -> int:
+    return con.execute("PRAGMA user_version").fetchone()[0]
+
+
+def aplicar(con: sqlite3.Connection) -> int:
+    """Aplica las migraciones pendientes, cada una en su transacción. Devuelve la versión final."""
+    actual = version(con)
+    if actual > len(MIGRACIONES):
+        # Base migrada por una versión más nueva del código (por ejemplo, tras volver atrás un despliegue).
+        # Las migraciones solo agregan, así que el código anterior puede seguir operando.
+        print(f"OMEGA datos: la base está en la versión {actual} y este código conoce hasta la "
+              f"{len(MIGRACIONES)}; se continúa sin migrar", flush=True)
+        return actual
+    for numero in range(actual + 1, len(MIGRACIONES) + 1):
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            if version(con) >= numero:  # otro proceso la aplicó mientras se esperaba el bloqueo
+                con.execute("ROLLBACK")
+                continue
+            MIGRACIONES[numero - 1][1](con)
+            con.execute(f"PRAGMA user_version={numero}")
+            con.execute("COMMIT")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+    return version(con)

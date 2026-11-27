@@ -18,6 +18,7 @@ from . import config
 
 ROOT = config.DATA
 FIXTURE = Path("/opt/omega/fixture")
+from . import migraciones
 from .engines import CHECKS, CONTRACTS
 MOTORS = {name: contract["output"] for name, contract in CONTRACTS.items()}
 
@@ -107,6 +108,7 @@ def initialize() -> None:
           evaluation_id TEXT NOT NULL, motor TEXT NOT NULL, stage TEXT NOT NULL,
           state TEXT NOT NULL, started TEXT NOT NULL, finished TEXT,
           detail TEXT NOT NULL DEFAULT '',
+          exit_code INTEGER, heartbeat TEXT, job TEXT, execution_details TEXT,
           PRIMARY KEY(evaluation_id,motor,stage));
         CREATE TABLE IF NOT EXISTS architecture_revisions(
           repository_id TEXT NOT NULL, revision INTEGER NOT NULL,
@@ -114,10 +116,7 @@ def initialize() -> None:
           PRIMARY KEY(repository_id,revision));
         CREATE INDEX IF NOT EXISTS ix_catalog_parent ON catalog_nodes(parent_id);
         """)
-        cols = {r[1] for r in con.execute("PRAGMA table_info(engine_tasks)")}
-        for col, ddl in (("exit_code", "INTEGER"), ("heartbeat", "TEXT"), ("job", "TEXT"), ("execution_details", "TEXT")):
-            if col not in cols:
-                con.execute(f"ALTER TABLE engine_tasks ADD COLUMN {col} {ddl}")
+        migraciones.aplicar(con)
 
 
 def _zip_file(source):
