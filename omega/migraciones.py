@@ -46,6 +46,54 @@ def _2_users_origen(con: sqlite3.Connection) -> None:
     agregar_columna(con, "users", "external_id", "TEXT")
 
 
+# Tablas del esquema, una por línea en orden alfabético. Cada `CREATE TABLE IF NOT EXISTS` de `omega/`
+# debe figurar acá; `tests/test_migraciones.py` falla si aparece una tabla nueva sin registrarla.
+# `v3_check_defaults` se crea en dos módulos con la misma definición.
+TABLAS = frozenset({
+    "alcance_lector",
+    "architecture_revisions",
+    "artifacts",
+    "audit_log",
+    "catalog_nodes",
+    "control_commands",
+    "coverage_backlog",
+    "defectdojo_config",
+    "defectdojo_scheduled",
+    "defectdojo_sends",
+    "engine_tasks",
+    "epss",
+    "evaluation_context",
+    "evaluations",
+    "excepciones",
+    "excepciones_topes",
+    "input_revisions",
+    "inputs",
+    "intel_status",
+    "kev",
+    "oidc_config",
+    "oidc_pending",
+    "portfolio_groups",
+    "portfolio_members",
+    "product_check_defaults",
+    "production_branches",
+    "report_versions",
+    "run_checks",
+    "run_commands",
+    "run_labels",
+    "run_retries",
+    "run_selection",
+    "scan_members",
+    "scan_profiles",
+    "scan_variants",
+    "schedules",
+    "sessions",
+    "settings",
+    "users",
+    "v3_check_defaults",
+    "v3_git_policy",
+    "v3_pipeline_tokens",
+})
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),

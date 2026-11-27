@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -80,6 +81,18 @@ class Migraciones(unittest.TestCase):
         with self.assertRaises(ValueError):
             migraciones.agregar_columna(con, "users; DROP TABLE users", "x", "TEXT")
         con.close()
+
+
+
+
+class TablasRegistradas(unittest.TestCase):
+    def test_cada_tabla_del_codigo_esta_registrada(self):
+        raiz = Path(__file__).resolve().parent.parent / "omega"
+        encontradas = set()
+        for archivo in raiz.rglob("*.py"):
+            encontradas |= set(re.findall(r"CREATE TABLE IF NOT EXISTS\s+(\w+)", archivo.read_text()))
+        self.assertEqual(encontradas, set(migraciones.TABLAS),
+                         "Tabla nueva o eliminada: actualizar migraciones.TABLAS y, si cambia, agregar migración")
 
 
 if __name__ == "__main__":
