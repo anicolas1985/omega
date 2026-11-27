@@ -691,6 +691,7 @@ function findingRows(container,d,more){
       article.append(evidence);
     }
     if(f.remediation)article.append(node("p",f.remediation));
+    const propose=exceptionAction(f);if(propose)article.append(propose);
     container.append(article);
   }
   if(more)container.append(more);
