@@ -26,7 +26,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:451c9b2a88b5cd9e4e97922780329adff59b4d60f99a8df503dddbe2cc64156e
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:b6fa38bc17501964829b09163aae919ef07d272e8485fb11df7fcecd636912ec
           command: ["python3","-m","omega.api"]
           ports:
             - name: http
@@ -128,7 +128,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:451c9b2a88b5cd9e4e97922780329adff59b4d60f99a8df503dddbe2cc64156e
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:b6fa38bc17501964829b09163aae919ef07d272e8485fb11df7fcecd636912ec
           command: ["python3","-m","omega.worker"]
           # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
           # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
@@ -143,7 +143,7 @@ spec:
             - name: OMEGA_DATA
               value: /datos
             - name: OMEGA_IMAGE
-              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:451c9b2a88b5cd9e4e97922780329adff59b4d60f99a8df503dddbe2cc64156e
+              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:b6fa38bc17501964829b09163aae919ef07d272e8485fb11df7fcecd636912ec
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: "1", memory: 512Mi}
