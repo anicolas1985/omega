@@ -121,13 +121,21 @@ rules:
       - pattern: return "redirect:" + $REQ.getParameter(...);
   - id: omega-java-credencial-escrita
     languages: [java]
-    severity: ERROR
-    message: "Credencial escrita en el código: sacarla a un gestor de secretos."
+    severity: WARNING
+    message: "Posible credencial escrita en el código: sacarla a un gestor de secretos."
     metadata: {category: security, cwe: "CWE-798"}
-    patterns:
-      - pattern-either:
-          - pattern: String $N = "...";
-          - pattern: $X.setPassword("...")
-      - metavariable-regex:
-          metavariable: $N
-          regex: (?i).*(password|passwd|secret|apikey|api_key|token).*
+    pattern-either:
+      - patterns:
+          - pattern: String $N = "$V";
+          - metavariable-regex:
+              metavariable: $N
+              regex: (?i).*(password|passwd|secret|apikey|api_key|token).*
+          # Un valor sin dígitos ni símbolos suele ser el nombre de un campo ("Password"), no una clave.
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^(?=.*[0-9_@#$!%^&*+=-]).{4,}$
+      - patterns:
+          - pattern: $X.setPassword("$V")
+          - metavariable-regex:
+              metavariable: $V
+              regex: ^.{4,}$

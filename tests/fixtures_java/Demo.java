@@ -17,5 +17,7 @@ public class Demo {
     MessageDigest.getInstance("SHA-256");
     Cipher.getInstance("AES/GCM/NoPadding");
     String nombre = "juan";
+    String PASSWORD = "Password";
+    String password = "";
   }
 }
