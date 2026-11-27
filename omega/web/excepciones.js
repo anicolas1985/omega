@@ -89,9 +89,9 @@ function exceptionForm(finding) {
   box.onsubmit = async e => {
     e.preventDefault();
     try {
-      await post("/api/v3/exceptions", {repository_id: finding.repository_id, reason: reason.value, expires: expires.value,
+      await post("/api/v3/exceptions", {repository_id: finding.repository_id, run: finding.run, reason: reason.value, expires: expires.value,
         finding: {id: finding.id, engine: finding.engine, rule: finding.rule || finding.control || "", severity: finding.severity, path: finding.path || ""}});
-      msg.textContent = "Propuesta enviada. La decide otra persona desde Excepciones.";
+      msg.textContent = "Propuesta enviada. La decide otra persona desde Excepciones. Si el código de esta línea cambia, la excepción deja de valer.";
       submit.disabled = true;
     } catch (err) { msg.textContent = err.message; }
   };
