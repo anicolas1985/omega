@@ -116,25 +116,36 @@ for app in omega3 argus; do
   systemctl --user enable "omega-acceso@$app.service" "omega-web@$app.service"
   systemctl --user restart "omega-acceso@$app.service" "omega-web@$app.service"
 done
-for app in omega3 argus; do
-  case "$app" in omega3) port=8085; page=/v3;; argus) port=8083; page=/;; esac
-  base="http://127.0.0.1:$port"
+# Verificación de OMEGA v3: es obligatoria; si falla, el despliegue falla.
+verificar_app() {
+  local app="$1" port="$2" page="$3"
+  local base="http://127.0.0.1:$port"
   curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base$page" >/dev/null
-  if [[ "$app" == argus ]]; then
-    curl -fsS "$base/" | grep 'id="usuario"' >/dev/null
-    tok="$(curl -fsS -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/ssh/session" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
-    printf 'Authorization: Bearer %s\n' "$tok" | curl -fsS -H @- "$base/api/v1/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
-  else
-    if [[ "$app" == omega3 ]]; then curl -fsS "$base/" | grep 'data-ssh="true"' >/dev/null; fi
-    jar="$(mktemp)"
-    trap 'rm -f "$jar"' EXIT
-    curl -fsS -c "$jar" -H "Origin: $base" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/api/session" >/dev/null
-    curl -fsS -b "$jar" "$base/api/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
-    curl -fsS -b "$jar" -H 'X-OMEGA-CSRF: 1' -X POST "$base/api/session/logout" >/dev/null
-    rm -f "$jar"
-  fi
+  if [[ "$app" == omega3 ]]; then curl -fsS "$base/" | grep 'data-ssh="true"' >/dev/null; fi
+  local jar
+  jar="$(mktemp)"
+  curl -fsS -c "$jar" -H "Origin: $base" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/api/session" >/dev/null
+  curl -fsS -b "$jar" "$base/api/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
+  curl -fsS -b "$jar" -H 'X-OMEGA-CSRF: 1' -X POST "$base/api/session/logout" >/dev/null
+  rm -f "$jar"
   echo "Ingreso admin por TCP confirmado en $app, puerto $port"
-done
+}
+verificar_app omega3 8085 /v3
+
+# ARGUS es otro producto: su verificación informa, pero no corta el despliegue de OMEGA.
+verificar_argus() {
+  local base="http://127.0.0.1:8083"
+  curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base/" >/dev/null
+  curl -fsS "$base/" | grep 'id="usuario"' >/dev/null
+  local tok
+  tok="$(curl -fsS -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/ssh/session" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
+  printf 'Authorization: Bearer %s\n' "$tok" | curl -fsS -H @- "$base/api/v1/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
+}
+if verificar_argus; then
+  echo "Ingreso admin de ARGUS confirmado en puerto 8083"
+else
+  echo "AVISO: la verificación de ARGUS (8083) falló; OMEGA no se ve afectado. Revisar ARGUS por separado." >&2
+fi
 
 # Acceso local de Argo CD con el mismo contexto de Kubernetes.
 ARGO_UNIT="$HOME/.config/systemd/user/argocd-port-forward.service"
