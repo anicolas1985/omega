@@ -35,7 +35,7 @@ def evaluate(job):
         try:
             res = run(val["expression"], act)
             ok = (res is True) or (isinstance(res, celtypes.BoolType) and bool(res))
-        except Exception as exc:
+        except Exception:
             ok = False
         if not ok:
             failed.append(val["message"])
