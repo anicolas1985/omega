@@ -18,5 +18,17 @@ class Diagnostico(unittest.TestCase):
         self.assertEqual(explicar([]), "no_pod_status")
 
 
+class ClaseKubernetes(unittest.TestCase):
+    def test_el_worker_solo_usa_metodos_que_existen(self):
+        """Evita que un método quede fuera de la clase por un error de indentación."""
+        import re
+        from pathlib import Path
+        from omega.kube import Kubernetes
+        codigo = (Path(__file__).resolve().parents[1] / "omega" / "worker.py").read_text()
+        usados = set(re.findall(r"\bkube\.([a-z_]+)\(", codigo))
+        self.assertTrue(usados)
+        self.assertEqual(usados - set(dir(Kubernetes)), set())
+
+
 if __name__ == "__main__":
     unittest.main()
