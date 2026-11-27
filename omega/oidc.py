@@ -12,23 +12,21 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import re
 import secrets
 import time
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
-from . import auth, data
+from . import auth, config, data
 
-SECRET_FILE = Path(os.getenv("OMEGA_OIDC_SECRET_FILE", "/run/omega-oidc/client-secret"))
+SECRET_FILE = config.OIDC_SECRET_FILE
 LOGIN = "https://login.microsoftonline.com"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 DEFAULT_ROLES = {"OMEGA.Lector": "lector", "OMEGA.Analista": "analista",
                  "OMEGA.Revisor": "revisor", "OMEGA.Admin": "admin"}
 SKEW = 120
-MIN_RSA_BITS = int(os.getenv("OMEGA_OIDC_MIN_RSA_BITS", "2048"))
+MIN_RSA_BITS = config.OIDC_MIN_RSA_BITS or 2048
 # SHA-256 DigestInfo (RFC 8017, 9.2)
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
 _jwks_cache: dict = {}
