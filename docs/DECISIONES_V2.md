@@ -31,7 +31,7 @@
 
 ## Recuperación
 - Código anterior: rama `archive/omega-legacy-pre-v2-20261122`, commit `1e3fad42eac18fc81dce117ae7c7573f47790040`.
-- Datos: PVC `omega-datos` en `omega-poc`, no borrar; respaldos privados `~/.local/share/omega-backups/` del host, con SHA-256.
+- Datos: el PVC `omega-datos` y el namespace `omega-poc` se borraron el 27/11/2026 por decisión del responsable; ya no hay datos del PoC. Los respaldos privados de OMEGA v2 quedan en `~/.local/share/omega-backups/` del host, con SHA-256.
 - El historial Git sigue accesible. Los registros/artefactos y releases de GitHub no se borran automáticamente.
 
 Este documento refleja decisiones del proyecto OMEGA, no políticas ni aprobaciones institucionales del Banco.
