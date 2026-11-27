@@ -2,7 +2,7 @@
 import tempfile
 import threading
 import unittest
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -13,7 +13,7 @@ HALLAZGO = {"id": "h1", "engine": "semgrep", "rule": "r1", "path": "a.py", "seve
 
 
 def en(dias):
-    return (date.today() + timedelta(days=dias)).isoformat()
+    return (datetime.now(timezone.utc).date() + timedelta(days=dias)).isoformat()
 
 
 class ExcepcionesApi(unittest.TestCase):

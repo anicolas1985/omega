@@ -1,6 +1,6 @@
 import tempfile
 import unittest
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -8,7 +8,7 @@ from omega import alcance, auth, data, excepciones
 
 
 def en(dias):
-    return (date.today() + timedelta(days=dias)).isoformat()
+    return (datetime.now(timezone.utc).date() + timedelta(days=dias)).isoformat()
 
 
 HALLAZGO = {"id": "abc123", "engine": "semgrep", "rule": "r1", "path": "a.py", "severity": "alta"}
