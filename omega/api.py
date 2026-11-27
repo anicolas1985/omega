@@ -174,8 +174,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Location", "/v3")
                 self.end_headers()
                 return
-            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/arquitectura.js", "/v3/administracion.js"):
-                name, mime = {"/v3/administracion.js":("administracion.js","text/javascript"),"/v3/arquitectura.js":("arquitectura.js","text/javascript"),"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
+            if path in ("/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/arquitectura.js", "/v3/administracion.js", "/v3/excepciones.js"):
+                name, mime = {"/v3/excepciones.js":("excepciones.js","text/javascript"),"/v3/administracion.js":("administracion.js","text/javascript"),"/v3/arquitectura.js":("arquitectura.js","text/javascript"),"/v3/pipeline.js":("pipeline.js","text/javascript"),"/v3/profiles.js":("profiles.js","text/javascript"),"/v3": ("home.html","text/html"), "/v3/app.js": ("app.js","text/javascript"), "/v3/style.css": ("style.css","text/css")}[path]
                 return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8")
             if path == "/v3/diagramas.css":
                 from .web import report
