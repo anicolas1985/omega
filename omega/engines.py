@@ -16,7 +16,7 @@ CHECKOV_NATIVE_IMAGE = "ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab3
 
 BASE_IMAGES = {
     "cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
-    "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:11f450048faa0a609d6e0648b60fc4a2879b18aff2bba22546d4bd47a59120e4",
+    "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:ba8162b69b7816ae47fb178b8fac93d73c1242718042e318f20484dd8203a235",
 }
 TRIVY_PATTERN = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[0-9a-f]{64}$")
 LOCK = Path(__file__).with_name("engine_lock.json")
