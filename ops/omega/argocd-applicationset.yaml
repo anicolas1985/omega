@@ -1,5 +1,6 @@
 # Arquitectura objetivo de OMEGA v2. No reemplaza la PoC ni OMEGA legacy.
-# La sincronizacion es MANUAL y sin prune hasta validar almacenamiento, Core y Worker.
+# Sincronizacion automatica con autocorreccion, SIN prune: si se borra o cambia a mano un recurso
+# vuelve a quedar como en Git, pero Argo CD nunca elimina recursos (ni datos) por su cuenta.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -61,5 +62,8 @@ spec:
         server: https://kubernetes.default.svc
         namespace: "{{namespace}}"
       syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
         syncOptions:
           - CreateNamespace=true
