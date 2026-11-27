@@ -1,20 +1,19 @@
 """Worker independiente: Core no recibe permisos Kubernetes."""
 from __future__ import annotations
 
-import os
 import re
 import signal
 import threading
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-from . import data
+from . import config, data
 from .kube import API, PVC, SECRET, Kubernetes, credential_name, execution_details, job_spec, secret_spec, volume_name, volume_spec
 
 from .engines import CONTRACTS, enabled_images
 MOTOR_IMAGES = enabled_images()
 
-IMAGE = os.environ.get("OMEGA_IMAGE", "")
+IMAGE = config.IMAGE
 DIGEST_IMAGE = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}$")
 STOP = threading.Event()
 
@@ -219,9 +218,19 @@ def reconcile(kube: Kubernetes) -> int:
     return removed
 
 
+def latir() -> None:
+    """Marca que el ciclo principal sigue vivo; la sonda de vida de Kubernetes lo controla."""
+    try:
+        config.WORKER_LATIDO.touch()
+    except OSError:
+        pass
+
+
 def main() -> None:
+    config.arrancar("worker")
     if not DIGEST_IMAGE.fullmatch(IMAGE):
         raise SystemExit("OMEGA_IMAGE debe estar fijada por digest")
+    latir()
     data.initialize()
     recover_stale()
     reconcile(Kubernetes())
@@ -232,6 +241,7 @@ def main() -> None:
     kube = Kubernetes()
     last_reconcile = time.monotonic()
     while not STOP.is_set():
+        latir()
         if time.monotonic() - last_reconcile > 300:
             last_reconcile = time.monotonic()
             try:
