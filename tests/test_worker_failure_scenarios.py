@@ -32,6 +32,9 @@ class FakeKube:
     def job_diagnostic(self, name):
         return "synthetic failure"
 
+    def log_tail(self, name):
+        return "synthetic log"
+
     def delete(self, collection, name):
         self.deleted.append((collection, name))
         if self.fail_delete and collection == worker.API:

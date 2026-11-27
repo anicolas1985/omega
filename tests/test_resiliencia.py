@@ -20,7 +20,7 @@ class FakeKube:
         self.objects[(collection, obj["metadata"]["name"])] = obj
         return obj
 
-    def wait_job(self, name, *, timeout, cancelled, tick=lambda: None):
+    def wait_job(self, name, *, timeout, cancelled, tick=lambda: None, before_timeout_delete=lambda: None):
         tick()
         stage = name.rsplit("-", 1)[-1]
         if self.on_wait:
@@ -34,6 +34,9 @@ class FakeKube:
 
     def job_diagnostic(self, name):
         return "scan:Error:exit1"
+
+    def log_tail(self, name):
+        return "línea de prueba"
 
     def delete(self, collection, name):
         self.deleted.append((collection, name))

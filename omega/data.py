@@ -557,6 +557,19 @@ def record_execution(eid, motor, stage, details):
                     (json.dumps(details), eid, motor, stage))
 
 
+def record_log(eid: str, motor: str, stage: str, log: str) -> None:
+    """Guarda las últimas líneas del registro de la herramienta junto al resto del detalle de ejecución."""
+    if not log:
+        return
+    with connect() as con:
+        row = con.execute("SELECT execution_details FROM engine_tasks WHERE evaluation_id=? AND motor=? AND stage=?",
+                          (eid, motor, stage)).fetchone()
+        details = json.loads(row["execution_details"]) if row and row["execution_details"] else {}
+        details["log"] = log
+        con.execute("UPDATE engine_tasks SET execution_details=? WHERE evaluation_id=? AND motor=? AND stage=?",
+                    (json.dumps(details), eid, motor, stage))
+
+
 def heartbeat(eid: str, motor: str, stage: str, job: str | None = None) -> None:
     with connect() as con:
         con.execute("UPDATE engine_tasks SET heartbeat=?,job=coalesce(?,job) "

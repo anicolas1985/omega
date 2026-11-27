@@ -44,6 +44,12 @@ class Kubernetes:
                 return {"_missing": True}
             raise
 
+    def request_text(self, path: str, limit: int = 16384) -> str:
+        token = (SVC / "token").read_text().strip()
+        req = urllib.request.Request(self.root + path, method="GET", headers={"Authorization": "Bearer " + token})
+        with urllib.request.urlopen(req, context=self.ctx, timeout=20) as response:
+            return response.read(limit).decode("utf-8", "replace")
+
     def create(self, collection: str, obj: dict) -> dict:
         return self.request("POST", collection, obj)
 
@@ -59,7 +65,8 @@ class Kubernetes:
         path = collection + "?labelSelector=" + urllib.parse.quote(selector, safe="")
         return self.request("GET", path).get("items", [])
 
-    def wait_job(self, name: str, *, timeout: int = 1800, cancelled=lambda: False, tick=lambda: None) -> str:
+    def wait_job(self, name: str, *, timeout: int = 1800, cancelled=lambda: False, tick=lambda: None,
+                 before_timeout_delete=lambda: None) -> str:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             tick()
@@ -75,8 +82,26 @@ class Kubernetes:
             if status.get("failed", 0):
                 return "failed"
             time.sleep(3)
+        before_timeout_delete()
         self.delete(API, name)
         return "timed_out"
+
+    def log_tail(self, name: str) -> str:
+        """Últimas líneas del contenedor que falló, limpias y acotadas. Vacío si el Pod ya no existe o no se puede leer."""
+        from .registro_motor import LINEAS, limpiar
+        try:
+            pods = self.list(PODS, "batch.kubernetes.io/job-name=" + name)
+            for pod in pods[:1]:
+                statuses = (pod.get("status", {}).get("initContainerStatuses", []) or []) + (
+                    pod.get("status", {}).get("containerStatuses", []) or [])
+                failed = [c for c in statuses if ((c.get("state") or {}).get("terminated") or
+                                                  (c.get("lastState") or {}).get("terminated") or {}).get("exitCode") not in (None, 0)]
+                container = urllib.parse.quote(str((failed or statuses or [{}])[0].get("name", "")), safe="")
+                query = "?tailLines=" + str(LINEAS * 2) + "&limitBytes=16384" + ("&container=" + container if container else "")
+                return limpiar(self.request_text(PODS + "/" + urllib.parse.quote(pod["metadata"]["name"], safe="") + "/log" + query))
+        except Exception:
+            return ""
+        return ""
 
     def exit_code(self, name: str) -> int | None:
         """Código de salida del contenedor principal (no initContainers), si terminó."""
