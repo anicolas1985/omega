@@ -60,7 +60,8 @@ def initialize() -> None:
           username TEXT PRIMARY KEY, display TEXT NOT NULL, role TEXT NOT NULL,
           salt TEXT NOT NULL, pw_hash TEXT NOT NULL, iterations INTEGER NOT NULL,
           active INTEGER NOT NULL DEFAULT 1, failures INTEGER NOT NULL DEFAULT 0,
-          locked_until TEXT, created TEXT NOT NULL, updated TEXT NOT NULL);
+          locked_until TEXT, created TEXT NOT NULL, updated TEXT NOT NULL,
+          source TEXT NOT NULL DEFAULT 'local', external_id TEXT);
         CREATE TABLE IF NOT EXISTS sessions(
           token_hash TEXT PRIMARY KEY, username TEXT NOT NULL, created TEXT NOT NULL,
           expires TEXT NOT NULL, last_seen TEXT NOT NULL);
