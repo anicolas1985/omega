@@ -62,13 +62,13 @@ for selection in (["checkov-terraform"], ["checkov-secrets", "checkov-kubernetes
     errors += bool(failures)
     print("Checkov", selection, failures)
 
-# Renombre del paquete: durante una versión, un Job del Worker anterior (omega_v2.transfer) sigue permitido.
+# Retirado el paquete omega_v2: un Job que invoque omega_v2.transfer ya no se admite.
 for stage in ("prepare", "collect"):
     previo = copy.deepcopy(job_spec(EID, "cdxgen", stage, IMG["cdxgen"], BACK))
     previo["spec"]["template"]["spec"]["containers"][0]["command"][2] = "omega_v2.transfer"
     failures = evaluate(previo)
-    print("transición omega_v2.transfer", stage, "->", "PERMITIDO" if not failures else "DENEGADO " + str(failures))
-    errors += bool(failures)
+    print("omega_v2.transfer retirado", stage, "->", "DENEGADO" if failures else "PERMITIDO (error)")
+    errors += not failures
 
 def variant(name, motor, stage, mutate):
     global errors
