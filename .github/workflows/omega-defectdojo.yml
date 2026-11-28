@@ -1,0 +1,56 @@
+name: OMEGA · DefectDojo en Argo CD
+
+on:
+  pull_request:
+    paths:
+      - 'infra/k8s/defectdojo/**'
+      - 'infra/k8s/defectdojo-db/**'
+      - 'infra/k8s/omega-system/**'
+      - 'ops/defectdojo/**'
+      - '.github/workflows/omega-defectdojo.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/k8s/defectdojo/**'
+      - 'infra/k8s/defectdojo-db/**'
+      - 'ops/defectdojo/**'
+      - '.github/workflows/omega-defectdojo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Manifiestos y script
+        run: |
+          set -Eeuo pipefail
+          for d in defectdojo defectdojo-db omega-system; do
+            kubectl kustomize "infra/k8s/$d" >/dev/null
+          done
+          bash -n ops/defectdojo/bootstrap.sh
+      - name: Chart oficial fijado por huella y renderizado
+        run: |
+          set -Eeuo pipefail
+          work="$RUNNER_TEMP/dd"
+          mkdir -p "$work"
+          curl -fsSL --retry 3 -o "$work/defectdojo-1.9.73.tgz" \
+            https://github.com/DefectDojo/django-DefectDojo/releases/download/3.5.300/defectdojo-1.9.73.tgz
+          (cd "$work" && sha256sum --check "$GITHUB_WORKSPACE/ops/defectdojo/chart.sha256")
+          helm template defectdojo "$work/defectdojo-1.9.73.tgz" --namespace defectdojo \
+            --values ops/defectdojo/values.yaml > "$work/render.yaml"
+          python3 -m venv "$work/venv"
+          "$work/venv/bin/pip" install --quiet 'PyYAML==6.0.2'
+          "$work/venv/bin/python" ops/defectdojo/validar.py "$work/render.yaml"
+      - name: Imágenes del despliegue sin digest (aviso)
+        run: |
+          set -Eeuo pipefail
+          # Aviso, no falla: el digest de la base y del chart se resuelve contra el registro desde Ganimede.
+          grep -rhoE 'image: *[^ ]+' infra/k8s/defectdojo-db | grep -v '@sha256:' \
+            | sed 's/^/::warning::Imagen sin digest: /' || true

@@ -1,0 +1,74 @@
+# DefectDojo en Argo CD: dos apps independientes.
+#  - defectdojo-db: PostgreSQL con su volumen, en su propio namespace.
+#  - defectdojo:    chart oficial (base externa) + políticas de red del namespace.
+# Primera sincronización MANUAL (sin syncPolicy.automated): se activa la automática cuando todo esté sano.
+# Las apps no llevan finalizer: borrar la Application NO borra sus recursos ni los datos.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: defectdojo
+  namespace: argocd
+spec:
+  description: DefectDojo y su base, aislados de OMEGA
+  sourceRepos:
+    - https://github.com/anicolas1985/omega.git
+    - https://raw.githubusercontent.com/DefectDojo/django-DefectDojo/helm-charts
+  destinations:
+    - namespace: defectdojo
+      server: https://kubernetes.default.svc
+    - namespace: defectdojo-db
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: defectdojo-db
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: defectdojo
+spec:
+  project: defectdojo
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: main
+    path: infra/k8s/defectdojo-db
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: defectdojo-db
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: defectdojo
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: defectdojo
+spec:
+  project: defectdojo
+  sources:
+    - repoURL: https://raw.githubusercontent.com/DefectDojo/django-DefectDojo/helm-charts
+      chart: defectdojo
+      # La integridad del paquete se verifica en CI contra ops/defectdojo/chart.sha256.
+      targetRevision: 1.9.73
+      helm:
+        releaseName: defectdojo
+        valueFiles:
+          - $values/ops/defectdojo/values.yaml
+    - repoURL: https://github.com/anicolas1985/omega.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/anicolas1985/omega.git
+      targetRevision: main
+      path: infra/k8s/defectdojo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: defectdojo
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

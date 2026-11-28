@@ -1,0 +1,11 @@
+# Sin cuotas de CPU/memoria: los límites los fija el chart y Valkey puede venir sin ellos, y una cuota
+# de ese tipo rechazaría Pods sin límites. Se acota la cantidad de Pods y de volúmenes.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: defectdojo-budget
+  namespace: defectdojo
+spec:
+  hard:
+    pods: "12"
+    persistentvolumeclaims: "4"

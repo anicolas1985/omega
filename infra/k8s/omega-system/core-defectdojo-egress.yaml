@@ -1,0 +1,32 @@
+# El Core de OMEGA puede entregar hallazgos a DefectDojo (API por HTTPS) y a nada más dentro del clúster.
+# Se suma, sin reemplazar, a omega-v2-core-inteligencia. Inofensiva si DefectDojo no está desplegado.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-v2-core-defectdojo
+  namespace: omega-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app: omega-v2-core
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: defectdojo-django.defectdojo.svc.cluster.local
+    # El Service publica 443; el Pod de nginx escucha en 8443 con TLS.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: defectdojo
+            defectdojo.org/component: django
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP

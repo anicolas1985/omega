@@ -1,0 +1,80 @@
+# Valores del chart oficial de DefectDojo (defectdojo 1.9.73, aplicación 3.5.300).
+# Los Secrets (defectdojo, defectdojo-postgresql-specific, defectdojo-valkey-specific) los crea
+# ops/defectdojo/bootstrap.sh en Ganimede; el chart no genera ninguno (createSecret en false).
+
+# Argo CD: sin hooks de instalación, que no encajan con su ciclo de sincronización.
+disableHooks: true
+createSecret: false
+createValkeySecret: false
+createPostgresqlSecret: false
+
+imagePullPolicy: IfNotPresent
+
+# Pods con restricciones de ejecución. La política de red del namespace va aparte (infra/k8s/defectdojo).
+securityContext:
+  enabled: true
+  containerSecurityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+
+networkPolicy:
+  enabled: false
+
+# Acceso solo dentro del clúster y por port-forward desde Ganimede; sin Ingress.
+host: defectdojo-django.defectdojo.svc.cluster.local
+alternativeHosts:
+  - localhost
+  - 127.0.0.1
+siteUrl: https://localhost:8443
+
+django:
+  ingress:
+    enabled: false
+    activateTLS: false
+  nginx:
+    # HTTPS en el propio nginx con certificado autofirmado: OMEGA exige https:// para hablar con
+    # DefectDojo y el Service queda en el puerto 443. En OMEGA se desactiva la verificación de TLS
+    # para este destino interno, o se carga una CA propia más adelante.
+    tls:
+      enabled: true
+      generateCertificate: true
+  mediaPersistentVolume:
+    enabled: true
+    type: emptyDir
+
+initializer:
+  run: true
+  # Job con nombre fijo y sin borrado automático, para que Argo CD lo vea siempre igual. Si el chart
+  # cambia la plantilla del Job, Argo lo borra y lo recrea (Force+Replace): los Jobs no admiten
+  # cambios en el lugar y solo Replace fallaría con la plantilla inmutable.
+  staticName: true
+  keepSeconds: 0
+  jobAnnotations:
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+
+# Base externa: PostgreSQL en la app defectdojo-db (namespace defectdojo-db).
+postgresql:
+  enabled: false
+  auth:
+    username: defectdojo
+    database: defectdojo
+    existingSecret: defectdojo-postgresql-specific
+postgresServer: postgres.defectdojo-db.svc.cluster.local
+
+# Broker de Celery: Valkey del chart, efímero. Se pierde sin consecuencias al reiniciar.
+valkey:
+  enabled: true
+  auth:
+    existingSecret: defectdojo-valkey-specific
+    existingSecretPasswordKey: valkey-password
+
+admin:
+  user: admin
