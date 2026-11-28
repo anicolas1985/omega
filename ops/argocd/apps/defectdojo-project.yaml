@@ -1,0 +1,19 @@
+# Proyecto de Argo CD para DefectDojo y su base: solo llega a sus dos namespaces.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: defectdojo
+  namespace: argocd
+spec:
+  description: DefectDojo y su base, aislados de OMEGA
+  sourceRepos:
+    - https://github.com/anicolas1985/omega.git
+    - https://raw.githubusercontent.com/DefectDojo/django-DefectDojo/helm-charts
+  destinations:
+    - namespace: defectdojo
+      server: https://kubernetes.default.svc
+    - namespace: defectdojo-db
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace

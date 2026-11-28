@@ -28,7 +28,7 @@ def documentos(ruta: Path) -> list[dict]:
 
 
 def revisar_repositorio() -> None:
-    apps = documentos(RAIZ / "ops/defectdojo/argocd-apps.yaml")
+    apps = [d for f in sorted((RAIZ / "ops/argocd/apps").glob("defectdojo*.yaml")) for d in documentos(f)]
     aplicaciones = [d for d in apps if d.get("kind") == "Application"]
     exigir({a["metadata"]["name"] for a in aplicaciones} == {"defectdojo", "defectdojo-db"},
            "Se esperan exactamente las apps defectdojo y defectdojo-db")
@@ -104,8 +104,22 @@ def revisar_render(ruta: Path) -> None:
                    f"{d['kind']}/{d['metadata']['name']}: el Pod debe exigir runAsNonRoot")
 
 
+def revisar_raiz() -> None:
+    raiz = documentos(RAIZ / "ops/argocd/root.yaml")
+    exigir(len(raiz) == 1 and raiz[0]["kind"] == "Application", "root.yaml debe tener una sola Application")
+    spec = raiz[0]["spec"]
+    exigir(spec["source"]["path"] == "ops/argocd/apps" and spec["source"].get("directory", {}).get("recurse") is True,
+           "La raíz debe vigilar ops/argocd/apps de forma recursiva")
+    exigir(spec["syncPolicy"]["automated"] == {"prune": False, "selfHeal": True},
+           "La raíz debe tener prune apagado y selfHeal encendido")
+    for f in sorted((RAIZ / "ops/argocd/apps").glob("*.yaml")):
+        for d in documentos(f):
+            exigir(d.get("apiVersion") == "argoproj.io/v1alpha1", f"{f.name}: solo recursos de Argo CD")
+
+
 def main() -> int:
     revisar_repositorio()
+    revisar_raiz()
     if len(sys.argv) > 1:
         revisar_render(Path(sys.argv[1]))
     for f in fallos:

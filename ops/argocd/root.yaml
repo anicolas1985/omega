@@ -1,0 +1,24 @@
+# Aplicación raíz de Argo CD ("app of apps"). Es lo único que se aplica a mano, una vez por clúster
+# (ops/defectdojo/bootstrap.sh lo hace). Vigila ops/argocd/apps en main de forma recursiva: cualquier
+# Application o AppProject que se agregue ahí se crea sola en el clúster.
+# prune apagado: quitar un archivo NO borra la app ni sus recursos ni sus datos.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: omega-root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: main
+    path: ops/argocd/apps
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
