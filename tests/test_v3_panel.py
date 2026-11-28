@@ -69,13 +69,19 @@ class Panel(unittest.TestCase):
             self.assertNotIn("/reglas/omega.yml",scan_command("semgrep",claimed["checks"]))
             self.assertIn("/salida/reglas_datos.yaml",scan_command("semgrep",claimed["checks"]))
 
-    def test_todas_seleccion_y_periodo_incluyen_fuente_sin_catalogo(self):
+    def test_todas_seleccion_y_periodo_incluyen_repositorios_del_catalogo(self):
+        from omega import catalog
         from omega.web.dashboard import dashboard
         from omega.web.control_library import controls
         with tempfile.TemporaryDirectory() as tmp, patch.object(data,"ROOT",Path(tmp)):
             data.initialize()
-            a=data.create("demo","normal",source_name="repo-a")
-            b=data.create("demo","normal",source_name="repo-b")
+            inst=catalog.add("institution","Inst")
+            prod=catalog.add("product","Home Banking",inst["id"])
+            comp=catalog.add("component","API",prod["id"])
+            repo_a=catalog.add("repository","repo-a",comp["id"])
+            repo_b=catalog.add("repository","repo-b",comp["id"])
+            a=data.create("demo","normal",repository_id=repo_a["id"],source_name="repo-a")
+            b=data.create("demo","normal",repository_id=repo_b["id"],source_name="repo-b")
             for eid,day in [(a,"2026-10-02"),(b,"2026-11-04")]:
                 data.store_result(eid,"trivy",trivy(("RULE-test","demo","HIGH","2")))
                 data.set_state(eid,"succeeded","")

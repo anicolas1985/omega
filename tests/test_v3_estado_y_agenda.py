@@ -38,11 +38,16 @@ class EstadoActual(unittest.TestCase):
     def test_reemplazo_por_fuente_y_rama_con_evidencia(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
+            from omega import catalog
+            inst = catalog.add("institution", "Inst")
+            prod = catalog.add("product", "Home Banking", inst["id"])
+            comp = catalog.add("component", "API", prod["id"])
+            repo = catalog.add("repository", "api", comp["id"])
             for branch, severity in (("main", "CRITICAL"), ("dev", "HIGH"), ("main", "HIGH")):
-                eid = data.create("demo", "normal", source_name="api", branch=branch)
+                eid = data.create("demo", "normal", repository_id=repo["id"], source_name="api", branch=branch)
                 data.store_result(eid, "trivy", trivy(("RULE-test", "demo", severity, "2")))
                 data.set_state(eid, "succeeded")
-            data.create("demo", "normal", source_name="api", branch="main")
+            data.create("demo", "normal", repository_id=repo["id"], source_name="api", branch="main")
             panel = dashboard.dashboard({})
             self.assertEqual((panel["repos"], panel["with_evidence"], panel["counts"]["alta"]), (1, 2, 2))
             self.assertEqual(findings_search.search({"current":["1"], "severity":["alta"]})["total"], 2)
