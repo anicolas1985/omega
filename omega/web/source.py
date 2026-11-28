@@ -69,9 +69,13 @@ def inspect(payload, mime, desired=None):
 def version_declarada(payload, paths):
     """(versión, archivo) del archivo VERSION en la raíz del código, como lo usan los pipelines; o None.
 
-    Se acepta en la raíz del ZIP o dentro de la única carpeta raíz (como bajan GitHub y GitLab).
+    Se acepta en la raíz del ZIP, o dentro de la carpeta raíz solo cuando todo el ZIP está envuelto en esa
+    única carpeta (como bajan GitHub y GitLab): un «vendor/VERSION» de un ZIP sin carpeta raíz es de otro código.
     """
-    candidatos = sorted(p for p in paths if PurePosixPath(p).name == "VERSION" and len(PurePosixPath(p).parts) <= 2)
+    partes = [PurePosixPath(p).parts for p in paths]
+    primeras = {p[0] for p in partes if p}
+    raiz = next(iter(primeras)) if len(primeras) == 1 and all(len(p) > 1 for p in partes) else None
+    candidatos = [p for p in ("VERSION", raiz and raiz + "/VERSION") if p and p in paths]
     if not candidatos:
         return None
     with (zipfile.ZipFile(payload) if isinstance(payload, Path) else zipfile.ZipFile(io.BytesIO(payload))) as archive:

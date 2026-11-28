@@ -316,6 +316,17 @@ def run(base, eid, datadir):
         expect(page.locator('#portfolio-inventory details[data-kind="product"]').filter(has_text="Producto sin componentes")
                ).to_contain_text("sin componentes")
         shot(page,"v3-productos")
+        # Un alta hecha desde otra pestaña (sin recargar esta) aparece al volver a Productos.
+        page.evaluate("""async () => {
+            const cat = await (await fetch("/api/catalog")).json();
+            const inst = cat.nodes.find(n => n.kind === "institution").id;
+            const r = await fetch("/api/catalog", {method: "POST", headers: {"Content-Type": "application/json", "X-OMEGA-CSRF": "1"},
+                                                   body: JSON.stringify({kind: "product", name: "Producto de otra pestaña", parent_id: inst})});
+            if (!r.ok) throw new Error("alta fallida " + r.status);
+        }""")
+        page.locator('#sidebar a[href="#resumen"]').click()
+        page.locator('#sidebar a[href="#productos"]').click()
+        expect(page.locator("#portfolio-inventory")).to_contain_text("Producto de otra pestaña")
         page.locator("#collection-form [name=name]").fill("Pagos comité")
         page.locator("#member-component").select_option(label="Institución E2E / Home Banking / API de pagos")
         page.locator("#collection-form [name=repos]").fill("pagos-api")

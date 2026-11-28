@@ -141,7 +141,9 @@ async function overview(){
 }
 async function loadInventory(){
   // Árbol completo del catálogo, con los nodos que todavía no tienen hijos: así se ve lo recién agregado.
-  const d=await api("/api/v3/overview?days=7");
+  // El catálogo se vuelve a pedir: otra persona u otra pestaña pudo agregar nodos desde el inicio de sesión.
+  const [d,fresh]=await Promise.all([api("/api/v3/overview?days=7"),api("/api/catalog")]);
+  catalogData=fresh;
   const evidence=Object.fromEntries(d.repositories.map(r=>[r.id,r]));
   const nodes=catalogData?catalogData.nodes:[],root=el("portfolio-inventory");
   const kinds={institution:["Institución","productos"],product:["Producto","componentes"],component:["Componente","repositorios"]};
