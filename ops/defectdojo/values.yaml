@@ -39,6 +39,15 @@ django:
   # uWSGI tarda ~20 s en responder la primera vez (carga de la app). Con los valores por defecto del
   # chart (timeout 5 s), el control de salud lo reiniciaba en bucle (CrashLoopBackOff).
   uwsgi:
+    # El límite por defecto del chart (512Mi) provocaba OOMKilled: uWSGI arranca 4 workers con la app
+    # cargada en cada uno. Se sube el límite y se reserva memoria suficiente para no quedar sin margen.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 1Gi
     livenessProbe:
       enabled: true
       failureThreshold: 6
