@@ -1,0 +1,245 @@
+"""Especificación OpenAPI 3.0.3 de la API del Core, generada desde la tabla `RUTAS` de api.py.
+
+Sale de la misma tabla que usa el despacho, así que no puede quedar desactualizada respecto de las rutas
+ni de su control de acceso. Documenta rutas, métodos, parámetros, permiso y roles de cada una, y cómo se
+autentica cada pedido. No documenta los campos de los cuerpos ni de las respuestas: la tabla no los declara.
+Solo incluye la API (`/api/`, `/internal/` y `/salud`), no los archivos de la interfaz.
+"""
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+
+from . import auth, config, data
+
+TITULO = "OMEGA · API del Core"
+
+# Descripción y esquema de cada parámetro de consulta que declara la tabla.
+CONSULTA = {
+    "format": ("Formato del informe.", {"type": "string", "enum": ["html", "json", "pdf", "v3"], "default": "html"}),
+    "download": ("Con «1» y formato v3, descarga el HTML como archivo.", {"type": "string", "enum": ["1"]}),
+    "days": ("Período del panel, en días.", {"type": "string", "enum": ["7", "30", "90"], "default": "30"}),
+    "scope": ("Alcance: producto, componente o colección.", {"type": "string"}),
+    "product": ("Producto para filtrar los controles aplicables.", {"type": "string"}),
+    "repository": ("Repositorio del catálogo.", {"type": "string", "pattern": "^cat-[a-f0-9]{20}$"}),
+    "evaluation": ("Evaluación de referencia.", {"type": "string", "pattern": "^ev-[a-f0-9]{20}$"}),
+    "q": ("Texto a buscar.", {"type": "string", "maxLength": 180}),
+    "run": ("Evaluación donde buscar.", {"type": "string"}),
+    "finding": ("Hallazgo puntual.", {"type": "string"}),
+    "offset": ("Desplazamiento de la página de resultados.", {"type": "integer", "minimum": 0}),
+    "current": ("Con «1», solo la evaluación vigente de cada repositorio.", {"type": "string", "enum": ["1"]}),
+    "from": ("Desde esta fecha (ISO 8601).", {"type": "string"}),
+    "to": ("Hasta esta fecha (ISO 8601).", {"type": "string"}),
+    "production": ("Con «1», solo ramas productivas.", {"type": "string", "enum": ["1"]}),
+    "ids": ("Identificadores de hallazgos; se puede repetir.", {"type": "string"}),
+    "state": ("Estado devuelto por Entra ID.", {"type": "string"}),
+    "code": ("Código de autorización devuelto por Entra ID.", {"type": "string"}),
+    "error": ("Error devuelto por Entra ID.", {"type": "string"}),
+}
+
+ESQUEMAS_DE_SEGURIDAD = {
+    "sesion": {"type": "apiKey", "in": "cookie", "name": auth.COOKIE,
+               "description": "Sesión iniciada con POST /api/session o con Entra ID."},
+    "csrf": {"type": "apiKey", "in": "header", "name": "X-OMEGA-CSRF",
+             "description": "Valor «1». Obligatoria en todo POST, salvo el resultado interno de un motor."},
+    "ci": {"type": "http", "scheme": "bearer",
+           "description": "Token de CI del repositorio, emitido en Ajustes. Solo ve las evaluaciones de su repositorio."},
+    "interno": {"type": "http", "scheme": "bearer",
+                "description": "Credencial de la evaluación, solo para los Jobs de transferencia de OMEGA."},
+}
+
+ERROR = {"$ref": "#/components/responses/Error"}
+
+
+def roles_con(permiso: str) -> list[str]:
+    return [rol for rol in auth.ROLES if permiso in auth.permissions(rol)]
+
+
+def _grupos(patron: str) -> list[tuple[int, int, str]]:
+    """Grupos de captura del primer nivel: (inicio, fin, contenido)."""
+    grupos, profundidad, inicio, i = [], 0, 0, 0
+    while i < len(patron):
+        c = patron[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "(":
+            if profundidad == 0:
+                inicio = i
+            profundidad += 1
+        elif c == ")":
+            profundidad -= 1
+            if profundidad == 0:
+                grupos.append((inicio, i + 1, patron[inicio + 1:i]))
+        i += 1
+    return grupos
+
+
+def _literal(texto: str) -> str:
+    return re.sub(r"\\(.)", r"\1", texto)
+
+
+def _parametro(contenido: str) -> tuple[str, dict]:
+    if contenido.startswith("ev-"):
+        return "evaluacion", {"type": "string", "pattern": "^" + contenido + "$"}
+    if contenido.startswith("cat-"):
+        return "repositorio", {"type": "string", "pattern": "^" + contenido + "$"}
+    if contenido.startswith("[a-z][a-z0-9._-]"):
+        return "usuario", {"type": "string", "pattern": "^" + contenido + "$"}
+    if contenido == "[a-z0-9-]+":
+        return "control", {"type": "string", "pattern": "^[a-z0-9-]+$"}
+    opciones = [_literal(o) for o in contenido.split("|")]
+    if set(opciones) <= set(data.MOTORS):
+        return "motor", {"type": "string", "enum": opciones}
+    if set(opciones) == {"ejecutivo", "tecnico", "remediacion"}:
+        return "informe", {"type": "string", "enum": opciones}
+    if set(opciones) == {"architecture", "diagrams"}:
+        return "vista", {"type": "string", "enum": opciones}
+    return "valor", {"type": "string", "enum": opciones}
+
+
+def plantilla(patron) -> tuple[str, list[dict]]:
+    """Ruta en formato OpenAPI («/api/evaluations/{evaluacion}») y sus parámetros de ruta."""
+    if isinstance(patron, str):
+        return patron, []
+    texto = patron.pattern.removeprefix("^").removesuffix("$")
+    salida, parametros, ultimo = [], [], 0
+    for inicio, fin, contenido in _grupos(texto):
+        salida.append(_literal(texto[ultimo:inicio]))
+        if "|" not in contenido and re.fullmatch(r"[a-z]+", contenido):
+            salida.append(contenido)  # Grupo de una sola opción: es parte fija de la ruta.
+        else:
+            nombre, esquema = _parametro(contenido)
+            salida.append("{" + nombre + "}")
+            parametros.append({"name": nombre, "in": "path", "required": True, "schema": esquema})
+        ultimo = fin
+    salida.append(_literal(texto[ultimo:]))
+    return "".join(salida), parametros
+
+
+def es_de_la_api(plantilla_ruta: str) -> bool:
+    return plantilla_ruta.startswith(("/api/", "/internal/")) or plantilla_ruta == "/salud"
+
+
+def etiqueta(ruta: str) -> str:
+    if ruta.startswith("/internal/"):
+        return "Interno (Jobs de OMEGA)"
+    if ruta.startswith(("/api/session", "/api/oidc", "/api/settings/sso")):
+        return "Sesión y SSO"
+    if ruta.startswith(("/api/users", "/api/v3/users", "/api/audit", "/api/openapi")):
+        return "Usuarios y auditoría"
+    if "/defectdojo" in ruta or ruta.startswith(("/api/settings", "/api/v3/git-providers")):
+        return "Ajustes, DefectDojo e inteligencia"
+    if ruta.endswith("/gate") or ruta.startswith("/api/v3/pipeline"):
+        return "Pipeline"
+    if ruta.startswith(("/api/catalog", "/api/architectures", "/api/v3/repositories", "/api/v3/production-branch")):
+        return "Catálogo y arquitectura"
+    if ruta.startswith(("/api/v3/schedule", "/api/v3/repeat")):
+        return "Programaciones"
+    if ruta.startswith(("/api/v3/inspect", "/api/v3/revise", "/api/v3/variant", "/api/v3/profiles",
+                        "/api/v3/launch", "/api/v3/controls")):
+        return "Plan de análisis y controles"
+    if ruta.startswith("/api/evaluations"):
+        return "Evaluaciones e informes"
+    return "Estado y pantallas"
+
+
+def _acceso(ruta, api) -> tuple[list[dict], str]:
+    """Requisitos de seguridad y descripción del acceso de una ruta."""
+    post = ruta.metodo == "POST"
+    if ruta.acceso == api.PUBLICO:
+        return ([{"csrf": []}] if post else []), "Pública." + (" Exige la cabecera CSRF." if post else "")
+    if ruta.acceso == api.INTERNO:
+        return [{"interno": []}], "Interna: solo los Jobs de OMEGA, con la credencial de la evaluación."
+    if ruta.acceso == api.CI_O_LEER:
+        roles = ", ".join(roles_con("leer"))
+        return ([{"ci": []}, {"sesion": []}],
+                f"Token de CI del repositorio, o sesión con el permiso «leer» (roles: {roles}).")
+    roles = roles_con(ruta.acceso)
+    texto = f"Sesión con el permiso «{ruta.acceso}» (roles: {', '.join(roles)})."
+    if "lector" in roles:
+        texto += (" Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados;"
+                  " los listados y vistas agregadas le responden 403.")
+    if post:
+        texto += " Exige la cabecera CSRF."
+    return [{"sesion": [], "csrf": []} if post else {"sesion": []}], texto
+
+
+def _cuerpo(ruta_api: str) -> dict:
+    if ruta_api == "/api/v3/inspect":
+        binario = {"schema": {"type": "string", "format": "binary"}}
+        return {"required": True, "content": {"application/zip": binario, "application/gzip": binario}}
+    if ruta_api.startswith("/internal/result/"):
+        return {"required": True, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
+    if ruta_api == "/api/session":
+        return {"required": True, "content": {"application/json": {"schema": {
+            "type": "object", "required": ["username", "password"],
+            "properties": {"username": {"type": "string"}, "password": {"type": "string", "format": "password"}}}}}}
+    return {"required": ruta_api != "/api/session/logout",
+            "content": {"application/json": {"schema": {"type": "object"}}}}
+
+
+def _operacion(ruta, api) -> tuple[str, dict]:
+    camino, parametros = plantilla(ruta.patron)
+    seguridad, acceso = _acceso(ruta, api)
+    for nombre in ruta.consulta:
+        descripcion, esquema = CONSULTA[nombre]
+        parametros.append({"name": nombre, "in": "query", "required": False,
+                           "description": descripcion, "schema": esquema})
+    respuestas = {"2XX": {"description": "Respuesta correcta."}, "400": ERROR, "500": ERROR}
+    if ruta.acceso != api.PUBLICO or ruta.metodo == "POST":
+        respuestas["403"] = ERROR
+    if ruta.acceso not in (api.PUBLICO, api.INTERNO):
+        respuestas["401"] = ERROR
+    if parametros and any(p["in"] == "path" for p in parametros):
+        respuestas["404"] = ERROR
+    operacion = {
+        "operationId": ruta.metodo.lower() + re.sub(r"[^A-Za-z0-9]+", "_", camino).rstrip("_"),
+        "summary": ruta.resumen,
+        "description": "Acceso: " + acceso,
+        "tags": [etiqueta(camino)],
+        "security": seguridad,
+        "responses": dict(sorted(respuestas.items())),
+        "x-omega-acceso": ruta.acceso,
+    }
+    if parametros:
+        operacion["parameters"] = parametros
+    if ruta.metodo == "POST":
+        operacion["requestBody"] = _cuerpo(camino)
+    return camino, operacion
+
+
+@lru_cache(maxsize=1)
+def especificacion() -> dict:
+    from . import api
+    caminos: dict[str, dict] = {}
+    for ruta in api.RUTAS:
+        camino, _ = plantilla(ruta.patron)
+        if not es_de_la_api(camino):
+            continue
+        camino, operacion = _operacion(ruta, api)
+        caminos.setdefault(camino, {})[ruta.metodo.lower()] = operacion
+    etiquetas = sorted({op["tags"][0] for metodos in caminos.values() for op in metodos.values()})
+    return {
+        "openapi": "3.0.3",
+        "info": {
+            "title": TITULO,
+            "version": config.RELEASE,
+            "description": (
+                "API del Core de OMEGA, generada desde la tabla de rutas del código: cada operación indica su "
+                "permiso y los roles que lo tienen. El Core es de uso interno y no se publica en Internet. "
+                "Los campos de los cuerpos y de las respuestas no están detallados; los errores responden "
+                "siempre `{\"error\": \"mensaje\"}`, y un error interno incluye una referencia que también "
+                "queda en el log."),
+        },
+        "servers": [{"url": "/", "description": "El mismo Core que sirve esta especificación."}],
+        "tags": [{"name": nombre} for nombre in etiquetas],
+        "paths": dict(sorted(caminos.items())),
+        "components": {
+            "securitySchemes": ESQUEMAS_DE_SEGURIDAD,
+            "schemas": {"Error": {"type": "object", "required": ["error"],
+                                  "properties": {"error": {"type": "string"}}}},
+            "responses": {"Error": {"description": "Error con su motivo.", "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
+        },
+    }

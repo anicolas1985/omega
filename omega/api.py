@@ -69,6 +69,8 @@ class Ruta:
     patron: str | re.Pattern
     acceso: str               # PUBLICO, INTERNO, CI_O_LEER o el permiso que exige la sesión
     atender: Callable
+    resumen: str = ""         # Para la especificación OpenAPI; obligatorio en /api/ e /internal/.
+    consulta: tuple[str, ...] = ()  # Parámetros de la URL que lee el handler.
 
 
 class Pedido(NamedTuple):
@@ -406,6 +408,10 @@ class Handler(BaseHTTPRequestHandler):
                                                             self.json_body(8192).get("nodes"))})
         except alcance.AlcanceError as exc:
             return self.fail(400, str(exc))
+
+    def _openapi(self, p: Pedido):
+        from . import openapi
+        return self.json(200, openapi.especificacion())
 
     def _auditoria_ver(self, p: Pedido):
         return self.json(200, {"events": auth.audit_events()})
@@ -804,91 +810,95 @@ H = Handler
 # Una ruta con permiso distinto según la acción se declara una vez por acción.
 RUTAS: tuple[Ruta, ...] = (
     # Públicas: estado, interfaz y redirecciones.
-    Ruta("GET", "/salud", PUBLICO, H._salud),
-    Ruta("GET", "/api/version", PUBLICO, H._version),
+    Ruta("GET", "/salud", PUBLICO, H._salud, "Estado del Core"),
+    Ruta("GET", "/api/version", PUBLICO, H._version, "Versión de OMEGA y motores habilitados"),
     Ruta("GET", "/", PUBLICO, H._a_v3),
     Ruta("GET", "/v2", PUBLICO, H._a_v3),
     Ruta("GET", PATH_V2, PUBLICO, H._a_v3),
     *(Ruta("GET", ruta, PUBLICO, H._estatico) for ruta in ESTATICOS),
     Ruta("GET", "/v3/diagramas.css", PUBLICO, H._diagramas_css),
     # Internas: Jobs de transferencia con la credencial de su evaluación.
-    Ruta("GET", PATH_INPUT, INTERNO, H._interna_entrada),
-    Ruta("GET", PATH_INTERNAL_ART, INTERNO, H._interna_sbom),
-    Ruta("POST", PATH_RESULT, INTERNO, H._interna_resultado),
+    Ruta("GET", PATH_INPUT, INTERNO, H._interna_entrada, "Fuente a analizar (ZIP) para el Job de la evaluación"),
+    Ruta("GET", PATH_INTERNAL_ART, INTERNO, H._interna_sbom, "SBOM de la evaluación, para los motores que dependen de él"),
+    Ruta("POST", PATH_RESULT, INTERNO, H._interna_resultado, "Resultado de un motor"),
     # Sesión y SSO.
-    Ruta("GET", "/api/session", PUBLICO, H._sesion_actual),
-    Ruta("POST", "/api/session", PUBLICO, H._sesion_ingresar),
-    Ruta("POST", "/api/session/logout", PUBLICO, H._sesion_salir),
-    Ruta("GET", "/api/oidc/status", PUBLICO, H._oidc_estado),
-    Ruta("GET", "/api/oidc/login", PUBLICO, H._oidc_ingreso),
-    Ruta("GET", "/api/oidc/callback", PUBLICO, H._oidc_regreso),
-    Ruta("GET", "/api/settings/sso", "ajustes", H._sso_ver),
-    Ruta("POST", "/api/settings/sso", "ajustes", H._sso_guardar),
+    Ruta("GET", "/api/session", PUBLICO, H._sesion_actual, "Usuario de la sesión actual"),
+    Ruta("POST", "/api/session", PUBLICO, H._sesion_ingresar, "Iniciar sesión con usuario y contraseña locales"),
+    Ruta("POST", "/api/session/logout", PUBLICO, H._sesion_salir, "Cerrar la sesión"),
+    Ruta("GET", "/api/oidc/status", PUBLICO, H._oidc_estado, "Estado del ingreso con Entra ID"),
+    Ruta("GET", "/api/oidc/login", PUBLICO, H._oidc_ingreso, "Iniciar el ingreso con Entra ID (redirección)"),
+    Ruta("GET", "/api/oidc/callback", PUBLICO, H._oidc_regreso, "Regreso desde Entra ID", ("state", "code", "error")),
+    Ruta("GET", "/api/settings/sso", "ajustes", H._sso_ver, "Configuración de SSO"),
+    Ruta("POST", "/api/settings/sso", "ajustes", H._sso_guardar, "Guardar la configuración de SSO"),
     # Usuarios, alcance y auditoría.
-    Ruta("GET", "/api/users", "usuarios", H._usuarios_listar),
-    Ruta("POST", "/api/users", "usuarios", H._usuario_alta),
-    Ruta("POST", PATH_USER, "usuarios", H._usuario_cambio),
-    Ruta("POST", PATH_USER_SCOPE, "usuarios", H._alcance_asignar),
-    Ruta("GET", "/api/audit", "auditoria", H._auditoria_ver),
+    Ruta("GET", "/api/users", "usuarios", H._usuarios_listar, "Usuarios y roles"),
+    Ruta("POST", "/api/users", "usuarios", H._usuario_alta, "Crear un usuario local"),
+    Ruta("POST", PATH_USER, "usuarios", H._usuario_cambio, "Cambiar rol, estado o contraseña de un usuario"),
+    Ruta("POST", PATH_USER_SCOPE, "usuarios", H._alcance_asignar, "Asignar productos y colecciones a un lector"),
+    Ruta("GET", "/api/audit", "auditoria", H._auditoria_ver, "Registro de auditoría"),
+    Ruta("GET", "/api/openapi.json", "auditoria", H._openapi, "Esta especificación OpenAPI"),
     # DefectDojo, tokens e inteligencia de explotación.
-    Ruta("GET", "/api/settings/defectdojo", "leer", H._dojo_ajustes_ver),
-    Ruta("POST", "/api/settings/defectdojo", "ajustes", H._dojo_ajustes_guardar),
-    Ruta("POST", "/api/settings/defectdojo/token", "ajustes", H._token_guardar),
-    Ruta("GET", "/api/settings/git-tokens", "ajustes", H._git_tokens_ver),
-    Ruta("POST", "/api/settings/git-tokens", "ajustes", H._token_guardar),
-    Ruta("GET", PATH_DOJO, "leer", H._dojo_envios),
-    Ruta("POST", PATH_DOJO, "aprobar", H._dojo_enviar),
-    Ruta("GET", PATH_DOJO_RESUMEN, "leer", H._dojo_resumen),
-    Ruta("GET", "/api/settings/inteligencia", "leer", H._inteligencia_ver),
-    Ruta("POST", "/api/settings/inteligencia", "ajustes", H._inteligencia_guardar),
-    Ruta("POST", "/api/settings/inteligencia/refresh", "ajustes", H._inteligencia_guardar),
-    Ruta("GET", "/api/v3/git-providers", "leer", H._proveedores_ver),
-    Ruta("POST", "/api/v3/git-providers", "ajustes", H._proveedores_guardar),
+    Ruta("GET", "/api/settings/defectdojo", "leer", H._dojo_ajustes_ver, "Configuración del envío a DefectDojo (sin el token)"),
+    Ruta("POST", "/api/settings/defectdojo", "ajustes", H._dojo_ajustes_guardar, "Guardar la configuración de DefectDojo"),
+    Ruta("POST", "/api/settings/defectdojo/token", "ajustes", H._token_guardar, "Cargar o quitar el token de DefectDojo (va a un Secret)"),
+    Ruta("GET", "/api/settings/git-tokens", "ajustes", H._git_tokens_ver, "Repositorios programados y si tienen token (nunca el valor)"),
+    Ruta("POST", "/api/settings/git-tokens", "ajustes", H._token_guardar, "Cargar o quitar el token de lectura de un repositorio (va a un Secret)"),
+    Ruta("GET", PATH_DOJO, "leer", H._dojo_envios, "Envíos a DefectDojo de la evaluación y datos que faltan"),
+    Ruta("POST", PATH_DOJO, "aprobar", H._dojo_enviar, "Enviar los hallazgos de la evaluación a DefectDojo"),
+    Ruta("GET", PATH_DOJO_RESUMEN, "leer", H._dojo_resumen, "Vista previa de lo que se enviaría a DefectDojo"),
+    Ruta("GET", "/api/settings/inteligencia", "leer", H._inteligencia_ver, "Estado de las bases KEV y EPSS"),
+    Ruta("POST", "/api/settings/inteligencia", "ajustes", H._inteligencia_guardar, "Activar o desactivar la inteligencia de explotación"),
+    Ruta("POST", "/api/settings/inteligencia/refresh", "ajustes", H._inteligencia_guardar, "Actualizar ahora las bases KEV y EPSS"),
+    Ruta("GET", "/api/v3/git-providers", "leer", H._proveedores_ver, "Proveedores Git habilitados"),
+    Ruta("POST", "/api/v3/git-providers", "ajustes", H._proveedores_guardar, "Elegir los proveedores Git habilitados"),
     # Compuerta y pipeline.
-    Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta),
-    Ruta("GET", "/api/v3/pipeline", "leer", H._pipeline_historial),
-    Ruta("POST", "/api/v3/pipeline-token", "ajustes", H._token_pipeline),
+    Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta, "Resultado de la compuerta para el pipeline"),
+    Ruta("GET", "/api/v3/pipeline", "leer", H._pipeline_historial, "Historial de evaluaciones del pipeline"),
+    Ruta("POST", "/api/v3/pipeline-token", "ajustes", H._token_pipeline, "Emitir o revocar el token de CI de un repositorio"),
     # Pantallas de v3.
-    Ruta("GET", "/api/v3/variants", "leer", H._variantes_ver),
-    Ruta("GET", "/api/v3/schedules", "evaluar", H._programaciones_ver),
-    Ruta("GET", "/api/v3/backlog", "leer", H._backlog),
-    Ruta("GET", "/api/v3/findings-search", "leer", H._buscar_hallazgos),
-    Ruta("GET", "/api/v3/controls", "leer", H._controles_ver),
-    Ruta("POST", "/api/v3/controls", "ajustes", H._controles_guardar),
-    Ruta("POST", PATH_CONTROL_TEST, "evaluar", H._control_comando),
-    Ruta("POST", PATH_CONTROL_COMMAND, "ajustes", H._control_comando),
-    Ruta("GET", "/api/v3/evaluations", "leer", H._evaluaciones_v3),
-    Ruta("GET", "/api/v3/overview", "leer", H._panel),
-    Ruta("POST", "/api/v3/dashboard", "leer", H._panel_datos),
-    *(Ruta("POST", ruta, "evaluar", H._programaciones) for ruta in (
-        "/api/v3/schedules", "/api/v3/schedule-pause", "/api/v3/schedule-resume", "/api/v3/schedule-delete",
-        "/api/v3/repeat")),
-    Ruta("POST", "/api/v3/inspect-git", "evaluar", H._inspeccionar_git),
-    Ruta("POST", "/api/v3/inspect", "evaluar", H._inspeccionar_archivo),
+    Ruta("GET", "/api/v3/variants", "leer", H._variantes_ver, "Variantes y perfiles de escaneo"),
+    Ruta("GET", "/api/v3/schedules", "evaluar", H._programaciones_ver, "Programaciones del usuario"),
+    Ruta("GET", "/api/v3/backlog", "leer", H._backlog, "Backlog de cobertura (funciones sin herramienta)"),
+    Ruta("GET", "/api/v3/findings-search", "leer", H._buscar_hallazgos, "Buscar hallazgos",
+         ("q", "run", "finding", "offset", "current", "scope", "from", "to", "production", "ids")),
+    Ruta("GET", "/api/v3/controls", "leer", H._controles_ver, "Biblioteca de controles", ("product",)),
+    Ruta("POST", "/api/v3/controls", "ajustes", H._controles_guardar, "Guardar los controles por defecto"),
+    Ruta("POST", PATH_CONTROL_TEST, "evaluar", H._control_comando, "Probar el comando editado de un control"),
+    Ruta("POST", PATH_CONTROL_COMMAND, "ajustes", H._control_comando, "Guardar el comando editado de un control"),
+    Ruta("GET", "/api/v3/evaluations", "leer", H._evaluaciones_v3, "Evaluaciones para las pantallas de v3"),
+    Ruta("GET", "/api/v3/overview", "leer", H._panel, "Panel general", ("days", "scope")),
+    Ruta("POST", "/api/v3/dashboard", "leer", H._panel_datos, "Datos del tablero para una selección"),
+    Ruta("POST", "/api/v3/schedules", "evaluar", H._programaciones, "Crear o modificar una programación"),
+    Ruta("POST", "/api/v3/schedule-pause", "evaluar", H._programaciones, "Pausar una programación"),
+    Ruta("POST", "/api/v3/schedule-resume", "evaluar", H._programaciones, "Reanudar una programación"),
+    Ruta("POST", "/api/v3/schedule-delete", "evaluar", H._programaciones, "Borrar una programación"),
+    Ruta("POST", "/api/v3/repeat", "evaluar", H._programaciones, "Repetir una evaluación"),
+    Ruta("POST", "/api/v3/inspect-git", "evaluar", H._inspeccionar_git, "Preparar una fuente desde un repositorio Git"),
+    Ruta("POST", "/api/v3/inspect", "evaluar", H._inspeccionar_archivo, "Preparar una fuente desde un ZIP o tar.gz"),
     # Plan de análisis.
-    Ruta("POST", "/api/v3/revise-technologies", "evaluar", H._revisar_tecnologias),
-    Ruta("POST", "/api/v3/variant-preview", "leer", H._variante_vista_previa),
-    Ruta("POST", "/api/v3/variants", "ajustes", H._variantes),
-    Ruta("POST", "/api/v3/profiles", "ajustes", H._variantes),
-    Ruta("POST", "/api/v3/launch", "evaluar", H._variantes),
+    Ruta("POST", "/api/v3/revise-technologies", "evaluar", H._revisar_tecnologias, "Corregir las tecnologías detectadas"),
+    Ruta("POST", "/api/v3/variant-preview", "leer", H._variante_vista_previa, "Vista previa del comando de una variante"),
+    Ruta("POST", "/api/v3/variants", "ajustes", H._variantes, "Guardar una variante de escaneo"),
+    Ruta("POST", "/api/v3/profiles", "ajustes", H._variantes, "Guardar un perfil de escaneo"),
+    Ruta("POST", "/api/v3/launch", "evaluar", H._variantes, "Lanzar una evaluación desde el plan de análisis"),
     # Catálogo y arquitecturas.
-    Ruta("GET", "/api/catalog", "leer", H._catalogo_ver),
-    Ruta("POST", "/api/catalog", "catalogo", H._catalogo_alta),
-    Ruta("POST", "/api/catalog/collections", "catalogo", H._coleccion_importar),
-    Ruta("POST", "/api/v3/production-branch", "catalogo", H._rama_productiva),
-    Ruta("GET", PATH_REPO_ARCH, "leer", H._repositorio_arquitectura),
-    Ruta("GET", PATH_ARCH, "leer", H._arquitectura_ver),
-    Ruta("POST", PATH_ARCH, "arquitectura", H._arquitectura_guardar),
-    Ruta("POST", PATH_ARCH_RECONCILE, "arquitectura", H._arquitectura_conciliar),
+    Ruta("GET", "/api/catalog", "leer", H._catalogo_ver, "Catálogo: instituciones, productos, componentes y repositorios"),
+    Ruta("POST", "/api/catalog", "catalogo", H._catalogo_alta, "Agregar un nodo al catálogo"),
+    Ruta("POST", "/api/catalog/collections", "catalogo", H._coleccion_importar, "Importar una colección de repositorios"),
+    Ruta("POST", "/api/v3/production-branch", "catalogo", H._rama_productiva, "Fijar la rama productiva de un repositorio"),
+    Ruta("GET", PATH_REPO_ARCH, "leer", H._repositorio_arquitectura, "Arquitectura o diagramas de un repositorio", ("evaluation",)),
+    Ruta("GET", PATH_ARCH, "leer", H._arquitectura_ver, "Arquitectura validada de un repositorio"),
+    Ruta("POST", PATH_ARCH, "arquitectura", H._arquitectura_guardar, "Guardar una revisión de la arquitectura"),
+    Ruta("POST", PATH_ARCH_RECONCILE, "arquitectura", H._arquitectura_conciliar, "Conciliar la arquitectura con una evaluación"),
     # Evaluaciones, informes y artefactos.
-    Ruta("GET", "/api/evaluations", "leer", H._evaluaciones_listar),
-    Ruta("POST", "/api/evaluations", "evaluar", H._evaluacion_alta),
-    Ruta("POST", PATH_CANCEL, "evaluar", H._evaluacion_cancelar),
-    Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion),
-    Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado),
-    Ruta("GET", PATH_REPORT, "leer", H._informe),
-    Ruta("GET", PATH_EVAL, "leer", H._evaluacion_ver),
-    Ruta("GET", PATH_ART, "leer", H._artefacto),
+    Ruta("GET", "/api/evaluations", "leer", H._evaluaciones_listar, "Evaluaciones", ("repository",)),
+    Ruta("POST", "/api/evaluations", "evaluar", H._evaluacion_alta, "Crear una evaluación"),
+    Ruta("POST", PATH_CANCEL, "evaluar", H._evaluacion_cancelar, "Cancelar una evaluación"),
+    Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución de la evaluación (para ARGUS)"),
+    Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
+    Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
+    Ruta("GET", PATH_EVAL, "leer", H._evaluacion_ver, "Detalle de una evaluación"),
+    Ruta("GET", PATH_ART, "leer", H._artefacto, "Evidencia cruda de un motor"),
 )
 
 _EXACTAS = {(r.metodo, r.patron): r for r in RUTAS if isinstance(r.patron, str)}
