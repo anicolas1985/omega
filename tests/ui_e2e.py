@@ -311,6 +311,30 @@ def run(base, eid, datadir):
         expect(page.locator('#portfolio-inventory details[data-kind="product"]').filter(has_text="Producto sin componentes")
                ).to_contain_text("sin componentes")
         shot(page,"v3-productos")
+        # Un alta hecha desde otra pestaña (sin recargar esta) aparece al volver a Productos.
+        repo_nuevo = page.evaluate("""async () => {
+            const alta = async (kind, name, parent_id) => {
+                const r = await fetch("/api/catalog", {method: "POST", headers: {"Content-Type": "application/json", "X-OMEGA-CSRF": "1"},
+                                                       body: JSON.stringify({kind, name, parent_id})});
+                if (!r.ok) throw new Error("alta fallida " + r.status);
+                const cat = await (await fetch("/api/catalog")).json();
+                return cat.nodes.find(n => n.kind === kind && n.name === name).id;
+            };
+            const cat = await (await fetch("/api/catalog")).json();
+            const inst = cat.nodes.find(n => n.kind === "institution").id;
+            const producto = await alta("product", "Producto de otra pestaña", inst);
+            const componente = await alta("component", "Componente de otra pestaña", producto);
+            return await alta("repository", "repo-otra-pestana", componente);
+        }""")
+        page.locator('#sidebar a[href="#resumen"]').click()
+        page.locator('#sidebar a[href="#productos"]').click()
+        expect(page.locator("#portfolio-inventory")).to_contain_text("Producto de otra pestaña")
+        # Y se puede analizar desde ahí: el repositorio nuevo queda elegido en la nueva evaluación.
+        nuevo = page.locator(f'#portfolio-inventory details[data-id="{repo_nuevo}"]')
+        nuevo.locator("summary").click()
+        nuevo.get_by_role("button", name="Analizar este repositorio").click()
+        expect(page.locator("#repo")).to_have_value(repo_nuevo)
+        page.locator('#sidebar a[href="#productos"]').click()
         page.locator("#collection-form [name=name]").fill("Pagos comité")
         page.locator("#member-component").select_option(label="Institución E2E / Home Banking / API de pagos")
         page.locator("#collection-form [name=repos]").fill("pagos-api")

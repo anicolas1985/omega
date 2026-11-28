@@ -70,6 +70,16 @@ class Escritura(unittest.TestCase):
         clave = secretos.clave_repositorio("https://github.com/acme/pagos")
         self.assertEqual(base64.b64decode(payload["data"][clave]).decode(), TOKEN)
 
+    def test_la_url_del_token_coincide_con_la_que_guarda_la_fuente_git(self):
+        # La programación busca el token con la URL que guardó git_source: sin «.git», host en minúsculas.
+        canonica = "https://github.com/acme/pagos"
+        for pegada in ("https://github.com/acme/pagos.git", "https://GitHub.com/acme/pagos/", "HTTPS://github.com/acme/pagos.git/"):
+            self.assertEqual(secretos.validar_repositorio(pegada), canonica)
+        self.assertEqual(secretos.validar_repositorio("https://gitlab.com/grupo/sub/repo.git"), "https://gitlab.com/grupo/sub/repo")
+        k = FakeKube()
+        secretos.guardar_token_git("admin", {"repositorio": "https://github.com/acme/pagos.git", "token": TOKEN}, cliente=k)
+        self.assertIn(secretos.clave_repositorio(canonica), k.calls[0][2]["data"])
+
     def test_quitar_borra_solo_la_clave_y_no_crea_nada(self):
         k = FakeKube(faltan={"omega-defectdojo"})
         secretos.guardar_token_defectdojo("admin", {"quitar": True}, cliente=k)
@@ -82,7 +92,7 @@ class Escritura(unittest.TestCase):
             with self.assertRaises(ValueError):
                 secretos.guardar_token_defectdojo("admin", {"token": token}, cliente=k)
         for repo in ("http://github.com/a/b", "https://evil.example/a/b", "https://user:pw@github.com/a/b",
-                     "https://github.com/solo", "https://github.com/a/b?x=1", None):
+                     "https://github.com/solo", "https://github.com/a/b?x=1", "https://github.com:8443/a/b", None):
             with self.assertRaises(ValueError):
                 secretos.guardar_token_git("admin", {"repositorio": repo, "token": TOKEN}, cliente=k)
         with self.assertRaises(ValueError):

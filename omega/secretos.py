@@ -26,7 +26,6 @@ NOMBRES = (DEFECTDOJO, GIT)
 COLECCION = "/api/v1/namespaces/" + NS + "/secrets"
 CLAVE = re.compile(r"[-._a-zA-Z0-9]{1,253}")
 TOKEN = re.compile(r"[\x21-\x7e]{8,512}")  # ASCII imprimible, sin espacios ni saltos de línea
-HOSTS_GIT = ("github.com", "gitlab.com")
 DEMORA = "Kubernetes lo aplica en hasta 2 minutos; mientras tanto puede seguir figurando el estado anterior."
 
 
@@ -92,14 +91,24 @@ def clave_repositorio(url: str) -> str:
 
 
 def validar_repositorio(url: object) -> str:
-    if not isinstance(url, str):
-        raise ValueError("Repositorio inválido")
-    url = url.strip().rstrip("/")
-    parts = urlsplit(url)
-    if (parts.scheme != "https" or parts.hostname not in HOSTS_GIT or parts.username or parts.password
-            or parts.query or parts.fragment or len(url) > 400 or len(parts.path.strip("/").split("/")) < 2):
-        raise ValueError("El repositorio debe ser https://github.com/grupo/repo o https://gitlab.com/grupo/repo")
-    return url
+    """URL canónica, igual a la que guarda una fuente Git (git_source): host en minúsculas y sin «.git» final.
+
+    Si no coincidiera, el token se guardaría con otra clave y la programación no lo encontraría.
+    """
+    from .web.git_source import PROVIDERS, normalize_project
+    error = "El repositorio debe ser https://github.com/grupo/repo o https://gitlab.com/grupo/repo"
+    if not isinstance(url, str) or len(url.strip()) > 400:
+        raise ValueError(error)
+    parts = urlsplit(url.strip())
+    host = (parts.hostname or "").lower()
+    proveedor = {dominio: nombre for nombre, dominio in PROVIDERS.items()}.get(host)
+    if (parts.scheme.lower() != "https" or not proveedor or parts.username or parts.password or parts.port
+            or parts.query or parts.fragment):
+        raise ValueError(error)
+    proyecto = normalize_project(proveedor, "https://" + host + parts.path)
+    if len([p for p in proyecto.split("/") if p]) < 2:
+        raise ValueError(error)
+    return "https://" + host + "/" + proyecto
 
 
 def token_git(url: str) -> str:

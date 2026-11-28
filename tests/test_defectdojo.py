@@ -237,6 +237,19 @@ class DefectDojoTest(unittest.TestCase):
         self.assertIsNone(source.version_declarada(self.zip_con({"a/b/VERSION": "1.0"}), ["a/b/VERSION"]))
         self.assertIsNone(source.version_declarada(self.zip_con({"VERSION": "1.0; rm -rf /"}), ["VERSION"]))
         self.assertIsNone(source.version_declarada(self.zip_con({"x.py": ""}), ["x.py"]))
+        # Carpeta raíz única (descarga de GitHub o GitLab): vale su VERSION.
+        envuelto = {"repo-main/VERSION": "3.1.0", "repo-main/app.py": ""}
+        self.assertEqual(source.version_declarada(self.zip_con(envuelto), list(envuelto)), ("3.1.0", "repo-main/VERSION"))
+        # Sin carpeta raíz: un VERSION en una subcarpeta es de otro código (por ejemplo, una dependencia).
+        suelto = {"app.py": "", "vendor/VERSION": "9.9.9"}
+        self.assertIsNone(source.version_declarada(self.zip_con(suelto), list(suelto)))
+        # Entradas con «./» delante (algunas herramientas arman así el ZIP).
+        con_punto = {"./repo-main/VERSION": "4.0.0", "./repo-main/app.py": ""}
+        self.assertEqual(source.version_declarada(self.zip_con(con_punto), list(con_punto)), ("4.0.0", "repo-main/VERSION"))
+        self.assertEqual(source.version_declarada(self.zip_con({"./VERSION": "5.1"}), ["./VERSION"]), ("5.1", "VERSION"))
+        # Si hay uno en la raíz, gana ese.
+        ambos = {"VERSION": "1.2.3", "vendor/VERSION": "9.9.9"}
+        self.assertEqual(source.version_declarada(self.zip_con(ambos), list(ambos)), ("1.2.3", "VERSION"))
 
     def test_campos_de_explotacion_validos(self):
         self.assertEqual(defectdojo.explotacion({"en_kev": True, "ransomware": False, "kev_fecha": "sin fecha"}),
