@@ -11,7 +11,7 @@ def alert_order(f):
             reporting.SEV_ORDER.get(f["severity"], 9), f["rule"])
 
 
-def scoped_runs(filters):
+def scoped_runs(filters, solo_catalogo=False):
     scope = filters.get("scope","")
     ids = filters.get("ids",[])
     if not isinstance(ids,list) or any(not isinstance(x,str) for x in ids):
@@ -22,6 +22,9 @@ def scoped_runs(filters):
     if start and end and start > end:
         raise ValueError("La fecha inicial supera a la final")
     predicates, values = [], []
+    if solo_catalogo:
+        # Las evaluaciones ad-hoc (sin repositorio del catálogo) no entran en las métricas.
+        predicates.append("e.repository_id IS NOT NULL")
     for day, op in ((start,">="), (end+timedelta(days=1) if end else None,"<")):
         if day:
             predicates.append("e.created "+op+" ?")
@@ -62,7 +65,7 @@ def evidence(runs, signatures):
 
 
 def dashboard(filters):
-    runs, signatures, start, end = scoped_runs(filters)
+    runs, signatures, start, end = scoped_runs(filters, solo_catalogo=True)
     first=start or (datetime.fromisoformat(runs[-1]["created"]).astimezone(LOCAL).date() if runs else end or datetime.now(LOCAL).date())
     last=end or max(first,datetime.now(LOCAL).date())
     span=(last-first).days+1
