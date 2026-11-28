@@ -60,7 +60,7 @@ class EstadoActual(unittest.TestCase):
             inst = catalog.add("institution", "Inst")
             comp = catalog.add("component", "Comp", catalog.add("product", "Prod", inst["id"])["id"])
             repo = catalog.add("repository", "repo", comp["id"])["id"]
-            marked, other = [data.create("demo", "normal", repository_id=repo) for _ in range(2)]
+            marked, other = [data.create("demo", "normal", repository_id=repo, branch="main") for _ in range(2)]
             for eid in (marked, other):
                 data.set_state(eid, "succeeded")
             with data.connect() as con:

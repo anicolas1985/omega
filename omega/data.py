@@ -6,6 +6,7 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import sqlite3
 import stat
@@ -75,6 +76,8 @@ def initialize() -> None:
           id TEXT PRIMARY KEY, input_id TEXT NOT NULL, priority TEXT NOT NULL,
           state TEXT NOT NULL, token TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
           created TEXT NOT NULL, updated TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS input_versions(input_id TEXT PRIMARY KEY, version TEXT NOT NULL,
+            origen TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS input_revisions(input_id TEXT PRIMARY KEY, repository TEXT NOT NULL,
             revision TEXT NOT NULL, requested_ref TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS artifacts(
@@ -164,6 +167,16 @@ def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
         con.execute("INSERT INTO inputs VALUES(?,?,?,?)",
                     (input_id, hashlib.sha256(blob).hexdigest(), filename[:120], now()))
     return input_id
+
+
+VERSION_VALIDA = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}")
+
+
+def store_version(input_id: str, version: str, origen: str) -> None:
+    """Versión que declara el propio código (por ejemplo, el archivo VERSION), para la trazabilidad."""
+    if VERSION_VALIDA.fullmatch(version):
+        with connect() as con:
+            con.execute("INSERT OR REPLACE INTO input_versions VALUES(?,?,?)", (input_id, version, origen[:120]))
 
 
 def store_file(temp: Path, filename: str = "repositorio.zip") -> str:

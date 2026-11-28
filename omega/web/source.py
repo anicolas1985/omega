@@ -40,13 +40,19 @@ def inspect_file(path, mime, desired=None):
         try:
             tar_to_zip(path, zip_path)
             result, paths = profile_archive(zip_path)
-            return {**plan(result, paths, desired), "input_id": data.store_file(zip_path)}
+            version = version_declarada(zip_path, paths)
+            input_id = data.store_file(zip_path)
+            _guardar_version(input_id, version)
+            return {**plan(result, paths, desired), "input_id": input_id}
         finally:
             zip_path.unlink(missing_ok=True)
     if mime != "application/zip":
         raise ValueError("Elegí un ZIP o tar.gz")
     result, paths = profile_archive(path)
-    return {**plan(result, paths, desired), "input_id": data.store_file(path)}
+    version = version_declarada(path, paths)
+    input_id = data.store_file(path)
+    _guardar_version(input_id, version)
+    return {**plan(result, paths, desired), "input_id": input_id}
 
 def inspect(payload, mime, desired=None):
     if mime == "application/gzip":
@@ -54,7 +60,29 @@ def inspect(payload, mime, desired=None):
     elif mime != "application/zip":
         raise ValueError("Elegí un ZIP o tar.gz")
     result, paths = profile_archive(payload)
-    return {**plan(result,paths,desired), "input_id":data.store_input(payload)}
+    version = version_declarada(payload, paths)
+    input_id = data.store_input(payload)
+    _guardar_version(input_id, version)
+    return {**plan(result,paths,desired), "input_id":input_id}
+
+
+def version_declarada(payload, paths):
+    """(versión, archivo) del archivo VERSION en la raíz del código, como lo usan los pipelines; o None.
+
+    Se acepta en la raíz del ZIP o dentro de la única carpeta raíz (como bajan GitHub y GitLab).
+    """
+    candidatos = sorted(p for p in paths if PurePosixPath(p).name == "VERSION" and len(PurePosixPath(p).parts) <= 2)
+    if not candidatos:
+        return None
+    with (zipfile.ZipFile(payload) if isinstance(payload, Path) else zipfile.ZipFile(io.BytesIO(payload))) as archive:
+        with archive.open(candidatos[0]) as stream:
+            texto = stream.read(65).decode("utf-8", "replace").strip()
+    return (texto, candidatos[0]) if data.VERSION_VALIDA.fullmatch(texto) else None
+
+
+def _guardar_version(input_id, version):
+    if version:
+        data.store_version(input_id, version[0], version[1])
 
 
 def revise(obj):
