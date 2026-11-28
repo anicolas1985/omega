@@ -184,7 +184,7 @@ def _node_id(key: str) -> str:
 
 def discover(eid: str) -> list[dict]:
     """Elementos de arquitectura que la evidencia de los motores permite detectar (sin inventar)."""
-    from . import reporting
+    from . import analisis
     found: dict[str, dict] = {}
 
     def add(key: str, name: str, kind: str, evidence: list[str], note: str) -> None:
@@ -192,7 +192,7 @@ def discover(eid: str) -> list[dict]:
         item = found.setdefault(nid, {"id": nid, "name": name[:120], "kind": kind, "estado": "detectado",
                                       "origin": "motor", "zone": "", "evidence": [eid], "note": note[:300]})
         item["evidence"] = _bounded_evidence(set(item["evidence"]) | set(evidence), eid)
-    analysis = reporting.analyze(eid, enrich=False)
+    analysis = analisis.analyze(eid, enrich=False)
     if analysis is None:
         raise ValueError("Evaluación inexistente")
     for f in analysis["findings"]:

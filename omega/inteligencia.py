@@ -136,10 +136,10 @@ def lookup(cves: set[str]) -> tuple[set[str], dict[str, float]]:
 
 
 def cves_recientes() -> list[str]:
-    from . import reporting
+    from . import analisis
     found: set[str] = set()
     for item in data.list_evaluations()[:30]:
-        analysis = reporting.analyze(item["id"], enrich=False)
+        analysis = analisis.analyze(item["id"], enrich=False)
         found |= {f["cve"] for f in (analysis or {}).get("findings", []) if f.get("cve")}
     return sorted(found)
 

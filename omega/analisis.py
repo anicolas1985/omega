@@ -1,0 +1,396 @@
+"""Análisis de una evaluación: hallazgos normalizados, prioridad, riesgo y controles.
+
+Es la parte que usan DefectDojo, el tablero, la búsqueda de hallazgos y la vista de arquitectura.
+No depende de la aprobación ni de los informes: esas capas viven en reporting.py y approvals.py.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime, timezone
+import hashlib
+import json
+import re
+
+from . import catalog, data, engines, excepciones, source_map
+
+SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
+              "none": "informativa"}
+
+
+def analyze(eid: str, enrich: bool = True) -> dict | None:
+    evaluation = data.get(eid)
+    if not evaluation:
+        return None
+    available = sorted(item["motor"] for item in evaluation["artifacts"])
+    validated = set()
+    checkov_caps = set()
+    findings = []
+    seen: set[str] = set()
+    components: set[tuple[str, str, str]] = set()
+    issues = []
+    for motor in available:
+        try:
+            artifact = json.loads(data.artifact_bytes(eid, motor))
+        except (ValueError, OSError, json.JSONDecodeError):
+            issues.append("Artefacto " + motor + " no legible")
+            continue
+        validated.add(motor)
+        if motor == "semgrep":
+            for run in artifact.get("runs", []):
+                if not isinstance(run, dict):
+                    continue
+                rules_help = {}
+                for r in ((run.get("tool") or {}).get("driver") or {}).get("rules") or []:
+                    if isinstance(r, dict) and r.get("id"):
+                        h = r.get("help") or r.get("fullDescription") or {}
+                        rules_help[r["id"]] = str(h.get("text", "") if isinstance(h, dict) else h)[:800]
+                for item in run.get("results", []):
+                    if not isinstance(item, dict):
+                        continue
+                    places = item.get("locations") or []
+                    p = places[0].get("physicalLocation", {}) if places and isinstance(places[0], dict) else {}
+                    location = p.get("artifactLocation", {}) if isinstance(p, dict) else {}
+                    region = p.get("region", {}) if isinstance(p, dict) else {}
+                    rule = str(item.get("ruleId") or "indeterminada")[:160]
+                    path = str(location.get("uri") or "")[:300] if isinstance(location, dict) else ""
+                    line = region.get("startLine") if isinstance(region, dict) else None
+                    if not isinstance(line, int) or line < 1:
+                        line = None
+                    level = str(item.get("level") or "warning").lower()[:30]
+                    msg = item.get("message")
+                    message = str(msg.get("text", "") if isinstance(msg, dict) else (msg or ""))[:500]
+                    identity = "\x00".join((motor, rule, path, str(line or "")))
+                    fid = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+                    if fid in seen:
+                        continue
+                    seen.add(fid)
+                    findings.append({"id": fid, "engine": motor, "capability": "Datos sensibles" if "banco." in rule else "SAST", "rule": rule,
+                                     "remediation": rules_help.get(rule, ""),
+                                     "severity": SEVERITIES.get(level, "indeterminada"),
+                                     "priority": "pendiente_contexto",
+                                     "path": path, "line": line, "message": message})
+        elif motor == "trivy":
+            for block in artifact.get("Results", []):
+                if not isinstance(block, dict):
+                    continue
+                target = str(block.get("Target", ""))[:300]
+                for vuln in block.get("Vulnerabilities") or []:
+                    if not isinstance(vuln, dict):
+                        continue
+                    rule = str(vuln.get("VulnerabilityID") or "Vulnerabilidad")[:160]
+                    package = str(vuln.get("PkgName") or "")[:160]
+                    version = str(vuln.get("InstalledVersion") or "")[:100]
+                    source = "\\x00".join((motor, rule, target, package, version))
+                    fid = hashlib.sha256(source.encode()).hexdigest()[:24]
+                    if fid in seen:
+                        continue
+                    seen.add(fid)
+                    raw = str(vuln.get("Severity") or "UNKNOWN").upper()
+                    severity = {"CRITICAL": "critica", "HIGH": "alta",
+                                "MEDIUM": "media", "LOW": "baja",
+                                "UNKNOWN": "indeterminada"}.get(raw, "indeterminada")
+                    fixed = str(vuln.get("FixedVersion") or "")[:120]
+                    refs = [str(vuln.get("PrimaryURL") or "")] + [str(r) for r in (vuln.get("References") or [])[:3]]
+                    findings.append({
+                        "id": fid, "engine": motor, "capability": "SCA", "rule": rule,
+                        "severity": severity, "priority": "pendiente_contexto",
+                        "path": target, "line": None,
+                        "cve": rule if CVE_RE.fullmatch(rule) else "",
+                        "package": package, "installed": version, "fixed": fixed,
+                        "description": str(vuln.get("Description") or "")[:1200],
+                        "remediation": ("Actualizar " + package + " de " + version + " a " + fixed + " o posterior."
+                                        if fixed else "Sin versión corregida publicada: evaluar mitigación, aislamiento o reemplazo."),
+                        "references": [r[:300] for r in refs if r.startswith("https://")][:4],
+                        "message": (package + " " + version + " · " +
+                                    str(vuln.get("Title") or ""))[:500]})
+        elif motor == "trivy-fs":
+            for block in artifact.get("Results") or []:
+                if not isinstance(block, dict):
+                    continue
+                target = str(block.get("Target", ""))[:300]
+                for secret in block.get("Secrets") or []:
+                    if not isinstance(secret, dict):
+                        continue
+                    # Nunca se copia el valor: solo regla, archivo y línea (Trivy ya enmascara Match/Code).
+                    rule = str(secret.get("RuleID") or "secreto")[:160]
+                    line = secret.get("StartLine") if isinstance(secret.get("StartLine"), int) else None
+                    add_finding(findings, seen, motor, "Secretos", rule, secret.get("Severity"),
+                                target, line, str(secret.get("Title") or "Posible secreto expuesto")[:300],
+                                remediation="Revocar y rotar la credencial, quitarla del código y del historial de Git, "
+                                            "y leerla desde un gestor de secretos.")
+                for misconf in block.get("Misconfigurations") or []:
+                    if not isinstance(misconf, dict) or misconf.get("Status") != "FAIL":
+                        continue
+                    cause = misconf.get("CauseMetadata") if isinstance(misconf.get("CauseMetadata"), dict) else {}
+                    line = cause.get("StartLine") if isinstance(cause.get("StartLine"), int) else None
+                    rule = str(misconf.get("AVDID") or misconf.get("ID") or "IaC")[:160]
+                    message = str(misconf.get("Title") or "") + " · " + str(misconf.get("Message") or "")
+                    refs = [str(misconf.get("PrimaryURL") or "")] + [str(r) for r in (misconf.get("References") or [])[:2]]
+                    add_finding(findings, seen, motor, "IaC", rule, misconf.get("Severity"),
+                                target, line, message[:500],
+                                description=str(misconf.get("Description") or "")[:1200],
+                                resource=str(cause.get("Resource") or "")[:160],
+                                remediation=str(misconf.get("Resolution") or "")[:600],
+                                references=[r[:300] for r in refs if r.startswith("https://")][:3])
+        elif motor in engines.extended.CATALOG:
+            capability = engines.extended.CATALOG[motor][1]
+            if motor == "checkov":
+                selected = evaluation.get("checks") or []
+                expected = {engines.CHECKOV_CHECKS[c] for c in selected if c in engines.CHECKOV_CHECKS}
+                observed = set(artifact.get("frameworks") or [])
+                checkov_caps = {"Secretos" if framework == "secrets" else "IaC" for framework in observed}
+                if not expected and not observed:
+                    checkov_caps = {"IaC"}  # Receta histórica de infraestructura.
+                if expected - observed:
+                    issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
+            if artifact.get("truncated"):
+                issues.append(motor + ": análisis parcial por límite de entrada o resultados")
+            for f in artifact["findings"]:
+                identity = json.dumps([motor,f["rule"],f["path"],f["line"],f.get("package"),f.get("installed")])
+                fid = hashlib.sha256(identity.encode()).hexdigest()[:24]
+                if fid not in seen:
+                    seen.add(fid)
+                    finding_cap = capability
+                    if motor == "checkov" and (f.get("framework") == "secrets" or checkov_caps == {"Secretos"}):
+                        finding_cap = "Secretos"
+                    findings.append({**f,"id":fid,"engine":motor,"capability":finding_cap,"priority":"pendiente_contexto"})
+        elif motor == "cdxgen":
+            for component in artifact.get("components", []):
+                if not isinstance(component, dict):
+                    continue
+                components.add((str(component.get("name") or "")[:180],
+                                str(component.get("version") or "")[:100],
+                                str(component.get("type") or "")[:40]))
+    _controles_fallidos(evaluation, validated, findings)
+    _identidad_estable(findings)
+    for fid, huella in excepciones.huellas(eid, findings).items():
+        for f in findings:
+            if f["id"] == fid:
+                f["huella"] = huella
+    exceptuados = excepciones.aplicar(evaluation.get("repository_id"), findings)
+    activos = [f for f in findings if not f.get("exceptuado")]
+    intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
+    previous = previous_ids(evaluation) if enrich else None
+    for f in findings:
+        f["nuevo"] = previous is not None and f["id"] not in previous
+    missing = sorted(set(evaluation.get("motors",data.enabled_motors())) - validated)
+    coverage = {}
+    for capability, motors in engines.coverage_plan().items():
+        if capability == "Datos sensibles" and "data-rules" in (evaluation.get("checks") or []):
+            motors = list(dict.fromkeys([*motors,"semgrep"]))
+        if capability == "Secretos" and "checkov" in evaluation.get("motors", []) and "checkov-secrets" in (evaluation.get("checks") or []):
+            motors = list(dict.fromkeys([*motors, "checkov"]))
+        with_evidence = [m for m in motors if m in validated and capability in
+                         (checkov_caps if m == "checkov" else engines.capabilities_for(m, evaluation.get("checks")))]
+        coverage[capability] = {
+            "motores": motors,
+            "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
+    context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
+    status = "parcial" if missing or evaluation["state"] != "succeeded" or issues else "completa"
+    return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
+            "status": status, "context": context, "branch": evaluation.get("branch"),
+            "source_name": evaluation.get("source_name"), "engines": sorted(validated),
+            "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
+            "findings": sorted(findings, key=lambda x: (PRIORITIES.index(x["priority"]) if x["priority"] in PRIORITIES else 9,
+                                                        SEV_ORDER.get(x["severity"], 9), x["rule"], x["path"])),
+            "priority_counts": {p: sum(f["priority"] == p for f in activos) for p in PRIORITIES},
+            "risk_level": risk_level(activos), "risk_reason": risk_reason(activos),
+            "exceptuados": exceptuados,
+            "intelligence": intel, "previous_evaluation": previous is not None,
+            "tools": tool_versions(evaluation),
+            "new_findings": sum(f["nuevo"] for f in findings),
+            "findings_count": len(findings), "components_count": len(components),
+            "limitations": [
+                "Contenido generado automáticamente desde la evidencia de los motores; el estado editorial SAE figura en el encabezado.",
+                "La severidad técnica no equivale a prioridad de remediación ni riesgo de negocio.",
+                ("Prioridad con KEV (CISA) y EPSS (FIRST) consultados en línea: KEV " + str((intel.get("kev") or {}).get("fetched") or "sin dato")
+                 + ", EPSS " + str((intel.get("epss") or {}).get("fetched") or "sin dato") + ".") if intel.get("enabled")
+                else "Sin enriquecimiento KEV/EPSS (consulta desactivada o sin dato): la prioridad usa solo severidad y tipo.",
+                "Una evaluación es una fotografía fechada: su vigencia cambia con el código y las amenazas.",
+                "Sin hallazgos no significa ausencia de vulnerabilidades.",
+            ] + ["Capacidad sin cobertura en esta evaluación: " + cap
+                 for cap, info in coverage.items() if info["estado"] != "cubierta"] + issues}
+
+
+
+
+CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
+PRIORITIES = ("P0", "P1", "P2", "P3", "P4")
+SEV_ORDER = {"critica": 0, "alta": 1, "media": 2, "baja": 3, "informativa": 4, "indeterminada": 5}
+PRIORITY_RULES = [("P0", "CVE en el catálogo KEV de CISA: se explota activamente, sea cual sea su severidad"),
+                  ("P1", "Secreto expuesto, o EPSS de 10 % o más"),
+                  ("P2", "Severidad crítica o alta"),
+                  ("P3", "Severidad media"),
+                  ("P4", "Severidad baja, informativa o indeterminada")]
+RISK_RULES = [("Crítico", "Hay al menos un P0"), ("Alto", "Hay P1 o severidad crítica"),
+              ("Medio", "Hay severidad alta o media"), ("Bajo", "Solo baja o informativa; no implica ausencia de riesgo")]
+
+
+def tool_versions(evaluation: dict) -> list[dict]:
+    """Imagen exacta (digest) de cada motor y estado de su ejecución en esta evaluación."""
+    scans = {t["motor"]: t for t in evaluation.get("tasks", []) if t["stage"] == "scan"}
+    lock = engines.manifest().get("trivy") or {}
+    versions = []
+    for motor in evaluation.get("motors", list(scans)):
+        task = scans.get(motor, {})
+        details = task.get("execution_details") or {}
+        image = details.get("image")
+        versions.append({
+            "motor": motor, "label": engines.CONTRACTS[motor]["label"],
+            "capabilities": engines.capabilities_for(motor, evaluation.get("checks")),
+            "image": image or "Sin digest registrado",
+            "estado": " · ".join(x for x in (
+                task.get("state", "sin ejecución registrada"),
+                f"código de salida {task['exit_code']}" if task.get("state") in FALLOS and task.get("exit_code") is not None else "",
+                str(task.get("detail") or "") if task.get("state") in FALLOS else "") if x),
+            "bases": lock.get("created", "") if motor in ("trivy", "trivy-fs") and image and image == lock.get("image") else "",
+        })
+    return versions
+
+
+def prioritize(findings: list) -> dict:
+    from . import inteligencia
+    cves = {f["cve"] for f in findings if f.get("cve")}
+    try:
+        kev, epss = inteligencia.lookup(cves)
+        status = inteligencia.status()
+    except Exception:
+        kev, epss, status = set(), {}, {"enabled": False, "kev": None, "epss": None}
+    for f in findings:
+        f["en_kev"] = bool(f.get("cve")) and f["cve"] in kev
+        f["epss"] = epss.get(f.get("cve", ""))
+        if f["en_kev"]:
+            f["priority"] = "P0"
+        elif f["capability"] == "Secretos" or (f["epss"] is not None and f["epss"] >= inteligencia.UMBRAL_EPSS):
+            f["priority"] = "P1"
+        elif f["severity"] in ("critica", "alta"):
+            f["priority"] = "P2"
+        elif f["severity"] == "media":
+            f["priority"] = "P3"
+        else:
+            f["priority"] = "P4"
+    return status
+
+
+def risk_level(findings: list) -> str:
+    if any(f["priority"] == "P0" for f in findings):
+        return "Crítico"
+    if any(f["priority"] == "P1" or f["severity"] == "critica" for f in findings):
+        return "Alto"
+    if any(f["severity"] in ("alta", "media") for f in findings):
+        return "Medio"
+    return "Bajo"
+
+
+def risk_reason(findings: list) -> str:
+    kev = sum(f["priority"] == "P0" for f in findings)
+    secrets = sum(f["capability"] == "Secretos" for f in findings)
+    epss = sum(f["priority"] == "P1" and f["capability"] != "Secretos" for f in findings)
+    critical = sum(f["severity"] == "critica" for f in findings)
+    parts = [p for p in (f"{kev} explotada(s) activamente (KEV)" if kev else "",
+                         f"{secrets} secreto(s) expuesto(s)" if secrets else "",
+                         f"{epss} con EPSS ≥ 10 %" if epss else "",
+                         f"{critical} de severidad crítica" if critical else "") if p]
+    if parts:
+        return "; ".join(parts)
+    other = sum(f["severity"] in ("alta", "media") for f in findings)
+    return f"{other} de severidad alta o media" if other else "Sin hallazgos relevantes en lo evaluado"
+
+
+def previous_ids(evaluation: dict) -> set | None:
+    """Huellas de la evaluación terminada anterior del mismo repositorio (para marcar nuevos)."""
+    repo = evaluation.get("repository_id")
+    if not repo:
+        return None
+    with data.connect() as con:
+        row = con.execute("SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
+                          "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
+                          "ORDER BY e.created DESC LIMIT 1", (repo, evaluation["created"])).fetchone()
+    if not row:
+        return None
+    before = analyze(row["id"], enrich=False)
+    return {f["id"] for f in (before or {}).get("findings", [])}
+
+
+FALLOS = {"failed": "falló", "timed_out": "superó el tiempo límite", "blocked": "bloqueado por la política",
+          "cancelled": "cancelado", "interrupted": "interrumpido", "cleanup_failed": "falló la limpieza"}
+ACTIVAS = {"queued", "running", "cancelling"}
+
+
+def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> None:
+    """Cada herramienta seleccionada que no entregó evidencia queda como hallazgo, con su causa."""
+    causas: dict[str, str] = {}
+    for task in evaluation.get("tasks") or []:
+        estado = task.get("state")
+        if estado in FALLOS:
+            texto = FALLOS[estado] + (" · " + str(task.get("detail")) if task.get("detail") else "")
+            salida = f" · código de salida {task['exit_code']}" if task.get("exit_code") is not None else ""
+            causas.setdefault(task.get("motor"), task.get("stage", "") + ": " + texto + salida)
+    terminada = evaluation.get("state") not in ACTIVAS
+    con_tarea = {task.get("motor") for task in evaluation.get("tasks") or []}
+    for motor in sorted((set(evaluation.get("motors", [])) & con_tarea) - validated):
+        causa = causas.get(motor) or ("sin evidencia al terminar la evaluación" if terminada else "")
+        if not causa:
+            continue  # Todavía en curso: no es un fallo.
+        pedidas = (evaluation.get("functions") or {}).get(motor) or []
+        funcion = " (" + "; ".join(pedidas) + ")" if pedidas else ""
+        identidad = "\x00".join((motor, "control-no-ejecutado"))
+        findings.append({"id": hashlib.sha256(identidad.encode("utf-8")).hexdigest()[:24], "engine": motor,
+                         "capability": "Control no ejecutado", "rule": "control-no-ejecutado",
+                         "severity": "alta", "priority": "pendiente_contexto", "path": "", "line": None,
+                         "message": motor + funcion + ": " + causa[:400],
+                         "remediation": "Revisar el diagnóstico de la ejecución, corregir la causa y repetir la evaluación."})
+
+
+def _identidad_estable(findings: list) -> None:
+    """Identidad sin número de línea: regla + archivo (+ paquete) + orden de aparición.
+
+    Un hallazgo que solo cambia de línea conserva su identificador. Los que repiten regla y archivo
+    se distinguen por el orden en que aparecen, de arriba hacia abajo.
+    """
+    ocurrencia: dict[tuple, int] = {}
+    for f in sorted(findings, key=lambda x: (x.get("line") or 0, x["id"])):
+        if f.get("rule") == "control-no-ejecutado":
+            continue
+        base = (f.get("engine"), f.get("capability"), f.get("rule"), f.get("path"),
+                f.get("package"), f.get("installed"))
+        ocurrencia[base] = ocurrencia.get(base, 0) + 1
+        f["id"] = hashlib.sha256("\x00".join([str(v or "") for v in base] + [str(ocurrencia[base])]).encode("utf-8")).hexdigest()[:24]
+
+
+def huella_de(eid: str, repository_id: str, finding_id: str) -> str | None:
+    """Huella de un hallazgo de esta evaluación, si pertenece al repositorio y el ZIP todavía está."""
+    evaluation = data.get(eid)
+    if not evaluation or evaluation.get("repository_id") != repository_id:
+        return None
+    result = analyze(eid, enrich=False)
+    return next((f.get("huella") for f in (result or {}).get("findings", []) if f.get("id") == finding_id), None)
+
+
+def _fragmentos(eid: str, findings: list) -> dict:
+    """Fragmentos de código ya tapados, guardados en el informe: el ZIP se borra después."""
+    try:
+        from .web import report as vista
+        from .web.informe import estructura
+        with data.open_input(eid) as archive:
+            return estructura.fragmentos(archive, [vista.finding(f) for f in findings])
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+TRIVY_SEVERITY = {"CRITICAL": "critica", "HIGH": "alta", "MEDIUM": "media", "LOW": "baja",
+                  "UNKNOWN": "indeterminada"}
+
+
+def add_finding(findings: list, seen: set, motor: str, capability: str, rule: str, severity: object,
+                path: str, line: int | None, message: str, **extra) -> None:
+    identity = "\x00".join((motor, capability, rule, path, str(line or "")))
+    fid = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    if fid in seen:
+        return
+    seen.add(fid)
+    findings.append({"id": fid, "engine": motor, "capability": capability, "rule": rule,
+                     "severity": TRIVY_SEVERITY.get(str(severity or "UNKNOWN").upper(), "indeterminada"),
+                     "priority": "pendiente_contexto", "path": path, "line": line, "message": message, **extra})
+
+

@@ -1,12 +1,12 @@
 """Consulta transversal paginada sobre las evidencias recuperadas por el Core."""
 from functools import lru_cache
-from .. import data, engines, reporting
+from .. import analisis, data, engines
 from .dashboard import alert_order, evidence, repository_key, scoped_runs
 
 
 @lru_cache(maxsize=64)
 def findings(root, eid, signature):
-    result=reporting.analyze(eid,enrich=False)
+    result=analisis.analyze(eid,enrich=False)
     return result["findings"] if result else []
 
 
@@ -38,7 +38,7 @@ def correlated(items):
         if len({f["engine"] for f in group}) < 2:
             yield from group
         else:
-            primary = min(group, key=lambda f: reporting.SEV_ORDER.get(f["severity"], 9))
+            primary = min(group, key=lambda f: analisis.SEV_ORDER.get(f["severity"], 9))
             yield {**primary, "sources": [
                 {k: f.get(k) for k in ("id", "engine", "severity", "rule", "control")} for f in group
             ]}
@@ -70,7 +70,7 @@ def search(query):
             continue
         seen.add(key)
         candidates = [{**f, "control": origin_control(f)} for f in candidates]
-        reporting.prioritize(candidates)
+        analisis.prioritize(candidates)
         if not fid and query.get("group") == ["1"]:
             candidates = correlated(candidates)
         for f in candidates:
