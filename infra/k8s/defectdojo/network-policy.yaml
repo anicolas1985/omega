@@ -1,0 +1,92 @@
+# Namespace de DefectDojo: todo cerrado salvo lo que se abre acá. Estas políticas viajan como tercera
+# fuente de la app defectdojo (el chart oficial no se modifica).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: defectdojo
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: defectdojo
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Django, Celery, el inicializador y Valkey se hablan entre sí dentro del namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: defectdojo
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# La base vive en otro namespace: solo el puerto 5432 de su Pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-postgres
+  namespace: defectdojo
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: defectdojo-db
+          podSelector:
+            matchLabels:
+              app: defectdojo-postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# El Core de OMEGA entrega los hallazgos por la API (HTTPS de nginx, puerto 8443 del Pod).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-omega-core-to-django
+  namespace: defectdojo
+spec:
+  podSelector:
+    matchLabels:
+      defectdojo.org/component: django
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: omega-system
+          podSelector:
+            matchLabels:
+              app: omega-v2-core
+      ports:
+        - protocol: TCP
+          port: 8443

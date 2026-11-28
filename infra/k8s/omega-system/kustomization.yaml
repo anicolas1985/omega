@@ -9,3 +9,4 @@ resources:
   - worker-cilium-policy.yaml
   - resource-quota.yaml
   - core-inteligencia-egress.yaml
+  - core-defectdojo-egress.yaml
