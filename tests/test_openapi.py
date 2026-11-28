@@ -66,8 +66,8 @@ class EspecificacionOpenApi(unittest.TestCase):
 
     def test_la_especificacion_no_es_publica(self):
         operacion = self.spec["paths"]["/api/openapi.json"]["get"]
-        self.assertEqual(operacion["x-omega-acceso"], "auditoria")
-        self.assertEqual(openapi.roles_con("auditoria"), ["admin", "auditor"])
+        self.assertEqual(operacion["x-omega-acceso"], "ajustes")
+        self.assertEqual(openapi.roles_con("ajustes"), ["admin"])
 
 
 if __name__ == "__main__":

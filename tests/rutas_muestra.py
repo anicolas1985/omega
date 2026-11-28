@@ -32,6 +32,8 @@ CLAVE_ADMIN = "clave-inicial-de-foto-2026"
 GET = [
     "/salud", "/api/version", "/", "/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js",
     "/v3/arquitectura.js", "/v3/administracion.js", "/v3/diagramas.css", "/v2", "/v2/viejo",
+    "/v3/api", "/v3/swagger.js", "/v3/swagger.css", "/v3/vendor/swagger-ui/swagger-ui-bundle.js",
+    "/v3/vendor/swagger-ui/swagger-ui.css",
     f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen",
     "/api/session", "/api/oidc/status", "/api/oidc/login", "/api/oidc/callback", "/api/settings/sso",
     "/api/users", "/api/settings/defectdojo", "/api/settings/git-tokens", f"/api/evaluations/{EV}/defectdojo",
