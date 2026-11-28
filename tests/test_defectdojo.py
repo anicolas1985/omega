@@ -107,3 +107,12 @@ class DefectDojoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TipoProductoTest(unittest.TestCase):
+    def test_usa_institucion_del_catalogo(self):
+        self.assertEqual(defectdojo.tipo_producto({"institution": "Banca Norte"}, {"product_type": "OMEGA"}), "Banca Norte")
+
+    def test_respaldo_sin_catalogo(self):
+        self.assertEqual(defectdojo.tipo_producto({"institution": ""}, {"product_type": "OMEGA"}), "OMEGA")
+        self.assertEqual(defectdojo.tipo_producto({}, {"product_type": "OMEGA"}), "OMEGA")
