@@ -37,6 +37,7 @@ class DefectDojoTest(unittest.TestCase):
         prod = catalog.add("product", "Home Banking", inst["id"])
         comp = catalog.add("component", "API Pagos", prod["id"])
         repo = catalog.add("repository", "pagos-api", comp["id"])
+        self.repo = repo["id"]
         self.eid = data.create("demo", "normal", repository_id=repo["id"])
         data.store_result(self.eid, "trivy", json.dumps({"SchemaVersion": 2, "Results": [{"Target": "pom.xml",
             "Vulnerabilities": [{"VulnerabilityID": "CVE-2021-44228", "PkgName": "log4j-core", "InstalledVersion": "2.14.1",
@@ -83,12 +84,92 @@ class DefectDojoTest(unittest.TestCase):
         self.assertEqual(req.full_url, "https://defectdojo.lab:8443/api/v2/import-scan/")
         self.assertEqual(req.headers["Authorization"], "Token token-de-prueba-dd")
         body = req.data.decode()
-        for expected in ("Generic Findings Import", "Home Banking / API Pagos", "Repo pagos-api", "SAE",
+        for expected in ("Generic Findings Import", "Home Banking / API Pagos", "Repo pagos-api",
                          "CVE-2021-44228", "Actualizar log4j-core de 2.14.1 a 2.17.1", '"severity": "Info"',
                          '"severity": "Critical"', "unique_id_from_tool"):
             self.assertIn(expected, body)
         self.assertIn('name="product_type_name"\r\n\r\nInst', body)
         self.assertEqual(defectdojo.history(self.eid)[0]["state"], "enviado")
+
+    def test_omega_figura_como_detector_y_nunca_como_duenio(self):
+        self.configure()
+        opener = FakeOpener()
+        defectdojo.send(self.eid, "rev.sae", opener=opener)
+        body = opener.requests[0].data.decode()
+        for campo in ("product_type_name", "product_name", "engagement_name", "test_title"):
+            valor = body.split(f'name="{campo}"\r\n\r\n', 1)[1].split("\r\n", 1)[0]
+            self.assertNotIn("omega", valor.lower(), campo)
+        documento = json.loads(body.split("Content-Type: application/json\r\n\r\n", 1)[1].rsplit("\r\n--", 1)[0])
+        for hallazgo in documento["findings"]:
+            self.assertNotIn("omega", hallazgo["tags"])
+            self.assertIn("detectado-por-omega", hallazgo["tags"])
+            self.assertIn("Detectado por OMEGA", hallazgo["description"])
+            self.assertNotIn("Prioridad OMEGA", hallazgo["description"])
+        self.assertIn('name="tags"\r\n\r\ndetectado-por-omega,' + self.eid, body)
+
+    def test_sin_catalogo_no_se_envia_ni_usa_omega_como_producto(self):
+        self.configure()
+        suelta = data.create("demo", "normal")
+        data.set_state(suelta, "succeeded", "")
+        r = defectdojo.resumen(suelta)
+        self.assertEqual(r["faltantes"], [defectdojo.SIN_CATALOGO])
+        self.assertEqual((r["tipo_producto"], r["producto"], r["engagement"]), ("Sin definir",) * 3)
+        opener = FakeOpener()
+        with self.assertRaises(ValueError) as error:
+            defectdojo.send(suelta, "rev.sae", opener=opener)
+        self.assertIn("catálogo", str(error.exception))
+        self.assertEqual(opener.requests, [])
+        self.assertEqual(defectdojo.history(suelta), [])
+
+    def test_tipo_de_producto_configurado_ya_no_se_usa(self):
+        cfg = self.configure()
+        self.assertEqual(cfg["product_type"], "")
+        self.assertEqual(defectdojo.resumen(self.eid)["tipo_producto"], "Inst")
+
+    def test_envia_kev_ransomware_y_epss_porque_defectdojo_no_los_consulta(self):
+        feed = {"catalogVersion": "2026.11.28", "vulnerabilities":
+                [{"cveID": "CVE-2021-44228", "dateAdded": "2021-12-10", "vulnerabilityName": "Log4Shell",
+                  "knownRansomwareCampaignUse": "Known"}] +
+                [{"cveID": f"CVE-2020-{1000 + i}", "dateAdded": "2020-01-01", "vulnerabilityName": "x",
+                  "knownRansomwareCampaignUse": "Unknown"} for i in range(120)]}
+        inteligencia.refresh_kev(force=True, fetch=lambda url, limit: json.dumps(feed).encode())
+        inteligencia.refresh_epss(["CVE-2021-44228"], fetch=lambda url, limit: json.dumps({"data": [
+            {"cve": "CVE-2021-44228", "epss": "0.97", "percentile": "0.9995", "date": "2026-11-28"}]}).encode())
+        self.configure()
+        opener = FakeOpener()
+        defectdojo.send(self.eid, "rev.sae", opener=opener)
+        body = opener.requests[0].data.decode()
+        documento = json.loads(body.split("Content-Type: application/json\r\n\r\n", 1)[1].rsplit("\r\n--", 1)[0])
+        log4j = next(f for f in documento["findings"] if f.get("cve") == "CVE-2021-44228")
+        self.assertEqual((log4j["known_exploited"], log4j["ransomware_used"], log4j["kev_date"]), (True, True, "2021-12-10"))
+        self.assertEqual((log4j["epss_score"], log4j["epss_percentile"]), (0.97, 0.9995))
+        otro = next(f for f in documento["findings"] if not f.get("cve"))
+        for campo in ("known_exploited", "ransomware_used", "kev_date", "epss_score", "epss_percentile"):
+            self.assertNotIn(campo, otro)
+
+    def test_solo_campos_que_acepta_el_importador_generico(self):
+        # Lista de campos permitidos de dojo/tools/generic/json_parser.py en DefectDojo 3.5.300: un campo fuera
+        # de esta lista hace que DefectDojo rechace el archivo entero («Not allowed fields are present»).
+        permitidos = {"title", "severity", "description", "date", "cwe", "cve", "epss_score", "epss_percentile",
+                      "cvssv3", "cvssv3_score", "cvssv4", "cvssv4_score", "mitigation", "impact", "steps_to_reproduce",
+                      "severity_justification", "references", "active", "verified", "false_p", "out_of_scope",
+                      "risk_accepted", "under_review", "is_mitigated", "thread_id", "mitigated", "numerical_severity",
+                      "param", "payload", "line", "file_path", "component_name", "component_version", "static_finding",
+                      "dynamic_finding", "scanner_confidence", "unique_id_from_tool", "vuln_id_from_tool",
+                      "sast_source_object", "sast_sink_object", "sast_source_line", "sast_source_file_path",
+                      "nb_occurences", "publish_date", "service", "planned_remediation_date",
+                      "planned_remediation_version", "effort_for_fixing", "tags", "kev_date", "known_exploited",
+                      "ransomware_used", "fix_available", "fix_version", "endpoints", "vulnerability_ids", "cwes"}
+        _, documento = defectdojo.payload(self.eid)
+        for hallazgo in documento["findings"]:
+            self.assertLessEqual(set(hallazgo), permitidos)
+            self.assertLessEqual({"title", "severity", "description"}, set(hallazgo))
+
+    def test_campos_de_explotacion_validos(self):
+        self.assertEqual(defectdojo.explotacion({"en_kev": True, "ransomware": False, "kev_fecha": "sin fecha"}),
+                         {"known_exploited": True, "ransomware_used": False})
+        self.assertEqual(defectdojo.explotacion({"epss": 1.7, "epss_percentil": True}), {})
+        self.assertEqual(defectdojo.explotacion({}), {})
 
     def test_resumen_muestra_los_parametros_sin_token(self):
         self.configure()
@@ -98,6 +179,8 @@ class DefectDojoTest(unittest.TestCase):
         self.assertEqual(r["engagement"], "Repo pagos-api")
         self.assertEqual(r["hallazgos"], 2)
         self.assertEqual(r["rama"], "Sin registrar")
+        self.assertEqual(r["detectado_por"], "OMEGA")
+        self.assertEqual(r["faltantes"], [])
         self.assertNotIn("token-de-prueba-dd", json.dumps(r))
 
     def test_error_http_queda_registrado(self):
@@ -117,9 +200,12 @@ class DefectDojoTest(unittest.TestCase):
     def test_automatico_solo_posteriores_y_con_tope_de_errores(self):
         self.configure("automatico")
         self.assertEqual(defectdojo.auto_pending(), [])  # la evaluación es anterior a la activación
-        nueva = data.create("demo", "normal")
+        nueva = data.create("demo", "normal", repository_id=self.repo)
         data.set_state(nueva, "succeeded", "")
+        suelta = data.create("demo", "normal")
+        data.set_state(suelta, "succeeded", "")
         self.assertEqual(defectdojo.auto_pending(), [nueva])
+        self.assertEqual(defectdojo.retenidos(), [{"evaluation_id": suelta, "faltantes": [defectdojo.SIN_CATALOGO]}])
         for _ in range(3):
             defectdojo.send(nueva, "automatico", opener=FakeOpener(fail=500))
         self.assertEqual(defectdojo.auto_pending(), [])
@@ -131,8 +217,10 @@ if __name__ == "__main__":
 
 class TipoProductoTest(unittest.TestCase):
     def test_usa_institucion_del_catalogo(self):
-        self.assertEqual(defectdojo.tipo_producto({"institution": "Banca Norte"}, {"product_type": "OMEGA"}), "Banca Norte")
+        self.assertEqual(defectdojo.tipo_producto({"institution": "Banca Norte"}), "Banca Norte")
 
-    def test_respaldo_sin_catalogo(self):
-        self.assertEqual(defectdojo.tipo_producto({"institution": ""}, {"product_type": "OMEGA"}), "OMEGA")
-        self.assertEqual(defectdojo.tipo_producto({}, {"product_type": "OMEGA"}), "OMEGA")
+    def test_sin_institucion_no_hay_respaldo_propio(self):
+        self.assertEqual(defectdojo.tipo_producto({"institution": ""}), "")
+        self.assertEqual(defectdojo.tipo_producto({}), "")
+        self.assertEqual(defectdojo.faltantes({"repository": "r", "product": "p"}),
+                         ["Institución del repositorio (tipo de producto)"])

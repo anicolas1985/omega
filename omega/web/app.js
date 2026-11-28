@@ -216,7 +216,7 @@ async function loadSettings(){
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=true;
   const [intel,dojo,version,git]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers")]);
   el("intel-enabled").checked=intel.enabled;
-  el("dojo-url").value=dojo.url||"";el("dojo-type").value=dojo.product_type;el("dojo-mode").value=dojo.mode;
+  el("dojo-url").value=dojo.url||"";el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
   verifyTls=Boolean(dojo.verify_tls);el("dojo-verify").checked=verifyTls;
   el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
@@ -291,7 +291,7 @@ settingsForm("git-settings",async()=>{
   setProviders((await post("/api/v3/git-providers",{providers})).providers);
 });
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
-settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-type").value,mode:el("dojo-mode").value,verify_tls:el("dojo-verify").checked}));
+settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),mode:el("dojo-mode").value,verify_tls:el("dojo-verify").checked}));
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canDraft=user.permissions.includes("borrador");
@@ -622,11 +622,12 @@ async function drawReports(e){
     dojoConfig=dojoConfig||await api("/api/settings/defectdojo");
     if(dojoConfig.mode==="desactivado")return;
     const box=node("div","");box.className="stack";box.append(node("h3","DefectDojo"));out.append(box);
-    const {sends}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo");
+    const {sends,faltantes=[]}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo");
     box.append(sends.length?table(["Fecha","Estado","Detalle"],sends.map(s=>[localTime(s.at||s.created),s.state,s.detail||s.error||"—"])):node("p","Todavía no se envió a DefectDojo."));
-    if(dojoConfig.mode==="supervisado")box.append(action("Revisar y enviar a DefectDojo",async()=>{
+    if(faltantes.length)box.append(node("p",(dojoConfig.mode==="automatico"?"El envío automático queda retenido hasta completar en el catálogo: ":"Para enviar a DefectDojo falta completar en el catálogo: ")+faltantes.join("; ")+"."));
+    if(dojoConfig.mode==="supervisado" && !faltantes.length)box.append(action("Revisar y enviar a DefectDojo",async()=>{
       const r=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo/resumen");
-      box.append(table(["Parámetro","Valor que se envía"],[["Destino",r.destino],["Tipo de producto",r.tipo_producto],["Producto",r.producto],["Engagement (repositorio)",r.engagement],["Test",r.test],["Rama declarada",r.rama],["Hallazgos a enviar",String(r.hallazgos)],["Severidad mínima",r.severidad_minima],["Cerrar hallazgos anteriores",r.cerrar_anteriores?"Sí":"No"]]));
+      box.append(table(["Parámetro","Valor que se envía"],[["Destino",r.destino],["Tipo de producto",r.tipo_producto],["Producto",r.producto],["Engagement (repositorio)",r.engagement],["Test",r.test],["Detectado por",r.detectado_por],["Rama declarada",r.rama],["Hallazgos a enviar",String(r.hallazgos)],["Severidad mínima",r.severidad_minima],["Cerrar hallazgos anteriores",r.cerrar_anteriores?"Sí":"No"]]));
       box.append(action("Confirmar envío a DefectDojo",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo",{});dojoConfig=null;await drawReports(e);}));
     }));
   }catch(err){out.append(node("p",err.message));}
