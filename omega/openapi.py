@@ -10,17 +10,26 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from . import auth, config, data
+from . import analisis, auth, config, data
 
 TITULO = "OMEGA · API del Core"
 
-# Descripción y esquema de cada parámetro de consulta que declara la tabla.
+# Descripción y esquema de cada parámetro de consulta que declara la tabla. Si un mismo nombre significa
+# cosas distintas según la ruta, la tabla lo declara como «nombre=clave» y la clave elige la entrada.
 CONSULTA = {
     "format": ("Formato del informe.", {"type": "string", "enum": ["html", "json", "pdf", "v3"], "default": "html"}),
     "download": ("Con «1» y formato v3, descarga el HTML como archivo.", {"type": "string", "enum": ["1"]}),
     "days": ("Período del panel, en días.", {"type": "string", "enum": ["7", "30", "90"], "default": "30"}),
     "scope": ("Alcance: producto, componente o colección.", {"type": "string"}),
-    "product": ("Producto para filtrar los controles aplicables.", {"type": "string"}),
+    "product": ("Producto del catálogo (identificador) para ver solo sus controles aplicables.", {"type": "string"}),
+    "producto_hallazgo": ("Solo hallazgos de este producto (nombre exacto).", {"type": "string"}),
+    "repo": ("Solo hallazgos de este repositorio (nombre exacto).", {"type": "string"}),
+    "severity": ("Solo hallazgos de esta severidad.", {"type": "string", "enum": list(analisis.SEV_ORDER)}),
+    "priority": ("Solo hallazgos de esta prioridad (" + ", ".join(analisis.PRIORITIES) + ").", {"type": "string"}),
+    "engine": ("Solo hallazgos de este motor, incluidos los correlacionados.",
+               {"type": "string", "enum": sorted(data.MOTORS)}),
+    "kev": ("Con «1», solo hallazgos con CVE en el catálogo KEV.", {"type": "string", "enum": ["1"]}),
+    "group": ("Con «1», agrupa los hallazgos correlacionados entre motores.", {"type": "string", "enum": ["1"]}),
     "repository": ("Repositorio del catálogo.", {"type": "string", "pattern": "^cat-[a-f0-9]{20}$"}),
     "evaluation": ("Evaluación de referencia.", {"type": "string", "pattern": "^ev-[a-f0-9]{20}$"}),
     "q": ("Texto a buscar.", {"type": "string", "maxLength": 180}),
@@ -31,7 +40,8 @@ CONSULTA = {
     "from": ("Desde esta fecha (ISO 8601).", {"type": "string"}),
     "to": ("Hasta esta fecha (ISO 8601).", {"type": "string"}),
     "production": ("Con «1», solo ramas productivas.", {"type": "string", "enum": ["1"]}),
-    "ids": ("Identificadores de hallazgos; se puede repetir.", {"type": "string"}),
+    "ids": ("Evaluaciones elegidas (con scope=selected); el parámetro se repite una vez por evaluación.",
+            {"type": "array", "items": {"type": "string", "pattern": "^ev-[a-f0-9]{20}$"}}),
     "state": ("Estado devuelto por Entra ID.", {"type": "string"}),
     "code": ("Código de autorización devuelto por Entra ID.", {"type": "string"}),
     "error": ("Error devuelto por Entra ID.", {"type": "string"}),
@@ -182,10 +192,13 @@ def _cuerpo(ruta_api: str) -> dict:
 def _operacion(ruta, api) -> tuple[str, dict]:
     camino, parametros = plantilla(ruta.patron)
     seguridad, acceso = _acceso(ruta, api)
-    for nombre in ruta.consulta:
-        descripcion, esquema = CONSULTA[nombre]
-        parametros.append({"name": nombre, "in": "query", "required": False,
-                           "description": descripcion, "schema": esquema})
+    for declarado in ruta.consulta:
+        nombre, _, clave = declarado.partition("=")
+        descripcion, esquema = CONSULTA[clave or nombre]
+        parametro = {"name": nombre, "in": "query", "required": False, "description": descripcion, "schema": esquema}
+        if esquema["type"] == "array":
+            parametro.update(style="form", explode=True)  # ?ids=a&ids=b
+        parametros.append(parametro)
     respuestas = {"2XX": {"description": "Respuesta correcta."}, "400": ERROR, "500": ERROR}
     if ruta.acceso != api.PUBLICO or ruta.metodo == "POST":
         respuestas["403"] = ERROR
