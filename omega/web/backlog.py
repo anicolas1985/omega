@@ -18,6 +18,12 @@ def desired_functions(con, extra=()):
     return set(json.loads(row[0]) if row else engines.CHECKS).union(extra)
 
 
+def funciones_deseadas(extra=()):
+    """Funciones que se quieren cubrir por defecto, con su propia conexión."""
+    with data.connect() as con:
+        return desired_functions(con, extra)
+
+
 def missing(profile, paths, desired):
     candidates = {row["motor"] for row in source.scan_choices(profile, paths)}
     enabled = set(engines.enabled_names())

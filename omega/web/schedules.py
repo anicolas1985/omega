@@ -144,6 +144,14 @@ def listing(user):
     return [{**dict(r),"payload":json.loads(r["payload"])} for r in rows]
 
 
+def pause(obj, user):
+    with data.connect() as con:
+        changed = con.execute("UPDATE schedules SET state='paused',version=version+1 WHERE id=? AND owner=? AND version=?",
+                              (obj.get("id"), user, obj.get("version"))).rowcount
+    if not changed:
+        raise EntradaInvalida("Recargá las programaciones.")
+
+
 def change(action, obj, user):
     with data.connect() as con:
         con.execute("BEGIN IMMEDIATE")

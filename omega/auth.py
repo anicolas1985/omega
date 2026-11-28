@@ -82,6 +82,14 @@ def audit(actor: str, action: str, resource: str, detail: str = "") -> None:
                     (data.now(), actor[:64], action[:64], resource[:160], detail[:500]))
 
 
+def primer_actor(recurso: str, accion: str) -> str | None:
+    """Quién hizo primero `accion` sobre `recurso`, según la auditoría."""
+    with data.connect() as con:
+        fila = con.execute("SELECT actor FROM audit_log WHERE resource=? AND action=? ORDER BY id LIMIT 1",
+                           (recurso, accion)).fetchone()
+    return fila["actor"] if fila else None
+
+
 def audit_events(limit: int = 300) -> list[dict]:
     with data.connect() as con:
         rows = con.execute("SELECT id,at,actor,action,resource,detail FROM audit_log "

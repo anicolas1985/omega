@@ -45,6 +45,13 @@ class TablaDeRutas(unittest.TestCase):
                 self.assertNotIn("self.authorized(", inspect.getsource(funcion), nombre)
         self.assertEqual(len(re.findall(r"if path ==", fuente)), 0)
 
+    def test_el_core_http_no_escribe_sql(self):
+        # Las consultas viven en data o en el módulo de su área; api.py solo atiende y responde.
+        import inspect
+        fuente = inspect.getsource(api)
+        self.assertNotIn("data.connect(", fuente)
+        self.assertNotIn(".execute(", fuente)
+
 
 class FotoDeAcceso(unittest.TestCase):
     def test_el_acceso_de_cada_ruta_coincide_con_la_foto(self):

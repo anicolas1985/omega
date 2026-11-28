@@ -66,6 +66,24 @@ def configured_command(motor, checks, configured):
     return command(motor, checks, min(values, key=float))
 
 
+class CambioConcurrente(Exception):
+    """El comando guardado cambió desde que se cargó la biblioteca de controles."""
+
+
+def guardar(control, value, previous, actor):
+    """Guarda el comando del control si nadie lo cambió desde `previous`, y lo deja en la auditoría."""
+    from . import data
+    with data.connect() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT value FROM control_commands WHERE control=?", (control,)).fetchone()
+        if previous != descriptor(control, row[0] if row else "")["command"]:
+            raise CambioConcurrente("El comando cambió. Recargá la biblioteca antes de guardar.")
+        con.execute("INSERT OR REPLACE INTO control_commands VALUES(?,?)", (control, value))
+        con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
+                    (data.now(), actor, "control.comando", control, descriptor(control, value)["command"]))
+    return descriptor(control, value)
+
+
 def descriptor(control, value):
     motor = engines.CHECKS[control][1]
     base = shlex.join(command(motor, [control], ""))

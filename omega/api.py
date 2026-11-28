@@ -536,7 +536,7 @@ class Handler(BaseHTTPRequestHandler):
     def _control_comando(self, p: Pedido):
         control, action = p.m.groups()
         user = p.usuario
-        from .control_commands import parse, descriptor
+        from .control_commands import CambioConcurrente, guardar, parse
         obj = self.json_body(8192)
         try:
             value = parse(control, obj.get("command"))
@@ -545,22 +545,14 @@ class Handler(BaseHTTPRequestHandler):
                                   checks=[control], trial=(control, value))
                 auth.audit(user["username"], "evaluacion.alta", eid, "prueba de comando " + control)
                 return self.json(201, {"id": eid})
-            with data.connect() as con:
-                con.execute("BEGIN IMMEDIATE")
-                row = con.execute("SELECT value FROM control_commands WHERE control=?", (control,)).fetchone()
-                if obj.get("previous") != descriptor(control, row[0] if row else "")["command"]:
-                    return self.fail(409, "El comando cambió. Recargá la biblioteca antes de guardar.")
-                con.execute("INSERT OR REPLACE INTO control_commands VALUES(?,?)", (control, value))
-                con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
-                            (data.now(), user["username"], "control.comando", control, descriptor(control, value)["command"]))
-            return self.json(200, descriptor(control, value))
+            return self.json(200, guardar(control, value, obj.get("previous"), user["username"]))
+        except CambioConcurrente as exc:
+            return self.fail(409, str(exc))
         except ValueError as exc:
             return self.fail(400, str(exc))
 
     def _evaluaciones_v3(self, p: Pedido):
-        with data.connect() as con:
-            rows = con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")
-            return self.json(200, {"evaluations": [data.public(row) for row in rows]})
+        return self.json(200, {"evaluations": data.list_display()})
 
     def _panel(self, p: Pedido):
         from .web.portfolio import overview
@@ -590,11 +582,7 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(user["username"], "programacion." + action, obj["id"])
                 return self.json(200, {"ok": True})
             if path.endswith("/schedule-pause"):
-                with data.connect() as con:
-                    changed = con.execute("UPDATE schedules SET state='paused',version=version+1 WHERE id=? AND owner=? AND version=?",
-                                          (obj.get("id"), user["username"], obj.get("version"))).rowcount
-                if not changed:
-                    raise EntradaInvalida("Recargá las programaciones.")
+                schedules.pause(obj, user["username"])
                 auth.audit(user["username"], "programacion.pausa", obj["id"])
                 return self.json(200, {"paused": True})
             ev = data.get(str(obj.get("id", "")))
@@ -614,23 +602,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def _inspeccionar_git(self, p: Pedido):
         from .web.git_source import inspect_git
+        from .web.backlog import funciones_deseadas
         try:
-            from .web.backlog import desired_functions
-            with data.connect() as con:
-                desired = desired_functions(con)
-            return self.json(201, inspect_git(self.json_body(8192), desired))
+            return self.json(201, inspect_git(self.json_body(8192), funciones_deseadas()))
         except ValueError as exc:
             return self.fail(400, str(exc))
 
     def _inspeccionar_archivo(self, p: Pedido):
         from .web import source
-        from .web.backlog import desired_functions
-        with data.connect() as con:
-            desired = desired_functions(con)
+        from .web.backlog import funciones_deseadas
         tmp = data.temp_input()
         try:
             self.read_body_to_file(data.MAX_ZIP, tmp)
-            return self.json(201, source.inspect_file(tmp, self.headers.get("Content-Type", ""), desired))
+            return self.json(201, source.inspect_file(tmp, self.headers.get("Content-Type", ""), funciones_deseadas()))
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -755,9 +739,8 @@ class Handler(BaseHTTPRequestHandler):
         ev = data.get(p.m[1])
         if ev is None:
             return self.fail(404, "Evaluación inexistente")
-        with data.connect() as con:
-            row = con.execute("SELECT repository,revision,requested_ref FROM input_revisions WHERE input_id=?",
-                              (ev["input_id"],)).fetchone()
+        from .web.schedules import source_info
+        row = source_info(ev["input_id"])
         return self.json(200, {"schema": "omega.runtime.v1", "evaluation": ev["id"],
                                "product": ev["product"], "component": ev["component"],
                                "branch": row["requested_ref"] if row else ev["branch"],
@@ -799,12 +782,9 @@ class Handler(BaseHTTPRequestHandler):
         result = data.get(p.m[1])
         if not result:
             return self.fail(404, "Evaluación no encontrada")
-        with data.connect() as con:
-            created = con.execute("SELECT actor FROM audit_log WHERE resource=? AND action='evaluacion.alta' ORDER BY id LIMIT 1",
-                                  (p.m[1],)).fetchone()
         from .web.schedules import source_info
         result["revision"] = source_info(result["input_id"])
-        result["requested_by"] = created["actor"] if created else None
+        result["requested_by"] = auth.primer_actor(p.m[1], "evaluacion.alta")
         return self.json(200, result)
 
     def _artefacto(self, p: Pedido):

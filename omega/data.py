@@ -289,6 +289,12 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
     return eid
 
 
+def list_display() -> list[dict]:
+    """Todas las evaluaciones para las pantallas de v3, de la más nueva a la más vieja."""
+    with connect() as con:
+        return [public(row) for row in con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")]
+
+
 def public(row: sqlite3.Row) -> dict:
     return {k: row[k] for k in ("id", "input_id", "priority", "state", "note", "created", "updated",
                                 "repository_id", "repository", "component", "product", "source_name", "branch")}

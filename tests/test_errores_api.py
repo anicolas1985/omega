@@ -13,7 +13,9 @@ from omega.errores import EntradaInvalida
 from test_identidad_informes import ADMIN_PASSWORD, Client
 
 
-class ErroresDeLaApi(unittest.TestCase):
+class CoreEnProceso(unittest.TestCase):
+    """Core HTTP real en proceso, sobre una base temporal, con una sesión de admin."""
+
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
@@ -52,6 +54,8 @@ class ErroresDeLaApi(unittest.TestCase):
         finally:
             setattr(modulo, nombre, original)
 
+
+class ErroresDeLaApi(CoreEnProceso):
     def test_entrada_invalida_hereda_de_value_error(self):
         self.assertTrue(issubclass(EntradaInvalida, ValueError))
 
@@ -90,6 +94,33 @@ class ErroresDeLaApi(unittest.TestCase):
     def test_evaluacion_inexistente_en_historial_de_defectdojo_es_404(self):
         status, cuerpo = self.admin.call("GET", "/api/evaluations/ev-" + "0" * 20 + "/defectdojo")
         self.assertEqual((status, cuerpo["error"]), (404, "Evaluación inexistente"))
+
+
+class ConsultasFueraDelHandler(CoreEnProceso):
+    """Las rutas cuyas consultas pasaron de api.py a data, auth y control_commands siguen respondiendo igual."""
+
+    def test_comando_de_control_guarda_y_detecta_cambio_concurrente(self):
+        from omega.control_commands import descriptor
+        base, con_dos = descriptor("sast", "")["command"], descriptor("sast", "2")["command"]
+        status, cuerpo = self.admin.call("POST", "/api/v3/controls/sast/command", {"command": con_dos, "previous": base})
+        self.assertEqual((status, cuerpo["command"]), (200, con_dos))
+        status, cuerpo = self.admin.call("POST", "/api/v3/controls/sast/command",
+                                         {"command": descriptor("sast", "3")["command"], "previous": base})
+        self.assertEqual((status, cuerpo["error"]), (409, "El comando cambió. Recargá la biblioteca antes de guardar."))
+        eventos = self.admin.call("GET", "/api/audit")[1]["events"]
+        self.assertEqual([e["detail"] for e in eventos if e["action"] == "control.comando"], [con_dos])
+
+    def test_evaluacion_muestra_quien_la_pidio_y_su_contrato(self):
+        status, cuerpo = self.admin.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "normal"})
+        self.assertEqual(status, 201, cuerpo)
+        eid = cuerpo["id"]
+        status, cuerpo = self.admin.call("GET", "/api/evaluations/" + eid)
+        self.assertEqual((status, cuerpo["requested_by"], cuerpo["revision"]), (200, "admin", None))
+        status, cuerpo = self.admin.call("GET", "/api/evaluations/" + eid + "/runtime-contract")
+        self.assertEqual((status, cuerpo["schema"], cuerpo["evaluation"], cuerpo["commit"]),
+                         (200, "omega.runtime.v1", eid, None))
+        status, cuerpo = self.admin.call("GET", "/api/v3/evaluations")
+        self.assertIn(eid, [e["id"] for e in cuerpo["evaluations"]])
 
 
 if __name__ == "__main__":
