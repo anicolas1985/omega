@@ -457,6 +457,9 @@ _CLAVE_SECRETA = re.compile(r"""(?i)([\w.\-]*(?:pass(?:word|wd)?|pwd|secret|toke
 # larga no queda tapada a medias.
 _VALOR_LARGO = re.compile(r"[A-Za-z0-9+/_\-.$~]{16,}+(?:={1,2}(?!\w))?+(?!\s*[:=])")
 _ENTRE_COMILLAS = re.compile(r"""(['"])([^'"\n]{8,})\1""")
+# Contraseña dentro de una URL (esquema://usuario:clave@host): cadenas de conexión a bases, colas, repositorios Git.
+# Se tapa entera, aunque sea corta: dejar los primeros caracteres de una clave corta revela la mitad.
+_CREDENCIAL_URL = re.compile(r"""(?i)\b([a-z][a-z0-9+.\-]*://[^\s/:@'"]*:)([^\s/@'"]+)(@)""")
 
 
 # Una ruta de archivo (carpeta/archivo.ext) no es un secreto aunque sea larga: se deja a la vista.
@@ -481,10 +484,12 @@ def _tapar_clave(m: re.Match) -> str:
 def tapar(linea: str, todo: bool = False) -> str:
     """Tapa lo que puede ser un secreto y deja los 4 primeros caracteres.
 
-    Siempre: valores entre comillas largos y el valor de cualquier clave con nombre de secreto (con o sin comillas).
+    Siempre: la contraseña de una URL (usuario:clave@host), valores entre comillas largos y el valor de cualquier clave
+    con nombre de secreto (con o sin comillas).
     Con todo=True (fragmentos de hallazgos de secretos): además, cualquier valor largo de la línea, aunque no tenga
     comillas ni clave, como un hash en un volcado o un token dentro de una URL.
     """
+    linea = _CREDENCIAL_URL.sub(lambda m: f"{m.group(1)}{'*' * 8}{m.group(3)}", linea)
     linea = _SECRETO_EN_LINEA.sub(lambda m: f"{m.group(1)}{m.group(2)[:4]}{'*' * 8}{m.group(1)}", linea)
     linea = _CLAVE_SECRETA.sub(_tapar_clave, linea)
     if todo:
