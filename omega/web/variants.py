@@ -4,6 +4,7 @@ import shlex
 from uuid import uuid4
 
 from .. import control_commands as recipes, data, engines
+from ..errores import EntradaInvalida
 
 
 def initialize(con):
@@ -23,13 +24,13 @@ def initialize(con):
 
 def flag(value):
     if type(value) is not bool:
-        raise ValueError("La selección debe ser verdadera o falsa.")
+        raise EntradaInvalida("La selección debe ser verdadera o falsa.")
     return value
 
 
 def label(value):
     if not isinstance(value, str) or not value.strip() or len(value)>100 or not value.isprintable():
-        raise ValueError("Nombre inválido.")
+        raise EntradaInvalida("Nombre inválido.")
     return value.strip()
 
 
@@ -64,11 +65,11 @@ def listing():
 def save_variant(obj, actor):
     template=obj.get("template")
     if template not in engines.CHECKS or template=="checkov":
-        raise ValueError("Plantilla inválida.")
+        raise EntradaInvalida("Plantilla inválida.")
     motor=engines.CHECKS[template][1]
     value=obj.get("parameter","")
     if not isinstance(value,str):
-        raise ValueError("Parámetro inválido.")
+        raise EntradaInvalida("Parámetro inválido.")
     recipes.command(motor,[template],value)
     with data.connect() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -76,7 +77,7 @@ def save_variant(obj, actor):
         key=obj.get("id") or "var-"+uuid4().hex
         old=current.get(key)
         if obj.get("id") and (not old or old["template"]!=template):
-            raise ValueError("La variante no pertenece al control.")
+            raise EntradaInvalida("La variante no pertenece al control.")
         name=old["name"] if old and old["predefined"] else label(obj.get("name"))
         con.execute("""INSERT INTO scan_variants VALUES(?,?,?,?,?,?,?,?,?)
           ON CONFLICT(id) DO UPDATE SET name=excluded.name,parameter=excluded.parameter,
@@ -89,12 +90,12 @@ def save_variant(obj, actor):
 def resolve(con, selection):
     variants=catalog(con)
     if not isinstance(selection,dict) or not 1<=len(selection)<=128:
-        raise ValueError("Elegí entre uno y 128 controles.")
+        raise EntradaInvalida("Elegí entre uno y 128 controles.")
     result=[]
     for key,override in selection.items():
         v=variants.get(key)
         if not v or not v["active"]:
-            raise ValueError("La selección contiene una variante inactiva o inexistente.")
+            raise EntradaInvalida("La selección contiene una variante inactiva o inexistente.")
         result.append({**v,"blocking":v["blocking"] if override is None else flag(override)})
     return result
 
@@ -105,7 +106,7 @@ def save_profile(obj):
         key=obj.get("id") or "perfil-"+uuid4().hex
         if obj.get("delete"):
             if con.execute("SELECT 1 FROM schedules WHERE json_extract(payload,'$.profile_id')=?", (key,)).fetchone():
-                raise ValueError("El perfil está en uso en una programación.")
+                raise EntradaInvalida("El perfil está en uso en una programación.")
             con.execute("DELETE FROM scan_profiles WHERE id=?", (key,))
         else:
             resolve(con,obj.get("selection"))
@@ -121,7 +122,7 @@ def launch(obj, on_create=None, pinned=None):
         profile=obj.get("profile_id") or ""
         row=con.execute("SELECT selection FROM scan_profiles WHERE id=?", (profile,)).fetchone()
         if profile and not row:
-            raise ValueError("Perfil inexistente.")
+            raise EntradaInvalida("Perfil inexistente.")
         selection=obj.get("selection", json.loads(row[0]) if row else {})
         items=pinned if pinned is not None else resolve(con,selection)
         # Las recetas base se agrupan como antes; las variantes propias tienen ejecución independiente.
@@ -150,5 +151,5 @@ def launch(obj, on_create=None, pinned=None):
 def preview(obj):
     template=obj.get("template")
     if template not in engines.CHECKS:
-        raise ValueError("Plantilla inválida.")
+        raise EntradaInvalida("Plantilla inválida.")
     return shlex.join(recipes.command(engines.CHECKS[template][1],[template],obj.get("parameter","")))

@@ -14,6 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from . import data
+from .errores import EntradaInvalida
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 EPSS_URL = "https://api.first.org/data/v1/epss"
@@ -73,7 +74,7 @@ def _get(url: str, limit: int) -> bytes:
     with urllib.request.urlopen(req, timeout=20) as resp:
         body = resp.read(limit + 1)
     if len(body) > limit:
-        raise ValueError("respuesta demasiado grande")
+        raise EntradaInvalida("respuesta demasiado grande")
     return body
 
 
@@ -95,7 +96,7 @@ def refresh_kev(force: bool = False, fetch=_get) -> None:
                   int(str(v.get("knownRansomwareCampaignUse", "")).strip().lower() == "known"))
                  for v in feed.get("vulnerabilities", []) if CVE.fullmatch(str(v.get("cveID", "")))]
         if len(items) < 100:
-            raise ValueError("catálogo KEV inesperadamente corto")
+            raise EntradaInvalida("catálogo KEV inesperadamente corto")
         with data.connect() as con:
             con.execute("BEGIN IMMEDIATE")
             con.execute("DELETE FROM kev")

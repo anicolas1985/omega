@@ -2,10 +2,11 @@
 import json
 from datetime import datetime, timedelta, timezone
 from .. import engines, catalog, data, reporting
+from ..errores import EntradaInvalida
 
 def overview(scope, days=30):
     if days not in (7, 30, 90):
-        raise ValueError("Período inválido")
+        raise EntradaInvalida("Período inválido")
     now = datetime.now(timezone.utc)
     dates = [now - timedelta(days=round(days * i / 5)) for i in reversed(range(6))]
     series = [{"date":d.date().isoformat(), "counts":{}, "lanes":0} for d in dates]
@@ -15,7 +16,7 @@ def overview(scope, days=30):
     branches = catalog.production_branches()
     group = collections.get(scope)
     if scope and not group and nodes.get(scope, {}).get("kind") != "product":
-        raise ValueError("Alcance desconocido")
+        raise EntradaInvalida("Alcance desconocido")
     repositories = {}
     for repo in nodes.values():
         if repo["kind"] != "repository":

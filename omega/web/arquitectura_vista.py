@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .. import architecture, catalog, data, reporting
+from ..errores import EntradaInvalida
 
 CON_EVIDENCIA = ("succeeded", "partial")
 HISTORIAL = 10
@@ -36,7 +37,7 @@ def vista(repo_id: str, eid: str | None = None) -> dict | None:
     lista = evaluaciones(repo_id)
     actual = _elegir(lista, eid)
     if eid and actual is None:
-        raise ValueError("La evaluación no pertenece a este repositorio o no tiene evidencia")
+        raise EntradaInvalida("La evaluación no pertenece a este repositorio o no tiene evidencia")
     pendiente = None
     if actual:
         try:

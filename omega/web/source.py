@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from .. import data, engines, extended
 from . import deteccion
+from ..errores import EntradaInvalida
 
 def tar_to_zip(payload, target=None):
     """Convierte un tar.gz a ZIP en disco (target) sin cargar cada archivo completo en memoria."""
@@ -19,17 +20,17 @@ def tar_to_zip(payload, target=None):
             for index, item in enumerate(source):
                 path = PurePosixPath(item.name.replace("\\", "/"))
                 if index >= 10000 or path.is_absolute() or ".." in path.parts:
-                    raise ValueError("Contenido TAR no permitido")
+                    raise EntradaInvalida("Contenido TAR no permitido")
                 if item.isdir():
                     continue
                 total += item.size
                 if not item.isfile() or item.size < 0 or total > data.MAX_UNZIPPED or path in names:
-                    raise ValueError("Entrada TAR duplicada, especial o demasiado grande")
+                    raise EntradaInvalida("Entrada TAR duplicada, especial o demasiado grande")
                 names.add(path)
                 with source.extractfile(item) as src, dest.open(str(path), "w", force_zip64=True) as out:
                     shutil.copyfileobj(src, out, 1024 * 1024)
     except (tarfile.TarError, EOFError, OSError) as exc:
-        raise ValueError("Archivo tar.gz inválido") from exc
+        raise EntradaInvalida("Archivo tar.gz inválido") from exc
     return output.getvalue() if target is None else target
 
 
@@ -47,7 +48,7 @@ def inspect_file(path, mime, desired=None):
         finally:
             zip_path.unlink(missing_ok=True)
     if mime != "application/zip":
-        raise ValueError("Elegí un ZIP o tar.gz")
+        raise EntradaInvalida("Elegí un ZIP o tar.gz")
     result, paths = profile_archive(path)
     version = version_declarada(path, paths)
     input_id = data.store_file(path)
@@ -58,7 +59,7 @@ def inspect(payload, mime, desired=None):
     if mime == "application/gzip":
         payload = tar_to_zip(payload)
     elif mime != "application/zip":
-        raise ValueError("Elegí un ZIP o tar.gz")
+        raise EntradaInvalida("Elegí un ZIP o tar.gz")
     result, paths = profile_archive(payload)
     version = version_declarada(payload, paths)
     input_id = data.store_input(payload)
@@ -96,19 +97,19 @@ def revise(obj):
     import re
     key=obj.get("input_id","")
     if not isinstance(key,str) or not re.fullmatch(r"src-[a-f0-9]{20}",key):
-        raise ValueError("Fuente inválida.")
+        raise EntradaInvalida("Fuente inválida.")
     path=data.ROOT / "inputs" / (key+".zip")
     if not path.is_file():
-        raise ValueError("Fuente inexistente.")
+        raise EntradaInvalida("Fuente inexistente.")
     detected,paths=profile_archive(path)
     changes={}
     for field in ("lenguajes","tecnologias","marcos_iac"):
         values=obj.get(field,[])
         if not isinstance(values,list) or len(values)>100 or any(not isinstance(v,str) or not v or len(v)>64 or not v.isprintable() for v in values):
-            raise ValueError("Tecnología inválida.")
+            raise EntradaInvalida("Tecnología inválida.")
         normalized={v.strip().lower() for v in values}
         if not normalized <= set(deteccion.OPCIONES[field]):
-            raise ValueError("Tecnología no reconocida.")
+            raise EntradaInvalida("Tecnología no reconocida.")
         changes[field]=tuple(sorted(normalized))
     return plan(replace(detected,**changes),paths,None)
 

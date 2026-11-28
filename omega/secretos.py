@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import auth, config, data
+from .errores import EntradaInvalida
 
 NS = "omega-system"
 DEFECTDOJO = "omega-defectdojo"
@@ -44,14 +45,14 @@ def _cliente():
 
 def _validar_token(valor: object) -> str:
     if not isinstance(valor, str) or not TOKEN.fullmatch(valor.strip()):
-        raise ValueError("El token debe tener entre 8 y 512 caracteres imprimibles, sin espacios")
+        raise EntradaInvalida("El token debe tener entre 8 y 512 caracteres imprimibles, sin espacios")
     return valor.strip()
 
 
 def escribir(nombre: str, clave: str, valor: str | None, *, cliente=None) -> None:
     """Pone (o quita, con None) una clave del Secret, sin leerlo. Lo crea si todavía no existe."""
     if nombre not in NOMBRES or not CLAVE.fullmatch(clave):
-        raise ValueError("Secret o clave no permitidos")
+        raise EntradaInvalida("Secret o clave no permitidos")
     k = cliente or _cliente()
     cambio = {"data": {clave: None if valor is None else base64.b64encode(valor.encode()).decode()}}
     try:
@@ -98,16 +99,16 @@ def validar_repositorio(url: object) -> str:
     from .web.git_source import PROVIDERS, normalize_project
     error = "El repositorio debe ser https://github.com/grupo/repo o https://gitlab.com/grupo/repo"
     if not isinstance(url, str) or len(url.strip()) > 400:
-        raise ValueError(error)
+        raise EntradaInvalida(error)
     parts = urlsplit(url.strip())
     host = (parts.hostname or "").lower()
     proveedor = {dominio: nombre for nombre, dominio in PROVIDERS.items()}.get(host)
     if (parts.scheme.lower() != "https" or not proveedor or parts.username or parts.password or parts.port
             or parts.query or parts.fragment):
-        raise ValueError(error)
+        raise EntradaInvalida(error)
     proyecto = normalize_project(proveedor, "https://" + host + parts.path)
     if len([p for p in proyecto.split("/") if p]) < 2:
-        raise ValueError(error)
+        raise EntradaInvalida(error)
     return "https://" + host + "/" + proyecto
 
 
