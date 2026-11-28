@@ -21,7 +21,7 @@ class ArchitectureEvidenceTests(unittest.TestCase):
              "rule": "TEST", "id": format(i, "024x")}
             for i in range(65)
         ]
-        with patch("omega.reporting.analyze", return_value={"findings": findings}), \
+        with patch("omega.analisis.analyze", return_value={"findings": findings}), \
              patch.object(architecture.data, "artifact_bytes", side_effect=OSError("no sbom")):
             nodes = architecture.discover(EID)
         self.assertEqual(len(nodes), 65)

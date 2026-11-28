@@ -1,14 +1,14 @@
 """Resumen por conjunto de evaluaciones y fecha de inicio (Argentina)."""
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
-from .. import catalog, data, reporting
+from .. import analisis, catalog, data, reporting
 
 LOCAL = timezone(timedelta(hours=-3))
 
 def alert_order(f):
     score = f.get("epss")
     return (f["priority"], -(score if score is not None else -1),
-            reporting.SEV_ORDER.get(f["severity"], 9), f["rule"])
+            analisis.SEV_ORDER.get(f["severity"], 9), f["rule"])
 
 
 def scoped_runs(filters, solo_catalogo=False):
@@ -59,7 +59,7 @@ def repository_key(run):
 def evidence(runs, signatures):
     for run in runs:
         if run["state"] in ("partial", "succeeded") and signatures[run["id"]]:
-            doc = reporting.analyze(run["id"], enrich=False)
+            doc = analisis.analyze(run["id"], enrich=False)
             if doc and doc["engines"]:
                 yield run, doc
 
@@ -93,7 +93,7 @@ def dashboard(filters):
         repositories.add(repo)
         if r["state"] == "partial":
             incomplete.add(key)
-        reporting.prioritize(findings)
+        analisis.prioritize(findings)
         counts.update(f["severity"] for f in findings)
         kev += sum(bool(f.get("en_kev")) for f in findings)
         latest = latest or r

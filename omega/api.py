@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, approvals, config, architecture, auth, catalog, data, defectdojo, engines, excepciones, inteligencia, oidc, reporting
+from . import alcance, analisis, approvals, config, architecture, auth, catalog, data, defectdojo, engines, excepciones, inteligencia, oidc, reporting
 
 HERE = Path(__file__).parent
 # Devuelto por cada grupo de rutas cuando la ruta no le corresponde.
@@ -436,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
                 "repository":row["repository"] if row else None,"commit":row["revision"] if row else None,
                 "state":ev["state"],"artifacts":ev["artifacts"]})
         if m := PATH_NORMALIZED.fullmatch(path):
-            result = reporting.analyze(m[1])
+            result = analisis.analyze(m[1])
             return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
         if m := PATH_REPORT.fullmatch(path):
             result = None
@@ -816,7 +816,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             obj = self.json_body(8192)
             try:
-                huella = reporting.huella_de(obj.get("run"), obj.get("repository_id"), (obj.get("finding") or {}).get("id")) \
+                huella = analisis.huella_de(obj.get("run"), obj.get("repository_id"), (obj.get("finding") or {}).get("id")) \
                     if isinstance(obj.get("run"), str) else None
                 return self.json(201, excepciones.proponer(user["username"], obj.get("repository_id"),
                                                            obj.get("finding") or {}, obj.get("reason"), obj.get("expires"), huella))

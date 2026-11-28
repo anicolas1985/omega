@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 from . import config
-from . import auth, data, reporting
+from . import analisis, auth, data
 
 TOKEN_FILE = config.DEFECTDOJO_TOKEN_FILE
 SEVERITY = {"critica": "Critical", "alta": "High", "media": "Medium", "baja": "Low",
@@ -69,7 +69,7 @@ def save_config(actor: str, obj: dict) -> dict:
 
 def payload(eid: str) -> tuple[dict, dict]:
     """(contexto DefectDojo, documento Generic Findings Import) con todos los hallazgos."""
-    analysis = reporting.analyze(eid)
+    analysis = analisis.analyze(eid)
     if analysis is None:
         raise ValueError("Evaluación inexistente")
     ctx = analysis.get("context") or {}
