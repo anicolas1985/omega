@@ -36,6 +36,30 @@ alternativeHosts:
 siteUrl: https://localhost:8443
 
 django:
+  # uWSGI tarda ~20 s en responder la primera vez (carga de la app). Con los valores por defecto del
+  # chart (timeout 5 s), el control de salud lo reiniciaba en bucle (CrashLoopBackOff).
+  uwsgi:
+    livenessProbe:
+      enabled: true
+      failureThreshold: 6
+      initialDelaySeconds: 90
+      periodSeconds: 15
+      successThreshold: 1
+      timeoutSeconds: 30
+    readinessProbe:
+      enabled: true
+      failureThreshold: 6
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      successThreshold: 1
+      timeoutSeconds: 30
+    startupProbe:
+      enabled: true
+      failureThreshold: 60
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      successThreshold: 1
+      timeoutSeconds: 30
   ingress:
     enabled: false
     activateTLS: false
