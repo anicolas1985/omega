@@ -218,7 +218,7 @@ async function loadSettings(){
   el("intel-enabled").checked=intel.enabled;
   el("dojo-url").value=dojo.url||"";el("dojo-type").value=dojo.product_type;el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
-  verifyTls=Boolean(dojo.verify_tls);
+  verifyTls=Boolean(dojo.verify_tls);el("dojo-verify").checked=verifyTls;
   el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
   el("bases-status").textContent=version.engines.includes("trivy")?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git.":"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
   setProviders(git.providers);settingsReady=true;
@@ -291,7 +291,7 @@ settingsForm("git-settings",async()=>{
   setProviders((await post("/api/v3/git-providers",{providers})).providers);
 });
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
-settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-type").value,mode:el("dojo-mode").value,verify_tls:verifyTls}));
+settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-type").value,mode:el("dojo-mode").value,verify_tls:el("dojo-verify").checked}));
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canDraft=user.permissions.includes("borrador");

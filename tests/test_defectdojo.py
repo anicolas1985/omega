@@ -65,6 +65,15 @@ class DefectDojoTest(unittest.TestCase):
         self.assertEqual(cfg["url"], "https://defectdojo.lab:8443")
         self.assertNotIn("token", json.dumps(cfg).replace("token_configurado", ""))
 
+    def test_verificacion_tls_se_guarda_y_se_devuelve(self):
+        defectdojo.TOKEN_FILE.write_text("token-de-prueba-dd")
+        cfg = defectdojo.save_config("admin", {"url": "https://defectdojo.lab:8443/", "mode": "supervisado",
+                                               "product_type": "SAE", "verify_tls": False})
+        self.assertFalse(cfg["verify_tls"])
+        cfg = defectdojo.save_config("admin", {"url": "https://defectdojo.lab:8443/", "mode": "supervisado",
+                                               "product_type": "SAE", "verify_tls": True})
+        self.assertTrue(cfg["verify_tls"])
+
     def test_envia_todos_los_hallazgos_con_mapeo(self):
         self.configure()
         opener = FakeOpener()
