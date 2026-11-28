@@ -284,7 +284,7 @@ function showView(){
   if(view==="ajustes"){
     if(hash==="controles")selectSettings("controls");
     else filterSettings();
-    loadControls().catch(error);if(canConfigure)loadSettings().catch(error);}
+    loadControls().catch(error);if(canConfigure){loadSettings().catch(error);loadTokens().catch(error);}}
 }
 function selectReviewTab(name){
   for(const b of el("review-tabs").querySelectorAll("button"))b.setAttribute("aria-selected",String(b.dataset.tab===name));
@@ -305,6 +305,28 @@ function settingsForm(id,save){
     catch(err){el("settings-result").textContent=err.message;}finally{btn.disabled=false;}
   };
 }
+// Tokens de solo escritura: van a Secrets de Kubernetes y la API nunca devuelve el valor.
+async function loadTokens(){
+  if(!canConfigure)return;
+  const [dojo,git]=await Promise.all([api("/api/settings/defectdojo"),api("/api/settings/git-tokens")]);
+  el("dojo-token-state").textContent=dojo.token_configurado?"Token configurado.":"Sin token: el envío a DefectDojo queda inactivo.";
+  const repos=git.repositorios;
+  el("git-token-list").replaceChildren(repos.length?table(["Repositorio programado","Token"],repos.map(r=>[r.repositorio,r.configurado?"Configurado":"Sin token (solo sirve si el repositorio es público)"])):node("p","Todavía no hay programaciones de repositorios Git."));
+  el("git-token-repos").replaceChildren(...repos.map(r=>new Option(r.repositorio,r.repositorio)));
+}
+function tokenForm(id,body){
+  el(id).onsubmit=async event=>{
+    event.preventDefault();
+    const btn=event.submitter,quitar=btn.name==="quitar";
+    if(quitar && !confirm("¿Quitar este token? Las tareas que lo usan dejan de funcionar hasta cargar otro."))return;
+    btn.disabled=true;btn.closest(".row").after(el("token-result"));
+    try{const r=await post(...body(quitar));el("token-result").textContent="Guardado. "+r.aviso;await loadTokens();}
+    catch(err){el("token-result").textContent=err.message;}
+    finally{btn.disabled=false;for(const input of el(id).querySelectorAll("input[type=password]"))input.value="";}
+  };
+}
+tokenForm("dojo-token-form",quitar=>["/api/settings/defectdojo/token",quitar?{quitar:true}:{token:el("dojo-token-value").value}]);
+tokenForm("git-token-form",quitar=>["/api/settings/git-tokens",{repositorio:el("git-token-repo").value.trim(),...(quitar?{quitar:true}:{token:el("git-token-value").value})}]);
 settingsForm("git-settings",async()=>{
   const providers=["github","gitlab"].filter(name=>el("allow-"+name).checked);
   setProviders((await post("/api/v3/git-providers",{providers})).providers);
