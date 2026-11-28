@@ -16,6 +16,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import config
+from .errores import EntradaInvalida
 
 ROOT = config.DATA
 FIXTURE = Path("/opt/omega/fixture")
@@ -130,25 +131,25 @@ def validate_zip(source) -> None:
     """Valida un ZIP en memoria (bytes) o en disco (Path), sin copiarlo completo."""
     size = source.stat().st_size if isinstance(source, Path) else len(source)
     if not size or size > MAX_ZIP:
-        raise ValueError("ZIP vacío o superior al límite de 600 MiB")
+        raise EntradaInvalida("ZIP vacío o superior al límite de 600 MiB")
     try:
         with _zip_file(source) as z:
             members = z.infolist()
             if not members or len(members) > 10000:
-                raise ValueError("ZIP vacío o con demasiados archivos")
+                raise EntradaInvalida("ZIP vacío o con demasiados archivos")
             total = 0
             for member in members:
                 p = Path(member.filename.replace("\\", "/"))
                 parts = p.parts
                 if not parts or p.is_absolute() or ".." in parts or ":" in parts[0]:
-                    raise ValueError("Ruta no permitida en ZIP")
+                    raise EntradaInvalida("Ruta no permitida en ZIP")
                 if (member.external_attr >> 16) & 0o170000 == stat.S_IFLNK:
-                    raise ValueError("ZIP con enlaces simbólicos")
+                    raise EntradaInvalida("ZIP con enlaces simbólicos")
                 total += member.file_size
                 if total > MAX_UNZIPPED:
-                    raise ValueError("Contenido descomprimido demasiado grande")
+                    raise EntradaInvalida("Contenido descomprimido demasiado grande")
     except (zipfile.BadZipFile, EOFError) as exc:
-        raise ValueError("Archivo ZIP inválido") from exc
+        raise EntradaInvalida("Archivo ZIP inválido") from exc
 
 
 def temp_input() -> Path:
@@ -227,13 +228,13 @@ def prune_inputs(days: int = RETENCION_DIAS) -> int:
 def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None, frozen=None, on_create=None, transaction=None) -> str:
     if checks is not None:
         if motors is not None or not isinstance(checks,list) or not checks or any(not isinstance(c,str) or c not in CHECKS for c in checks):
-            raise ValueError("Selección de capacidades inválida")
+            raise EntradaInvalida("Selección de capacidades inválida")
         checks = sorted(set(checks))
         motors = [CHECKS[c][1] for c in checks]
     if motors is not None:
         available = enabled_motors()
         if not isinstance(motors, list) or not motors or any(not isinstance(m, str) or m not in available for m in motors):
-            raise ValueError("Selección de análisis inválida")
+            raise EntradaInvalida("Selección de análisis inválida")
         pending = list(motors)
         selected = set()
         while pending:
@@ -241,23 +242,23 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
             if motor in selected:
                 continue
             if motor not in available:
-                raise ValueError("Dependencia de motor no disponible")
+                raise EntradaInvalida("Dependencia de motor no disponible")
             selected.add(motor)
             pending.extend(CONTRACTS[motor]["depends"])
         motors = sorted(selected)
     for value in (source_name, branch):
         if not isinstance(value, str) or len(value) > 160 or not all(ch.isprintable() for ch in value):
-            raise ValueError("Nombre de fuente o rama inválido")
+            raise EntradaInvalida("Nombre de fuente o rama inválido")
     if priority not in PRIORITIES:
-        raise ValueError("Prioridad inválida")
+        raise EntradaInvalida("Prioridad inválida")
     if repository_id is not None:
         from . import catalog
         if not catalog.lineage(repository_id):
-            raise ValueError("Repositorio de catálogo inexistente")
+            raise EntradaInvalida("Repositorio de catálogo inexistente")
     if input_id != "demo":
         with connect() as con:
             if con.execute("SELECT 1 FROM inputs WHERE id=?", (input_id,)).fetchone() is None:
-                raise ValueError("Fuente no encontrada")
+                raise EntradaInvalida("Fuente no encontrada")
     from .web import backlog
     profile = backlog.profile_for(input_id) if trial is None else None
     eid = "ev-" + uuid.uuid4().hex[:20]
@@ -337,17 +338,17 @@ def retry_missing(evaluation):
     """Reejecuta la selección sin evidencia sobre la misma fuente; un hijo por intento."""
     parent = evaluation["id"]
     if evaluation["state"] not in {"partial", "failed", "timed_out", "interrupted"}:
-        raise ValueError("La evaluación debe haber terminado con cobertura pendiente.")
+        raise EntradaInvalida("La evaluación debe haber terminado con cobertura pendiente.")
     with connect() as con:
         existing = con.execute("SELECT child_id FROM run_retries WHERE parent_id=?", (parent,)).fetchone()
         plan = con.execute("SELECT commands,trial FROM run_commands WHERE evaluation_id=?", (parent,)).fetchone()
     if existing:
         return existing[0]
     if plan and plan["trial"]:
-        raise ValueError("Repetí la prueba desde la ficha del control.")
+        raise EntradaInvalida("Repetí la prueba desde la ficha del control.")
     pending = set(evaluation["motors"]) - {a["motor"] for a in evaluation["artifacts"]}
     if not pending:
-        raise ValueError("Todos los motores ya entregaron evidencia.")
+        raise EntradaInvalida("Todos los motores ya entregaron evidencia.")
     checks = evaluation["checks"]
     selected = [c for c in checks or () if CHECKS[c][1] in pending]
     selection = {"checks": selected} if selected else {"motors": sorted(pending)}
@@ -414,7 +415,7 @@ def claim() -> dict | None:
 def set_state(eid: str, state: str, note: str = "") -> None:
     if state not in {"queued", "running", "cancelling", "cancelled",
                      "succeeded", "partial", "failed", "blocked", "timed_out"}:
-        raise ValueError("Estado inválido")
+        raise EntradaInvalida("Estado inválido")
     with connect() as con:
         con.execute("UPDATE evaluations SET state=?,note=?,updated=? WHERE id=? "
                     "AND state NOT IN ('cancelled','succeeded','partial','failed','timed_out')",
@@ -440,7 +441,7 @@ def token(eid: str) -> str:
     with connect() as con:
         r = con.execute("SELECT token FROM evaluations WHERE id=?", (eid,)).fetchone()
         if not r:
-            raise ValueError("Evaluación inexistente")
+            raise EntradaInvalida("Evaluación inexistente")
         return str(r["token"])
 
 
@@ -464,12 +465,12 @@ def input_source(eid: str):
     with connect() as con:
         r = con.execute("SELECT input_id FROM evaluations WHERE id=?", (eid,)).fetchone()
     if not r:
-        raise ValueError("Evaluación inexistente")
+        raise EntradaInvalida("Evaluación inexistente")
     if r["input_id"] == "demo":
         return input_bytes(eid)
     path = ROOT / "inputs" / (r["input_id"] + ".zip")
     if not path.is_file():
-        raise ValueError("Fuente inexistente o vencida")
+        raise EntradaInvalida("Fuente inexistente o vencida")
     return path
 
 
@@ -477,11 +478,11 @@ def input_bytes(eid: str) -> bytes:
     with connect() as con:
         r = con.execute("SELECT input_id FROM evaluations WHERE id=?", (eid,)).fetchone()
         if not r:
-            raise ValueError("Evaluación inexistente")
+            raise EntradaInvalida("Evaluación inexistente")
         src = r["input_id"]
     if src == "demo":
         if not FIXTURE.is_dir():
-            raise ValueError("Fixture de demostración ausente")
+            raise EntradaInvalida("Fixture de demostración ausente")
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as z:
             for path in sorted(FIXTURE.rglob("*")):
@@ -496,28 +497,28 @@ def input_bytes(eid: str) -> bytes:
 
 def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor not in MOTORS:
-        raise ValueError("Motor desconocido")
+        raise EntradaInvalida("Motor desconocido")
     if len(raw) > MAX_RESULT or not raw:
-        raise ValueError("Resultado demasiado grande o vacío")
+        raise EntradaInvalida("Resultado demasiado grande o vacío")
     obj = json.loads(raw)
     if not isinstance(obj, dict):
-        raise ValueError("Resultado inválido")
+        raise EntradaInvalida("Resultado inválido")
     if motor == "cdxgen" and (obj.get("bomFormat") != "CycloneDX"
                                or not isinstance(obj.get("components"), list)):
-        raise ValueError("SBOM no válido")
+        raise EntradaInvalida("SBOM no válido")
     if motor == "semgrep" and (obj.get("version") != "2.1.0"
                                 or not isinstance(obj.get("runs"), list)):
-        raise ValueError("SARIF no válido")
+        raise EntradaInvalida("SARIF no válido")
     if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
                                            or not isinstance(obj.get("Results") or [], list)):
-        raise ValueError("Resultado Trivy no válido")
+        raise EntradaInvalida("Resultado Trivy no válido")
     from . import extended
     if motor in extended.CATALOG:
         if obj.get("engine") != motor or obj.get("schema") != 1 or not isinstance(obj.get("findings"),list):
-            raise ValueError("Resultado de motor adicional inválido")
+            raise EntradaInvalida("Resultado de motor adicional inválido")
         if any(not isinstance(f,dict) or not all(isinstance(f.get(k),str) for k in ("rule","message","path","severity"))
                or not isinstance(f.get("line"),int) for f in obj["findings"]):
-            raise ValueError("Hallazgo de motor adicional inválido")
+            raise EntradaInvalida("Hallazgo de motor adicional inválido")
     target = ROOT / "results" / eid
     target.mkdir(mode=0o700, exist_ok=True)
     path = target / MOTORS[motor]
@@ -535,16 +536,16 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
 
 def artifact_bytes(eid: str, motor: str) -> bytes:
     if motor not in MOTORS:
-        raise ValueError("Motor desconocido")
+        raise EntradaInvalida("Motor desconocido")
     with connect() as con:
         record = con.execute(
             "SELECT sha256 FROM artifacts WHERE evaluation_id=? AND motor=?", (eid, motor)
         ).fetchone()
         if not record:
-            raise ValueError("Resultado no encontrado")
+            raise EntradaInvalida("Resultado no encontrado")
     raw = (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
     if hashlib.sha256(raw).hexdigest() != record["sha256"]:
-        raise ValueError("La huella del artefacto difiere del registro")
+        raise EntradaInvalida("La huella del artefacto difiere del registro")
     return raw
 
 
@@ -555,7 +556,7 @@ TASK_STATES = {"running", "succeeded", "failed", "cancelled", "timed_out",
 
 def start_task(eid: str, motor: str, stage: str) -> None:
     if motor not in MOTORS or stage not in STAGES:
-        raise ValueError("Motor o etapa desconocidos")
+        raise EntradaInvalida("Motor o etapa desconocidos")
     with connect() as con:
         con.execute("INSERT INTO engine_tasks(evaluation_id,motor,stage,state,started) "
                     "VALUES(?,?,?,'running',?) "
@@ -601,7 +602,7 @@ def set_exit_code(eid: str, motor: str, stage: str, code: int | None) -> None:
 def finish_task(eid: str, motor: str, stage: str, state: str,
                 detail: str = "") -> None:
     if state not in TASK_STATES - {"running"}:
-        raise ValueError("Estado de tarea inválido")
+        raise EntradaInvalida("Estado de tarea inválido")
     with connect() as con:
         con.execute("UPDATE engine_tasks SET state=?,finished=?,detail=? "
                     "WHERE evaluation_id=? AND motor=? AND stage=?",

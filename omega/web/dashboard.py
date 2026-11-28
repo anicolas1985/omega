@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from .. import analisis, catalog, data, reporting
+from ..errores import EntradaInvalida
 
 LOCAL = timezone(timedelta(hours=-3))
 
@@ -15,12 +16,12 @@ def scoped_runs(filters, solo_catalogo=False):
     scope = filters.get("scope","")
     ids = filters.get("ids",[])
     if not isinstance(ids,list) or any(not isinstance(x,str) for x in ids):
-        raise ValueError("Selección inválida")
+        raise EntradaInvalida("Selección inválida")
     ids = set(ids)
     start = date.fromisoformat(filters["from"]) if filters.get("from") else None
     end = date.fromisoformat(filters["to"]) if filters.get("to") else None
     if start and end and start > end:
-        raise ValueError("La fecha inicial supera a la final")
+        raise EntradaInvalida("La fecha inicial supera a la final")
     predicates, values = [], []
     if solo_catalogo:
         # Las evaluaciones ad-hoc (sin repositorio del catálogo) no entran en las métricas.
@@ -39,7 +40,7 @@ def scoped_runs(filters, solo_catalogo=False):
         else:
             nodes={n["id"]:n for n in catalog.nodes()}
             if nodes.get(scope,{}).get("kind")!="product":
-                raise ValueError("Alcance inválido")
+                raise EntradaInvalida("Alcance inválido")
             ids_repo={n["id"] for n in nodes.values() if n["kind"]=="repository" and nodes[n["parent_id"]]["parent_id"]==scope}
     clause=" WHERE "+" AND ".join(predicates) if predicates else ""
     with data.connect() as con:

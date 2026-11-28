@@ -6,12 +6,13 @@ from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from .. import data
 from . import source
+from ..errores import EntradaInvalida
 
 class ArchiveRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         url = urlsplit(newurl)
         if url.scheme != "https" or url.netloc != "codeload.github.com" or req.host != "api.github.com":
-            raise ValueError("El proveedor redirigió a un destino no admitido.")
+            raise EntradaInvalida("El proveedor redirigió a un destino no admitido.")
         return Request(newurl, headers={"User-Agent": "OMEGA-v3"})
 
 PROVIDERS = {"github":"github.com", "gitlab":"gitlab.com"}
@@ -24,7 +25,7 @@ def allowed_providers():
 
 def set_providers(value):
     if not isinstance(value, list) or any(not isinstance(p,str) or p not in PROVIDERS for p in value):
-        raise ValueError("Proveedor inválido")
+        raise EntradaInvalida("Proveedor inválido")
     allowed_providers()
     with data.connect() as con:
         con.execute("INSERT OR REPLACE INTO v3_git_policy VALUES(1,?)", (" ".join(sorted(set(value))),))
@@ -34,7 +35,7 @@ def normalize_project(provider, project):
     if "://" in project:
         u = urlsplit(project)
         if u.scheme != "https" or u.netloc.lower() != PROVIDERS.get(provider) or u.query or u.fragment:
-            raise ValueError("Pegá la URL HTTPS del repositorio del proveedor elegido.")
+            raise EntradaInvalida("Pegá la URL HTTPS del repositorio del proveedor elegido.")
         project = u.path
     return project.strip("/").removesuffix(".git")
 
@@ -44,13 +45,13 @@ def inspect_git(obj, desired=None):
     branch = str(obj.get("branch") or "").strip()
     token = str(obj.get("token") or "")
     if provider not in allowed_providers():
-        raise ValueError("El proveedor está deshabilitado en Ajustes.")
+        raise EntradaInvalida("El proveedor está deshabilitado en Ajustes.")
     project = normalize_project(provider, project)
     parts = project.split("/")
     if (provider not in ("github","gitlab") or len(parts) < 2 or provider == "github" and len(parts) != 2
             or any(not re.fullmatch(r"[\w.-]{1,120}", p, re.ASCII) or p in (".","..") for p in parts)
             or len(project) > 350 or len(branch) > 160 or any(ord(c) < 32 for c in branch+token)):
-        raise ValueError("Revisá el proveedor, el proyecto (grupo/repositorio) y la rama.")
+        raise EntradaInvalida("Revisá el proveedor, el proyecto (grupo/repositorio) y la rama.")
     headers = {"User-Agent": "OMEGA-v3"}
     if provider == "github":
         url = "https://api.github.com/repos/"+project+"/zipball"+("/"+quote(branch,safe="") if branch else "")
@@ -73,7 +74,7 @@ def inspect_git(obj, desired=None):
             commit = json.load(response)
         revision = commit.get("sha" if provider == "github" else "id")
         if not isinstance(revision,str) or not re.fullmatch("[a-f0-9]{40}",revision):
-            raise ValueError("El proveedor no confirmó el commit")
+            raise EntradaInvalida("El proveedor no confirmó el commit")
         if provider == "github":
             url = "https://api.github.com/repos/"+project+"/zipball/"+revision
         else:
@@ -81,9 +82,9 @@ def inspect_git(obj, desired=None):
         with opener.open(Request(url, headers=headers), timeout=30) as response:
             blob = response.read(data.MAX_ZIP+1)
     except HTTPError as exc:
-        raise ValueError(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
+        raise EntradaInvalida(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
     except (URLError, TimeoutError, OSError):
-        raise ValueError("No se pudo descargar el repositorio desde el proveedor.") from None
+        raise EntradaInvalida("No se pudo descargar el repositorio desde el proveedor.") from None
     result = source.inspect(blob,"application/zip",desired)
     repository = "https://"+PROVIDERS[provider]+"/"+project
     with data.connect() as con:

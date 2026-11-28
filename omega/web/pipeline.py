@@ -5,6 +5,7 @@ import secrets
 
 from .. import auth, catalog, data, engines, reporting
 from .findings_search import origin_control
+from ..errores import EntradaInvalida
 
 ACTIVE = {"queued", "running", "cancelling"}
 
@@ -22,7 +23,7 @@ def token_digest(secret):
 def update_token(repository, action, actor):
     repo = catalog.one(repository) if isinstance(repository, str) else None
     if not repo or repo["kind"] != "repository" or action not in ("rotate", "revoke"):
-        raise ValueError("Elegí un repositorio del catálogo y una acción válida.")
+        raise EntradaInvalida("Elegí un repositorio del catálogo y una acción válida.")
     with data.connect() as con:
         if action == "rotate":
             secret = secrets.token_urlsafe(32)

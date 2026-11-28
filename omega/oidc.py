@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 
 from . import auth, config, data
+from .errores import EntradaInvalida
 
 SECRET_FILE = config.OIDC_SECRET_FILE
 LOGIN = "https://login.microsoftonline.com"
@@ -71,17 +72,17 @@ def save_config(actor: str, obj: dict) -> dict:
     client = str(obj.get("client_id", "")).strip().lower()
     base = str(obj.get("redirect_base", "")).strip().rstrip("/")
     if tenant and not UUID.fullmatch(tenant):
-        raise ValueError("El tenant debe ser el ID (GUID) del directorio de Entra")
+        raise EntradaInvalida("El tenant debe ser el ID (GUID) del directorio de Entra")
     if client and not UUID.fullmatch(client):
-        raise ValueError("El client ID debe ser el GUID de la aplicación registrada")
+        raise EntradaInvalida("El client ID debe ser el GUID de la aplicación registrada")
     parts = urllib.parse.urlsplit(base)
     if parts.scheme not in ("https", "http") or not parts.hostname or parts.username is not None or parts.password is not None or parts.path or parts.query or parts.fragment:
-        raise ValueError("La URL base debe ser esquema://host[:puerto], sin ruta")
+        raise EntradaInvalida("La URL base debe ser esquema://host[:puerto], sin ruta")
     if parts.scheme == "http" and parts.hostname not in ("localhost", "127.0.0.1"):
-        raise ValueError("Solo se admite http para localhost; en otro host, https")
+        raise EntradaInvalida("Solo se admite http para localhost; en otro host, https")
     roles = obj.get("roles") or DEFAULT_ROLES
     if not isinstance(roles, dict) or not all(isinstance(k, str) and v in auth.ROLES for k, v in roles.items()):
-        raise ValueError("Mapeo de roles inválido")
+        raise EntradaInvalida("Mapeo de roles inválido")
     enabled = obj.get("enabled") is True
     with data.connect() as con:
         con.execute("INSERT INTO oidc_config VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET tenant=excluded.tenant,"

@@ -2,6 +2,7 @@
 import json
 import shlex
 from . import engines
+from .errores import EntradaInvalida
 
 # El parámetro se inserta antes de la fuente. Los valores se normalizan al guardar.
 OPTIONS = {
@@ -19,27 +20,27 @@ def command(motor, checks, value):
     if motor in OPTIONS:
         flag, values = OPTIONS[motor]
         if value not in values:
-            raise ValueError("Valor de parámetro inválido")
+            raise EntradaInvalida("Valor de parámetro inválido")
         return [*argv[:-1], flag, value, argv[-1]]
     if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= 900:
-        raise ValueError("El plazo debe estar entre 1 y 900 segundos")
+        raise EntradaInvalida("El plazo debe estar entre 1 y 900 segundos")
     return ["timeout", str(int(value)), *argv]
 
 
 def parse(control, text):
     if control not in engines.CHECKS or not isinstance(text, str) or len(text) > 2048:
-        raise ValueError("Comando o control inválido")
+        raise EntradaInvalida("Comando o control inválido")
     motor = engines.CHECKS[control][1]
     if motor not in engines.enabled_images():
-        raise ValueError("Motor sin imagen habilitada")
+        raise EntradaInvalida("Motor sin imagen habilitada")
     argv = shlex.split(text)
     if argv == command(motor, [control], ""):
         return ""
     if len(argv) < 4:
-        raise ValueError("Revisá la sintaxis de la ficha")
+        raise EntradaInvalida("Revisá la sintaxis de la ficha")
     value = argv[-2] if motor in OPTIONS else argv[1]
     if argv != command(motor, [control], value):
-        raise ValueError("Mantené la sintaxis de la ficha y editá los parámetros indicados")
+        raise EntradaInvalida("Mantené la sintaxis de la ficha y editá los parámetros indicados")
     return value
 
 

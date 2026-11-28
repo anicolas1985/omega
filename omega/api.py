@@ -10,6 +10,8 @@ from __future__ import annotations
 import hmac
 import json
 import re
+import secrets
+import traceback
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +20,7 @@ from typing import Callable, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from . import alcance, analisis, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
+from .errores import EntradaInvalida
 
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
@@ -132,10 +135,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def json_body(self, limit: int) -> dict:
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
-            raise ValueError("Se espera JSON en la solicitud")
+            raise EntradaInvalida("Se espera JSON en la solicitud")
         obj = json.loads(self.read_body(limit))
         if not isinstance(obj, dict):
-            raise ValueError("Formato de solicitud inválido")
+            raise EntradaInvalida("Formato de solicitud inválido")
         return obj
 
     def fail(self, status: int, message: str) -> None:
@@ -145,16 +148,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length", "-1"))
         except ValueError:
-            raise ValueError("Content-Length inválido")
+            raise EntradaInvalida("Content-Length inválido")
         if not (0 <= size <= limit):
-            raise ValueError("Tamaño de solicitud inválido")
+            raise EntradaInvalida("Tamaño de solicitud inválido")
         return size
 
     def read_body(self, limit: int) -> bytes:
         size = self._body_size(limit)
         body = self.rfile.read(size)
         if len(body) != size:
-            raise ValueError("Contenido incompleto")
+            raise EntradaInvalida("Contenido incompleto")
         return body
 
     def read_body_to_file(self, limit: int, dest: Path) -> None:
@@ -164,7 +167,7 @@ class Handler(BaseHTTPRequestHandler):
             while remaining:
                 chunk = self.rfile.read(min(1024 * 1024, remaining))
                 if not chunk:
-                    raise ValueError("Contenido incompleto")
+                    raise EntradaInvalida("Contenido incompleto")
                 f.write(chunk)
                 remaining -= len(chunk)
 
@@ -201,22 +204,47 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------------------------------------------------------- despacho
 
     def do_GET(self) -> None:
-        try:
-            self._despachar("GET")
-        except (OSError, ValueError, json.JSONDecodeError):
-            return self.fail(500, "No se pudo recuperar el recurso")
+        self._atender("GET")
 
     def do_POST(self) -> None:
+        self._atender("POST")
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        self._enviado = True
+        super().send_response(code, message)
+
+    def _atender(self, metodo: str) -> None:
+        """Despacha el pedido y garantiza una respuesta aunque algo falle.
+
+        Entrada inválida con mensaje de OMEGA: 400 con ese mensaje. Otro ValueError o TypeError: 400
+        genérico (el mensaje puede venir de la biblioteca estándar y no se muestra). Cualquier otro error:
+        500 con una referencia que también queda en el log, sin detalles internos en la respuesta.
+        """
+        self._enviado = False
         try:
-            self._despachar("POST")
-        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
-            # Los errores de entrada pueden comunicarse; no retornar rutas ni secretos.
-            message = str(exc)
-            if any(word in message for word in ("ZIP", "Prioridad", "Fuente", "solicitud",
-                                                 "nombre", "Nombre", "Jerarquía", "Ya existe",
-                                                 "Repositorio", "JSON")):
-                return self.fail(400, message)
-            return self.fail(400, "Datos inválidos")
+            self._despachar(metodo)
+        except (BrokenPipeError, ConnectionResetError):
+            return  # El cliente cortó: no hay a quién responder.
+        except EntradaInvalida as exc:
+            self._responder_error(400, str(exc) or "Datos inválidos")
+        except (ValueError, TypeError):
+            self._responder_error(400, "Datos inválidos")
+        except Exception as exc:  # noqa: BLE001 - última barrera: nunca cortar sin respuesta
+            ref = secrets.token_hex(4)
+            marcos = " <- ".join(f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                                 for f in reversed(traceback.extract_tb(exc.__traceback__)[-4:]))
+            # Sin el mensaje de la excepción ni la consulta de la URL: pueden traer datos sensibles.
+            print(f"OMEGA HTTP: error interno ref={ref} {metodo} {urlsplit(self.path).path} "
+                  f"{type(exc).__name__} en {marcos}", flush=True)
+            self._responder_error(500, f"Error interno de OMEGA. Referencia: {ref}")
+
+    def _responder_error(self, codigo: int, mensaje: str) -> None:
+        if self._enviado:
+            return  # La respuesta ya empezó: no se puede cambiar el código.
+        try:
+            self.fail(codigo, mensaje)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _despachar(self, metodo: str) -> None:
         partes = urlsplit(self.path)
@@ -415,6 +443,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(503, str(exc))
 
     def _dojo_envios(self, p: Pedido):
+        if data.get(p.m[1]) is None:
+            return self.fail(404, "Evaluación inexistente")
         return self.json(200, {"sends": defectdojo.history(p.m[1]), "faltantes": defectdojo.faltantes_de(p.m[1])})
 
     def _dojo_resumen(self, p: Pedido):
@@ -564,7 +594,7 @@ class Handler(BaseHTTPRequestHandler):
                     changed = con.execute("UPDATE schedules SET state='paused',version=version+1 WHERE id=? AND owner=? AND version=?",
                                           (obj.get("id"), user["username"], obj.get("version"))).rowcount
                 if not changed:
-                    raise ValueError("Recargá las programaciones.")
+                    raise EntradaInvalida("Recargá las programaciones.")
                 auth.audit(user["username"], "programacion.pausa", obj["id"])
                 return self.json(200, {"paused": True})
             ev = data.get(str(obj.get("id", "")))
@@ -573,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(user["username"], "evaluacion.reintento", child, "Origen " + ev["id"])
                 return self.json(200, {"id": child})
             if not ev or obj.get("policy") not in ("branch", "snapshot"):
-                raise ValueError("Evaluación o revisión inválida.")
+                raise EntradaInvalida("Evaluación o revisión inválida.")
             src = schedules.latest(ev["input_id"], obj.get("token", "")) if obj["policy"] == "branch" else ev["input_id"]
             opts = {"checks": ev["checks"]} if ev["checks"] else {"motors": ev["motors"]}
             eid = data.create(src, "normal", ev["repository_id"], source_name=ev["source_name"], branch=ev["branch"], **opts)

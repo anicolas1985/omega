@@ -1,6 +1,7 @@
 """Capacidades ejecutables y selección inicial para nuevos escaneos."""
 import json
 from .. import data, engines
+from ..errores import EntradaInvalida
 INFO = {
     "sbom":("SBOM","Inventaría componentes y versiones en CycloneDX."),
     "sca":("SCA","Compara el SBOM con la base offline de vulnerabilidades de Trivy. Incluye la generación de SBOM."),
@@ -62,12 +63,12 @@ def controls(defaults=None, product=None):
         from ..catalog import one
         item = one(product)
         if not item or item["kind"] != "product":
-            raise ValueError("Producto inexistente")
+            raise EntradaInvalida("Producto inexistente")
     with data.connect() as con:
         con.execute("CREATE TABLE IF NOT EXISTS product_check_defaults (product TEXT PRIMARY KEY, value TEXT NOT NULL)")
         if defaults is not None:
             if not isinstance(defaults,list) or any(not isinstance(k,str) or k not in INFO for k in defaults):
-                raise ValueError("Selección de controles inválida")
+                raise EntradaInvalida("Selección de controles inválida")
             value = json.dumps(sorted(set(defaults)))
             if product:
                 con.execute("INSERT OR REPLACE INTO product_check_defaults VALUES(?,?)", (product,value))

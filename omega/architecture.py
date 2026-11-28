@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 from . import catalog, data
+from .errores import EntradaInvalida
 
 NODE_TYPES = {"service", "api", "database", "external", "network", "control", "identity", "data", "boundary"}
 STATES = {"detectado", "inferido", "validado", "no_determinado"}
@@ -26,30 +27,30 @@ class RevisionConflict(ValueError):
 def normalize(payload: dict, previous: dict | None = None, can_validate: bool = False,
               engine: bool = False) -> dict:
     if not isinstance(payload, dict):
-        raise ValueError("Diagrama inválido")
+        raise EntradaInvalida("Diagrama inválido")
     raw_nodes = payload.get("nodes")
     raw_edges = payload.get("edges")
     if not isinstance(raw_nodes, list) or not isinstance(raw_edges, list):
-        raise ValueError("Se requieren nodos y relaciones")
+        raise EntradaInvalida("Se requieren nodos y relaciones")
     if len(raw_nodes) > 100 or len(raw_edges) > 200:
-        raise ValueError("El diagrama excede los límites admitidos")
+        raise EntradaInvalida("El diagrama excede los límites admitidos")
     nodes = []
     ids = set()
     for item in raw_nodes:
         if not isinstance(item, dict):
-            raise ValueError("Nodo inválido")
+            raise EntradaInvalida("Nodo inválido")
         nid = item.get("id")
         name = catalog.clean_name(item.get("name"))
         kind = item.get("kind")
         x,y = item.get("x"),item.get("y")
         if not isinstance(nid,str) or not NODE_RE.fullmatch(nid) or nid in ids:
-            raise ValueError("ID de nodo repetido o inválido")
+            raise EntradaInvalida("ID de nodo repetido o inválido")
         if kind not in NODE_TYPES:
-            raise ValueError("Tipo de nodo inválido")
+            raise EntradaInvalida("Tipo de nodo inválido")
         if isinstance(x,bool) or isinstance(y,bool) or not isinstance(x,(int,float)) or not isinstance(y,(int,float)):
-            raise ValueError("Posición de nodo inválida")
+            raise EntradaInvalida("Posición de nodo inválida")
         if not 0<=x<=960 or not 0<=y<=560:
-            raise ValueError("Nodo fuera de la vista")
+            raise EntradaInvalida("Nodo fuera de la vista")
         ids.add(nid)
         nodes.append({"id":nid,"name":name,"kind":kind,
                       "x":round(float(x),1),"y":round(float(y),1),
@@ -58,17 +59,17 @@ def normalize(payload: dict, previous: dict | None = None, can_validate: bool = 
     eids = set()
     for item in raw_edges:
         if not isinstance(item,dict):
-            raise ValueError("Relación inválida")
+            raise EntradaInvalida("Relación inválida")
         eid=item.get("id")
         src=item.get("source")
         dst=item.get("target")
         kind=item.get("kind")
         if not isinstance(eid,str) or not EDGE_RE.fullmatch(eid) or eid in eids:
-            raise ValueError("ID de relación inválido")
+            raise EntradaInvalida("ID de relación inválido")
         if src not in ids or dst not in ids or src==dst:
-            raise ValueError("Relación con nodo inexistente o consigo mismo")
+            raise EntradaInvalida("Relación con nodo inexistente o consigo mismo")
         if kind not in EDGE_TYPES:
-            raise ValueError("Tipo de relación inválido")
+            raise EntradaInvalida("Tipo de relación inválido")
         eids.add(eid)
         edges.append({"id":eid,"source":src,"target":dst,"kind":kind,
                       **_guard(_meta(item), (previous or {}).get(eid), can_validate, engine)})
@@ -81,17 +82,17 @@ def _meta(item: dict) -> dict:
     estado = item.get("estado", "no_determinado")
     origin = item.get("origin", "sae")
     if estado not in STATES or origin not in ORIGINS:
-        raise ValueError("Estado u origen inválido")
+        raise EntradaInvalida("Estado u origen inválido")
     zone = item.get("zone") or ""
     if not isinstance(zone, str) or len(zone) > 60:
-        raise ValueError("Zona de confianza inválida")
+        raise EntradaInvalida("Zona de confianza inválida")
     evidence = item.get("evidence") or []
     if not isinstance(evidence, list) or len(evidence) > 20 or not all(
             isinstance(e, str) and EVIDENCE_RE.fullmatch(e) for e in evidence):
-        raise ValueError("Evidencia inválida: ids de evaluación o de hallazgo")
+        raise EntradaInvalida("Evidencia inválida: ids de evaluación o de hallazgo")
     note = item.get("note") or ""
     if not isinstance(note, str) or len(note) > 300:
-        raise ValueError("Nota inválida")
+        raise EntradaInvalida("Nota inválida")
     return {"estado": estado, "origin": origin, "zone": " ".join(zone.split()),
             "evidence": sorted(set(evidence)), "note": note.strip(),
             "vigente": item.get("vigente", True) is not False}
@@ -104,9 +105,9 @@ def _guard(meta: dict, prev: dict | None, can_validate: bool, engine: bool) -> d
     meta["origin"] = (prev or {}).get("origin", "sae")
     prev_state = (prev or {}).get("estado")
     if meta["estado"] == "detectado" and prev_state != "detectado":
-        raise ValueError("«Detectado» solo lo asigna la reconciliación con evidencia de motores")
+        raise EntradaInvalida("«Detectado» solo lo asigna la reconciliación con evidencia de motores")
     if meta["estado"] == "validado" and prev_state != "validado" and not can_validate:
-        raise ValueError("Solo un revisor SAE puede marcar un elemento como validado")
+        raise EntradaInvalida("Solo un revisor SAE puede marcar un elemento como validado")
     return meta
 
 
@@ -130,16 +131,16 @@ def get(repo_id: str) -> dict | None:
 def save(repo_id: str, expected_revision: int, payload: dict, can_validate: bool = False,
          engine: bool = False) -> dict:
     if not catalog.lineage(repo_id):
-        raise ValueError("Repositorio no registrado")
+        raise EntradaInvalida("Repositorio no registrado")
     if isinstance(expected_revision,bool) or not isinstance(expected_revision,int) or expected_revision<0:
-        raise ValueError("Revisión esperada inválida")
+        raise EntradaInvalida("Revisión esperada inválida")
     current_doc = get(repo_id) or {"nodes": [], "edges": []}
     previous = {x["id"]: x for x in current_doc["nodes"] + current_doc["edges"]}
     norm=normalize(payload, previous, can_validate, engine)
     for item in norm["nodes"] + norm["edges"]:
         for ev in item["evidence"]:
             if ev.startswith("ev-") and data.get(ev) is None:
-                raise ValueError("Evidencia que referencia una evaluación inexistente: " + ev)
+                raise EntradaInvalida("Evidencia que referencia una evaluación inexistente: " + ev)
     raw=json.dumps(norm,sort_keys=True,separators=(",",":"),ensure_ascii=False)
     digest=hashlib.sha256(raw.encode()).hexdigest()
     with data.connect() as con:
@@ -194,7 +195,7 @@ def discover(eid: str) -> list[dict]:
         item["evidence"] = _bounded_evidence(set(item["evidence"]) | set(evidence), eid)
     analysis = analisis.analyze(eid, enrich=False)
     if analysis is None:
-        raise ValueError("Evaluación inexistente")
+        raise EntradaInvalida("Evaluación inexistente")
     for f in analysis["findings"]:
         path = f.get("path") or ""
         base = path.rsplit("/", 1)[-1]
@@ -231,12 +232,12 @@ def _fusionar(repo_id: str, eid: str) -> tuple[dict, dict, dict]:
     - nodo detectado antes que ya no aparece → queda, marcado como no vigente."""
     current = get(repo_id)
     if current is None:
-        raise ValueError("Repositorio no registrado")
+        raise EntradaInvalida("Repositorio no registrado")
     evaluation = data.get(eid)
     if evaluation is None or evaluation.get("repository_id") != repo_id:
-        raise ValueError("La evaluación no pertenece a este repositorio")
+        raise EntradaInvalida("La evaluación no pertenece a este repositorio")
     if evaluation["state"] not in ("succeeded", "partial"):
-        raise ValueError("Solo se reconcilian evaluaciones finalizadas o parciales")
+        raise EntradaInvalida("Solo se reconcilian evaluaciones finalizadas o parciales")
     nodes = {n["id"]: dict(n) for n in current["nodes"]}
     discovered = discover(eid)
     seen = {d["id"] for d in discovered}

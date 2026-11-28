@@ -24,6 +24,7 @@ import urllib.request
 
 from . import config
 from . import analisis, auth, catalog, data
+from .errores import EntradaInvalida
 
 TOKEN_FILE = config.DEFECTDOJO_TOKEN_FILE
 SEVERITY = {"critica": "Critical", "alta": "High", "media": "Medium", "baja": "Low",
@@ -65,10 +66,10 @@ def save_config(actor: str, obj: dict) -> dict:
     url = str(obj.get("url", "")).strip().rstrip("/")
     parsed = urllib.parse.urlsplit(url)
     if url and (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password):
-        raise ValueError("La URL de DefectDojo debe ser https://host[:puerto][/ruta], sin credenciales")
+        raise EntradaInvalida("La URL de DefectDojo debe ser https://host[:puerto][/ruta], sin credenciales")
     mode = obj.get("mode")
     if mode not in MODES:
-        raise ValueError("Modo inválido")
+        raise EntradaInvalida("Modo inválido")
     verify = obj.get("verify_tls", True) is not False
     with data.connect() as con:
         con.execute("INSERT INTO defectdojo_config VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
@@ -83,7 +84,7 @@ def payload(eid: str) -> tuple[dict, dict]:
     """(contexto DefectDojo, documento Generic Findings Import) con todos los hallazgos."""
     analysis = analisis.analyze(eid)
     if analysis is None:
-        raise ValueError("Evaluación inexistente")
+        raise EntradaInvalida("Evaluación inexistente")
     ctx = analysis.get("context") or {}
     product = " / ".join(x for x in (ctx.get("product"), ctx.get("component")) if x)
     findings = []
@@ -199,7 +200,7 @@ def trazabilidad(eid: str) -> dict:
             "LEFT JOIN input_revisions r ON r.input_id=e.input_id LEFT JOIN input_versions v ON v.input_id=e.input_id "
             "WHERE e.id=?", (eid,)).fetchone()
     if row is None:
-        raise ValueError("Evaluación inexistente")
+        raise EntradaInvalida("Evaluación inexistente")
     rama, origen = (row["branch"] or "").strip(), "declarada"
     if not rama and row["requested_ref"]:
         rama, origen = row["requested_ref"].strip(), "pedida al proveedor Git"
@@ -233,12 +234,12 @@ def resumen(eid: str) -> dict:
 def send(eid: str, actor: str, opener=None) -> dict:
     cfg = config()
     if not cfg["listo"]:
-        raise ValueError("DefectDojo no está configurado (URL, token en Secret y modo)")
+        raise EntradaInvalida("DefectDojo no está configurado (URL, token en Secret y modo)")
     if data.state(eid) not in ("succeeded", "partial"):
-        raise ValueError("Solo se envían evaluaciones finalizadas o parciales")
+        raise EntradaInvalida("Solo se envían evaluaciones finalizadas o parciales")
     ctx, document = payload(eid)
     if ctx["faltantes"]:
-        raise ValueError("Faltan datos para enviar a DefectDojo: " + "; ".join(ctx["faltantes"]))
+        raise EntradaInvalida("Faltan datos para enviar a DefectDojo: " + "; ".join(ctx["faltantes"]))
     fields = {"scan_type": "Generic Findings Import", "product_type_name": tipo_producto(ctx),
               "product_name": ctx["product_name"], "engagement_name": ctx["engagement_name"],
               "test_title": ctx["test_title"], "auto_create_context": "true", "active": "true",

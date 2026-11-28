@@ -9,6 +9,7 @@ from .. import auth, data, engines, secretos
 from ..control_commands import configured_command, settings
 from .git_source import inspect_git
 from . import variants
+from ..errores import EntradaInvalida
 
 UTC = timezone.utc
 LOCAL = timezone(timedelta(hours=-3))
@@ -43,10 +44,10 @@ def instant(value):
     try:
         when = datetime.fromisoformat(value.replace("Z", "+00:00"))
         if when.tzinfo is None or when <= datetime.now(UTC):
-            raise ValueError()
+            raise EntradaInvalida()
         return when.astimezone(UTC).isoformat(timespec="seconds")
     except (ValueError, TypeError, AttributeError, OverflowError):
-        raise ValueError("Elegí una fecha futura con zona horaria.") from None
+        raise EntradaInvalida("Elegí una fecha futura con zona horaria.") from None
 
 
 def source_info(input_id):
@@ -58,7 +59,7 @@ def source_info(input_id):
 def latest(input_id, token=""):
     info = source_info(input_id)
     if not info:
-        raise ValueError("Esta fuente solo permite repetir la misma copia.")
+        raise EntradaInvalida("Esta fuente solo permite repetir la misma copia.")
     url = urlsplit(info["repository"])
     provider = {"github.com":"github","gitlab.com":"gitlab"}.get(url.hostname)
     # Token opcional por URL exacta: lo carga un admin en Ajustes y queda en el Secret omega-schedule-git.
@@ -71,16 +72,16 @@ def save(obj, user):
     when = instant(obj.get("due"))
     cadence = obj.get("cadence")
     if cadence not in PERIOD:
-        raise ValueError("Frecuencia inválida.")
+        raise EntradaInvalida("Frecuencia inválida.")
     priority = obj.get("priority", "normal")
     dojo = obj.get("defectdojo", False)
     if priority not in data.PRIORITIES or not isinstance(dojo, bool):
-        raise ValueError("Prioridad o selección de DefectDojo inválida.")
+        raise EntradaInvalida("Prioridad o selección de DefectDojo inválida.")
     month_day = datetime.fromisoformat(when).astimezone(LOCAL).day
     if obj.get("id"):
         scope = obj.get("scope")
         if scope not in ("next", "series"):
-            raise ValueError("Elegí el alcance del cambio.")
+            raise EntradaInvalida("Elegí el alcance del cambio.")
         with data.connect() as con:
             result = con.execute("""UPDATE schedules SET due=?,anchor=CASE WHEN ?='series' THEN ? ELSE anchor END,
                 payload=CASE WHEN ?='series' THEN json_patch(payload,?) ELSE payload END,
@@ -88,42 +89,42 @@ def save(obj, user):
                 WHERE id=? AND owner=? AND version=?""",
                 (when,scope,when,scope,json.dumps(dict(month_day=month_day,priority=priority,defectdojo=dojo)),scope,cadence,obj["id"],user,obj.get("version")))
             if not result.rowcount:
-                raise ValueError("La programación cambió o pertenece a otro usuario.")
+                raise EntradaInvalida("La programación cambió o pertenece a otro usuario.")
         return obj["id"]
     source = obj.get("input_id")
     checks = obj.get("checks")
     if not isinstance(checks,list) or not checks or any(not isinstance(c,str) or c not in engines.CHECKS for c in checks):
-        raise ValueError("Elegí al menos un control válido.")
+        raise EntradaInvalida("Elegí al menos un control válido.")
     if obj.get("source_policy") not in ("snapshot","branch") or obj.get("control_policy") not in ("current","pinned"):
-        raise ValueError("Elegí la política de fuente y controles.")
+        raise EntradaInvalida("Elegí la política de fuente y controles.")
     if obj["source_policy"] == "branch" and not source_info(source):
-        raise ValueError("Seguir una rama requiere una fuente Git.")
+        raise EntradaInvalida("Seguir una rama requiere una fuente Git.")
     payload = {k:obj.get(k) for k in ("input_id","source_name","branch","repository_id","source_policy","control_policy")}
     payload.update(month_day=month_day, priority=priority, defectdojo=dojo)
     payload["checks"] = sorted(set(checks))
     for k in ("source_name","branch"):
         value = payload[k] or ""
         if not isinstance(value,str) or len(value)>160 or (value and not value.isprintable()):
-            raise ValueError("Nombre de fuente o rama inválido.")
+            raise EntradaInvalida("Nombre de fuente o rama inválido.")
         payload[k]=value
     if payload["repository_id"]:
         from ..catalog import lineage
         if not lineage(payload["repository_id"]):
-            raise ValueError("Repositorio de catálogo inexistente.")
+            raise EntradaInvalida("Repositorio de catálogo inexistente.")
     motors = {engines.CHECKS[c][1] for c in checks}
     for m in list(motors):
         motors.update(engines.CONTRACTS[m]["depends"])
     images = engines.enabled_images()
     if not motors <= images.keys():
-        raise ValueError("Hay un motor sin imagen habilitada.")
+        raise EntradaInvalida("Hay un motor sin imagen habilitada.")
     with data.connect() as con:
         if source != "demo" and not con.execute("SELECT 1 FROM inputs WHERE id=?", (source,)).fetchone():
-            raise ValueError("Fuente inexistente.")
+            raise EntradaInvalida("Fuente inexistente.")
         if "selection" in obj:
             selection=variants.resolve(con,obj["selection"])
             profile=obj.get("profile_id") or ""
             if profile and not con.execute("SELECT 1 FROM scan_profiles WHERE id=?",(profile,)).fetchone():
-                raise ValueError("Perfil inexistente.")
+                raise EntradaInvalida("Perfil inexistente.")
             payload.update(profile_id=profile,selection=obj["selection"])
             if obj["control_policy"]=="pinned":
                 payload["pinned_variants"]=selection
@@ -149,18 +150,18 @@ def change(action, obj, user):
         row = con.execute("SELECT * FROM schedules WHERE id=? AND owner=? AND version=?",
                           (obj.get("id"), user, obj.get("version"))).fetchone()
         if not row:
-            raise ValueError("La programación cambió o pertenece a otro usuario.")
+            raise EntradaInvalida("La programación cambió o pertenece a otro usuario.")
         if action == "delete":
             con.execute("DELETE FROM schedules WHERE id=?", (row["id"],))
             return
         if row["state"] != "paused":
-            raise ValueError("Solo se puede reanudar una programación pausada.")
+            raise EntradaInvalida("Solo se puede reanudar una programación pausada.")
         due = datetime.fromisoformat(row["due"])
         anchor = datetime.fromisoformat(row["anchor"])
         now = datetime.now(UTC)
         if due <= now:
             if row["cadence"] == "once":
-                raise ValueError("Reprogramá la ejecución única con una fecha futura.")
+                raise EntradaInvalida("Reprogramá la ejecución única con una fecha futura.")
             day = json.loads(row["payload"]).get("month_day", anchor.astimezone(LOCAL).day)
             due = next_due(row["cadence"], anchor, now, day)
             anchor = due
@@ -172,9 +173,9 @@ def dispatch(row):
     p=json.loads(row["payload"])
     identity=auth.user(row["owner"])
     if not identity or not identity["active"] or "evaluar" not in auth.permissions(identity["role"]):
-        raise ValueError("El solicitante ya no puede iniciar evaluaciones.")
+        raise EntradaInvalida("El solicitante ya no puede iniciar evaluaciones.")
     if any(engines.enabled_images().get(m)!=v for m,v in p.get("images",{}).items()):
-        raise ValueError("Cambió una imagen fijada. Revisá la programación.")
+        raise EntradaInvalida("Cambió una imagen fijada. Revisá la programación.")
     source=latest(p["input_id"]) if p["source_policy"]=="branch" else p["input_id"]
     recurring = row["cadence"] != "once"
     anchor = datetime.fromisoformat(row["anchor"])
@@ -186,7 +187,7 @@ def dispatch(row):
             WHERE id=? AND version=? AND state='active'""",
             (anchor.isoformat(),anchor.isoformat(),eid,"active" if recurring else "done",row["id"],row["version"]))
         if not changed.rowcount:
-            raise ValueError("La programación cambió durante el despacho.")
+            raise EntradaInvalida("La programación cambió durante el despacho.")
         if p.get("defectdojo"):
             con.execute("INSERT INTO defectdojo_scheduled VALUES(?,?)", (eid,row["id"]))
         con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
