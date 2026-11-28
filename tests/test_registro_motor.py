@@ -37,6 +37,9 @@ class RegistroMotor(unittest.TestCase):
             ("java -jar app.jar --password Pa55w0rdLargo", "Pa55w0rdLargo"),
             ("cli --token=abcdef123456 --verbose", "abcdef123456"),
             ("mysql -uroot -pS3cretPw db", "S3cretPw"),
+            ('mysql -p"abc defghijk" db', "defghijk"),
+            ("mysql -p'abc defghijk' db", "defghijk"),
+            ('cli --password "frase con espacios" --verbose', "con espacios"),
         ]
         for linea, secreto in casos:
             with self.subTest(linea=linea):

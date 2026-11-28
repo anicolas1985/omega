@@ -18,7 +18,8 @@ _ARGUMENTO = re.compile(r"(?i)((?<![\w-])--?(?:password|passwd|pass|pwd|token|se
                         r"([^\s'\"]+|'[^']*'|\"[^\"]*\")")
 # El cliente de MySQL acepta la clave pegada a -p. Solo en líneas de MySQL: en otras, -pthread o -print son opciones.
 _MYSQL = re.compile(r"(?i)\b(mysql|mysqldump|mariadb)\b")
-_MYSQL_P = re.compile(r"((?<![\w-])-p)(\S+)")
+# El valor puede ir entre comillas y con espacios: se consume completo para no dejar a la vista el resto.
+_MYSQL_P = re.compile(r"""((?<![\w-])-p)("[^"]*"|'[^']*'|\S+)""")
 
 
 def _argumentos(linea: str) -> str:
