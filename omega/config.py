@@ -8,7 +8,6 @@ en `kube.py`.
 """
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -32,17 +31,11 @@ BOOTSTRAP_ADMIN_FILE = Path(os.getenv("OMEGA_BOOTSTRAP_ADMIN_FILE", "/run/omega-
 OIDC_SECRET_FILE = Path(os.getenv("OMEGA_OIDC_SECRET_FILE", "/run/omega-oidc/client-secret"))
 OIDC_MIN_RSA_BITS = _entero("OMEGA_OIDC_MIN_RSA_BITS", 2048)
 DEFECTDOJO_TOKEN_FILE = Path(os.getenv("OMEGA_DEFECTDOJO_TOKEN_FILE", "/run/omega-defectdojo/token"))
+# Tokens de Git de las programaciones: un archivo por repositorio, montado desde el Secret omega-schedule-git
+# (lo escribe OMEGA desde Ajustes; ver omega/secretos.py). Ya no se leen de variables de entorno.
+SCHEDULE_GIT_DIR = Path(os.getenv("OMEGA_SCHEDULE_GIT_DIR", "/run/omega-schedule-git"))
 # El Worker actualiza este archivo en cada vuelta de su ciclo; la sonda de vida lo controla.
 WORKER_LATIDO = Path(os.getenv("OMEGA_WORKER_LATIDO", "/tmp/omega-worker-latido"))
-
-
-def schedule_git_tokens() -> dict[str, str]:
-    """Tokens de Git por repositorio para las programaciones. Es secreto: se lee al usarlo, no se guarda."""
-    try:
-        valor = json.loads(os.environ.get("OMEGA_SCHEDULE_GIT_TOKENS", "{}"))
-    except ValueError:
-        return {}
-    return valor if isinstance(valor, dict) else {}
 
 
 def errores(rol: str) -> list[str]:
@@ -55,14 +48,6 @@ def errores(rol: str) -> list[str]:
             problemas.append("OMEGA_PORT debe ser un puerto entre 1 y 65535")
         if OIDC_MIN_RSA_BITS is None or OIDC_MIN_RSA_BITS < 2048:
             problemas.append("OMEGA_OIDC_MIN_RSA_BITS debe ser un entero de al menos 2048")
-        texto = os.environ.get("OMEGA_SCHEDULE_GIT_TOKENS")
-        if texto:
-            try:
-                ok = isinstance(json.loads(texto), dict)
-            except ValueError:
-                ok = False
-            if not ok:
-                problemas.append("OMEGA_SCHEDULE_GIT_TOKENS debe ser un objeto JSON {repositorio: token}")
     if rol == "worker" and not CORE_URL.startswith(("http://", "https://")):
         problemas.append("OMEGA_CORE_URL debe empezar con http:// o https://")
     return problemas
@@ -79,8 +64,18 @@ def resumen(rol: str) -> str:
     return " · ".join(f"{k}={v}" for k, v in campos.items())
 
 
+def avisos(rol: str) -> list[str]:
+    """Configuración que no impide arrancar pero conviene corregir."""
+    if rol == "core" and os.environ.get("OMEGA_SCHEDULE_GIT_TOKENS"):
+        return ["OMEGA_SCHEDULE_GIT_TOKENS ya no se usa y se ignora: los tokens de Git se cargan en Ajustes y "
+                "quedan en el Secret omega-schedule-git. Quitá la variable del Deployment."]
+    return []
+
+
 def arrancar(rol: str) -> None:
     problemas = errores(rol)
     if problemas:
         raise SystemExit("OMEGA: configuración inválida: " + "; ".join(problemas))
+    for aviso in avisos(rol):
+        print("OMEGA config, aviso:", aviso, flush=True)
     print("OMEGA config:", resumen(rol), flush=True)

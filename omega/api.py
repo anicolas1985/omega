@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, analisis, approvals, config, architecture, auth, catalog, data, defectdojo, engines, excepciones, inteligencia, oidc, reporting
+from . import alcance, analisis, approvals, config, architecture, auth, catalog, data, defectdojo, engines, excepciones, inteligencia, oidc, reporting, secretos
 
 HERE = Path(__file__).parent
 # Devuelto por cada grupo de rutas cuando la ruta no le corresponde.
@@ -293,6 +293,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.require("leer"):
                 return self.json(200, defectdojo.config())
             return
+        if path == "/api/settings/git-tokens":
+            # Solo estado (configurado o no) de cada repositorio programado; nunca el valor.
+            if self.require("ajustes"):
+                return self.json(200, {"repositorios": secretos.estado_git()})
+            return
         if m := PATH_DOJO.fullmatch(path):
             if self.require("leer"):
                 return self.json(200, {"sends": defectdojo.history(m[1])})
@@ -548,6 +553,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, defectdojo.save_config(user["username"], self.json_body(4096)))
             except ValueError as exc:
                 return self.fail(400, str(exc))
+        if path in ("/api/settings/defectdojo/token", "/api/settings/git-tokens"):
+            # Tokens de solo escritura: van a un Secret de Kubernetes y no vuelven nunca en la respuesta.
+            user = self.require("ajustes")
+            if not user:
+                return
+            guardar = secretos.guardar_token_defectdojo if path.endswith("/token") else secretos.guardar_token_git
+            try:
+                return self.json(200, guardar(user["username"], self.json_body(4096)))
+            except ValueError as exc:
+                return self.fail(400, str(exc))
+            except secretos.SinAcceso as exc:
+                return self.fail(503, str(exc))
         if m := PATH_DOJO.fullmatch(path):
             user = self.require("aprobar")
             if not user:

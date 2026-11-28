@@ -10,3 +10,4 @@ resources:
   - resource-quota.yaml
   - core-inteligencia-egress.yaml
   - core-defectdojo-egress.yaml
+  - core-secretos.yaml

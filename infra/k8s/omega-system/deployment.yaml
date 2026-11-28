@@ -13,8 +13,13 @@ spec:
     metadata:
       labels:
         app: omega-v2-core
+        # Declara que el Pod monta credencial de la API (para escribir sus Secrets de tokens).
+        argus.io/requires-api-token: "true"
     spec:
-      automountServiceAccountToken: false
+      # Cuenta propia solo para escribir sus Secrets de tokens desde Ajustes (ver core-secretos.yaml):
+      # sin get ni list sobre Secrets, y la admisión le impide crear otros nombres o tipos.
+      serviceAccountName: omega-v2-core
+      automountServiceAccountToken: true
       imagePullSecrets:
         - name: omega-ghcr
       securityContext:
@@ -59,6 +64,9 @@ spec:
             - name: oidc
               mountPath: /run/omega-oidc
               readOnly: true
+            - name: schedule-git
+              mountPath: /run/omega-schedule-git
+              readOnly: true
           readinessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 3
@@ -79,10 +87,18 @@ spec:
           secret:
             secretName: omega-auth
             defaultMode: 0440
-        # Token de DefectDojo (API v2). Opcional: lo crea el admin en Ganimede; sin él la integración queda inactiva.
+        # Token de DefectDojo (API v2). Opcional: lo carga un admin en Ajustes (OMEGA escribe el Secret);
+        # sin él la integración queda inactiva.
         - name: defectdojo
           secret:
             secretName: omega-defectdojo
+            optional: true
+            defaultMode: 0440
+        # Tokens de Git de lectura para las programaciones, un archivo por repositorio. Los carga un admin en
+        # Ajustes (OMEGA escribe el Secret); reemplaza la variable OMEGA_SCHEDULE_GIT_TOKENS.
+        - name: schedule-git
+          secret:
+            secretName: omega-schedule-git
             optional: true
             defaultMode: 0440
         # Secreto del cliente de Entra ID (SSO). Opcional: sin él solo funciona el ingreso local.
