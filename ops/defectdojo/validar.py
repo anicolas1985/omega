@@ -80,8 +80,10 @@ def revisar_render(ruta: Path) -> None:
            "El chart no debe levantar su propio PostgreSQL")
     for d in docs:
         anotaciones = d["metadata"].get("annotations") or {}
-        exigir(not any(k.startswith("helm.sh/hook") for k in anotaciones),
-               f"{d['kind']}/{d['metadata']['name']}: sin hooks de Helm (Argo CD)")
+        # Los hooks "test" son pruebas de `helm test`: Argo CD no los ejecuta. Cualquier otro hook sí.
+        hook = anotaciones.get("helm.sh/hook", "")
+        exigir(not hook or set(hook.replace(" ", "").split(",")) <= {"test", "test-success", "test-failure"},
+               f"{d['kind']}/{d['metadata']['name']}: sin hooks de Helm de instalación (Argo CD)")
     servicio = [d for d in docs if d["kind"] == "Service" and d["metadata"]["name"] == "defectdojo-django"]
     exigir(len(servicio) == 1 and servicio[0]["spec"]["ports"][0]["port"] == 443,
            "Falta el Service defectdojo-django en el puerto 443")
