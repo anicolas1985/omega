@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from .. import auth, config, data, engines
+from .. import auth, data, engines, secretos
 from ..control_commands import configured_command, settings
 from .git_source import inspect_git
 from . import variants
@@ -61,9 +61,9 @@ def latest(input_id, token=""):
         raise ValueError("Esta fuente solo permite repetir la misma copia.")
     url = urlsplit(info["repository"])
     provider = {"github.com":"github","gitlab.com":"gitlab"}.get(url.hostname)
-    # Secreto opcional por URL exacta, administrado en el entorno del Core.
+    # Token opcional por URL exacta: lo carga un admin en Ajustes y queda en el Secret omega-schedule-git.
     if not token:
-        token = config.schedule_git_tokens().get(info["repository"], "")
+        token = secretos.token_git(info["repository"])
     return inspect_git(dict(provider=provider, project=info["repository"], branch=info["requested_ref"], token=token))["input_id"]
 
 
