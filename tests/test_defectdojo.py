@@ -78,7 +78,18 @@ class DefectDojoTest(unittest.TestCase):
                          "CVE-2021-44228", "Actualizar log4j-core de 2.14.1 a 2.17.1", '"severity": "Info"',
                          '"severity": "Critical"', "unique_id_from_tool"):
             self.assertIn(expected, body)
+        self.assertIn('name="product_type_name"\r\n\r\nInst', body)
         self.assertEqual(defectdojo.history(self.eid)[0]["state"], "enviado")
+
+    def test_resumen_muestra_los_parametros_sin_token(self):
+        self.configure()
+        r = defectdojo.resumen(self.eid)
+        self.assertEqual(r["tipo_producto"], "Inst")
+        self.assertEqual(r["producto"], "Home Banking / API Pagos")
+        self.assertEqual(r["engagement"], "Repo pagos-api")
+        self.assertEqual(r["hallazgos"], 2)
+        self.assertEqual(r["rama"], "Sin registrar")
+        self.assertNotIn("token-de-prueba-dd", json.dumps(r))
 
     def test_error_http_queda_registrado(self):
         self.configure()
