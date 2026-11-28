@@ -27,10 +27,19 @@ k kustomize "$ROOT/infra/k8s/defectdojo" >/dev/null
 
 # Secretos: se generan una sola vez, quedan en archivos de lectura exclusiva del usuario y no se imprimen.
 DIR="$HOME/.local/share/defectdojo-auth"
+# Sin salto de línea final: --from-file lo copia al Secret y PostgreSQL (initdb --pwfile) lee solo la
+# primera línea, así que un "\n" sobrante deja a DefectDojo con una contraseña distinta de la de la base.
 ( umask 077
   mkdir -p "$DIR"
   for f in admin-password db-password valkey-password secret-key aes-key metrics-password; do
-    [[ -s "$DIR/$f" ]] || python3 -c 'import secrets; print(secrets.token_urlsafe(48))' > "$DIR/$f"
+    [[ -s "$DIR/$f" ]] || python3 -c 'import secrets,sys; sys.stdout.write(secrets.token_urlsafe(48))' > "$DIR/$f"
+    python3 - "$DIR/$f" <<'PY'
+import pathlib, sys
+ruta = pathlib.Path(sys.argv[1])
+texto = ruta.read_text()
+if texto != texto.strip():
+    ruta.write_text(texto.strip())
+PY
   done )
 
 if ! k -n defectdojo-db get secret defectdojo-db-auth >/dev/null 2>&1; then

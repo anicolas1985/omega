@@ -53,11 +53,12 @@ django:
 initializer:
   run: true
   # Job con nombre fijo y sin borrado automático, para que Argo CD lo vea siempre igual. Si el chart
-  # cambia la plantilla del Job, Argo lo recrea (los Jobs no admiten cambios en el lugar).
+  # cambia la plantilla del Job, Argo lo borra y lo recrea (Force+Replace): los Jobs no admiten
+  # cambios en el lugar y solo Replace fallaría con la plantilla inmutable.
   staticName: true
   keepSeconds: 0
   jobAnnotations:
-    argocd.argoproj.io/sync-options: Replace=true
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
 
 # Base externa: PostgreSQL en la app defectdojo-db (namespace defectdojo-db).
 postgresql:

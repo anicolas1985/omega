@@ -67,6 +67,10 @@ def revisar_repositorio() -> None:
            and valores.get("createValkeySecret") is False, "El chart no debe generar Secrets")
     exigir(valores["postgresql"]["enabled"] is False, "La base del chart debe estar apagada (base externa)")
     exigir(valores["postgresServer"] == BASE_EXTERNA, "La base externa debe ser " + BASE_EXTERNA)
+    exigir(valores["initializer"]["jobAnnotations"].get("argocd.argoproj.io/sync-options") == "Force=true,Replace=true",
+           "El Job inicializador debe recrearse con Force=true,Replace=true")
+    guion = (RAIZ / "ops/defectdojo/bootstrap.sh").read_text()
+    exigir("print(secrets.token_urlsafe" not in guion, "Las contraseñas no pueden llevar salto de línea final")
     exigir(valores["django"]["ingress"]["enabled"] is False, "Sin Ingress: acceso solo dentro del clúster")
     exigir(valores["django"]["nginx"]["tls"]["enabled"] is True, "OMEGA exige HTTPS hacia DefectDojo")
 
