@@ -44,6 +44,8 @@ class Migraciones(unittest.TestCase):
               locked_until TEXT, created TEXT NOT NULL, updated TEXT NOT NULL);
             INSERT INTO users(username,display,role,salt,pw_hash,iterations,created,updated)
               VALUES('vieja','Vieja','lector','s','h',1,'2026-01-01','2026-01-01');
+            CREATE TABLE kev(cve TEXT PRIMARY KEY, added TEXT NOT NULL, name TEXT NOT NULL);
+            INSERT INTO kev VALUES('CVE-2021-44228','2021-12-10','Log4Shell');
         """)
         con.close()
         data.initialize()
@@ -52,6 +54,7 @@ class Migraciones(unittest.TestCase):
         self.assertEqual(migraciones.version(con), len(migraciones.MIGRACIONES))
         self.assertIn("execution_details", columnas(con, "engine_tasks"))
         self.assertEqual(con.execute("SELECT source FROM users WHERE username='vieja'").fetchone()[0], "local")
+        self.assertEqual(con.execute("SELECT ransomware FROM kev").fetchone()[0], 0)
         con.close()
 
     def test_base_mas_nueva_que_el_codigo_no_se_toca(self):

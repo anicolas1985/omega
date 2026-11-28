@@ -28,7 +28,8 @@ def initialize() -> None:
         con.executescript("""
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated TEXT NOT NULL,
           updated_by TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS kev(cve TEXT PRIMARY KEY, added TEXT NOT NULL, name TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS kev(cve TEXT PRIMARY KEY, added TEXT NOT NULL, name TEXT NOT NULL,
+          ransomware INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS epss(cve TEXT PRIMARY KEY, score REAL NOT NULL, percentile REAL NOT NULL,
           date TEXT NOT NULL, fetched TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS intel_status(source TEXT PRIMARY KEY, fetched TEXT, ok INTEGER NOT NULL,
@@ -89,14 +90,16 @@ def refresh_kev(force: bool = False, fetch=_get) -> None:
         return
     try:
         feed = json.loads(fetch(KEV_URL, 30 * 1024 * 1024))
-        items = [(v["cveID"], str(v.get("dateAdded", "")), str(v.get("vulnerabilityName", ""))[:200])
+        # knownRansomwareCampaignUse: «Known» si CISA la vio en campañas de ransomware, «Unknown» si no.
+        items = [(v["cveID"], str(v.get("dateAdded", "")), str(v.get("vulnerabilityName", ""))[:200],
+                  int(str(v.get("knownRansomwareCampaignUse", "")).strip().lower() == "known"))
                  for v in feed.get("vulnerabilities", []) if CVE.fullmatch(str(v.get("cveID", "")))]
         if len(items) < 100:
             raise ValueError("catálogo KEV inesperadamente corto")
         with data.connect() as con:
             con.execute("BEGIN IMMEDIATE")
             con.execute("DELETE FROM kev")
-            con.executemany("INSERT OR REPLACE INTO kev VALUES(?,?,?)", items)
+            con.executemany("INSERT OR REPLACE INTO kev(cve,added,name,ransomware) VALUES(?,?,?,?)", items)
             con.execute("COMMIT")
         _record("kev", True, "catálogo " + str(feed.get("catalogVersion", "")), len(items))
     except Exception as exc:
@@ -125,14 +128,24 @@ def refresh_epss(cves: list[str], fetch=_get) -> None:
         _record("epss", False, type(exc).__name__ + ": " + str(exc)[:150])
 
 
-def lookup(cves: set[str]) -> tuple[set[str], dict[str, float]]:
+def detalle(cves: set[str]) -> dict[str, dict]:
+    """Inteligencia de explotación por CVE: alta en KEV (fecha), uso en ransomware y EPSS (puntaje y percentil)."""
     if not cves:
-        return set(), {}
-    marks = ",".join("?" * len(cves))
+        return {}
+    marks, args = ",".join("?" * len(cves)), tuple(cves)
+    result: dict[str, dict] = {}
     with data.connect() as con:
-        kev = {r["cve"] for r in con.execute(f"SELECT cve FROM kev WHERE cve IN ({marks})", tuple(cves))}
-        epss = {r["cve"]: r["score"] for r in con.execute(f"SELECT cve,score FROM epss WHERE cve IN ({marks})", tuple(cves))}
-    return kev, epss
+        for r in con.execute(f"SELECT cve,added,ransomware FROM kev WHERE cve IN ({marks})", args):
+            result.setdefault(r["cve"], {}).update(kev=True, kev_fecha=r["added"] or None, ransomware=bool(r["ransomware"]))
+        for r in con.execute(f"SELECT cve,score,percentile FROM epss WHERE cve IN ({marks})", args):
+            result.setdefault(r["cve"], {}).update(epss=r["score"], epss_percentil=r["percentile"])
+    return result
+
+
+def lookup(cves: set[str]) -> tuple[set[str], dict[str, float]]:
+    info = detalle(cves)
+    return ({c for c, d in info.items() if d.get("kev")},
+            {c: d["epss"] for c, d in info.items() if d.get("epss") is not None})
 
 
 def cves_recientes() -> list[str]:

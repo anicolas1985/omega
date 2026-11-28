@@ -1,7 +1,8 @@
 """Integración con DefectDojo (API v2): envío de TODOS los hallazgos normalizados de una evaluación.
 
-- Mapeo: tipo de producto configurable → producto «Producto / Componente» del catálogo → engagement por
-  repositorio → test por evaluación. Sin catálogo, el producto es «OMEGA sin catalogar».
+- Mapeo, todo desde el catálogo: institución → tipo de producto; «Producto / Componente» → producto;
+  repositorio → engagement; evaluación → test. OMEGA figura solo como quien detectó el hallazgo, nunca como
+  producto ni dueño: sin repositorio catalogado no se envía (el modo automático lo retiene hasta completarlo).
 - Formato: «Generic Findings Import» con id único por hallazgo, severidad, prioridad, capacidad, motor,
   archivo/línea, CVE, paquete, remediación y referencias.
 - Modos: «supervisado» (alguien con permiso lo envía desde la evaluación) o «automático» (al terminar).
@@ -11,18 +12,24 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from . import config
-from . import analisis, auth, data
+from . import analisis, auth, catalog, data
 
 TOKEN_FILE = config.DEFECTDOJO_TOKEN_FILE
 SEVERITY = {"critica": "Critical", "alta": "High", "media": "Medium", "baja": "Low",
             "informativa": "Info", "indeterminada": "Info"}
 MODES = ("desactivado", "supervisado", "automatico")
+FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
+DETECTOR = "detectado-por-omega"
+SIN_CATALOGO = "Asociar la evaluación a un repositorio del catálogo, con su componente, producto e institución"
+REQUERIDOS = (("institution", "Institución del repositorio (tipo de producto)"),
+              ("product", "Producto del repositorio"), ("repository", "Repositorio del catálogo"))
 
 
 def initialize() -> None:
@@ -41,7 +48,7 @@ def initialize() -> None:
 def config() -> dict:
     with data.connect() as con:
         row = con.execute("SELECT * FROM defectdojo_config WHERE id=1").fetchone()
-    item = dict(row) if row else {"url": "", "product_type": "OMEGA", "mode": "desactivado", "verify_tls": 1}
+    item = dict(row) if row else {"url": "", "product_type": "", "mode": "desactivado", "verify_tls": 1}
     item.pop("id", None)
     item["token_configurado"] = TOKEN_FILE.is_file() and bool(TOKEN_FILE.read_text().strip())
     item["listo"] = bool(item["url"]) and item["token_configurado"] and item["mode"] != "desactivado"
@@ -56,14 +63,13 @@ def save_config(actor: str, obj: dict) -> dict:
     mode = obj.get("mode")
     if mode not in MODES:
         raise ValueError("Modo inválido")
-    product_type = " ".join(str(obj.get("product_type") or "OMEGA").split())[:100] or "OMEGA"
     verify = obj.get("verify_tls", True) is not False
     with data.connect() as con:
         con.execute("INSERT INTO defectdojo_config VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                     "url=excluded.url,product_type=excluded.product_type,mode=excluded.mode,"
                     "verify_tls=excluded.verify_tls,updated=excluded.updated,updated_by=excluded.updated_by",
-                    (url, product_type, mode, int(verify), data.now(), actor))
-    auth.audit(actor, "ajustes.defectdojo", url or "-", f"modo={mode} tipo={product_type} tls={verify}")
+                    (url, "", mode, int(verify), data.now(), actor))  # el tipo de producto sale del catálogo
+    auth.audit(actor, "ajustes.defectdojo", url or "-", f"modo={mode} tls={verify}")
     return config()
 
 
@@ -73,17 +79,17 @@ def payload(eid: str) -> tuple[dict, dict]:
     if analysis is None:
         raise ValueError("Evaluación inexistente")
     ctx = analysis.get("context") or {}
-    product = " / ".join(x for x in (ctx.get("product"), ctx.get("component")) if x) or "OMEGA sin catalogar"
+    product = " / ".join(x for x in (ctx.get("product"), ctx.get("component")) if x)
     findings = []
     for f in analysis["findings"]:
         if f.get("exceptuado"):
             continue  # Las excepciones viven en OMEGA: a DefectDojo solo van los hallazgos reales.
         description = "\n".join(x for x in (
             f.get("message", ""), f.get("description", ""),
-            f"Prioridad OMEGA: {f['priority']} · capacidad {f['capability']} · motor {f['engine']}",
-            ("En KEV de CISA" if f.get("en_kev") else ""),
+            f"Prioridad: {f['priority']} · capacidad {f['capability']} · herramienta {f['engine']}",
+            ("En KEV de CISA" + (" · usada en ransomware" if f.get("ransomware") else "") if f.get("en_kev") else ""),
             (f"EPSS: {f['epss']:.3f}" if f.get("epss") is not None else ""),
-            f"Evaluación {eid} ({analysis['created']}); evidencia original en OMEGA.") if x)
+            f"Detectado por OMEGA · evaluación {eid} ({analysis['created']}).") if x)
         item = {"title": (f["rule"] + " · " + (f.get("package") or f.get("path") or ""))[:500],
                 "severity": SEVERITY.get(f["severity"], "Info"), "description": description[:5000],
                 "unique_id_from_tool": f["id"], "vuln_id_from_tool": f["rule"][:200],
@@ -91,14 +97,33 @@ def payload(eid: str) -> tuple[dict, dict]:
                 "mitigation": f.get("remediation") or "Analizar con SAE y definir tratamiento.",
                 "references": "\n".join(f.get("references") or []) or None,
                 "component_name": f.get("package") or None, "component_version": f.get("installed") or None,
-                "tags": ["omega", f["priority"].lower(), f["capability"].lower().replace(" ", "-"), f["engine"]]}
+                "tags": [f["priority"].lower(), f["capability"].lower().replace(" ", "-"), f["engine"], DETECTOR]}
         if f.get("cve"):
             item["cve"] = f["cve"]
+        item.update(explotacion(f))
         findings.append({k: v for k, v in item.items() if v is not None})
-    context = {"product_name": product[:255], "engagement_name": ("Repo " + (ctx.get("repository") or "sin catalogar"))[:255],
-               "test_title": f"OMEGA {eid} · {analysis['created'][:16]} · {analysis['status']}",
-               "institution": ctx.get("institution") or "", "branch": analysis.get("branch") or "Sin registrar"}
+    branch = analysis.get("branch") or "Sin registrar"
+    context = {"product_name": product[:255],
+               "engagement_name": ("Repo " + ctx["repository"])[:255] if ctx.get("repository") else "",
+               "test_title": f"Análisis {analysis['created'][:16]} · rama {branch} · {analysis['status']}"[:255],
+               "institution": ctx.get("institution") or "", "branch": branch,
+               "faltantes": faltantes(analysis.get("context"))}
     return context, {"findings": findings}
+
+
+def explotacion(f: dict) -> dict:
+    """Campos de inteligencia de explotación de DefectDojo. DefectDojo no los consulta: los completa quien envía."""
+    out: dict = {}
+    if f.get("en_kev"):
+        out["known_exploited"] = True
+        out["ransomware_used"] = bool(f.get("ransomware"))
+        if FECHA.fullmatch(str(f.get("kev_fecha") or "")[:10]):
+            out["kev_date"] = str(f["kev_fecha"])[:10]
+    for origen, destino in (("epss", "epss_score"), ("epss_percentil", "epss_percentile")):
+        valor = f.get(origen)
+        if isinstance(valor, (int, float)) and not isinstance(valor, bool) and 0 <= valor <= 1:
+            out[destino] = round(float(valor), 5)
+    return out
 
 
 def _multipart(fields: dict, filename: str, content: bytes) -> tuple[bytes, str]:
@@ -112,12 +137,29 @@ def _multipart(fields: dict, filename: str, content: bytes) -> tuple[bytes, str]
     return bytes(out), "multipart/form-data; boundary=" + boundary
 
 
-def tipo_producto(ctx: dict, cfg: dict) -> str:
-    """Tipo de producto de DefectDojo: la institución del repositorio en el catálogo.
+def tipo_producto(ctx: dict) -> str:
+    """Tipo de producto de DefectDojo: la institución del repositorio en el catálogo, sin respaldo propio."""
+    return (ctx.get("institution") or "").strip()[:100]
 
-    Sin catálogo (o sin institución), usa el valor configurado como respaldo.
-    """
-    return (ctx.get("institution") or "").strip()[:100] or cfg["product_type"]
+
+def faltantes(ctx: dict | None) -> list[str]:
+    """Datos del catálogo que faltan para que el hallazgo tenga dueño en DefectDojo (vacío = se puede enviar)."""
+    if not ctx:
+        return [SIN_CATALOGO]
+    return [label for key, label in REQUERIDOS if not str(ctx.get(key) or "").strip()]
+
+
+def faltantes_de(eid: str, _cache: dict | None = None) -> list[str]:
+    """Como faltantes(), sin analizar la evaluación: solo mira su repositorio en el catálogo."""
+    with data.connect() as con:
+        row = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?", (eid,)).fetchone()
+    repo = row["repository_id"] if row else None
+    if _cache is not None and repo in _cache:
+        return _cache[repo]
+    result = faltantes(catalog.lineage(repo) if repo else None)
+    if _cache is not None:
+        _cache[repo] = result
+    return result
 
 
 def resumen(eid: str) -> dict:
@@ -125,9 +167,10 @@ def resumen(eid: str) -> dict:
     cfg = config()
     ctx, document = payload(eid)
     return {"destino": cfg["url"] or "Sin configurar", "modo": cfg["mode"],
-            "tipo_producto": tipo_producto(ctx, cfg), "producto": ctx["product_name"],
-            "engagement": ctx["engagement_name"], "test": ctx["test_title"], "rama": ctx["branch"],
-            "hallazgos": len(document["findings"]), "severidad_minima": "Info", "cerrar_anteriores": False}
+            "tipo_producto": tipo_producto(ctx) or "Sin definir", "producto": ctx["product_name"] or "Sin definir",
+            "engagement": ctx["engagement_name"] or "Sin definir", "test": ctx["test_title"], "rama": ctx["branch"],
+            "detectado_por": "OMEGA", "hallazgos": len(document["findings"]), "severidad_minima": "Info",
+            "cerrar_anteriores": False, "faltantes": ctx["faltantes"]}
 
 
 def send(eid: str, actor: str, opener=None) -> dict:
@@ -137,11 +180,13 @@ def send(eid: str, actor: str, opener=None) -> dict:
     if data.state(eid) not in ("succeeded", "partial"):
         raise ValueError("Solo se envían evaluaciones finalizadas o parciales")
     ctx, document = payload(eid)
-    fields = {"scan_type": "Generic Findings Import", "product_type_name": tipo_producto(ctx, cfg),
+    if ctx["faltantes"]:
+        raise ValueError("Faltan datos para enviar a DefectDojo: " + "; ".join(ctx["faltantes"]))
+    fields = {"scan_type": "Generic Findings Import", "product_type_name": tipo_producto(ctx),
               "product_name": ctx["product_name"], "engagement_name": ctx["engagement_name"],
               "test_title": ctx["test_title"], "auto_create_context": "true", "active": "true",
               "verified": "false", "minimum_severity": "Info", "close_old_findings": "false",
-              "tags": "omega," + eid}
+              "tags": DETECTOR + "," + eid}
     body, ctype = _multipart(fields, f"omega-{eid}.json", json.dumps(document, ensure_ascii=False).encode())
     req = urllib.request.Request(cfg["url"] + "/api/v2/import-scan/", data=body, method="POST",
                                  headers={"Authorization": "Token " + TOKEN_FILE.read_text().strip(),
@@ -177,9 +222,8 @@ def history(eid: str | None = None) -> list[dict]:
         return [dict(r) for r in con.execute(query + " ORDER BY id DESC LIMIT 100", args)]
 
 
-def auto_pending() -> list[str]:
-    """Evaluaciones terminadas aún no enviadas, para el modo automático."""
-    cfg = config()
+def _en_cola(cfg: dict) -> list[str]:
+    """Evaluaciones terminadas que el modo automático (o la marca de envío) debería enviar."""
     if cfg["mode"] == "desactivado" or not cfg["listo"]:
         return []
     # Solo evaluaciones posteriores a la activación del modo automático, y hasta 3 intentos fallidos.
@@ -190,7 +234,20 @@ def auto_pending() -> list[str]:
             "(SELECT evaluation_id FROM defectdojo_sends WHERE state='enviado') AND id NOT IN "
             "(SELECT evaluation_id FROM defectdojo_sends WHERE state='error' GROUP BY evaluation_id HAVING count(*)>=3) "
             "AND (?='automatico' OR id IN (SELECT evaluation_id FROM defectdojo_scheduled)) "
-            "ORDER BY created LIMIT 5", (cfg.get("updated") or "", cfg["mode"]))]
+            "ORDER BY created", (cfg.get("updated") or "", cfg["mode"]))]
+
+
+def auto_pending() -> list[str]:
+    """Hasta 5 evaluaciones listas para enviar; las que no tienen dueño en el catálogo quedan retenidas."""
+    cache: dict = {}
+    return [eid for eid in _en_cola(config()) if not faltantes_de(eid, cache)][:5]
+
+
+def retenidos() -> list[dict]:
+    """Evaluaciones que el envío automático retiene porque falta el dueño en el catálogo."""
+    cache: dict = {}
+    return [{"evaluation_id": eid, "faltantes": miss} for eid in _en_cola(config())
+            if (miss := faltantes_de(eid, cache))]
 
 
 def background(stop) -> None:
