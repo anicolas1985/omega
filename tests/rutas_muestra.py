@@ -35,7 +35,7 @@ GET = [
     f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen",
     "/api/session", "/api/oidc/status", "/api/oidc/login", "/api/oidc/callback", "/api/settings/sso",
     "/api/users", "/api/settings/defectdojo", "/api/settings/git-tokens", f"/api/evaluations/{EV}/defectdojo",
-    f"/api/evaluations/{EV}/defectdojo/resumen", "/api/settings/inteligencia", "/api/audit",
+    f"/api/evaluations/{EV}/defectdojo/resumen", "/api/settings/inteligencia", "/api/audit", "/api/openapi.json",
     f"/api/evaluations/{EV}/gate",
     "/api/v3/pipeline", "/api/v3/variants", "/api/v3/git-providers", "/api/v3/schedules", "/api/v3/backlog",
     "/api/v3/findings-search", "/api/v3/controls", "/api/v3/evaluations", "/api/v3/overview",
