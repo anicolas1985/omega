@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 import urllib.error
+import zipfile
 from pathlib import Path
 
 from omega import auth, catalog, data, defectdojo, inteligencia
@@ -38,7 +39,7 @@ class DefectDojoTest(unittest.TestCase):
         comp = catalog.add("component", "API Pagos", prod["id"])
         repo = catalog.add("repository", "pagos-api", comp["id"])
         self.repo = repo["id"]
-        self.eid = data.create("demo", "normal", repository_id=repo["id"])
+        self.eid = data.create("demo", "normal", repository_id=repo["id"], branch="main")
         data.store_result(self.eid, "trivy", json.dumps({"SchemaVersion": 2, "Results": [{"Target": "pom.xml",
             "Vulnerabilities": [{"VulnerabilityID": "CVE-2021-44228", "PkgName": "log4j-core", "InstalledVersion": "2.14.1",
                                  "FixedVersion": "2.17.1", "Severity": "CRITICAL", "Title": "Log4Shell",
@@ -112,7 +113,7 @@ class DefectDojoTest(unittest.TestCase):
         suelta = data.create("demo", "normal")
         data.set_state(suelta, "succeeded", "")
         r = defectdojo.resumen(suelta)
-        self.assertEqual(r["faltantes"], [defectdojo.SIN_CATALOGO])
+        self.assertEqual(r["faltantes"], [defectdojo.SIN_CATALOGO, defectdojo.SIN_RAMA])
         self.assertEqual((r["tipo_producto"], r["producto"], r["engagement"]), ("Sin definir",) * 3)
         opener = FakeOpener()
         with self.assertRaises(ValueError) as error:
@@ -165,6 +166,78 @@ class DefectDojoTest(unittest.TestCase):
             self.assertLessEqual(set(hallazgo), permitidos)
             self.assertLessEqual({"title", "severity", "description"}, set(hallazgo))
 
+    def zip_con(self, archivos):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z:
+            for nombre, contenido in archivos.items():
+                z.writestr(nombre, contenido)
+        return buffer.getvalue()
+
+    def campos(self, opener):
+        body = opener.requests[0].data.decode()
+        return {part.split('"', 1)[0]: part.split("\r\n\r\n", 1)[1].split("\r\n", 1)[0]
+                for part in body.split('Content-Disposition: form-data; name="')[1:] if not part.startswith("file")}
+
+    def test_trazabilidad_de_una_fuente_git(self):
+        from omega.web import source
+        blob = self.zip_con({"pagos-api-abc/VERSION": "2.3.1\n", "pagos-api-abc/app.py": "print(1)\n"})
+        input_id = source.inspect(blob, "application/zip")["input_id"]
+        with data.connect() as con:
+            con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",
+                        (input_id, "https://github.com/acme/pagos-api", "a" * 40, "release"))
+        catalog.set_production_branch(self.repo, "release")
+        eid = data.create(input_id, "normal", repository_id=self.repo, source_name="acme/pagos-api", branch="release")
+        data.set_state(eid, "succeeded", "")
+        self.configure()
+        opener = FakeOpener()
+        defectdojo.send(eid, "rev.sae", opener=opener)
+        campos = self.campos(opener)
+        self.assertEqual(campos["branch_tag"], "release")
+        self.assertEqual(campos["commit_hash"], "a" * 40)
+        self.assertEqual(campos["source_code_management_uri"], "https://github.com/acme/pagos-api")
+        self.assertEqual(campos["version"], "2.3.1")
+        self.assertEqual(campos["build_id"], eid)
+        self.assertRegex(campos["scan_date"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(campos["environment"], "Production")
+        r = defectdojo.resumen(eid)
+        self.assertEqual(r["version"], "2.3.1 (pagos-api-abc/VERSION)")
+
+    def test_zip_sin_git_toma_la_rama_del_nombre_y_no_inventa_commit(self):
+        blob = self.zip_con({"bff-factoring-operaciones-master/app.py": "x = 1\n"})
+        input_id = data.store_input(blob, "bff-factoring-operaciones-master.zip")
+        comp = catalog.one(self.repo)["parent_id"]
+        repo = catalog.add("repository", "bff-factoring-operaciones", comp)["id"]
+        eid = data.create(input_id, "normal", repository_id=repo, source_name="bff-factoring-operaciones-master.zip")
+        data.set_state(eid, "succeeded", "")
+        r = defectdojo.resumen(eid)
+        self.assertEqual(r["faltantes"], [])
+        self.assertEqual(r["rama"], "master (nombre del archivo)")
+        self.assertEqual(r["commit"], "No disponible (archivo sin Git)")
+        self.assertEqual(r["ambiente"], "Development (el que usa DefectDojo por defecto)")
+        self.configure()
+        opener = FakeOpener()
+        defectdojo.send(eid, "rev.sae", opener=opener)
+        campos = self.campos(opener)
+        self.assertEqual(campos["branch_tag"], "master")
+        for campo in ("commit_hash", "source_code_management_uri", "version", "environment"):
+            self.assertNotIn(campo, campos)
+
+    def test_sin_rama_el_automatico_retiene_y_el_supervisado_no_envia(self):
+        self.configure("automatico")
+        sin_rama = data.create("demo", "normal", repository_id=self.repo, source_name="otro-nombre.zip")
+        data.set_state(sin_rama, "succeeded", "")
+        self.assertEqual(defectdojo.auto_pending(), [])
+        self.assertEqual(defectdojo.retenidos(), [{"evaluation_id": sin_rama, "faltantes": [defectdojo.SIN_RAMA]}])
+        with self.assertRaises(ValueError):
+            defectdojo.send(sin_rama, "rev.sae", opener=FakeOpener())
+
+    def test_version_declarada_solo_en_la_raiz_y_con_formato_valido(self):
+        from omega.web import source
+        self.assertEqual(source.version_declarada(self.zip_con({"VERSION": "1.0.47"}), ["VERSION"]), ("1.0.47", "VERSION"))
+        self.assertIsNone(source.version_declarada(self.zip_con({"a/b/VERSION": "1.0"}), ["a/b/VERSION"]))
+        self.assertIsNone(source.version_declarada(self.zip_con({"VERSION": "1.0; rm -rf /"}), ["VERSION"]))
+        self.assertIsNone(source.version_declarada(self.zip_con({"x.py": ""}), ["x.py"]))
+
     def test_campos_de_explotacion_validos(self):
         self.assertEqual(defectdojo.explotacion({"en_kev": True, "ransomware": False, "kev_fecha": "sin fecha"}),
                          {"known_exploited": True, "ransomware_used": False})
@@ -178,7 +251,7 @@ class DefectDojoTest(unittest.TestCase):
         self.assertEqual(r["producto"], "Home Banking / API Pagos")
         self.assertEqual(r["engagement"], "Repo pagos-api")
         self.assertEqual(r["hallazgos"], 2)
-        self.assertEqual(r["rama"], "Sin registrar")
+        self.assertEqual(r["rama"], "main (declarada)")
         self.assertEqual(r["detectado_por"], "OMEGA")
         self.assertEqual(r["faltantes"], [])
         self.assertNotIn("token-de-prueba-dd", json.dumps(r))
@@ -200,12 +273,13 @@ class DefectDojoTest(unittest.TestCase):
     def test_automatico_solo_posteriores_y_con_tope_de_errores(self):
         self.configure("automatico")
         self.assertEqual(defectdojo.auto_pending(), [])  # la evaluación es anterior a la activación
-        nueva = data.create("demo", "normal", repository_id=self.repo)
+        nueva = data.create("demo", "normal", repository_id=self.repo, branch="main")
         data.set_state(nueva, "succeeded", "")
         suelta = data.create("demo", "normal")
         data.set_state(suelta, "succeeded", "")
         self.assertEqual(defectdojo.auto_pending(), [nueva])
-        self.assertEqual(defectdojo.retenidos(), [{"evaluation_id": suelta, "faltantes": [defectdojo.SIN_CATALOGO]}])
+        self.assertEqual(defectdojo.retenidos(), [{"evaluation_id": suelta,
+                                                   "faltantes": [defectdojo.SIN_CATALOGO, defectdojo.SIN_RAMA]}])
         for _ in range(3):
             defectdojo.send(nueva, "automatico", opener=FakeOpener(fail=500))
         self.assertEqual(defectdojo.auto_pending(), [])

@@ -66,6 +66,7 @@ TABLAS = frozenset({
     "excepciones",
     "excepciones_topes",
     "input_revisions",
+    "input_versions",
     "inputs",
     "intel_status",
     "kev",

@@ -7,6 +7,9 @@
   archivo/línea, CVE, paquete, remediación y referencias.
 - Modos: «supervisado» (alguien con permiso lo envía desde la evaluación) o «automático» (al terminar).
 - El token vive en un Secret montado (/run/omega-defectdojo/token), nunca en la base ni en la UI.
+- Trazabilidad en el test: rama (branch_tag), commit, versión declarada en el código (archivo VERSION),
+  evaluación (build_id) y fecha; en el engagement, la URL del repositorio. Un ZIP sin Git no trae commit: la
+  rama sale de lo declarado o del nombre «repositorio-rama.zip». Rama productiva declarada → ambiente Production.
 - Independiente de la aprobación editorial de informes.
 """
 from __future__ import annotations
@@ -28,6 +31,8 @@ MODES = ("desactivado", "supervisado", "automatico")
 FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 DETECTOR = "detectado-por-omega"
 SIN_CATALOGO = "Asociar la evaluación a un repositorio del catálogo, con su componente, producto e institución"
+SIN_RAMA = "Rama declarada (o subir el ZIP con el nombre repositorio-rama.zip)"
+NO_DISPONIBLE = "No disponible"
 REQUERIDOS = (("institution", "Institución del repositorio (tipo de producto)"),
               ("product", "Producto del repositorio"), ("repository", "Repositorio del catálogo"))
 
@@ -102,13 +107,24 @@ def payload(eid: str) -> tuple[dict, dict]:
             item["cve"] = f["cve"]
         item.update(explotacion(f))
         findings.append({k: v for k, v in item.items() if v is not None})
-    branch = analysis.get("branch") or "Sin registrar"
+    traza = trazabilidad(eid)
+    branch = traza["rama"] or "Sin registrar"
     context = {"product_name": product[:255],
                "engagement_name": ("Repo " + ctx["repository"])[:255] if ctx.get("repository") else "",
                "test_title": f"Análisis {analysis['created'][:16]} · rama {branch} · {analysis['status']}"[:255],
-               "institution": ctx.get("institution") or "", "branch": branch,
-               "faltantes": faltantes(analysis.get("context"))}
+               "institution": ctx.get("institution") or "", "branch": branch, "trazabilidad": traza,
+               "faltantes": faltantes(analysis.get("context")) + ([] if traza["rama"] else [SIN_RAMA])}
     return context, {"findings": findings}
+
+
+def campos_de_trazabilidad(traza: dict) -> dict:
+    """Campos de import-scan: los del test (rama, commit, build, versión, fecha) y la URL del engagement."""
+    fields = {"branch_tag": traza["rama"][:150], "build_id": traza["build_id"][:150], "scan_date": traza["fecha"]}
+    for clave, campo, largo in (("commit", "commit_hash", 150), ("version", "version", 100),
+                                ("url", "source_code_management_uri", 600), ("ambiente", "environment", 200)):
+        if traza.get(clave):
+            fields[campo] = traza[clave][:largo]
+    return {k: v for k, v in fields.items() if v}
 
 
 def explotacion(f: dict) -> dict:
@@ -150,16 +166,51 @@ def faltantes(ctx: dict | None) -> list[str]:
 
 
 def faltantes_de(eid: str, _cache: dict | None = None) -> list[str]:
-    """Como faltantes(), sin analizar la evaluación: solo mira su repositorio en el catálogo."""
-    with data.connect() as con:
-        row = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?", (eid,)).fetchone()
-    repo = row["repository_id"] if row else None
+    """Como faltantes() más la rama, sin analizar la evaluación: mira el catálogo y el origen."""
+    traza = trazabilidad(eid)
+    repo = traza["repository_id"]
     if _cache is not None and repo in _cache:
-        return _cache[repo]
-    result = faltantes(catalog.lineage(repo) if repo else None)
-    if _cache is not None:
-        _cache[repo] = result
-    return result
+        result = _cache[repo]
+    else:
+        result = faltantes(catalog.lineage(repo) if repo else None)
+        if _cache is not None:
+            _cache[repo] = result
+    return result + ([] if traza["rama"] else [SIN_RAMA])
+
+
+def _rama_del_archivo(nombre: str, repositorio: str) -> str:
+    """«pagos-api-release.zip» con el repositorio «pagos-api» → «release» (así nombra GitLab sus descargas)."""
+    base = nombre.strip()
+    if not base.lower().endswith(".zip") or not repositorio:
+        return ""
+    base = base[:-4]
+    prefijo = repositorio.strip() + "-"
+    if base.lower().startswith(prefijo.lower()) and len(base) > len(prefijo):
+        rama = base[len(prefijo):]
+        return rama if len(rama) <= 160 and not any(ord(c) < 32 for c in rama) else ""
+    return ""
+
+
+def trazabilidad(eid: str) -> dict:
+    """De dónde salió el código evaluado: rama, commit, URL, versión declarada, evaluación, fecha y ambiente."""
+    with data.connect() as con:
+        row = con.execute(
+            "SELECT e.created, e.branch, e.source_name, e.repository_id, e.repository, r.repository AS url, "
+            "r.revision, r.requested_ref, v.version, v.origen AS version_origen FROM evaluation_display e "
+            "LEFT JOIN input_revisions r ON r.input_id=e.input_id LEFT JOIN input_versions v ON v.input_id=e.input_id "
+            "WHERE e.id=?", (eid,)).fetchone()
+    if row is None:
+        raise ValueError("Evaluación inexistente")
+    rama, origen = (row["branch"] or "").strip(), "declarada"
+    if not rama and row["requested_ref"]:
+        rama, origen = row["requested_ref"].strip(), "pedida al proveedor Git"
+    if not rama:
+        rama, origen = _rama_del_archivo(row["source_name"] or "", row["repository"] or ""), "nombre del archivo"
+    productiva = catalog.production_branches().get(row["repository_id"]) if row["repository_id"] else None
+    return {"repository_id": row["repository_id"], "rama": rama, "rama_origen": origen if rama else "",
+            "commit": row["revision"] or "", "url": row["url"] or "", "version": row["version"] or "",
+            "version_origen": row["version_origen"] or "", "build_id": eid, "fecha": (row["created"] or "")[:10],
+            "ambiente": "Production" if rama and productiva and rama == productiva else ""}
 
 
 def resumen(eid: str) -> dict:
@@ -168,7 +219,14 @@ def resumen(eid: str) -> dict:
     ctx, document = payload(eid)
     return {"destino": cfg["url"] or "Sin configurar", "modo": cfg["mode"],
             "tipo_producto": tipo_producto(ctx) or "Sin definir", "producto": ctx["product_name"] or "Sin definir",
-            "engagement": ctx["engagement_name"] or "Sin definir", "test": ctx["test_title"], "rama": ctx["branch"],
+            "engagement": ctx["engagement_name"] or "Sin definir", "test": ctx["test_title"],
+            "rama": ctx["branch"] + (f" ({ctx['trazabilidad']['rama_origen']})" if ctx["trazabilidad"]["rama_origen"] else ""),
+            "commit": ctx["trazabilidad"]["commit"] or NO_DISPONIBLE + " (archivo sin Git)",
+            "url_repositorio": ctx["trazabilidad"]["url"] or NO_DISPONIBLE,
+            "version": (ctx["trazabilidad"]["version"] + " (" + ctx["trazabilidad"]["version_origen"] + ")"
+                        if ctx["trazabilidad"]["version"] else NO_DISPONIBLE),
+            "build_id": ctx["trazabilidad"]["build_id"], "fecha_escaneo": ctx["trazabilidad"]["fecha"],
+            "ambiente": ctx["trazabilidad"]["ambiente"] or "Development (el que usa DefectDojo por defecto)",
             "detectado_por": "OMEGA", "hallazgos": len(document["findings"]), "severidad_minima": "Info",
             "cerrar_anteriores": False, "faltantes": ctx["faltantes"]}
 
@@ -187,6 +245,7 @@ def send(eid: str, actor: str, opener=None) -> dict:
               "test_title": ctx["test_title"], "auto_create_context": "true", "active": "true",
               "verified": "false", "minimum_severity": "Info", "close_old_findings": "false",
               "tags": DETECTOR + "," + eid}
+    fields.update(campos_de_trazabilidad(ctx["trazabilidad"]))
     body, ctype = _multipart(fields, f"omega-{eid}.json", json.dumps(document, ensure_ascii=False).encode())
     req = urllib.request.Request(cfg["url"] + "/api/v2/import-scan/", data=body, method="POST",
                                  headers={"Authorization": "Token " + TOKEN_FILE.read_text().strip(),
