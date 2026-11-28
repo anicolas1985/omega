@@ -5,7 +5,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from omega import alcance, api, auth, data, informes_guardados
+from omega import alcance, api, auth, data, informes_guardados, oidc
 from test_identidad_informes import ADMIN_PASSWORD, Client
 
 
@@ -24,6 +24,7 @@ class AlcanceLectorApi(unittest.TestCase):
         auth.initialize()
         informes_guardados.initialize()
         alcance.initialize()
+        oidc.initialize()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = "http://127.0.0.1:%d" % cls.server.server_address[1]
@@ -67,6 +68,17 @@ class AlcanceLectorApi(unittest.TestCase):
         self.assertEqual(lector.call("GET", "/api/v3/pipeline")[0], 403)
         self.assertEqual(lector.call("GET", "/api/session")[0], 200)
         self.assertEqual(self.admin.call("POST", "/api/v3/users/ana.uno/scope", {"nodes": ["prod"]})[0], 400)
+
+    def test_lector_sin_alcance_no_ve_datos(self):
+        status, cuerpo = self.admin.call("POST", "/api/users", {"username": "lec.vacio", "display": "lec.vacio",
+                                                               "role": "lector", "password": "clave-de-lec.vacio-segura"})
+        self.assertEqual(status, 201, cuerpo)
+        lector = self.como("lec.vacio")
+        self.assertEqual(lector.call("GET", "/api/session")[0], 200)
+        self.assertEqual(lector.call("GET", "/api/oidc/status")[0], 200)
+        for ruta in ("/api/v3/evaluations", "/api/evaluations", "/api/catalog", "/api/v3/overview",
+                     "/api/v3/findings-search", "/api/v3/pipeline", "/api/settings/defectdojo"):
+            self.assertEqual(lector.call("GET", ruta)[0], 403, ruta)
 
 
 if __name__ == "__main__":
