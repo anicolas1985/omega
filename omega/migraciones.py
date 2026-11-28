@@ -63,8 +63,6 @@ TABLAS = frozenset({
     "epss",
     "evaluation_context",
     "evaluations",
-    "excepciones",
-    "excepciones_topes",
     "input_revisions",
     "input_versions",
     "inputs",

@@ -415,9 +415,8 @@ def run(base, eid, datadir):
         page.on("dialog", accept_dialog)
         page.get_by_role("button", name="Eliminar", exact=True).click()
         expect(page.locator("#agenda-list")).to_contain_text("Todavía no tenés")
-        page.locator('#sidebar a[href="#excepciones"]').click()
-        expect(page.locator("#excepciones")).to_contain_text("Riesgo aceptado con aprobador distinto")
-        expect(page.locator("#exceptions-list")).to_contain_text("No hay excepciones")
+        # Las excepciones se gestionan en DefectDojo: OMEGA ya no tiene esa pantalla.
+        expect(page.locator('#sidebar a[href="#excepciones"]')).to_have_count(0)
         page.locator('#sidebar a[href="#pipeline"]').click()
         expect(page.locator("#pipeline-outcome")).to_contain_text("No aprobada")
         expect(page.locator("#pipeline-controls")).to_contain_text("Bloqueante")

@@ -10,7 +10,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from . import catalog, data, engines, excepciones, source_map
+from . import catalog, data, engines, source_map
 
 FILTER_SCRIPT = Path(__file__).with_name("findings-filter.js").read_text(encoding="utf-8")
 FILTER_HASH = base64.b64encode(hashlib.sha256(FILTER_SCRIPT.encode()).digest()).decode()
@@ -24,7 +24,7 @@ TITLES = {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
 
 from .analisis import *  # noqa: F401,F403  (re-exporta el análisis para los llamadores existentes)
 from .analisis import (_controles_fallidos, _fragmentos, _identidad_estable, add_finding, analyze,
-    huella_de, previous_ids, prioritize, risk_level, risk_reason, tool_versions, SEV_ORDER,
+    previous_ids, prioritize, risk_level, risk_reason, tool_versions, SEV_ORDER,
     PRIORITY_RULES, RISK_RULES, PRIORITIES, CVE_RE, SEVERITIES)
 
 

@@ -244,10 +244,10 @@ async function loadSettings(){
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={historial:"Evaluaciones",productos:"Productos",ajustes:"Ajustes",hallazgos:"Hallazgos",revision:"Revisión SAE",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",excepciones:"Excepciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={historial:"Evaluaciones",productos:"Productos",ajustes:"Ajustes",hallazgos:"Hallazgos",revision:"Revisión SAE",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["pipeline","programaciones","excepciones","resumen","historial","hallazgos","revision","productos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["pipeline","programaciones","resumen","historial","hallazgos","revision","productos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"revision",publicaciones:"revision"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
@@ -270,7 +270,6 @@ function showView(){
   if(view==="pipeline")openPipeline().catch(pipelineError);
   else closePipeline();
   if(view==="programaciones" && canScan)loadAgenda().catch(error);
-  if(view==="excepciones")openExceptions().catch(error);
   if(view==="live" && authenticatedRoute!==location.hash){authenticatedRoute=location.hash;loadRunRoute();}
   if(view!=="live")authenticatedRoute="";
   if(view==="hallazgos"){
@@ -337,7 +336,7 @@ async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canDraft=user.permissions.includes("borrador");
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  canApprove=user.permissions.includes("aprobar");setArchitecturePermissions(user.permissions);setExceptionPermissions(user);
+  canApprove=user.permissions.includes("aprobar");setArchitecturePermissions(user.permissions);
   el("new-history").hidden=el("agenda-side").hidden=!canScan;el("review-shortcut").hidden=!canApprove;el("settings-nav").hidden=false;
   el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
@@ -739,7 +738,6 @@ function findingRows(container,d,more){
       article.append(evidence);
     }
     if(f.remediation)article.append(node("p",f.remediation));
-    const propose=exceptionAction(f);if(propose)article.append(propose);
     container.append(article);
   }
   if(more)container.append(more);
