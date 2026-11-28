@@ -733,7 +733,7 @@ function preparedRequest(){
   const checks=[...new Set(selected.map(x=>x.dataset.template||x.value))];
   const selection=Object.fromEntries(selected.map(x=>[x.value,overrideValue(el("motors").querySelector('select[data-variant="'+x.value+'"]'))]));
   if(!input||!checks.length)throw Error("Elegí una fuente y al menos un control.");
-  return {input_id:input,checks,selection,profile_id:el("scan-profile").value,priority:el("run-priority").value,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null};
+  return {input_id:input,checks,selection,profile_id:el("scan-profile").value,priority:el("run-priority").value,source_name:preparedName,branch:el("branch").value.trim(),repository_id:el("repo").value||null,defectdojo:Boolean(el("run-dojo")&&el("run-dojo").checked)};
 }
 let preparedDependencies = {};
 function updateRequestSummary(){
