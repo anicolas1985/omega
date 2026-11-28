@@ -100,3 +100,5 @@ esperar defectdojo-db
 k -n defectdojo-db rollout status statefulset/postgres --timeout=300s
 esperar defectdojo
 k -n defectdojo get pods
+# Acceso local persistente, igual que Argo CD y OMEGA.
+"$ROOT/ops/defectdojo/activar-acceso-local.sh"
