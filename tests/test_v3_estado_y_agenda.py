@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-from omega import data, defectdojo
+from omega import catalog, data, defectdojo
 from omega.web import dashboard, findings_search, schedules
 from tests.test_priorizacion import trivy
 
@@ -57,7 +57,10 @@ class EstadoActual(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize()
             defectdojo.initialize()
-            marked, other = [data.create("demo", "normal") for _ in range(2)]
+            inst = catalog.add("institution", "Inst")
+            comp = catalog.add("component", "Comp", catalog.add("product", "Prod", inst["id"])["id"])
+            repo = catalog.add("repository", "repo", comp["id"])["id"]
+            marked, other = [data.create("demo", "normal", repository_id=repo, branch="main") for _ in range(2)]
             for eid in (marked, other):
                 data.set_state(eid, "succeeded")
             with data.connect() as con:

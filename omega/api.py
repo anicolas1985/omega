@@ -300,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if m := PATH_DOJO.fullmatch(path):
             if self.require("leer"):
-                return self.json(200, {"sends": defectdojo.history(m[1])})
+                return self.json(200, {"sends": defectdojo.history(m[1]), "faltantes": defectdojo.faltantes_de(m[1])})
             return
         if m := PATH_DOJO_RESUMEN.fullmatch(path):
             if self.require("leer"):

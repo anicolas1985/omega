@@ -315,6 +315,15 @@ def run(base, eid, datadir):
         page.locator("#production").fill("release/pagos")
         page.locator("#branch-form button").click()
         expect(page.locator("#portfolio-inventory")).to_contain_text("2 herramientas con evidencia")
+        # Un producto recién agregado, sin componentes ni repositorios, tiene que verse en el árbol.
+        page.locator("#node-kind").select_option("product")
+        page.locator("#node-parent").select_option(label="Institución E2E")
+        page.locator("#node-form [name=name]").fill("Producto sin componentes")
+        page.locator("#node-form button").click()
+        expect(page.locator("#catalog-status")).to_have_text("Cambios guardados.")
+        expect(page.locator('#portfolio-inventory details[data-kind="product"]').filter(has_text="Producto sin componentes")
+               ).to_contain_text("sin componentes")
+        shot(page,"v3-productos")
         page.locator("#collection-form [name=name]").fill("Pagos comité")
         page.locator("#member-component").select_option(label="Institución E2E / Home Banking / API de pagos")
         page.locator("#collection-form [name=repos]").fill("pagos-api")
@@ -435,7 +444,7 @@ def run(base, eid, datadir):
         expect(page.locator("#run-title")).to_have_text("Fallida")
         # Arquitectura del componente: diagramas, reconciliación con vista previa y edición de SAE.
         page.goto(base + "/v3#productos")
-        repo_box = page.locator("#portfolio-inventory details").filter(has_text="pagos-api").first
+        repo_box = page.locator('#portfolio-inventory details[data-kind="repository"]').filter(has_text="pagos-api").first
         repo_box.locator("summary").click()
         repo_box.get_by_role("link", name="Ver arquitectura").click()
         expect(page.locator("#arch-title")).to_contain_text("pagos-api")

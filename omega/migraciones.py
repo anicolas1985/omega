@@ -66,6 +66,7 @@ TABLAS = frozenset({
     "excepciones",
     "excepciones_topes",
     "input_revisions",
+    "input_versions",
     "inputs",
     "intel_status",
     "kev",
@@ -102,11 +103,16 @@ def _3_excepciones_huella(con: sqlite3.Connection) -> None:
             con.execute("ALTER TABLE excepciones ADD COLUMN huella TEXT")
 
 
+def _4_kev_ransomware(con: sqlite3.Connection) -> None:
+    agregar_columna(con, "kev", "ransomware", "INTEGER NOT NULL DEFAULT 0")
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
     ("users: origen de la cuenta e identificador externo", _2_users_origen),
     ("excepciones: huella de la línea de código del hallazgo", _3_excepciones_huella),
+    ("kev: uso conocido en campañas de ransomware", _4_kev_ransomware),
 ]
 
 

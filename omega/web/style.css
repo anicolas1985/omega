@@ -214,3 +214,4 @@ form, fieldset { min-width: 0; }
 #plan-summary{margin:.5rem 0}
 #plan-gaps{margin-top:1rem;padding:.5rem .75rem;border:1px solid var(--stroke);border-radius:.5rem}
 @media(max-width:780px){#motors{grid-template-columns:1fr}}
+#portfolio-inventory details details{margin-left:1.1rem;padding-left:.8rem;border-left:1px solid var(--stroke)}#portfolio-inventory details>p{margin:.3rem 0 0 1.1rem;color:var(--muted)}

@@ -252,13 +252,17 @@ def prioritize(findings: list) -> dict:
     from . import inteligencia
     cves = {f["cve"] for f in findings if f.get("cve")}
     try:
-        kev, epss = inteligencia.lookup(cves)
+        info = inteligencia.detalle(cves)
         status = inteligencia.status()
     except Exception:
-        kev, epss, status = set(), {}, {"enabled": False, "kev": None, "epss": None}
+        info, status = {}, {"enabled": False, "kev": None, "epss": None}
     for f in findings:
-        f["en_kev"] = bool(f.get("cve")) and f["cve"] in kev
-        f["epss"] = epss.get(f.get("cve", ""))
+        d = info.get(f.get("cve") or "", {})
+        f["en_kev"] = bool(d.get("kev"))
+        f["kev_fecha"] = d.get("kev_fecha")
+        f["ransomware"] = bool(d.get("ransomware"))
+        f["epss"] = d.get("epss")
+        f["epss_percentil"] = d.get("epss_percentil")
         if f["en_kev"]:
             f["priority"] = "P0"
         elif f["capability"] == "Secretos" or (f["epss"] is not None and f["epss"] >= inteligencia.UMBRAL_EPSS):

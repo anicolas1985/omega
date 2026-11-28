@@ -140,19 +140,38 @@ async function overview(){
   el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[link(e.repository||e.source_name,"#live/"+e.id),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
 }
 async function loadInventory(){
+  // Árbol completo del catálogo, con los nodos que todavía no tienen hijos: así se ve lo recién agregado.
   const d=await api("/api/v3/overview?days=7");
-  const repos=d.repositories;
-  el("portfolio-inventory").replaceChildren();
-  for(const r of repos){
-    const box=node("details",""),engines=Object.entries(r.evidence);
-    box.dataset.component=r.component_id;box.dataset.repo=r.id;
-    box.append(node("summary",[r.product,r.component,r.name,r.branch||"Sin rama declarada",engines.length+" herramientas con evidencia"].join(" · ")));
-    for(const [motor,e] of engines)box.append(link(motor+" · "+e.date,report(e.run)),node("br",""));
-    box.append(link("Ver arquitectura","#arquitectura/"+r.id),node("br",""));
-    if(canScan){const btn=node("button","Analizar este repositorio");btn.onclick=()=>{keepNewForm=true;el("repo").value=r.id;el("branch").value=r.branch;resetPlan();location.hash="nuevo";};box.append(btn);}
-    el("portfolio-inventory").append(box);
-  }
-  if(!repos.length)el("portfolio-inventory").textContent="Este alcance todavía no tiene repositorios registrados.";
+  const evidence=Object.fromEntries(d.repositories.map(r=>[r.id,r]));
+  const nodes=catalogData?catalogData.nodes:[],root=el("portfolio-inventory");
+  const kinds={institution:["Institución","productos"],product:["Producto","componentes"],component:["Componente","repositorios"]};
+  const count=(n,plural)=>n+" "+(n===1?plural.slice(0,-1):plural);
+  const repoCount=id=>nodes.filter(n=>n.parent_id===id).reduce((sum,n)=>sum+(n.kind==="repository"?1:repoCount(n.id)),0);
+  root.replaceChildren();
+  const draw=(n,parent)=>{
+    const box=node("details","");box.dataset.id=n.id;box.dataset.kind=n.kind;
+    if(n.kind==="repository"){
+      const r=evidence[n.id],engines=Object.entries(r?r.evidence:{}),branch=(r&&r.branch)||catalogData.production_branches[n.id]||"";
+      box.append(node("summary",[n.name,branch||"Sin rama declarada",engines.length+" herramientas con evidencia"].join(" · ")));
+      for(const [motor,e] of engines)box.append(link(motor+" · "+e.date,report(e.run)),node("br",""));
+      box.append(link("Ver arquitectura","#arquitectura/"+n.id),node("br",""));
+      if(canScan){const btn=node("button","Analizar este repositorio");btn.onclick=()=>{keepNewForm=true;el("repo").value=n.id;el("branch").value=branch;resetPlan();location.hash="nuevo";};box.append(btn);}
+    }else{
+      const [title,childName]=kinds[n.kind],kids=nodes.filter(k=>k.parent_id===n.id),repos=repoCount(n.id);
+      box.open=true;
+      box.append(node("summary",title+" · "+n.name+" · "+(kids.length?count(kids.length,childName)+(n.kind==="component"?"":" · "+count(repos,"repositorios")):"sin "+childName)));
+      if(!kids.length)box.append(node("p","Todavía no tiene "+childName+". Se agregan en «Configurar catálogo y ramas productivas»."));
+      for(const k of kids)draw(k,box);
+    }
+    parent.append(box);
+  };
+  for(const n of nodes.filter(n=>n.kind==="institution"))draw(n,root);
+  if(!root.children.length)root.textContent="El catálogo todavía está vacío.";
+}
+function openInventoryNode(id){
+  const target=el("portfolio-inventory").querySelector('details[data-id="'+CSS.escape(id)+'"]');
+  for(let box=target;box;box=box.parentElement&&box.parentElement.closest("details"))box.open=true;
+  if(target)target.scrollIntoView({block:"nearest"});
 }
 el("view-scope").onchange=()=>overview().catch(error);
 el("node-kind").onchange=parents;el("branch-repo").onchange=branchValue;
@@ -216,7 +235,7 @@ async function loadSettings(){
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=true;
   const [intel,dojo,version,git]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers")]);
   el("intel-enabled").checked=intel.enabled;
-  el("dojo-url").value=dojo.url||"";el("dojo-type").value=dojo.product_type;el("dojo-mode").value=dojo.mode;
+  el("dojo-url").value=dojo.url||"";el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
   verifyTls=Boolean(dojo.verify_tls);el("dojo-verify").checked=verifyTls;
   el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
@@ -313,7 +332,7 @@ settingsForm("git-settings",async()=>{
   setProviders((await post("/api/v3/git-providers",{providers})).providers);
 });
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
-settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-type").value,mode:el("dojo-mode").value,verify_tls:el("dojo-verify").checked}));
+settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),mode:el("dojo-mode").value,verify_tls:el("dojo-verify").checked}));
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canDraft=user.permissions.includes("borrador");
@@ -644,11 +663,12 @@ async function drawReports(e){
     dojoConfig=dojoConfig||await api("/api/settings/defectdojo");
     if(dojoConfig.mode==="desactivado")return;
     const box=node("div","");box.className="stack";box.append(node("h3","DefectDojo"));out.append(box);
-    const {sends}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo");
+    const {sends,faltantes=[]}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo");
     box.append(sends.length?table(["Fecha","Estado","Detalle"],sends.map(s=>[localTime(s.at||s.created),s.state,s.detail||s.error||"—"])):node("p","Todavía no se envió a DefectDojo."));
-    if(dojoConfig.mode==="supervisado")box.append(action("Revisar y enviar a DefectDojo",async()=>{
+    if(faltantes.length)box.append(node("p",(dojoConfig.mode==="automatico"?"El envío automático queda retenido hasta completar: ":"Para enviar a DefectDojo falta completar: ")+faltantes.join("; ")+"."));
+    if(dojoConfig.mode==="supervisado" && !faltantes.length)box.append(action("Revisar y enviar a DefectDojo",async()=>{
       const r=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo/resumen");
-      box.append(table(["Parámetro","Valor que se envía"],[["Destino",r.destino],["Tipo de producto",r.tipo_producto],["Producto",r.producto],["Engagement (repositorio)",r.engagement],["Test",r.test],["Rama declarada",r.rama],["Hallazgos a enviar",String(r.hallazgos)],["Severidad mínima",r.severidad_minima],["Cerrar hallazgos anteriores",r.cerrar_anteriores?"Sí":"No"]]));
+      box.append(table(["Parámetro","Valor que se envía"],[["Destino",r.destino],["Tipo de producto",r.tipo_producto],["Producto",r.producto],["Engagement (repositorio)",r.engagement],["Test",r.test],["Detectado por",r.detectado_por],["Rama",r.rama],["Commit",r.commit],["URL del repositorio",r.url_repositorio],["Versión declarada en el código",r.version],["Evaluación (build)",r.build_id],["Fecha del escaneo",r.fecha_escaneo],["Ambiente",r.ambiente],["Hallazgos a enviar",String(r.hallazgos)],["Severidad mínima",r.severidad_minima],["Cerrar hallazgos anteriores",r.cerrar_anteriores?"Sí":"No"]]));
       box.append(action("Confirmar envío a DefectDojo",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo",{});dojoConfig=null;await drawReports(e);}));
     }));
   }catch(err){out.append(node("p",err.message));}
@@ -1069,7 +1089,7 @@ function search(){
       else if(n.kind==="repository"){el("view-scope").value="selected";for(const box of el("reference").querySelectorAll("input"))box.checked=runs.some(r=>r.id===box.value&&r.repository_id===n.id);location.hash="resumen";overview().catch(error);}
       else{
         el("view-scope").value=n.parent_id;location.hash="catalogo";
-        loadInventory().then(()=>{for(const box of el("portfolio-inventory").children)box.open=box.dataset.component===n.id;}).catch(error);
+        loadInventory().then(()=>openInventoryNode(n.id)).catch(error);
       }closeSearch();};box.append(btn);}
   for(const e of runs.filter(e=>(label(e)+" "+e.id).toLowerCase().includes(q)).slice(0,5)){
     const a=link(label(e),["succeeded","partial"].includes(e.state)?report(e.id):"#live/"+e.id);a.onclick=closeSearch;box.append(a);}
