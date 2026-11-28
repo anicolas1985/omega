@@ -1,0 +1,32 @@
+# DefectDojo (chart oficial + políticas de red). Sin syncPolicy.automated: igual que la base.
+# Sin finalizer: borrar la Application no borra recursos ni datos.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: defectdojo
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: defectdojo
+spec:
+  project: defectdojo
+  sources:
+    - repoURL: https://raw.githubusercontent.com/DefectDojo/django-DefectDojo/helm-charts
+      chart: defectdojo
+      # La integridad del paquete se verifica en CI contra ops/defectdojo/chart.sha256.
+      targetRevision: 1.9.73
+      helm:
+        releaseName: defectdojo
+        valueFiles:
+          - $values/ops/defectdojo/values.yaml
+    - repoURL: https://github.com/anicolas1985/omega.git
+      targetRevision: main
+      ref: values
+    - repoURL: https://github.com/anicolas1985/omega.git
+      targetRevision: main
+      path: infra/k8s/defectdojo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: defectdojo
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

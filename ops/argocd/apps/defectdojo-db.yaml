@@ -1,0 +1,21 @@
+# Base de DefectDojo. Sin syncPolicy.automated: la primera sincronización la hace bootstrap.sh
+# después de crear los Secrets. Sin finalizer: borrar la Application no borra recursos ni datos.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: defectdojo-db
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: defectdojo
+spec:
+  project: defectdojo
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: main
+    path: infra/k8s/defectdojo-db
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: defectdojo-db
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

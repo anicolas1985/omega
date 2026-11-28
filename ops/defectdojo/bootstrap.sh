@@ -68,16 +68,17 @@ if ! k -n defectdojo get secret defectdojo >/dev/null 2>&1; then
   echo "Secret defectdojo creado; contraseña de admin en $DIR/admin-password (solo lectura del usuario)"
 fi
 
-k apply -f "$ROOT/ops/defectdojo/argocd-apps.yaml"
+k apply -f "$ROOT/ops/argocd/root.yaml"
+k -n argocd patch application omega-root --type=merge -p '{"operation":{"sync":{"prune":false}}}' >/dev/null 2>&1 || true
 
 if [[ "$SINCRONIZAR" != yes ]]; then
-  echo "Apps creadas, sin sincronizar. Sincronizá primero defectdojo-db y después defectdojo (UI de Argo CD) o repetí con --sincronizar."
+  echo "Raíz de Argo CD creada; las apps de DefectDojo quedan sin sincronizar hasta correr con --sincronizar."
   exit 0
 fi
 
 esperar() {  # esperar <app>: sincroniza sin prune y espera Synced + Healthy
   local app="$1" phase health sync ok=no
-  for _ in $(seq 1 30); do k -n argocd get application "$app" >/dev/null 2>&1 && break; sleep 2; done
+  for _ in $(seq 1 75); do k -n argocd get application "$app" >/dev/null 2>&1 && break; sleep 2; done
   k -n argocd patch application "$app" --type=merge \
     -p '{"operation":{"sync":{"prune":false}}}' >/dev/null
   for _ in $(seq 1 150); do

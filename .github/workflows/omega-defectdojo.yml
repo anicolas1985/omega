@@ -7,6 +7,7 @@ on:
       - 'infra/k8s/defectdojo-db/**'
       - 'infra/k8s/omega-system/**'
       - 'ops/defectdojo/**'
+      - 'ops/argocd/**'
       - '.github/workflows/omega-defectdojo.yml'
   push:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - 'infra/k8s/defectdojo/**'
       - 'infra/k8s/defectdojo-db/**'
       - 'ops/defectdojo/**'
+      - 'ops/argocd/**'
       - '.github/workflows/omega-defectdojo.yml'
   workflow_dispatch:
 

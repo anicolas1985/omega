@@ -40,3 +40,10 @@ Ingreso: `kubectl -n defectdojo port-forward svc/defectdojo-django 8443:443` y a
 - Configuración de deduplicación de DefectDojo: falta verificar el formato exacto de las variables.
 - Copia de seguridad de la base (`pg_dump` programado) y volumen de medios persistente.
 - Activar la sincronización automática cuando todo esté sano.
+
+## Cómo se agregan apps nuevas
+
+Argo CD vigila `ops/argocd/apps` en `main` (aplicación `omega-root`, creada por `bootstrap.sh`). Para dar de alta algo nuevo, se agrega un YAML de `Application` o `AppProject` en esa carpeta y se mergea el PR: Argo lo crea solo.
+
+- Una app con `syncPolicy.automated` se sincroniza apenas aparece. Para algo que necesita Secrets, empezá sin `automated` y sincronizá a mano cuando existan los Secrets.
+- Quitar un archivo de la carpeta no borra la app ni sus recursos (prune está apagado en la raíz).
