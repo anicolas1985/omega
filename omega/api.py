@@ -608,7 +608,11 @@ class Handler(BaseHTTPRequestHandler):
             obj=self.json_body(16384)
             try:
                 if path.endswith("/schedules"):
-                    return self.json(200,{"id":schedules.save(obj,user["username"])})
+                    sid = schedules.save(obj, user["username"])
+                    accion = "programacion.cambio" if obj.get("id") else "programacion.alta"
+                    auth.audit(user["username"], accion, sid,
+                               "alcance=" + str(obj.get("scope")) if obj.get("id") else "")
+                    return self.json(200,{"id":sid})
                 if path.endswith(("/schedule-resume", "/schedule-delete")):
                     action = path.rsplit("-", 1)[1]
                     schedules.change(action, obj, user["username"])
@@ -620,6 +624,7 @@ class Handler(BaseHTTPRequestHandler):
                                             (obj.get("id"),user["username"],obj.get("version"))).rowcount
                     if not changed:
                         raise ValueError("Recargá las programaciones.")
+                    auth.audit(user["username"], "programacion.pausa", obj["id"])
                     return self.json(200,{"paused":True})
                 ev=data.get(str(obj.get("id","")))
                 if ev and obj.get("policy") == "missing":
