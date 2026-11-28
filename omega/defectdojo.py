@@ -112,6 +112,14 @@ def _multipart(fields: dict, filename: str, content: bytes) -> tuple[bytes, str]
     return bytes(out), "multipart/form-data; boundary=" + boundary
 
 
+def tipo_producto(ctx: dict, cfg: dict) -> str:
+    """Tipo de producto de DefectDojo: la institución del repositorio en el catálogo.
+
+    Sin catálogo (o sin institución), usa el valor configurado como respaldo.
+    """
+    return (ctx.get("institution") or "").strip()[:100] or cfg["product_type"]
+
+
 def send(eid: str, actor: str, opener=None) -> dict:
     cfg = config()
     if not cfg["listo"]:
@@ -119,7 +127,7 @@ def send(eid: str, actor: str, opener=None) -> dict:
     if data.state(eid) not in ("succeeded", "partial"):
         raise ValueError("Solo se envían evaluaciones finalizadas o parciales")
     ctx, document = payload(eid)
-    fields = {"scan_type": "Generic Findings Import", "product_type_name": cfg["product_type"],
+    fields = {"scan_type": "Generic Findings Import", "product_type_name": tipo_producto(ctx, cfg),
               "product_name": ctx["product_name"], "engagement_name": ctx["engagement_name"],
               "test_title": ctx["test_title"], "auto_create_context": "true", "active": "true",
               "verified": "false", "minimum_severity": "Info", "close_old_findings": "false",
