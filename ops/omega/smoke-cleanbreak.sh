@@ -53,7 +53,9 @@ curl --noproxy '*' -fsS "$BASE/api/version" | python3 -c 'import json,sys; v=jso
 as_user smoke.analista "$BASE/api/v3/backlog" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin)["items"],list)'
 as_user smoke.analista "$BASE/v3" | python3 -c 'import sys
 page=sys.stdin.read()
-assert "coverage-backlog" in page and "decision-history" in page and "plan-gaps" in page and "/v2" not in page'
+assert "coverage-backlog" in page and "plan-gaps" in page and "/v2" not in page
+# Revisión SAE y excepciones se retiraron con el desacople: la pantalla no las muestra.
+assert "id=\"revision\"" not in page and "id=\"excepciones\"" not in page and "decision-history" not in page'
 POD_RV="$(k -n omega-exec get pods -o jsonpath='{.metadata.resourceVersion}')"
 REQUEST="$(as_user smoke.analista "$BASE/api/v3/controls" | python3 -c 'import json,sys
 rows=json.load(sys.stdin)["controls"]
