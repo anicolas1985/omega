@@ -13,8 +13,13 @@ spec:
     metadata:
       labels:
         app: omega-v2-core
+        # Declara que el Pod monta credencial de la API (para escribir sus Secrets de tokens).
+        argus.io/requires-api-token: "true"
     spec:
-      automountServiceAccountToken: false
+      # Cuenta propia solo para escribir sus Secrets de tokens desde Ajustes (ver core-secretos.yaml):
+      # sin get ni list sobre Secrets, y la admisión le impide crear otros nombres o tipos.
+      serviceAccountName: omega-v2-core
+      automountServiceAccountToken: true
       imagePullSecrets:
         - name: omega-ghcr
       securityContext:
@@ -26,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:73b2f261f4435f44f8221a8ba770f222f12ea9f1e8d816bb6c5a812123f8517a
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:03037eea33c8482b53bb6ebed06f475eb08a41e824f6374f6469acf977aefaca
           command: ["python3","-m","omega.api"]
           ports:
             - name: http
@@ -59,6 +64,9 @@ spec:
             - name: oidc
               mountPath: /run/omega-oidc
               readOnly: true
+            - name: schedule-git
+              mountPath: /run/omega-schedule-git
+              readOnly: true
           readinessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 3
@@ -79,10 +87,18 @@ spec:
           secret:
             secretName: omega-auth
             defaultMode: 0440
-        # Token de DefectDojo (API v2). Opcional: lo crea el admin en Ganimede; sin él la integración queda inactiva.
+        # Token de DefectDojo (API v2). Opcional: lo carga un admin en Ajustes (OMEGA escribe el Secret);
+        # sin él la integración queda inactiva.
         - name: defectdojo
           secret:
             secretName: omega-defectdojo
+            optional: true
+            defaultMode: 0440
+        # Tokens de Git de lectura para las programaciones, un archivo por repositorio. Los carga un admin en
+        # Ajustes (OMEGA escribe el Secret); reemplaza la variable OMEGA_SCHEDULE_GIT_TOKENS.
+        - name: schedule-git
+          secret:
+            secretName: omega-schedule-git
             optional: true
             defaultMode: 0440
         # Secreto del cliente de Entra ID (SSO). Opcional: sin él solo funciona el ingreso local.
@@ -128,7 +144,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:73b2f261f4435f44f8221a8ba770f222f12ea9f1e8d816bb6c5a812123f8517a
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:03037eea33c8482b53bb6ebed06f475eb08a41e824f6374f6469acf977aefaca
           command: ["python3","-m","omega.worker"]
           # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
           # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
@@ -143,7 +159,7 @@ spec:
             - name: OMEGA_DATA
               value: /datos
             - name: OMEGA_IMAGE
-              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:73b2f261f4435f44f8221a8ba770f222f12ea9f1e8d816bb6c5a812123f8517a
+              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:03037eea33c8482b53bb6ebed06f475eb08a41e824f6374f6469acf977aefaca
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: "1", memory: 512Mi}

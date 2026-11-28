@@ -31,13 +31,12 @@ class Config(unittest.TestCase):
         with self.assertRaises(SystemExit):
             c.arrancar("core")
 
-    def test_tokens_de_programaciones_mal_formados(self):
-        # Es secreto: se lee del entorno al usarlo, por eso se prueba dentro del entorno modificado.
-        with patch.dict(os.environ, {"OMEGA_SCHEDULE_GIT_TOKENS": "no es json"}):
-            self.assertIn("OMEGA_SCHEDULE_GIT_TOKENS", " ".join(config.errores("core")))
-            self.assertEqual(config.schedule_git_tokens(), {})
+    def test_la_variable_de_tokens_ya_no_se_acepta(self):
+        # Los tokens de Git pasaron a un Secret que se carga en Ajustes: la variable en texto plano se rechaza.
         with patch.dict(os.environ, {"OMEGA_SCHEDULE_GIT_TOKENS": '{"https://github.com/a/b": "t"}'}):
-            self.assertEqual(config.schedule_git_tokens(), {"https://github.com/a/b": "t"})
+            self.assertIn("OMEGA_SCHEDULE_GIT_TOKENS ya no se usa", " ".join(config.avisos("core")))
+            self.assertEqual(config.errores("core"), [])  # avisa, pero no impide arrancar
+        self.assertFalse(hasattr(config, "schedule_git_tokens"))
 
     def test_datos_debe_ser_ruta_absoluta(self):
         self.assertIn("OMEGA_DATA", " ".join(recargar(OMEGA_DATA="relativa").errores("worker")))
