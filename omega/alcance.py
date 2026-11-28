@@ -1,8 +1,8 @@
 """Alcance del rol Lector: productos y colecciones que puede ver.
 
-Un lector con al menos un elemento asignado solo accede a evaluaciones e informes de repositorios dentro
-de ese alcance; todo lo demás se deniega. Un lector sin alcance asignado conserva el comportamiento
-anterior hasta que un administrador le asigne uno. Los demás roles no se acotan.
+Un lector solo accede a evaluaciones e informes de repositorios dentro de los productos y colecciones
+que tenga asignados; todo lo demás se deniega. Sin asignaciones no ve datos: solo su sesión y el estado
+del ingreso con SSO, hasta que un administrador le asigne un alcance. Los demás roles no se acotan.
 """
 from __future__ import annotations
 
@@ -52,11 +52,9 @@ def asignado(username: str) -> list[str]:
         return [r["node_id"] for r in con.execute("SELECT node_id FROM alcance_lector WHERE username=? ORDER BY node_id", (username,))]
 
 
-def repositorios(username: str) -> set[str] | None:
-    """Repositorios visibles, o None si el usuario no está acotado."""
+def repositorios(username: str) -> set[str]:
+    """Repositorios visibles para el lector; vacío si no tiene alcance asignado."""
     nodos = asignado(username)
-    if not nodos:
-        return None
     visibles: set[str] = set()
     with data.connect() as con:
         catalog.portfolio_schema(con)
@@ -71,11 +69,11 @@ def repositorios(username: str) -> set[str] | None:
 def permite(user: dict, ruta: str) -> bool:
     if user.get("role") != "lector":
         return True
-    visibles = repositorios(user["username"])
-    if visibles is None:
-        return True
     if ruta.split("?")[0] in LIBRES:
         return True
+    visibles = repositorios(user["username"])
+    if not visibles:
+        return False
     with data.connect() as con:
         if m := EVALUACION.search(ruta):
             fila = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?", (m[1],)).fetchone()

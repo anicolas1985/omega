@@ -174,7 +174,9 @@ class IdentityAndReportsTest(unittest.TestCase):
 
     def test_permisos_por_rol(self):
         lector = self.user("lec.tor")
-        self.assertEqual(lector.call("GET", "/api/v3/overview")[0], 200)
+        # Sin alcance asignado, el lector no ve datos (decisión del 27/11/2026).
+        self.assertEqual(lector.call("GET", "/api/v3/overview")[0], 403)
+        self.assertEqual(lector.call("GET", "/api/session")[0], 200)
         self.assertEqual(lector.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "normal"})[0], 403)
         self.assertEqual(lector.call("POST", "/api/catalog", {"kind": "institution", "name": "X Y"})[0], 403)
         self.assertEqual(lector.call("GET", "/api/users")[0], 403)
