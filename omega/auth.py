@@ -21,12 +21,12 @@ ROLES = JERARQUIA + ("auditor",)
 # En la jerarquía, cada rol incluye los permisos de los anteriores.
 PERMISSIONS = {
     "lector": {"leer"},
-    "analista": {"evaluar", "catalogo", "arquitectura", "borrador", "ver_excepciones", "proponer_excepcion"},
-    "revisor": {"aprobar", "aprobar_excepcion"},
+    "analista": {"evaluar", "catalogo", "arquitectura"},
+    "revisor": {"aprobar"},
     "admin": {"usuarios", "auditoria", "ajustes"},
 }
-# El auditor queda fuera de la jerarquía: lee todo, incluidas excepciones y auditoría, y no modifica nada.
-PERMISOS_ESPECIALES = {"auditor": {"leer", "ver_excepciones", "auditoria"}}
+# El auditor queda fuera de la jerarquía: lee todo, incluida la auditoría, y no modifica nada.
+PERMISOS_ESPECIALES = {"auditor": {"leer", "auditoria"}}
 ITERATIONS = 390_000
 SESSION_HOURS = 8
 IDLE_MINUTES = 60

@@ -194,9 +194,9 @@ jobs:
             -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' \
             -d '{"input_id":"demo","priority":"normal"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
           curl -fsS -b "$JAR" http://127.0.0.1:18888/api/evaluations/"$EID"/normalized | grep -q 'findings_count'
-          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/evaluations/"$EID"/reports/ejecutivo | grep -q 'BORRADOR NO APROBADO'
+          curl -fsS -b "$JAR" http://127.0.0.1:18888/api/evaluations/"$EID"/reports/ejecutivo | grep -q 'GENERADO POR OMEGA'
 
-      - name: E2E de interfaz en Chrome (sesión, informes y aprobación SAE)
+      - name: E2E de interfaz en Chrome (sesión, informes y administración)
         run: |
           set -Eeuo pipefail
           python3 -m venv "$RUNNER_TEMP/ui"

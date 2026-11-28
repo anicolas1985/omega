@@ -1,22 +1,15 @@
-"""Permisos, doble control y alcance del lector contra el Core HTTP real (en proceso)."""
+"""Alcance del lector y rutas retiradas, contra el Core HTTP real (en proceso)."""
 import tempfile
 import threading
 import unittest
-from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from omega import alcance, api, approvals, auth, data, excepciones
+from omega import alcance, api, auth, data, informes_guardados
 from test_identidad_informes import ADMIN_PASSWORD, Client
 
-HALLAZGO = {"id": "h1", "engine": "semgrep", "rule": "r1", "path": "a.py", "severity": "alta"}
 
-
-def en(dias):
-    return (datetime.now(timezone.utc).date() + timedelta(days=dias)).isoformat()
-
-
-class ExcepcionesApi(unittest.TestCase):
+class AlcanceLectorApi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
@@ -29,8 +22,7 @@ class ExcepcionesApi(unittest.TestCase):
         auth.ITERATIONS = 2_000
         data.initialize()
         auth.initialize()
-        approvals.initialize()
-        excepciones.initialize()
+        informes_guardados.initialize()
         alcance.initialize()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
@@ -56,34 +48,13 @@ class ExcepcionesApi(unittest.TestCase):
         self.assertEqual(status, 200, body)
         return client
 
-    def proponer(self, client, repo="repo-1", hallazgo=None):
-        return client.call("POST", "/api/v3/exceptions", {"repository_id": repo, "finding": hallazgo or HALLAZGO,
-                                                         "reason": "riesgo aceptado por el responsable", "expires": en(10)})
-
-    def test_flujo_con_doble_control_y_roles(self):
-        analista, revisor = self.como("ana.uno"), self.como("rev.uno")
-        status, creada = self.proponer(analista)
-        self.assertEqual(status, 201, creada)
-        eid = creada["id"]
-        self.assertEqual(analista.call("POST", f"/api/v3/exceptions/{eid}/approve", {})[0], 403)  # analista no aprueba
-        status, aprobada = revisor.call("POST", f"/api/v3/exceptions/{eid}/approve", {"note": "ok"})
-        self.assertEqual((status, aprobada["state"]), (200, "aprobada"))
-        self.assertEqual(self.como("lec.uno").call("GET", "/api/v3/exceptions")[0], 403)  # el lector no las ve
-        status, vista = self.como("aud.uno").call("GET", "/api/v3/exceptions")
-        self.assertEqual(status, 200)
-        self.assertTrue(any(i["id"] == eid for i in vista["items"]))
-
-    def test_proponente_no_aprueba_su_propia_excepcion(self):
-        # El administrador hereda proponer y aprobar, pero no puede decidir la que propuso.
-        status, creada = self.proponer(self.admin, hallazgo={**HALLAZGO, "id": "h2"})
-        self.assertEqual(status, 201, creada)
-        status, cuerpo = self.admin.call("POST", f"/api/v3/exceptions/{creada['id']}/approve", {})
-        self.assertEqual(status, 409, cuerpo)
-
-    def test_auditor_no_puede_modificar(self):
-        auditor = self.como("aud.uno")
-        self.assertEqual(self.proponer(auditor, hallazgo={**HALLAZGO, "id": "h3"})[0], 403)
-        self.assertEqual(auditor.call("POST", "/api/v3/exceptions/caps", {"caps": {"alta": 5}})[0], 403)
+    def test_las_excepciones_ya_no_existen_en_omega(self):
+        # El riesgo aceptado se gestiona en DefectDojo: OMEGA no expone ni acepta excepciones.
+        self.assertEqual(self.admin.call("GET", "/api/v3/exceptions")[0], 404)
+        self.assertEqual(self.admin.call("POST", "/api/v3/exceptions", {"repository_id": "repo-1"})[0], 404)
+        self.assertEqual(self.admin.call("GET", "/v3/excepciones.js", raw=True)[0], 404)
+        for rol in ("analista", "revisor", "auditor"):
+            self.assertFalse({"ver_excepciones", "proponer_excepcion", "aprobar_excepcion"} & auth.permissions(rol))
 
     def test_lector_con_alcance_queda_acotado(self):
         with data.connect() as con:

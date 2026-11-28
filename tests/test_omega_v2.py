@@ -189,7 +189,8 @@ class CatalogAndReportsTest(unittest.TestCase):
         self.assertIn("&lt;script&gt;", html)
         self.assertEqual(html.count("<script"), 1)
         self.assertIn("<script>"+reporting.FILTER_SCRIPT+"</script>", html)
-        self.assertIn("BORRADOR NO APROBADO", html)
+        self.assertIn("INFORME TÉCNICO GENERADO POR OMEGA", html)
+        self.assertNotIn("BORRADOR", html)
         self.assertNotIn("findings", reporting.report(eid, "ejecutivo"))
         self.assertEqual(len(reporting.report(eid, "remediacion")["actions"]), 1)
 

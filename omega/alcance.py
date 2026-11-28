@@ -11,7 +11,6 @@ import re
 from . import auth, catalog, data
 
 EVALUACION = re.compile(r"/(ev-[a-f0-9]{20})(?:[/?]|$)")
-INFORME = re.compile(r"/(inf-[a-f0-9]{20})(?:[/?]|$)")
 LIBRES = ("/api/session", "/api/oidc/status")
 
 
@@ -78,10 +77,7 @@ def permite(user: dict, ruta: str) -> bool:
     if ruta.split("?")[0] in LIBRES:
         return True
     with data.connect() as con:
-        if m := INFORME.search(ruta):
-            fila = con.execute("SELECT c.repository_id FROM report_versions v JOIN evaluation_context c "
-                               "ON c.evaluation_id=v.evaluation_id WHERE v.id=?", (m[1],)).fetchone()
-        elif m := EVALUACION.search(ruta):
+        if m := EVALUACION.search(ruta):
             fila = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?", (m[1],)).fetchone()
         else:
             return False  # Vistas agregadas y listados: denegados hasta tener versiones filtradas.

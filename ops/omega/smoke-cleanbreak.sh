@@ -173,23 +173,18 @@ fi
 k -n omega-exec logs "job/$PROBE" --tail=15
 k -n omega-exec delete job "$PROBE" --wait=true
 as_user smoke.analista "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa", (v["not_evaluated"], v["limitations"])'
+echo "== Informes por evaluación (HTML, PDF y JSON); la aprobación de informes está en DefectDojo =="
 for report in ejecutivo tecnico remediacion; do
-  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep 'BORRADOR NO APROBADO' >/dev/null
+  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep 'GENERADO POR OMEGA' >/dev/null
+  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report?format=json" \
+    | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["report_type"] == sys.argv[1] and "approval" not in v' "$report"
 done
-
-echo "== Circuito editorial: borrador → revisión → aprobación (cuatro ojos) → publicación =="
-RID="$(post_as smoke.analista "/api/evaluations/$EID/reports/ejecutivo/drafts" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
-post_as smoke.analista "/api/reports/$RID/submit" | python3 -c 'import json,sys; assert json.load(sys.stdin)["state"] == "en_revision"'
-[[ "$(as_user smoke.analista -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/reports/$RID/review" \
-  -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"decision":"aprobar"}')" == 403 ]] || {
-  echo "ERROR: un analista pudo decidir un informe" >&2; exit 2; }
-post_as smoke.revisor "/api/reports/$RID/review" '{"decision":"aprobar","justification":"Smoke de despliegue sobre fixture sintético"}' \
-  | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["state"] == "aprobado" and v["reviewed_by"] == "smoke.revisor"'
-post_as smoke.revisor "/api/reports/$RID/publish" | python3 -c 'import json,sys; assert json.load(sys.stdin)["state"] == "publicado"'
-as_user smoke.revisor "$BASE/api/reports/$RID/html" | grep 'APROBADO Y PUBLICADO POR SAE' >/dev/null
-as_user smoke.revisor -o "$WORK/informe.pdf" "$BASE/api/reports/$RID/pdf"
+as_user smoke.revisor -o "$WORK/informe.pdf" "$BASE/api/evaluations/$EID/reports/ejecutivo?format=pdf"
 [[ "$(head -c 8 "$WORK/informe.pdf")" == "%PDF-1.4" ]] || { echo "ERROR: PDF inválido" >&2; exit 2; }
-echo "Informe $RID publicado con huella inmutable; PDF y HTML entregados"
+# El circuito editorial ya no existe: crear un borrador tiene que dar 404.
+[[ "$(as_user smoke.analista -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/evaluations/$EID/reports/ejecutivo/drafts" \
+  -H 'X-OMEGA-CSRF: 1')" == 404 ]] || { echo "ERROR: el circuito editorial sigue publicado" >&2; exit 2; }
+echo "Informes ejecutivo, técnico y de remediación entregados en HTML, PDF y JSON"
 echo "== Inteligencia KEV/EPSS en línea (solo Core, salida limitada por Cilium) =="
 INTEL=""
 for _ in $(seq 1 24); do
@@ -248,4 +243,4 @@ scan=next(t for t in v["tasks"] if t["stage"]=="scan")
 assert scan["execution_details"]["command"]==sys.argv[1]
 print("Prueba de biblioteca aprobada:",v["id"],scan["execution_details"]["command"])' "$candidate" <<< "$detail"
 done
-echo "OMEGA: E2E, catálogo, informes, aprobación SAE y denegación de red verificados"
+echo "OMEGA: E2E, catálogo, informes y denegación de red verificados"

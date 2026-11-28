@@ -15,7 +15,7 @@ class GruposDeRutas(unittest.TestCase):
                 self.assertIn(f"self.{nombre}", fuente, nombre)
 
     def test_cada_grupo_devuelve_sin_atender_si_no_es_suyo(self):
-        for nombre in ("_get_publico", "_get_v3", "_post_origen", "_post_informes"):
+        for nombre in ("_get_publico", "_get_v3", "_post_origen", "_post_administracion"):
             self.assertIn("return SIN_ATENDER", inspect.getsource(getattr(api.Handler, nombre)))
 
 
