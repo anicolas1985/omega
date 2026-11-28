@@ -17,7 +17,7 @@ ops/defectdojo/bootstrap.sh --sincronizar
 
 Crea los namespaces y los Secrets (fuera de Git, con contraseñas aleatorias en `~/.local/share/defectdojo-auth/`), da de alta las apps y sincroniza primero la base y después DefectDojo.
 
-Ingreso: `kubectl -n defectdojo port-forward svc/defectdojo-django 8443:443` y abrir `https://localhost:8443`. Usuario `admin`; contraseña en `~/.local/share/defectdojo-auth/admin-password`. El certificado es autofirmado.
+Ingreso: `https://127.0.0.1:8443/` desde Ganimede. El túnel lo deja corriendo el servicio de systemd `defectdojo-port-forward` (lo crea `ops/defectdojo/activar-acceso-local.sh`, que también corre al final de `bootstrap.sh --sincronizar`). Usuario `admin`; contraseña en `~/.local/share/defectdojo-auth/admin-password`. El certificado es autofirmado.
 
 ## Conexión con OMEGA
 
