@@ -97,7 +97,7 @@ def payload(eid: str) -> tuple[dict, dict]:
         findings.append({k: v for k, v in item.items() if v is not None})
     context = {"product_name": product[:255], "engagement_name": ("Repo " + (ctx.get("repository") or "sin catalogar"))[:255],
                "test_title": f"OMEGA {eid} · {analysis['created'][:16]} · {analysis['status']}",
-               "institution": ctx.get("institution") or ""}
+               "institution": ctx.get("institution") or "", "branch": analysis.get("branch") or "Sin registrar"}
     return context, {"findings": findings}
 
 
@@ -118,6 +118,16 @@ def tipo_producto(ctx: dict, cfg: dict) -> str:
     Sin catálogo (o sin institución), usa el valor configurado como respaldo.
     """
     return (ctx.get("institution") or "").strip()[:100] or cfg["product_type"]
+
+
+def resumen(eid: str) -> dict:
+    """Parámetros que se enviarían a DefectDojo, para revisarlos antes del envío (sin token)."""
+    cfg = config()
+    ctx, document = payload(eid)
+    return {"destino": cfg["url"] or "Sin configurar", "modo": cfg["mode"],
+            "tipo_producto": tipo_producto(ctx, cfg), "producto": ctx["product_name"],
+            "engagement": ctx["engagement_name"], "test": ctx["test_title"], "rama": ctx["branch"],
+            "hallazgos": len(document["findings"]), "severidad_minima": "Info", "cerrar_anteriores": False}
 
 
 def send(eid: str, actor: str, opener=None) -> dict:

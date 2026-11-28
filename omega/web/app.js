@@ -624,7 +624,11 @@ async function drawReports(e){
     const box=node("div","");box.className="stack";box.append(node("h3","DefectDojo"));out.append(box);
     const {sends}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo");
     box.append(sends.length?table(["Fecha","Estado","Detalle"],sends.map(s=>[localTime(s.at||s.created),s.state,s.detail||s.error||"—"])):node("p","Todavía no se envió a DefectDojo."));
-    if(dojoConfig.mode==="supervisado")box.append(action("Enviar a DefectDojo",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo",{});dojoConfig=null;await drawReports(e);}));
+    if(dojoConfig.mode==="supervisado")box.append(action("Revisar y enviar a DefectDojo",async()=>{
+      const r=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo/resumen");
+      box.append(table(["Parámetro","Valor que se envía"],[["Destino",r.destino],["Tipo de producto",r.tipo_producto],["Producto",r.producto],["Engagement (repositorio)",r.engagement],["Test",r.test],["Rama declarada",r.rama],["Hallazgos a enviar",String(r.hallazgos)],["Severidad mínima",r.severidad_minima],["Cerrar hallazgos anteriores",r.cerrar_anteriores?"Sí":"No"]]));
+      box.append(action("Confirmar envío a DefectDojo",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo",{});dojoConfig=null;await drawReports(e);}));
+    }));
   }catch(err){out.append(node("p",err.message));}
 }
 function drawActions(e,id){

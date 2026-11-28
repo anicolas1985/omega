@@ -33,6 +33,7 @@ PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
 PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
 PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
 PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
+PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/resumen$")
 PATH_USER = re.compile(r"^/api/users/([a-z][a-z0-9._-]{2,31})$")
 
 
@@ -295,6 +296,13 @@ class Handler(BaseHTTPRequestHandler):
         if m := PATH_DOJO.fullmatch(path):
             if self.require("leer"):
                 return self.json(200, {"sends": defectdojo.history(m[1])})
+            return
+        if m := PATH_DOJO_RESUMEN.fullmatch(path):
+            if self.require("leer"):
+                try:
+                    return self.json(200, defectdojo.resumen(m[1]))
+                except ValueError as exc:
+                    return self.fail(409, str(exc))
             return
         if path == "/api/settings/inteligencia":
             if self.require("leer"):
