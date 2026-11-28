@@ -137,6 +137,10 @@ def launch(obj, on_create=None, pinned=None):
                             source_name=obj.get("source_name",""),branch=obj.get("branch",""),
                             checks=checks,frozen=commands,transaction=con)
             root=root or eid
+            # Envío a DefectDojo pedido en el formulario: misma cola que las programadas.
+            # Solo sin on_create: las programadas ya registran su evaluación en record() (evita doble inserción).
+            if obj.get("defectdojo") is True and on_create is None:
+                con.execute("INSERT OR IGNORE INTO defectdojo_scheduled VALUES(?,?)",(eid,"ad-hoc"))
             policy=[{**v,"digest":engines.enabled_images()[v["motor"]]} for v in group]
             con.execute("INSERT INTO scan_members VALUES(?,?,?,?)",(eid,root,profile,json.dumps(policy)))
         if on_create:
