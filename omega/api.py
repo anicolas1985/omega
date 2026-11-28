@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, analisis, approvals, config, architecture, auth, catalog, data, defectdojo, engines, inteligencia, oidc, reporting, secretos
+from . import alcance, analisis, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
 
 HERE = Path(__file__).parent
 # Devuelto por cada grupo de rutas cuando la ruta no le corresponde.
@@ -28,10 +28,6 @@ PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
 PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconcile$")
 PATH_REPO_ARCH = re.compile(r"^/api/v3/repositories/(cat-[a-f0-9]{20})/(architecture|diagrams)$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
-PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
-PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
-PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
-PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
 PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
 PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/resumen$")
 PATH_USER = re.compile(r"^/api/users/([a-z][a-z0-9._-]{2,31})$")
@@ -173,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         path = urlsplit(self.path).path
         try:
-            for grupo in (self._post_internas, self._post_sesion, self._post_ajustes, self._post_origen, self._post_catalogo, self._post_plan, self._post_evaluaciones, self._post_administracion, self._post_informes):
+            for grupo in (self._post_internas, self._post_sesion, self._post_ajustes, self._post_origen, self._post_catalogo, self._post_plan, self._post_evaluaciones, self._post_administracion):
                 if grupo(path) is not SIN_ATENDER:
                     return
             return self.fail(404, "Ruta inexistente")
@@ -354,8 +350,6 @@ class Handler(BaseHTTPRequestHandler):
             if user:
                 return self.json(200,{"items":schedules.listing(user["username"])})
             return
-        if path == "/api/v3/decisions":
-            return self.json(200, {"items":approvals.decisions()})
         if path == "/api/v3/backlog":
             from .web.backlog import listing
             return self.json(200, {"items":listing()})
@@ -402,27 +396,12 @@ class Handler(BaseHTTPRequestHandler):
         return SIN_ATENDER
 
     def _get_evaluaciones(self, path, query):
-        """Evaluaciones, informes y artefactos."""
+        """Evaluaciones, informes por evaluación y artefactos."""
         if path == "/api/evaluations":
             repo = (query.get("repository") or [None])[0]
             if repo is not None and not re.fullmatch(r"cat-[a-f0-9]{20}", repo):
                 return self.fail(400, "Repositorio inválido")
             return self.json(200, {"evaluations": data.list_evaluations(repo)})
-        if path == "/api/reports":
-            return self.json(200, {"reports": approvals.listing(
-                (query.get("evaluation") or [None])[0], (query.get("state") or [None])[0])})
-        if m := PATH_VERSION.fullmatch(path):
-            item = approvals.get(m[1], with_content=True)
-            return self.json(200, item) if item else self.fail(404, "Versión inexistente")
-        if m := PATH_VERSION_DOC.fullmatch(path):
-            item = approvals.rendered(m[1])
-            if not item:
-                return self.fail(404, "Versión inexistente")
-            if m[2] == "pdf":
-                name = f"omega-{item['id']}-{item['report_type']}-v{item['approval_record']['version']}.pdf"
-                return self.reply(200, reporting.as_pdf(item), "application/pdf",
-                                  {"Content-Disposition": 'attachment; filename="' + name + '"'})
-            return self.reply(200, reporting.as_html(item), "text/html; charset=utf-8")
         if m := re.fullmatch(r"/api/evaluations/(ev-[a-f0-9]{20})/runtime-contract",path):
             ev = data.get(m[1])
             if ev is None:
@@ -443,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
                 data.open_input(m[1]).close()
             except (OSError, ValueError):
                 # El archivo analizado ya se borró: se sirve el último informe guardado.
-                result = approvals.ultimo_contenido(m[1], m[2])
+                result = informes_guardados.ultimo_contenido(m[1], m[2])
             result = result or reporting.report(m[1], m[2])
             if not result:
                 return self.fail(404, "Evaluación no encontrada")
@@ -451,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
             if fmt == "json":
                 return self.json(200, result)
             if fmt == "pdf":
-                name = f"omega-{m[1]}-{m[2]}-borrador.pdf"
+                name = f"omega-{m[1]}-{m[2]}.pdf"
                 return self.reply(200, reporting.as_pdf(result), "application/pdf",
                                   {"Content-Disposition": 'attachment; filename="' + name + '"'})
             if fmt == "v3" and m[2] == "tecnico":
@@ -823,34 +802,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(400, str(exc))
         return SIN_ATENDER
 
-    def _post_informes(self, path):
-        """Borradores y versiones de informe."""
-        if m := PATH_DRAFT.fullmatch(path):
-            user = self.require("borrador")
-            if not user:
-                return
-            try:
-                return self.json(201, approvals.create_draft(user["username"], m[1], m[2]))
-            except approvals.ApprovalError as exc:
-                return self.fail(409, str(exc))
-        if m := PATH_VERSION_ACTION.fullmatch(path):
-            needed = "borrador" if m[2] == "submit" else "aprobar"
-            user = self.require(needed)
-            if not user:
-                return
-            try:
-                if m[2] == "submit":
-                    return self.json(200, approvals.submit(user["username"], m[1]))
-                if m[2] == "publish":
-                    return self.json(200, approvals.publish(user["username"], m[1]))
-                obj = self.json_body(8192)
-                return self.json(200, approvals.review(user["username"], m[1],
-                                                       str(obj.get("decision", "")),
-                                                       obj.get("justification")))
-            except approvals.ApprovalError as exc:
-                return self.fail(409, str(exc))
-        return SIN_ATENDER
-
     def log_message(self, fmt: str, *args: object) -> None:
         print("OMEGA HTTP:", fmt % args, flush=True)
 
@@ -859,7 +810,7 @@ def main() -> None:
     config.arrancar("core")
     data.initialize()
     auth.initialize()
-    approvals.initialize()
+    informes_guardados.initialize()
     alcance.initialize()
     inteligencia.initialize()
     defectdojo.initialize()

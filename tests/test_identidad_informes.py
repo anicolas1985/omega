@@ -1,4 +1,4 @@
-"""Identidad, permisos y ciclo editorial de informes contra el Core HTTP real (en proceso)."""
+"""Identidad, permisos e informes por evaluación contra el Core HTTP real (en proceso)."""
 import http.cookiejar
 import json
 import os
@@ -14,7 +14,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from omega import api, approvals, auth, data
+from omega import api, auth, data, informes_guardados
 
 ADMIN_PASSWORD = "clave-inicial-de-prueba-2026"
 
@@ -58,7 +58,7 @@ class IdentityAndReportsTest(unittest.TestCase):
         auth.ITERATIONS = 2_000  # costo reducido solo en pruebas
         data.initialize()
         auth.initialize()
-        approvals.initialize()
+        informes_guardados.initialize()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -183,86 +183,56 @@ class IdentityAndReportsTest(unittest.TestCase):
         self.assertEqual(analista.call("POST", "/api/catalog", {"kind": "institution", "name": "Inst analista"})[0], 201)
         self.assertEqual(analista.call("GET", "/api/users")[0], 403)
 
-    def test_ciclo_completo_con_cuatro_ojos_y_publicacion(self):
-        analista, revisor = self.user("ana.lista"), self.user("rev.sae")
+    def test_informe_por_evaluacion_en_html_pdf_y_json(self):
+        analista = self.user("ana.lista")
         eid = self.finished_evaluation(analista)
-        status, draft = analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")
-        self.assertEqual(status, 201, draft)
-        self.assertEqual((draft["state"], draft["version"], draft["partial"]), ("borrador", 1, True))
-        rid = draft["id"]
-        self.assertEqual(analista.call("POST", f"/api/reports/{rid}/publish")[0], 403)
-        self.assertEqual(analista.call("POST", f"/api/reports/{rid}/submit")[1]["state"], "en_revision")
-        # El analista no tiene rol de aprobación.
-        self.assertEqual(analista.call("POST", f"/api/reports/{rid}/review", {"decision": "aprobar"})[0], 403)
-        # Parcial sin justificación: rechazado por la regla.
-        status, body = revisor.call("POST", f"/api/reports/{rid}/review", {"decision": "aprobar"})
-        self.assertEqual(status, 409)
-        self.assertIn("parcial", body["error"])
-        status, body = revisor.call("POST", f"/api/reports/{rid}/review", {
-            "decision": "aprobar",
-            "justification": "Se acepta sin SBOM: cdxgen falló y SCA queda fuera de este informe."})
-        self.assertEqual((status, body["state"], body["reviewed_by"]), (200, "aprobado", "rev.sae"))
-        status, body = revisor.call("POST", f"/api/reports/{rid}/publish")
-        self.assertEqual((status, body["state"]), (200, "publicado"))
-        status, html = revisor.call("GET", f"/api/reports/{rid}/html", raw=True)
+        status, html = analista.call("GET", f"/api/evaluations/{eid}/reports/tecnico?format=html", raw=True)
         self.assertEqual(status, 200)
-        self.assertIn("APROBADO Y PUBLICADO POR SAE", html.decode())
-        self.assertIn(draft["sha256"], html.decode())
-        self.assertIn("Herramientas y versiones", html.decode())
-        self.assertIn("Sin digest registrado", html.decode())  # La fixture histórica no registró el Job.
-        status, pdf = revisor.call("GET", f"/api/reports/{rid}/pdf", raw=True)
+        for texto in ("INFORME TÉCNICO GENERADO POR OMEGA", "se gestiona en DefectDojo", "Herramientas y versiones",
+                      "Sin digest registrado"):  # La fixture histórica no registró el Job.
+            self.assertIn(texto, html.decode())
+        self.assertNotIn("BORRADOR", html.decode())
+        status, pdf = analista.call("GET", f"/api/evaluations/{eid}/reports/ejecutivo?format=pdf", raw=True)
         self.assertEqual(status, 200)
         self.assertTrue(pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF"))
+        self.assertIn(b"GENERADO POR OMEGA", pdf)
         self.assertNotIn(b"/Author", pdf)
         self.assertNotIn(b"/Producer", pdf)
-        # Una versión publicada no cambia; la nueva versión numera aparte.
-        self.assertEqual(revisor.call("POST", f"/api/reports/{rid}/submit")[0], 409)
-        status, second = analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")
-        self.assertEqual((status, second["version"]), (201, 2))
-        self.assertTrue(approvals.verify(rid))
-        events = [e["action"] for e in self.admin.call("GET", "/api/audit")[1]["events"]]
-        for action in ("informe.borrador", "informe.revision", "informe.aprobado", "informe.publicado"):
-            self.assertIn(action, events)
+        status, documento = analista.call("GET", f"/api/evaluations/{eid}/reports/remediacion?format=json")
+        self.assertEqual((status, documento["report_type"]), (200, "remediacion"))
+        self.assertNotIn("approval", documento)
 
-    def test_autor_no_puede_aprobar_su_informe(self):
-        revisor = self.user("rev.sae")
-        eid = self.finished_evaluation(revisor)
-        rid = revisor.call("POST", f"/api/evaluations/{eid}/reports/ejecutivo/drafts")[1]["id"]
-        revisor.call("POST", f"/api/reports/{rid}/submit")
-        status, body = revisor.call("POST", f"/api/reports/{rid}/review", {
-            "decision": "aprobar", "justification": "Autoaprobación que no debe permitirse nunca."})
-        self.assertEqual(status, 409)
-        self.assertIn("cuatro ojos", body["error"])
+    def test_circuito_editorial_retirado(self):
+        # La aprobación de informes pasó a DefectDojo: no hay borradores, revisión ni publicación en OMEGA.
+        analista, revisor = self.user("ana.lista"), self.user("rev.sae")
+        eid = self.finished_evaluation(analista)
+        self.assertEqual(analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")[0], 404)
+        self.assertEqual(revisor.call("GET", "/api/reports")[0], 404)
+        self.assertEqual(revisor.call("GET", "/api/v3/decisions")[0], 404)
+        self.assertEqual(revisor.call("POST", "/api/reports/inf-" + "a" * 20 + "/review", {"decision": "aprobar"})[0], 404)
+        self.assertNotIn("borrador", auth.permissions("analista"))
 
-    def test_contenido_y_versiones_inmutables_en_la_base(self):
+    def test_versiones_guardadas_siguen_inmutables_y_se_sirven(self):
+        # Las versiones que dejó el circuito editorial quedan como registro: no se modifican ni se borran.
         analista = self.user("ana.lista")
         eid = self.finished_evaluation(analista)
-        rid = analista.call("POST", f"/api/evaluations/{eid}/reports/remediacion/drafts")[1]["id"]
+        contenido = json.dumps({"report_type": "tecnico", "id": eid, "marca": "versión guardada"})
         with data.connect() as con:
+            con.execute("INSERT INTO report_versions(id,evaluation_id,kind,version,state,partial,content,sha256,"
+                        "created_by,created) VALUES('inf-" + "b" * 20 + "',?,'tecnico',1,'publicado',1,?,'x','ana.lista','2026-11-01')",
+                        (eid, contenido))
             with self.assertRaises(sqlite3.DatabaseError):
-                con.execute("UPDATE report_versions SET content='{}' WHERE id=?", (rid,))
+                con.execute("UPDATE report_versions SET content='{}' WHERE evaluation_id=?", (eid,))
             with self.assertRaises(sqlite3.DatabaseError):
-                con.execute("DELETE FROM report_versions WHERE id=?", (rid,))
+                con.execute("DELETE FROM report_versions WHERE evaluation_id=?", (eid,))
             with self.assertRaises(sqlite3.DatabaseError):
                 con.execute("DELETE FROM audit_log")
-
-    def test_no_se_versiona_una_evaluacion_en_curso(self):
-        analista = self.user("ana.lista")
-        eid = analista.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "baja"})[1]["id"]
-        status, body = analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")
-        self.assertEqual(status, 409)
+        self.assertEqual(informes_guardados.ultimo_contenido(eid, "tecnico")["marca"], "versión guardada")
 
     def test_debe_quedar_un_admin(self):
         status, body = self.admin.call("POST", "/api/users/admin", {"role": "lector"})
         self.assertEqual(status, 400)
         self.assertIn("administrador", body["error"])
-
-    def test_borrador_pdf_sin_versionar(self):
-        analista = self.user("ana.lista")
-        eid = self.finished_evaluation(analista)
-        status, pdf = analista.call("GET", f"/api/evaluations/{eid}/reports/ejecutivo?format=pdf", raw=True)
-        self.assertEqual(status, 200)
-        self.assertIn(b"BORRADOR NO APROBADO", pdf)
 
 
 if __name__ == "__main__":

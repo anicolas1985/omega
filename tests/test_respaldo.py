@@ -1,4 +1,5 @@
 """Respaldo consistente del estado v2 y verificación de su restauración."""
+import hashlib
 import io
 import json
 import sqlite3
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from omega import approvals, auth, data, respaldo
+from omega import auth, data, informes_guardados, respaldo
 
 
 class RespaldoTest(unittest.TestCase):
@@ -17,12 +18,18 @@ class RespaldoTest(unittest.TestCase):
         data.ROOT = Path(self.temp.name) / "datos"
         auth.BOOTSTRAP_FILE = Path(self.temp.name) / "no-existe"
         auth.ITERATIONS = 1000
-        data.initialize(); auth.initialize(); approvals.initialize()
+        data.initialize(); auth.initialize(); informes_guardados.initialize()
         auth.create_user("t", "ana.lista", "Ana", "analista", "clave-de-prueba-larga")
         eid = data.create("demo", "normal")
         data.store_result(eid, "semgrep", json.dumps({"version": "2.1.0", "runs": []}).encode())
         data.set_state(eid, "partial", "semgrep: succeeded")
-        self.rid = approvals.create_draft("ana.lista", eid, "tecnico")["id"]
+        # Una versión de informe guardada por el circuito editorial (retirado): el respaldo verifica su huella.
+        contenido = json.dumps({"report_type": "tecnico", "id": eid}, sort_keys=True)
+        self.rid = "inf-" + "c" * 20
+        with data.connect() as con:
+            con.execute("INSERT INTO report_versions(id,evaluation_id,kind,version,state,partial,content,sha256,"
+                        "created_by,created) VALUES(?,?,'tecnico',1,'borrador',1,?,?,'ana.lista','2026-11-01')",
+                        (self.rid, eid, contenido, hashlib.sha256(contenido.encode()).hexdigest()))
 
     def tearDown(self):
         data.ROOT, auth.BOOTSTRAP_FILE, auth.ITERATIONS = self.original

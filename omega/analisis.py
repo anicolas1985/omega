@@ -1,7 +1,7 @@
 """Análisis de una evaluación: hallazgos normalizados, prioridad, riesgo y controles.
 
 Es la parte que usan DefectDojo, el tablero, la búsqueda de hallazgos y la vista de arquitectura.
-No depende de la aprobación ni de los informes: esas capas viven en reporting.py y approvals.py.
+No depende de los informes: esa capa vive en reporting.py.
 """
 from __future__ import annotations
 
@@ -196,7 +196,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             "new_findings": sum(f["nuevo"] for f in findings),
             "findings_count": len(findings), "components_count": len(components),
             "limitations": [
-                "Contenido generado automáticamente desde la evidencia de los motores; el estado editorial SAE figura en el encabezado.",
+                "Contenido generado automáticamente desde la evidencia de los motores; la aceptación de riesgo se gestiona en DefectDojo.",
                 "La severidad técnica no equivale a prioridad de remediación ni riesgo de negocio.",
                 ("Prioridad con KEV (CISA) y EPSS (FIRST) consultados en línea: KEV " + str((intel.get("kev") or {}).get("fetched") or "sin dato")
                  + ", EPSS " + str((intel.get("epss") or {}).get("fetched") or "sin dato") + ".") if intel.get("enabled")

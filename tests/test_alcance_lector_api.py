@@ -5,7 +5,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from omega import alcance, api, approvals, auth, data
+from omega import alcance, api, auth, data, informes_guardados
 from test_identidad_informes import ADMIN_PASSWORD, Client
 
 
@@ -22,7 +22,7 @@ class AlcanceLectorApi(unittest.TestCase):
         auth.ITERATIONS = 2_000
         data.initialize()
         auth.initialize()
-        approvals.initialize()
+        informes_guardados.initialize()
         alcance.initialize()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()

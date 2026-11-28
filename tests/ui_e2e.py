@@ -1,4 +1,4 @@
-"""E2E de interfaz en navegador real (Chrome headless): sesión, informes y aprobación SAE.
+"""E2E de interfaz en navegador real (Chrome headless): sesión, informes por evaluación y administración.
 
 Uso: python3 tests/ui_e2e.py [directorio-de-capturas]
 Levanta el Core en un puerto local con datos temporales; no usa Kubernetes.
@@ -33,8 +33,8 @@ def prepare(datadir: Path, secret: Path) -> str:
     code = f"""
 import json, sys
 sys.path.insert(0, {str(ROOT)!r})
-from omega import data, auth, approvals, catalog
-data.initialize(); auth.initialize(); approvals.initialize()
+from omega import data, auth, catalog, informes_guardados
+data.initialize(); auth.initialize(); informes_guardados.initialize()
 for name, (role, pw) in {USERS!r}.items():
     auth.create_user("e2e", name, name.title(), role, pw)
 auth.create_user("e2e", "ssh.local", "Acceso SSH", "admin", {ADMIN!r})
@@ -80,7 +80,7 @@ def main():
         finally:
             server.terminate()
             server.wait(10)
-    print("UI E2E: sesión, borrador, revisión con cuatro ojos, publicación y auditoría verificados")
+    print("UI E2E: sesión, informes por evaluación, catálogo, administración y auditoría verificados")
 
 
 def shot(page, name):
@@ -122,7 +122,7 @@ def run(base, eid, datadir):
         page.fill("#login [name=password]", "clave-incorrecta-xx")
         page.click("#login button")
         expect(page.locator("#login .action-notice")).to_contain_text("incorrectos")
-        # Analista: ve sus evaluaciones, prepara el borrador y lo envía a revisión.
+        # Analista: ve sus evaluaciones y sus informes. La aprobación de informes está en DefectDojo.
         login(page, base, "ana.lista", USERS["ana.lista"][1])
         page.goto(base + "/v3#ajustes")
         expect(page.locator('#settings-sections button[data-area="audit"]')).to_be_hidden()
@@ -144,15 +144,17 @@ def run(base, eid, datadir):
         page.locator("#run-tabs").get_by_role("button", name="Informes").click()
         expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de las herramientas")
         expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
-        page.locator("#run-reports select[aria-label='Tipo de informe']").select_option("tecnico")
-        page.locator("#run-reports").get_by_role("button", name="Crear borrador").click()
-        expect(page.locator("#revision")).to_be_visible()
-        expect(page.locator("#review-list tbody tr", has_text="Evaluación")).to_contain_text("Borrador")
-        page.locator("#review-list tbody tr", has_text="Evaluación").get_by_role("button", name="Enviar a revisión").click()
-        version_row = page.locator("#review-list tbody tr", has_text="Evaluación")
-        expect(version_row).to_contain_text("En revisión")
-        expect(version_row.get_by_role("button", name="Aprobar")).to_have_count(0)
-        shot(page, "02-analista-en-revision")
+        expect(page.locator("#run-reports").get_by_role("button", name="Crear borrador")).to_have_count(0)
+        expect(page.locator('#sidebar a[href="#revision"]')).to_have_count(0)
+        pdf_href = page.locator("#run-reports").get_by_role("link", name="Descargar PDF").get_attribute("href")
+        assert page.request.get(base + pdf_href).body()[:5] == b"%PDF-"
+        # Informe ejecutivo y plan de remediación, en HTML, PDF y JSON, desde la misma evaluación.
+        ejecutivo = page.locator("#run-reports .row", has_text="Informe ejecutivo:")
+        assert page.request.get(base + ejecutivo.get_by_role("link", name="PDF").get_attribute("href")).body()[:5] == b"%PDF-"
+        remediacion = page.locator("#run-reports .row", has_text="Plan de remediación:")
+        plan = json.loads(page.request.get(base + remediacion.get_by_role("link", name="JSON").get_attribute("href")).body())
+        assert plan["report_type"] == "remediacion" and "approval" not in plan
+        shot(page, "02-analista-informes")
         # Arquitectura: reconciliar con la evaluación agrega lo detectado sin tocar lo manual.
         page.goto(base + "/v3#live/" + eid)
         page.locator("#run-tabs").get_by_role("button", name="Informes").click()
@@ -165,31 +167,16 @@ def run(base, eid, datadir):
         expect(page.locator("#arch-nodes")).to_contain_text("aws_s3_bucket.comprobantes")
         shot(page, "02b-arquitectura-reconciliada")
         logout(page)
-        # Revisor: parcial sin justificación falla; con justificación aprueba y publica.
+        # Revisor: abre el informe por evaluación; ya no hay circuito de aprobación en OMEGA.
         login(page, base, "rev.sae", USERS["rev.sae"][1])
         page.goto(base + "/v3#revision")
-        version_row = page.locator("#review-list tbody tr", has_text="Evaluación")
-        version_row.locator("summary").click()
-        version_row.get_by_role("button", name="Aprobar").click()
-        expect(page.locator(".action-notice", has_text="parcial")).to_be_visible()
-        version_row.get_by_label("Justificación de la decisión").fill("Se acepta el resultado parcial: falta SBOM; SCA no se informa en esta versión.")
-        version_row.get_by_role("button", name="Aprobar").click()
-        expect(version_row).to_contain_text("Aprobado")
-        version_row.get_by_role("button", name="Publicar informe").click()
-        published = page.locator("#published-list tbody tr", has_text="Evaluación")
-        expect(published).to_be_visible()
-        shot(page, "03-revisor-publicado")
-        href = published.locator("a").first.get_attribute("href")
-        json_href = published.get_by_role("link", name="JSON").get_attribute("href")
-        pdf_href = published.get_by_role("link", name="PDF").get_attribute("href")
-        assert json.loads(page.request.get(base + json_href).body())["state"] == "publicado"
-        assert page.request.get(base + pdf_href).body()[:5] == b"%PDF-"
+        expect(page.locator("#historial")).to_be_visible()  # las direcciones viejas llevan a Evaluaciones
         doc = browser.new_page()
         doc.context.add_cookies(page.context.cookies())
-        doc.goto(base + href)
-        expect(doc.locator("body")).to_contain_text("APROBADO Y PUBLICADO POR SAE")
-        expect(doc.locator("body")).to_contain_text("rev.sae")
-        shot(doc, "04-informe-publicado")
+        doc.goto(base + "/api/evaluations/" + eid + "/reports/ejecutivo?format=html")
+        expect(doc.locator("body")).to_contain_text("INFORME TÉCNICO GENERADO POR OMEGA")
+        expect(doc.locator("body")).to_contain_text("se gestiona en DefectDojo")
+        shot(doc, "04-informe-por-evaluacion")
         doc.close()
         logout(page)
         # Administración: usuarios, auditoría, SSO y KEV/EPSS en Ajustes, solo para admin.
@@ -205,7 +192,7 @@ def run(base, eid, datadir):
         expect(page.locator("#user-status")).to_contain_text("Usuario creado.")
         expect(page.locator("#users-body")).to_contain_text("nuevo.auditor")
         nav.get_by_role("button", name="Auditoría").click()
-        expect(page.locator("#audit-body")).to_contain_text("informe.publicado")
+        expect(page.locator("#audit-body")).to_contain_text("usuario.alta")
         nav.get_by_role("button", name="Identidad (SSO)").click()
         expect(page.locator("#sso-chip")).to_be_visible()
         nav.get_by_role("button", name="Integraciones").click()

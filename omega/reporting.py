@@ -1,4 +1,7 @@
-"""Normalización exacta de evidencia y reportes técnicos NO aprobados."""
+"""Informes por evaluación (ejecutivo, técnico y de remediación) en HTML, PDF y JSON.
+
+Son documentos técnicos generados por OMEGA. La aceptación de riesgo y la aprobación se gestionan en DefectDojo.
+"""
 from __future__ import annotations
 
 from collections import Counter
@@ -34,7 +37,7 @@ def report(eid: str, kind: str) -> dict | None:
     base = analyze(eid)
     if base is None:
         return None
-    result = {"report_type": kind, "approval": "borrador_no_aprobado",
+    result = {"report_type": kind,
               "generated_at": datetime.now(timezone.utc).isoformat(), **base}
     if kind == "tecnico":
         try:
@@ -48,7 +51,7 @@ def report(eid: str, kind: str) -> dict | None:
             "componentes_inventariados": base["components_count"],
             "motores_con_evidencia": len(base["engines"]),
             "motores_no_evaluados": base["not_evaluated"],
-            "mensaje": "Resultado técnico sujeto a revisión SAE; no constituye aceptación de riesgo."}
+            "mensaje": "Resultado técnico; no constituye aceptación de riesgo, que se gestiona en DefectDojo."}
         result.pop("findings")
     elif kind == "remediacion":
         result["actions"] = [
@@ -73,7 +76,7 @@ def as_html(item: dict) -> bytes:
         "<title>OMEGA · " + esc(typ) + "</title>",
         "<style>" + REPORT_STYLE + "</style></head><body>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
-        "<p class='status'><strong>" + esc(approval_banner(item)) + "</strong> · " + esc(item["id"]) + "</p>",
+        "<p class='status'><strong>" + esc(LEYENDA) + "</strong> · " + esc(item["id"]) + "</p>",
         "<p>" + esc(context_str if context else item.get("source_name") or "Fuente sin identificar") + "</p>",
         "<p>Rama declarada: " + esc(item.get("branch") or "Sin registrar") + "</p>",
         "<p>Evaluación: " + esc(item["created"]) + " · Estado: " + esc(item["state"]) + "</p>",
@@ -211,43 +214,16 @@ def as_html(item: dict) -> bytes:
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
     parts.append("</ul></div>")
-    record = item.get("approval_record")
-    if record and record.get("state") in ("aprobado", "publicado"):
-        parts.append("<h2>Registro editorial</h2><table><tbody>")
-        for label, value in approval_rows(item):
-            parts.append("<tr><th>" + esc(label) + "</th><td>" + esc(value) + "</td></tr>")
-        parts.append("</tbody></table>")
-    else:
-        parts.append("<p>Documento de trabajo. No equivale a un informe aprobado o publicado por SAE.</p>")
+    parts.append("<p>" + esc(ACLARACION) + "</p>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<script>"+FILTER_SCRIPT+"</script>")
     parts.append("</body></html>")
     return "".join(parts).encode("utf-8")
 
 
-def approval_banner(item: dict) -> str:
-    record = item.get("approval_record")
-    if not record:
-        return "BORRADOR NO APROBADO"
-    label = {"borrador": "BORRADOR VERSIONADO NO APROBADO", "en_revision": "EN REVISIÓN SAE",
-             "aprobado": "APROBADO POR SAE · PENDIENTE DE PUBLICACIÓN",
-             "rechazado": "RECHAZADO POR SAE", "publicado": "APROBADO Y PUBLICADO POR SAE"}
-    text = label.get(record["state"], "ESTADO DESCONOCIDO") + " · versión " + str(record["version"])
-    if not item.get("integrity_ok", True):
-        text += " · HUELLA SHA-256 NO COINCIDE: NO USAR"
-    return text
-
-
-def approval_rows(item: dict) -> list[tuple[str, str]]:
-    record = item["approval_record"]
-    return [("Versión", str(record["version"])),
-            ("Huella SHA-256 del contenido", record["sha256"]),
-            ("Preparado por", f"{record['created_by']} · {record['created']}"),
-            ("Enviado a revisión", f"{record.get('submitted_by') or '-'} · {record.get('submitted') or '-'}"),
-            ("Decisión SAE", f"{record.get('reviewed_by') or '-'} · {record.get('reviewed') or '-'}"),
-            ("Justificación", record.get("justification") or "-"),
-            ("Publicado", f"{record.get('published_by') or '-'} · {record.get('published') or '-'}"),
-            ("Resultado parcial", "sí" if record.get("partial") else "no")]
+LEYENDA = "INFORME TÉCNICO GENERADO POR OMEGA"
+ACLARACION = ("Documento técnico generado por OMEGA. No constituye aceptación de riesgo: el tratamiento de cada "
+              "hallazgo se gestiona en DefectDojo.")
 
 
 def as_pdf(item: dict) -> bytes:
@@ -255,7 +231,7 @@ def as_pdf(item: dict) -> bytes:
     context = item.get("context") or {}
     blocks = [("h1", "OMEGA | " + {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
                                    "remediacion": "Plan de Remediación"}.get(item["report_type"], "Informe")),
-              ("warn", approval_banner(item)),
+              ("warn", LEYENDA),
               ("p", "Evaluación: " + item["id"] + " · " + str(item["created"]) + " · estado " + str(item["state"])),
               ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
                                              for x in ("institution", "product", "component", "repository"))),
@@ -284,11 +260,7 @@ def as_pdf(item: dict) -> bytes:
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))
-    record = item.get("approval_record")
-    if record and record.get("state") in ("aprobado", "publicado"):
-        blocks.append(("h2", "Registro editorial"))
-        for label, value in approval_rows(item):
-            blocks.append(("mono" if label.startswith("Huella") else "p", label + ": " + value))
-    footer = "OMEGA · " + approval_banner(item)
+    blocks.append(("p", ACLARACION))
+    footer = "OMEGA · " + LEYENDA
     return pdf.build(blocks, footer)
 

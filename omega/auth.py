@@ -21,7 +21,7 @@ ROLES = JERARQUIA + ("auditor",)
 # En la jerarquía, cada rol incluye los permisos de los anteriores.
 PERMISSIONS = {
     "lector": {"leer"},
-    "analista": {"evaluar", "catalogo", "arquitectura", "borrador"},
+    "analista": {"evaluar", "catalogo", "arquitectura"},
     "revisor": {"aprobar"},
     "admin": {"usuarios", "auditoria", "ajustes"},
 }

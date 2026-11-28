@@ -222,7 +222,7 @@ el("history-kind").onchange=()=>{historyLimit=20;filterHistory();};
 el("history-more").onclick=()=>{historyLimit+=20;filterHistory();};
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
-let canDraft=false,canScan=false,canConfigure=false,canApprove=false,settingsReady=false,verifyTls=true;
+let canScan=false,canConfigure=false,canApprove=false,settingsReady=false,verifyTls=true;
 function setProviders(allowed){
   for(const box of origins){
     box.disabled=box.value!=="archivo" && !allowed.includes(box.value);
@@ -244,12 +244,12 @@ async function loadSettings(){
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={historial:"Evaluaciones",productos:"Productos",ajustes:"Ajustes",hallazgos:"Hallazgos",revision:"Revisión SAE",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={historial:"Evaluaciones",productos:"Productos",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["pipeline","programaciones","resumen","historial","hallazgos","revision","productos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["pipeline","programaciones","resumen","historial","hallazgos","productos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
-  const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"revision",publicaciones:"revision"})[hash]||hash;
+  const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"historial",publicaciones:"historial",revision:"historial"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
   if(view==="nuevo" && currentView!=="nuevo"){if(keepNewForm)keepNewForm=false;else clearNewEvaluation();}
   if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
@@ -263,7 +263,6 @@ function showView(){
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
   const menu=({nuevo:"historial",live:"historial",arquitectura:"productos"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
-  if(view==="revision"){selectReviewTab(hash==="publicaciones"||location.hash.endsWith("/publicados")?"publicados":"pendientes");if(catalogData)loadReviews().catch(error);}
   if(view==="productos" && catalogData)loadInventory().catch(error);
   if(view==="arquitectura")openArchitecture().catch(error);
   else archRoute="";
@@ -285,11 +284,6 @@ function showView(){
     else filterSettings();
     loadControls().catch(error);if(canConfigure){loadSettings().catch(error);loadTokens().catch(error);}}
 }
-function selectReviewTab(name){
-  for(const b of el("review-tabs").querySelectorAll("button"))b.setAttribute("aria-selected",String(b.dataset.tab===name));
-  for(const p of el("revision").querySelectorAll("[data-review]"))p.hidden=p.dataset.review!==name;
-}
-for(const b of el("review-tabs").querySelectorAll("button"))b.onclick=()=>{location.hash="revision"+(b.dataset.tab==="publicados"?"/publicados":"");};
 window.addEventListener("hashchange",()=>{
   showView();
   if(catalogData && !el("workspace").hidden && ["#historial","#resumen"].includes(location.hash))refresh().catch(error);
@@ -334,10 +328,9 @@ settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el(
 settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),mode:el("dojo-mode").value,verify_tls:el("dojo-verify").checked}));
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
-  canDraft=user.permissions.includes("borrador");
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
   canApprove=user.permissions.includes("aprobar");setArchitecturePermissions(user.permissions);
-  el("new-history").hidden=el("agenda-side").hidden=!canScan;el("review-shortcut").hidden=!canApprove;el("settings-nav").hidden=false;
+  el("new-history").hidden=el("agenda-side").hidden=!canScan;el("settings-nav").hidden=false;
   el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   setProviders((await api("/api/v3/git-providers")).providers);
@@ -647,16 +640,14 @@ async function drawReports(e){
   links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
   if(e.repository_id)links.append(link("Arquitectura del componente","#arquitectura/"+e.repository_id+"/"+e.id+"/"+e.id));
   out.append(links);
-  await drawRawEvidence(e,out);
-  if(canDraft){
-    const select=node("select","");select.setAttribute("aria-label","Tipo de informe");
-    for(const [value,title] of [["tecnico","Evaluación técnica"],["ejecutivo","Informe ejecutivo"],["remediacion","Plan de remediación"]]){const o=node("option",title);o.value=value;select.append(o);}
+  // Informe ejecutivo y plan de remediación de la evaluación, en HTML, PDF y JSON (antes solo desde la Revisión SAE).
+  const base="/api/evaluations/"+encodeURIComponent(e.id)+"/reports/";
+  for(const [kind,title] of [["ejecutivo","Informe ejecutivo"],["remediacion","Plan de remediación"]]){
     const row=node("div","");row.className="row";
-    row.append(node("span","Preparar informe para revisión SAE"),select,action("Crear borrador",async()=>{
-      await post("/api/evaluations/"+e.id+"/reports/"+select.value+"/drafts",{});location.hash="revision";
-    }));
+    row.append(node("span",title+":"),link("HTML",base+kind+"?format=html"),link("PDF",base+kind+"?format=pdf"),link("JSON",base+kind+"?format=json"));
     out.append(row);
   }
+  await drawRawEvidence(e,out);
   if(!canApprove)return;
   try{
     dojoConfig=dojoConfig||await api("/api/settings/defectdojo");
@@ -1032,52 +1023,6 @@ el("coverage-backlog").ontoggle=async()=>{
     el("backlog-rows").replaceChildren(items.length?table(["Función","Tecnología","Evaluación","Rama","Fecha"],items.map(r=>[r.capability,r.technology,link(r.repository||r.source_name||r.evaluation_id,"#live/"+r.evaluation_id),r.branch||"—",dateLabel(r.created)])):node("p","Sin brechas registradas en las nuevas evaluaciones."));
   } catch(e){error(e);}
 };
-el("decision-history").ontoggle=async()=>{
-  if(!el("decision-history").open)return;
-  try {
-    const {items}=await api("/api/v3/decisions");
-    el("decisions").replaceChildren(items.length?table(["Informe","Estado","Revisor","Fecha","Justificación"],items.map(r=>[link(r.title+" v"+r.version,"/api/reports/"+r.id+"/html?format=v3"),r.state,r.reviewed_by,dateLabel(r.reviewed),r.justification])):node("p","Sin decisiones registradas."));
-  } catch(e){error(e);}
-};
-async function loadReviews(){await Promise.all([loadArea(false),loadArea(true)]);}
-function versionDownloads(r){
-  if(!["aprobado","publicado"].includes(r.state))return node("span","—");
-  const box=node("div","");box.className="row";
-  const pdf=link("PDF","/api/reports/"+r.id+"/pdf");pdf.download=r.id+".pdf";
-  const json=link("JSON","/api/reports/"+r.id);json.download=r.id+".json";
-  box.append(pdf,json);return box;
-}
-async function loadArea(published){
-  const view=published;
-  const stages=published?["publicado"]:["en_revision","borrador","aprobado"];
-  const reports=(await Promise.all(stages.map(state=>api("/api/reports?state="+state)))).flatMap(d=>d.reports);
-  const out=el(published?"published-list":"review-list");
-  const rows=reports.map(r=>{
-      const values=[link(r.title,"/api/reports/"+r.id+"/html?format=v3"),r.version,link(r.source_name||r.repository||"Ver evaluación","#live/"+r.evaluation_id),versionDownloads(r)];
-    if(!published){
-      const status=node("div",({en_revision:"En revisión",borrador:"Borrador",aprobado:"Aprobado"})[r.state]);
-      values.push(status);
-      if(r.state==="borrador" && canDraft)status.append(action("Enviar a revisión",async()=>{
-        await post("/api/reports/"+r.id+"/submit",{});await loadArea(view);
-      }));
-      if(r.state==="aprobado" && canApprove)status.append(action("Publicar informe",async()=>{
-        await post("/api/reports/"+r.id+"/publish",{});location.hash="revision/publicados";
-      }));
-      if(r.state!=="en_revision" || !canApprove)return values;
-      const form=node("details",""),reason=document.createElement("textarea");
-      reason.setAttribute("aria-label","Justificación de la decisión");
-      form.append(node("summary","Revisar informe"),node("p",r.partial?"Cobertura parcial. Revisá el informe y justificá tu decisión.":"Revisá el informe antes de registrar la decisión."),reason);
-      for(const decision of ["aprobar","rechazar"])form.append(action(decision==="aprobar"?"Aprobar":"Rechazar",async()=>{
-        await post("/api/reports/"+r.id+"/review",{decision,justification:reason.value});await loadArea(view);
-      }));
-      status.append(form);
-    }
-    return values;
-  });
-  const headings=["Documento","Versión","Evaluación","Descargas"];
-  if(!published)headings.push("Estado y acción");
-  out.replaceChildren(rows.length?table(headings,rows):node("p",published?"Todavía no hay informes publicados.":"Sin informes pendientes de revisión."));
-}
 el("period").onchange=()=>overview().catch(error);
 function search(){
   const box=el("results"),q=el("search-input").value.trim().toLocaleLowerCase("es");

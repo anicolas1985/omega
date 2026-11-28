@@ -10,7 +10,7 @@
 <a class="nav" href="#pipeline"><i aria-hidden="true">↳</i>Pipeline</a>
 <a class="nav" href="#productos"><i aria-hidden="true">▦</i>Productos</a>
 
-<a class="nav" href="#revision"><i aria-hidden="true">✓</i>Revisión SAE</a>
+
 <a class="nav" id="settings-nav" href="#ajustes" hidden><i aria-hidden="true">⚙</i>Ajustes</a></nav></aside><main><div class="contenido"><p id="error" role="alert"></p><form id="login" class="tarjeta stack" hidden><h1>Ingresar a OMEGA</h1><div id="ssh-help" hidden><p>Para usar admin/admin, reemplazá el túnel anterior de 8085 por este comando en el equipo donde abrís el navegador. Después recargá esta página.</p><code>ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8085:/home/andy/.local/share/omega-acceso/omega3.sock andy@ganimede</code></div><label>Usuario<input name="username" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="primary">Ingresar</button><a id="sso-login" class="action" href="/api/oidc/login" hidden>Ingresar con Microsoft Entra ID</a></form><div id="workspace" class="stack" hidden>
 <aside id="run-notice" role="status" hidden></aside>
 <section id="pipeline" class="stack" hidden>
@@ -50,16 +50,14 @@
 <label><input type="checkbox" id="only-production"> Ramas productivas</label><label id="from-label" hidden>Desde<input id="from-date" type="date"></label><label id="to-label" hidden>Hasta<input id="to-date" type="date"></label>
 <button id="copy">Copiar resumen para comité</button></div><details id="run-picker" hidden><summary>Elegir evaluaciones</summary><div id="reference" class="run-checks"></div></details>
 <article id="priority-panel" class="panel" hidden><div class="card-head"><h2>Alertas prioritarias</h2><a id="all-alerts" href="#hallazgos">Ver todas</a></div><div class="risk-board"><div id="alerts"></div><div id="risk-profile"></div></div></article>
-<a id="review-shortcut" href="#revision" hidden>Pendientes de revisión SAE</a><article id="latest-scan" class="panel" hidden></article><div class="metrics" id="metrics"></div><p class="helper" id="scope"></p>
+<article id="latest-scan" class="panel" hidden></article><div class="metrics" id="metrics"></div><p class="helper" id="scope"></p>
 <div class="dash-grid" id="dash-panels">
 <article class="panel trend"><div class="card-head"><h2>Hallazgos por período</h2></div><canvas id="trend-chart" width="700" height="225" aria-label="Hallazgos por período por severidad"></canvas><div id="trend-key" class="legend"></div><details><summary>Ver datos por fecha</summary><div id="trend-data"></div></details></article>
 <article class="panel coverage"><h2>Cobertura incompleta</h2><strong id="coverage-percent"></strong><p id="cover-label"></p></article>
 <article class="panel recent"><div class="card-head"><h2>Evaluaciones recientes</h2><a href="#historial">Ver historial →</a></div><div id="recent"></div></article>
 </div>
 </section><section id="hallazgos" class="panel stack" hidden><h1>Hallazgos</h1><form id="all-findings"><label>Buscar hallazgos<input id="finding-term" type="search" placeholder="CVE, regla, archivo o paquete"></label><label>Severidad<select id="filter-severity"><option value="">Todas</option><option value="critica">Crítica</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option><option value="informativa">Informativa</option><option value="indeterminada">Indeterminada</option></select></label><label>Prioridad (P0–P4)<select id="filter-priority"><option value="">Todas</option><option>P0</option><option>P1</option><option>P2</option><option>P3</option><option>P4</option></select></label><label>Producto<input id="filter-product"></label><label>Herramienta<input id="filter-engine"></label><label>Repositorio<input id="filter-repo"></label><label><input type="checkbox" id="filter-kev"> Solo KEV</label><button>Buscar</button></form><div id="search-findings"></div><p id="findings-scope"></p><div id="findings"></div></section>
-<section id="revision" class="stack" hidden><h1>Revisión SAE</h1><nav class="tabs" id="review-tabs" aria-label="Informes"><button type="button" data-tab="pendientes">Pendientes</button><button type="button" data-tab="publicados">Publicados</button></nav>
-<div data-review="pendientes" class="stack"><div id="review-list"></div><details id="decision-history"><summary>Historial de decisiones</summary><div id="decisions"></div></details></div>
-<div data-review="publicados" class="stack" hidden><div id="published-list"></div></div></section>
+
 <section id="productos" class="stack" hidden><a id="productos-back" href="#ajustes" hidden>← Ajustes</a><h1>Productos</h1><div id="catalogo" class="tarjeta stack"><p class="helper">Catálogo completo (institución, producto, componente y repositorio), incluidos los que todavía no tienen repositorios, con las herramientas que ya tienen evidencia.</p><div id="portfolio-inventory"></div>
 <details id="catalog-edit" hidden><summary>Configurar catálogo y ramas productivas</summary><div class="stack">
 <form id="node-form" class="row"><label>Agregar<select id="node-kind"><option value="institution">Institución</option><option value="product">Producto</option><option value="component">Componente</option><option value="repository">Repositorio</option></select></label><label id="parent-label">Pertenece a<select id="node-parent"></select></label><label>Nombre<input name="name" required minlength="2" maxlength="120"></label><button>Agregar al catálogo</button></form>
