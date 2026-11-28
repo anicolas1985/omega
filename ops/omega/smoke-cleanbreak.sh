@@ -175,7 +175,7 @@ k -n omega-exec delete job "$PROBE" --wait=true
 as_user smoke.analista "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa", (v["not_evaluated"], v["limitations"])'
 echo "== Informes por evaluación (HTML, PDF y JSON); la aprobación de informes está en DefectDojo =="
 for report in ejecutivo tecnico remediacion; do
-  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep 'INFORME TÉCNICO GENERADO POR OMEGA' >/dev/null
+  as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep 'GENERADO POR OMEGA' >/dev/null
   as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report?format=json" \
     | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["report_type"] == sys.argv[1] and "approval" not in v' "$report"
 done
