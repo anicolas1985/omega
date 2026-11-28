@@ -1,0 +1,7 @@
+.omega-api{display:flex;gap:1rem;align-items:baseline;flex-wrap:wrap;padding:.75rem 1.25rem;border-bottom:1px solid #d0d4da;font-family:system-ui,sans-serif}
+.omega-api span{color:#5b6470;font-size:.9rem}
+.omega-api a{margin-left:auto}
+/* Solo lectura: sin barra de búsqueda de especificaciones externas. */
+.swagger-ui .topbar{display:none}
+/* Sin «Authorize»: el panel no ejecuta pedidos y la sesión ya es la del administrador. */
+.swagger-ui .auth-wrapper{display:none}

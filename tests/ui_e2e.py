@@ -127,6 +127,10 @@ def run(base, eid, datadir):
         page.goto(base + "/v3#ajustes")
         expect(page.locator('#settings-sections button[data-area="audit"]')).to_be_hidden()
         expect(page.locator('#settings-sections button[data-area="access"]')).to_be_hidden()
+        # El panel de la API (Swagger) es solo para administradores: ni la tarjeta ni la página.
+        expect(page.locator("#api-docs")).to_be_hidden()
+        assert page.request.get(base + "/v3/api").status == 403
+        assert page.request.get(base + "/api/openapi.json").status == 403
         page.goto(base + "/v3#live/" + eid)
         expect(page.locator("#live")).to_contain_text("pagos-api")
         page.locator("#run-tabs").get_by_role("button", name="Hallazgos").click()
@@ -209,6 +213,31 @@ def run(base, eid, datadir):
         expect(page.locator("#bases-status")).to_contain_text("Trivy")
         shot(page, "05-administracion")
         shot(page, "05-admin-auditoria")
+        # Panel de la API con Swagger UI: solo lectura, sin recursos externos ni violaciones de la CSP.
+        nav.get_by_role("button", name="Priorización y servicio").click()
+        expect(page.locator("#api-docs")).to_be_visible()
+        assert page.locator("#api-docs-link").get_attribute("href") == "/v3/api"
+        avisos = []
+        def consola(m):
+            if m.type == "error":
+                avisos.append(m.text)
+        def pedido(r):
+            if not r.url.startswith(base):
+                avisos.append("externo: " + r.url)
+        page.on("console", consola)
+        page.on("request", pedido)
+        page.goto(base + "/v3/api")
+        expect(page.locator(".opblock-tag").first).to_be_visible(timeout=20000)
+        assert page.locator(".opblock-tag").count() >= 8
+        page.locator(".opblock-tag").first.click()
+        page.locator(".opblock-summary").first.click()
+        expect(page.locator(".opblock-body").first).to_be_visible()
+        assert page.locator(".try-out__btn").count() == 0, "El panel de la API tiene que ser de solo lectura"
+        shot(page, "05-api-swagger")
+        page.remove_listener("console", consola)
+        page.remove_listener("request", pedido)
+        assert not avisos, avisos
+        page.goto(base + "/v3#ajustes")
         # La interfaz v3 debe preparar una fuente real y persistir la selección del usuario.
         import io, zipfile
         archive = io.BytesIO()

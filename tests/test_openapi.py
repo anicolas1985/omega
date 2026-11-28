@@ -64,10 +64,35 @@ class EspecificacionOpenApi(unittest.TestCase):
                 if acceso == api.PUBLICO and metodo == "get":
                     self.assertEqual(operacion["security"], [], camino)
 
+    def test_los_parametros_de_consulta_que_lee_el_codigo_estan_declarados(self):
+        import inspect
+        from omega.web import findings_search
+
+        def leidos(fuente):
+            # Lo que el código lee de la URL: query.get("x"), los «for k in (...) if query.get(k)» y los pares
+            # («x», campo) que se comparan contra query[k].
+            nombres = set(re.findall(r'query\.get\("([a-z]+)"', fuente))
+            for grupo in re.findall(r'for k in \(([^)]*)\) if query', fuente):
+                nombres |= set(re.findall(r'"([a-z]+)"', grupo))
+            for bloque in re.findall(r'for k, field in \(((?:\s*\("[a-z]+",\s*"[a-z]+"\),?)+)\)', fuente):
+                nombres |= set(re.findall(r'\("([a-z]+)",', bloque))
+            return nombres
+
+        for r in api.RUTAS:
+            fuente = inspect.getsource(r.atender)
+            if r.atender is api.Handler._buscar_hallazgos:
+                fuente += inspect.getsource(findings_search.search)
+            declarados = {c.partition("=")[0] for c in r.consulta}
+            self.assertLessEqual(leidos(fuente), declarados, (r.metodo, r.patron))
+        busqueda = self.spec["paths"]["/api/v3/findings-search"]["get"]["parameters"]
+        ids = next(x for x in busqueda if x["name"] == "ids")
+        self.assertEqual((ids["schema"]["type"], ids["explode"]), ("array", True))
+        self.assertIn("Evaluaciones", ids["description"])
+
     def test_la_especificacion_no_es_publica(self):
         operacion = self.spec["paths"]["/api/openapi.json"]["get"]
-        self.assertEqual(operacion["x-omega-acceso"], "auditoria")
-        self.assertEqual(openapi.roles_con("auditoria"), ["admin", "auditor"])
+        self.assertEqual(operacion["x-omega-acceso"], "ajustes")
+        self.assertEqual(openapi.roles_con("ajustes"), ["admin"])
 
 
 if __name__ == "__main__":

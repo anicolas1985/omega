@@ -57,6 +57,18 @@ ESTATICOS = {
     "/v3/administracion.js": ("administracion.js", "text/javascript"),
 }
 
+# Panel de la API con Swagger UI (solo administradores): ruta -> (archivo en omega/web, tipo).
+SWAGGER = {
+    "/v3/api": ("swagger.html", "text/html"),
+    "/v3/swagger.js": ("swagger.js", "text/javascript"),
+    "/v3/swagger.css": ("swagger.css", "text/css"),
+    "/v3/vendor/swagger-ui/swagger-ui-bundle.js": ("vendor/swagger-ui/swagger-ui-bundle.js", "text/javascript"),
+    "/v3/vendor/swagger-ui/swagger-ui.css": ("vendor/swagger-ui/swagger-ui.css", "text/css"),
+}
+# Solo recursos propios del Core. img-src admite data: por los íconos de Swagger UI; nada sale de OMEGA.
+CSP_SWAGGER = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+               "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
 # Accesos que no son un permiso de rol.
 PUBLICO = "publico"
 INTERNO = "interno"          # Job de transferencia con la credencial de su evaluación; sin CSRF.
@@ -305,6 +317,11 @@ class Handler(BaseHTTPRequestHandler):
     def _estatico(self, p: Pedido):
         name, mime = ESTATICOS[p.ruta]
         return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8")
+
+    def _swagger(self, p: Pedido):
+        name, mime = SWAGGER[p.ruta]
+        return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8",
+                          {"Content-Security-Policy": CSP_SWAGGER})
 
     def _diagramas_css(self, p: Pedido):
         from .web import report
@@ -836,7 +853,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", PATH_USER, "usuarios", H._usuario_cambio, "Cambiar rol, estado o contraseña de un usuario"),
     Ruta("POST", PATH_USER_SCOPE, "usuarios", H._alcance_asignar, "Asignar productos y colecciones a un lector"),
     Ruta("GET", "/api/audit", "auditoria", H._auditoria_ver, "Registro de auditoría"),
-    Ruta("GET", "/api/openapi.json", "auditoria", H._openapi, "Esta especificación OpenAPI"),
+    Ruta("GET", "/api/openapi.json", "ajustes", H._openapi, "Esta especificación OpenAPI"),
+    *(Ruta("GET", ruta, "ajustes", H._swagger) for ruta in SWAGGER),
     # DefectDojo, tokens e inteligencia de explotación.
     Ruta("GET", "/api/settings/defectdojo", "leer", H._dojo_ajustes_ver, "Configuración del envío a DefectDojo (sin el token)"),
     Ruta("POST", "/api/settings/defectdojo", "ajustes", H._dojo_ajustes_guardar, "Guardar la configuración de DefectDojo"),
@@ -860,7 +878,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/v3/schedules", "evaluar", H._programaciones_ver, "Programaciones del usuario"),
     Ruta("GET", "/api/v3/backlog", "leer", H._backlog, "Backlog de cobertura (funciones sin herramienta)"),
     Ruta("GET", "/api/v3/findings-search", "leer", H._buscar_hallazgos, "Buscar hallazgos",
-         ("q", "run", "finding", "offset", "current", "scope", "from", "to", "production", "ids")),
+         ("q", "run", "finding", "offset", "current", "scope", "from", "to", "production", "ids", "severity",
+          "priority", "product=producto_hallazgo", "repo", "engine", "kev", "group")),
     Ruta("GET", "/api/v3/controls", "leer", H._controles_ver, "Biblioteca de controles", ("product",)),
     Ruta("POST", "/api/v3/controls", "ajustes", H._controles_guardar, "Guardar los controles por defecto"),
     Ruta("POST", PATH_CONTROL_TEST, "evaluar", H._control_comando, "Probar el comando editado de un control"),
