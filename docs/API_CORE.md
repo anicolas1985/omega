@@ -1,0 +1,137 @@
+# API del Core de OMEGA
+
+**Fuente:** tabla `RUTAS` en `omega/api.py` (90 entradas). Si cambia la tabla, cambia esta página.
+
+**Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
+
+## Cómo se autoriza cada ruta
+
+El despacho aplica, en este orden, antes de llamar al handler: sesión, permiso, alcance del lector y CSRF. Todo POST exige la cabecera CSRF, salvo los internos. Ninguna protección depende de la posición de una ruta.
+
+| Acceso | Quién la usa |
+|---|---|
+| `publico` | Cualquiera: páginas estáticas, `/salud`, versión, ingreso y SSO. |
+| `interno` | Jobs de los motores, con la credencial de la evaluación (`/internal/...`). |
+| `ci_o_leer` | Pipeline de CI, con su token. |
+| `leer`, `evaluar`, `ajustes`, `usuarios`, `auditoria`, `catalogo`, `arquitectura`, `aprobar` | Usuario con sesión y el permiso de su rol. |
+
+Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo habilita el envío a DefectDojo; se renombra cuando se defina la compuerta del pipeline.
+
+## Rutas
+
+### Públicas y de sistema
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/salud` | Estado del Core |
+| GET | `/api/version` | Versión de OMEGA y motores habilitados |
+| GET | `/`, `/v2`, `/v3` | Páginas de la web |
+| GET | `/v3/app.js`, `/v3/style.css`, `/v3/profiles.js`, `/v3/pipeline.js`, `/v3/arquitectura.js`, `/v3/administracion.js`, `/v3/diagramas.css` | Recursos de la web |
+
+### Sesión e ingreso
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/session` | publico | Usuario de la sesión actual |
+| POST | `/api/session` | publico | Iniciar sesión con usuario y contraseña locales |
+| POST | `/api/session/logout` | publico | Cerrar la sesión |
+| GET | `/api/oidc/status` | publico | Estado del ingreso con Entra ID |
+| GET | `/api/oidc/login` | publico | Iniciar el ingreso con Entra ID (redirección) |
+| GET | `/api/oidc/callback` | publico | Regreso desde Entra ID |
+| GET | `/api/settings/sso` | ajustes | Configuración de SSO |
+| POST | `/api/settings/sso` | ajustes | Guardar la configuración de SSO |
+
+### Usuarios, auditoría y documentación de la API
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/users` | usuarios | Usuarios y roles |
+| POST | `/api/users` | usuarios | Crear un usuario local |
+| POST | `/api/users/{usuario}` | usuarios | Cambiar rol, estado o contraseña |
+| POST | `/api/v3/users/{usuario}/scope` | usuarios | Asignar productos y colecciones a un lector |
+| GET | `/api/audit` | auditoria | Registro de auditoría |
+| GET | `/api/openapi.json` | ajustes | Especificación OpenAPI |
+| GET | `/v3/api`, `/v3/swagger.js`, `/v3/swagger.css`, `/v3/vendor/swagger-ui/*` | ajustes | Panel de Swagger (solo admin) |
+
+### Ajustes de integraciones (los tokens van a Secrets y nunca se devuelven)
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/settings/defectdojo` | leer | Configuración del envío a DefectDojo, sin el token |
+| POST | `/api/settings/defectdojo` | ajustes | Guardar la configuración de DefectDojo |
+| POST | `/api/settings/defectdojo/token` | ajustes | Cargar o quitar el token de DefectDojo (Secret) |
+| GET | `/api/settings/git-tokens` | ajustes | Repositorios programados y si tienen token |
+| POST | `/api/settings/git-tokens` | ajustes | Cargar o quitar el token de lectura de un repositorio (Secret) |
+| GET | `/api/settings/inteligencia` | leer | Estado de las bases KEV y EPSS |
+| POST | `/api/settings/inteligencia` | ajustes | Activar o desactivar la inteligencia de explotación |
+| POST | `/api/settings/inteligencia/refresh` | ajustes | Actualizar ahora las bases KEV y EPSS |
+| GET | `/api/v3/git-providers` | leer | Proveedores Git habilitados |
+| POST | `/api/v3/git-providers` | ajustes | Elegir los proveedores Git habilitados |
+
+### Catálogo y arquitectura
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/catalog` | leer | Instituciones, productos, componentes y repositorios |
+| POST | `/api/catalog` | catalogo | Agregar un nodo al catálogo |
+| POST | `/api/catalog/collections` | catalogo | Importar una colección de repositorios |
+| POST | `/api/v3/production-branch` | catalogo | Fijar la rama productiva de un repositorio |
+| GET | `/api/v3/repositories/{repositorio}/{architecture\|diagrams}` | leer | Arquitectura o diagramas de un repositorio |
+| GET | `/api/architectures/{repositorio}` | leer | Arquitectura validada |
+| POST | `/api/architectures/{repositorio}` | arquitectura | Guardar una revisión de la arquitectura |
+| POST | `/api/architectures/{repositorio}/reconcile` | arquitectura | Conciliar la arquitectura con una evaluación |
+
+### Evaluaciones
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/evaluations` | leer | Listado de evaluaciones |
+| POST | `/api/evaluations` | evaluar | Crear una evaluación |
+| GET | `/api/evaluations/{evaluacion}` | leer | Detalle de una evaluación |
+| POST | `/api/evaluations/{evaluacion}/cancel` | evaluar | Cancelar una evaluación |
+| GET | `/api/evaluations/{evaluacion}/normalized` | leer | Hallazgos normalizados y priorizados |
+| GET | `/api/evaluations/{evaluacion}/reports/{ejecutivo\|tecnico\|remediacion}` | leer | Informe en HTML, PDF o JSON |
+| GET | `/api/evaluations/{evaluacion}/artifacts/{motor}` | leer | Evidencia cruda de un motor |
+| GET | `/api/evaluations/{evaluacion}/runtime-contract` | leer | Contrato de ejecución (para ARGUS) |
+| GET | `/api/evaluations/{evaluacion}/gate` | ci_o_leer | Resultado de la compuerta para el pipeline |
+| GET | `/api/evaluations/{evaluacion}/defectdojo` | leer | Envíos a DefectDojo y datos que faltan |
+| POST | `/api/evaluations/{evaluacion}/defectdojo` | aprobar | Enviar los hallazgos a DefectDojo |
+| GET | `/api/evaluations/{evaluacion}/defectdojo/resumen` | leer | Vista previa de lo que se enviaría |
+
+### Flujo v3 (planes, programaciones, controles y tableros)
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/v3/evaluations` | leer | Evaluaciones para las pantallas v3 |
+| GET | `/api/v3/overview` | leer | Panel general |
+| POST | `/api/v3/dashboard` | leer | Datos del tablero para una selección |
+| GET | `/api/v3/findings-search` | leer | Buscar hallazgos |
+| GET | `/api/v3/backlog` | leer | Backlog de cobertura (funciones sin herramienta) |
+| GET | `/api/v3/pipeline` | leer | Historial de evaluaciones del pipeline |
+| POST | `/api/v3/pipeline-token` | ajustes | Emitir o revocar el token de CI de un repositorio |
+| GET | `/api/v3/variants` | leer | Variantes y perfiles de escaneo |
+| POST | `/api/v3/variants` | ajustes | Guardar una variante de escaneo |
+| POST | `/api/v3/variant-preview` | leer | Vista previa del comando de una variante |
+| POST | `/api/v3/profiles` | ajustes | Guardar un perfil de escaneo |
+| GET | `/api/v3/controls` | leer | Biblioteca de controles |
+| POST | `/api/v3/controls` | ajustes | Guardar los controles por defecto |
+| POST | `/api/v3/controls/{control}/test` | evaluar | Probar el comando editado de un control |
+| POST | `/api/v3/controls/{control}/command` | ajustes | Guardar el comando editado de un control |
+| POST | `/api/v3/inspect` | evaluar | Preparar una fuente desde un ZIP o tar.gz |
+| POST | `/api/v3/inspect-git` | evaluar | Preparar una fuente desde un repositorio Git |
+| POST | `/api/v3/revise-technologies` | evaluar | Corregir las tecnologías detectadas |
+| POST | `/api/v3/launch` | evaluar | Lanzar una evaluación desde el plan de análisis |
+| POST | `/api/v3/repeat` | evaluar | Repetir una evaluación |
+| GET | `/api/v3/schedules` | evaluar | Programaciones del usuario |
+| POST | `/api/v3/schedules` | evaluar | Crear o modificar una programación |
+| POST | `/api/v3/schedule-pause` | evaluar | Pausar una programación |
+| POST | `/api/v3/schedule-resume` | evaluar | Reanudar una programación |
+| POST | `/api/v3/schedule-delete` | evaluar | Borrar una programación |
+
+### Internas (las usan los Jobs de los motores)
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/internal/input/{evaluacion}` | interno | Fuente a analizar (ZIP) para el Job |
+| GET | `/internal/artifact/{evaluacion}/cdxgen` | interno | SBOM de la evaluación |
+| POST | `/internal/result/{evaluacion}/{motor}` | interno | Resultado de un motor |
