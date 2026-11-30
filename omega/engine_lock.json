@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "trivy": {
-    "image": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:928b0acd7eb4244ca6d31c46509329dbe84cb30cd1bb87745b2fd1592f515d8c",
+    "image": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:3dee0aa8f11cb6b5305b68dccf337799675dd16b58e515a221aed1f4447faee6",
     "source": "docker.io/aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
-    "created": "2026-11-29T16:01:30.213486+00:00",
-    "update_run": "46281369216"
+    "created": "2026-11-30T19:57:32.947836+00:00",
+    "update_run": "46500293064"
   },
   "note": "El workflow independiente de bases incorpora Trivy solo tras publicar imagen offline con DB verificada."
 }
