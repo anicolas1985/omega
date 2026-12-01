@@ -12,7 +12,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from omega import data
+from omega import auth, data
+from omega.errores import EntradaInvalida
 from omega.web import schedules
 
 
@@ -124,6 +125,34 @@ class RetencionFuentes(unittest.TestCase):
         for valor in ("", "0", "400", "abc", "-3"):
             with patch.dict(os.environ, {"OMEGA_RETENCION_FUENTES_DIAS": valor}):
                 self.assertEqual(data._dias_retencion(), 7, valor)
+
+    def test_dias_fijados_desde_ajustes_tienen_prioridad(self):
+        with patch.object(auth, "audit"):
+            data.set_retention_days(3, "admin")
+        self.assertEqual(data.retention_days(), 3)
+        with self.assertRaises(EntradaInvalida):
+            data.set_retention_days(0, "admin")
+        with self.assertRaises(EntradaInvalida):
+            data.set_retention_days(True, "admin")
+        self.assertEqual(data.retention_days(), 3)
+
+    def test_reporte_y_simulacion_no_borran(self):
+        src = self._cargar()
+        self._envejecer(src)
+        reporte = data.storage_report()
+        self.assertEqual(reporte["archivos"], 1)
+        self.assertEqual(reporte["vencidas_archivos"], 1)
+        self.assertGreater(reporte["vencidas_bytes"], 0)
+        self.assertEqual(data.prune_inputs(dry_run=True), 1)
+        self.assertTrue(self._existe(src))
+
+    def test_reporte_no_cuenta_como_vencida_la_fuente_en_uso(self):
+        src = self._cargar()
+        self._envejecer(src)
+        self._evaluacion(src, "running")
+        reporte = data.storage_report()
+        self.assertEqual(reporte["vencidas_archivos"], 0)
+        self.assertEqual(reporte["en_uso"], 1)
 
     def test_hilo_de_retencion_respeta_la_señal_de_parada(self):
         stop = threading.Event()

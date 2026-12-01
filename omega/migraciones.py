@@ -52,6 +52,7 @@ TABLAS = frozenset({
     "alcance_lector",
     "architecture_revisions",
     "artifacts",
+    "storage_settings",
     "audit_log",
     "catalog_nodes",
     "control_commands",

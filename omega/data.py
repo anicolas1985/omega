@@ -102,6 +102,7 @@ def initialize() -> None:
         CREATE TABLE IF NOT EXISTS evaluation_context(
           evaluation_id TEXT PRIMARY KEY, repository_id TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS control_commands(control TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS storage_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS run_commands(evaluation_id TEXT PRIMARY KEY,commands TEXT NOT NULL,trial INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS run_retries(parent_id TEXT PRIMARY KEY, child_id TEXT UNIQUE NOT NULL);
         CREATE TABLE IF NOT EXISTS run_checks(evaluation_id TEXT PRIMARY KEY, checks TEXT NOT NULL);
@@ -246,29 +247,93 @@ def _fuentes_en_uso(con) -> set[str]:
     return en_uso
 
 
-def prune_inputs(days: int = RETENCION_DIAS) -> int:
-    """Borra los ZIP guardados hace más de `days` días y los tmp-*.part huérfanos.
+def retention_days() -> int:
+    """Días de retención: los que se fijan desde Ajustes; si no hay, OMEGA_RETENCION_FUENTES_DIAS o 7."""
+    try:
+        with connect() as con:
+            row = con.execute("SELECT value FROM storage_settings WHERE key='dias_fuentes'").fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    if row and str(row["value"]).isdecimal() and 1 <= int(row["value"]) <= 365:
+        return int(row["value"])
+    return RETENCION_DIAS
 
-    No borra lo que una evaluación activa o una programación de copia fija todavía necesita.
-    Devuelve la cantidad de ZIP borrados.
-    """
+
+def set_retention_days(value, actor: str) -> int:
+    if not (isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 365):
+        raise EntradaInvalida("La retención debe ser un número de días entre 1 y 365")
+    with connect() as con:
+        con.execute("INSERT OR REPLACE INTO storage_settings VALUES('dias_fuentes', ?)", (str(value),))
+    from . import auth
+    auth.audit(actor, "ajustes.almacenamiento", f"dias={value}")
+    return value
+
+
+def _vencidas(con, days: int) -> list:
+    """ZIP vencidos que nadie está usando: (id, bytes) por cada entrada."""
     cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    en_uso = _fuentes_en_uso(con)
     carpeta = ROOT / "inputs"
-    limite_tmp = time.time() - TMP_HUERFANO_SEGUNDOS
-    for parte in carpeta.glob("tmp-*.part"):
+    salida = []
+    for row in con.execute("SELECT id FROM inputs WHERE created < ?", (cutoff,)).fetchall():
+        if row["id"] in en_uso:
+            continue
+        ruta = carpeta / (row["id"] + ".zip")
         try:
-            if parte.stat().st_mtime < limite_tmp:
-                parte.unlink(missing_ok=True)
+            tamano = ruta.stat().st_size
+        except OSError:
+            tamano = 0
+        salida.append((row["id"], tamano))
+    return salida
+
+
+def storage_report(days: int | None = None) -> dict:
+    """Uso del volumen de fuentes y cuánto liberaría la limpieza. No modifica nada."""
+    days = days or retention_days()
+    carpeta = ROOT / "inputs"
+    total = archivos = 0
+    for ruta in carpeta.glob("*.zip"):
+        try:
+            total += ruta.stat().st_size
+            archivos += 1
         except OSError:
             pass
     with connect() as con:
-        en_uso = _fuentes_en_uso(con)
-        rows = [r for r in con.execute("SELECT id FROM inputs WHERE created < ?", (cutoff,)).fetchall()
-                if r["id"] not in en_uso]
-        for row in rows:
-            (carpeta / (row["id"] + ".zip")).unlink(missing_ok=True)
-            con.execute("DELETE FROM inputs WHERE id=?", (row["id"],))
-    return len(rows)
+        vencidas = _vencidas(con, days)
+        en_uso = len(_fuentes_en_uso(con))
+    return {
+        "dias_retencion": days,
+        "archivos": archivos,
+        "bytes": total,
+        "vencidas_archivos": len(vencidas),
+        "vencidas_bytes": sum(tamano for _, tamano in vencidas),
+        "en_uso": en_uso,
+    }
+
+
+def prune_inputs(days: int | None = None, *, dry_run: bool = False) -> int:
+    """Borra los ZIP vencidos y los tmp-*.part huérfanos. Devuelve la cantidad de ZIP borrados
+    (o que se borrarían, con dry_run=True).
+
+    No borra lo que una evaluación activa o una programación de copia fija todavía necesita.
+    """
+    days = days or retention_days()
+    carpeta = ROOT / "inputs"
+    if not dry_run:
+        limite_tmp = time.time() - TMP_HUERFANO_SEGUNDOS
+        for parte in carpeta.glob("tmp-*.part"):
+            try:
+                if parte.stat().st_mtime < limite_tmp:
+                    parte.unlink(missing_ok=True)
+            except OSError:
+                pass
+    with connect() as con:
+        vencidas = _vencidas(con, days)
+        if not dry_run:
+            for input_id, _ in vencidas:
+                (carpeta / (input_id + ".zip")).unlink(missing_ok=True)
+                con.execute("DELETE FROM inputs WHERE id=?", (input_id,))
+    return len(vencidas)
 
 
 def background(stop) -> None:
