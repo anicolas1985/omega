@@ -32,11 +32,10 @@ SEVERITY = {"critica": "Critical", "alta": "High", "media": "Medium", "baja": "L
 MODES = ("desactivado", "supervisado", "automatico")
 FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
 DETECTOR = "detectado-por-omega"
-SIN_CATALOGO = "Asociar la evaluación a un repositorio del catálogo, con su componente, producto e institución"
+TIPO_POR_DEFECTO = "Aplicaciones"
 SIN_RAMA = "Rama declarada (o subir el ZIP con el nombre repositorio-rama.zip)"
 NO_DISPONIBLE = "No disponible"
-REQUERIDOS = (("institution", "Institución del repositorio (tipo de producto)"),
-              ("product", "Producto del repositorio"), ("repository", "Repositorio del catálogo"))
+REQUERIDOS = ()
 
 
 def initialize() -> None:
@@ -50,6 +49,14 @@ def initialize() -> None:
           state TEXT NOT NULL, findings INTEGER NOT NULL, detail TEXT NOT NULL, requested_by TEXT NOT NULL,
           created TEXT NOT NULL, test_id INTEGER);
         """)
+
+
+def _nombre_de_la_carga(eid: str) -> str:
+    """Nombre del repositorio tomado de la carga: «pagos-api.zip» → «pagos-api»."""
+    from . import data as _data
+    nombre = str((_data.get(eid) or {}).get("source_name") or "").strip()
+    base = nombre[:-4] if nombre.lower().endswith(".zip") else nombre
+    return base.strip()[:120]
 
 
 def config() -> dict:
@@ -71,11 +78,12 @@ def save_config(actor: str, obj: dict) -> dict:
     if mode not in MODES:
         raise EntradaInvalida("Modo inválido")
     verify = obj.get("verify_tls", True) is not False
+    product_type = str(obj.get("product_type") or "").strip()[:100]
     with data.connect() as con:
         con.execute("INSERT INTO defectdojo_config VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                     "url=excluded.url,product_type=excluded.product_type,mode=excluded.mode,"
                     "verify_tls=excluded.verify_tls,updated=excluded.updated,updated_by=excluded.updated_by",
-                    (url, "", mode, int(verify), data.now(), actor))  # el tipo de producto sale del catálogo
+                    (url, product_type, mode, int(verify), data.now(), actor))
     auth.audit(actor, "ajustes.defectdojo", url or "-", f"modo={mode} tls={verify}")
     return config()
 
@@ -86,7 +94,8 @@ def payload(eid: str) -> tuple[dict, dict]:
     if analysis is None:
         raise EntradaInvalida("Evaluación inexistente")
     ctx = analysis.get("context") or {}
-    product = " / ".join(x for x in (ctx.get("product"), ctx.get("component")) if x)
+    nombre = _nombre_de_la_carga(eid)
+    product = nombre
     findings = []
     for f in analysis["findings"]:
         description = "\n".join(x for x in (
@@ -110,10 +119,10 @@ def payload(eid: str) -> tuple[dict, dict]:
     traza = trazabilidad(eid)
     branch = traza["rama"] or "Sin registrar"
     context = {"product_name": product[:255],
-               "engagement_name": ("Repo " + ctx["repository"])[:255] if ctx.get("repository") else "",
+               "engagement_name": ("Repo " + nombre)[:255] if nombre else "",
                "test_title": f"Análisis {analysis['created'][:16]} · rama {branch} · {analysis['status']}"[:255],
-               "institution": ctx.get("institution") or "", "branch": branch, "trazabilidad": traza,
-               "faltantes": faltantes(analysis.get("context")) + ([] if traza["rama"] else [SIN_RAMA])}
+               "institution": tipo_producto(ctx), "branch": branch, "trazabilidad": traza,
+               "faltantes": faltantes(None) + ([] if traza["rama"] else [SIN_RAMA])}
     return context, {"findings": findings}
 
 
@@ -154,15 +163,13 @@ def _multipart(fields: dict, filename: str, content: bytes) -> tuple[bytes, str]
 
 
 def tipo_producto(ctx: dict) -> str:
-    """Tipo de producto de DefectDojo: la institución del repositorio en el catálogo, sin respaldo propio."""
-    return (ctx.get("institution") or "").strip()[:100]
+    """Tipo de producto de DefectDojo: el configurado en Ajustes; por defecto «Aplicaciones»."""
+    return (config().get("product_type") or TIPO_POR_DEFECTO).strip()[:100]
 
 
 def faltantes(ctx: dict | None) -> list[str]:
-    """Datos del catálogo que faltan para que el hallazgo tenga dueño en DefectDojo (vacío = se puede enviar)."""
-    if not ctx:
-        return [SIN_CATALOGO]
-    return [label for key, label in REQUERIDOS if not str(ctx.get(key) or "").strip()]
+    """Ya no depende del catálogo: DefectDojo recibe producto y engagement desde la carga misma (vacío = se puede enviar)."""
+    return []
 
 
 def faltantes_de(eid: str, _cache: dict | None = None) -> list[str]:
@@ -172,7 +179,7 @@ def faltantes_de(eid: str, _cache: dict | None = None) -> list[str]:
     if _cache is not None and repo in _cache:
         result = _cache[repo]
     else:
-        result = faltantes(catalog.lineage(repo) if repo else None)
+        result = faltantes(None)
         if _cache is not None:
             _cache[repo] = result
     return result + ([] if traza["rama"] else [SIN_RAMA])
