@@ -106,7 +106,7 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
     results: dict[str, str] = {}
     running = {}
     # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         while pending or running:
             for motor in list(pending):
                 deps = CONTRACTS[motor]["depends"]
