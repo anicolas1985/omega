@@ -18,7 +18,9 @@ from pathlib import Path
 
 from . import data
 
-INCLUIR = ("results", "inputs")
+INCLUIR = ("results",)
+# Las fuentes ZIP solo se incluyen con --con-fuentes: los git se reconstruyen desde el commit.
+INCLUIR_FUENTES = ("inputs",)
 
 
 def _sha256(path: Path) -> str:
@@ -30,7 +32,7 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def respaldar(out=None) -> dict:
+def respaldar(out=None, con_fuentes: bool = False) -> dict:
     out = out or sys.stdout.buffer
     tmp = data.ROOT / ".respaldo.sqlite3"
     tmp.unlink(missing_ok=True)
@@ -39,7 +41,7 @@ def respaldar(out=None) -> dict:
     with dst:
         src.backup(dst)
     src.close(); dst.close()
-    manifest = {"formato": 1, "creado": data.now(), "archivos": {}}
+    manifest = {"formato": 1, "creado": data.now(), "fuentes": con_fuentes, "archivos": {}}
     try:
         with tarfile.open(fileobj=out, mode="w|gz") as tar:
             def add(path: Path, name: str) -> None:
@@ -47,7 +49,7 @@ def respaldar(out=None) -> dict:
                 manifest["archivos"][name] = digest
                 tar.add(path, arcname=name, recursive=False)
             add(tmp, "omega-v2.sqlite3")
-            for folder in INCLUIR:
+            for folder in INCLUIR + (INCLUIR_FUENTES if con_fuentes else ()):
                 base = data.ROOT / folder
                 if base.is_dir():
                     for path in sorted(base.rglob("*")):
@@ -81,7 +83,8 @@ def verificar(folder: Path) -> dict:
     artefactos_faltantes = []
     if "artifacts" in tablas:
         for row in con.execute("SELECT evaluation_id,filename FROM artifacts"):
-            if not (folder / "results" / row["evaluation_id"] / row["filename"]).is_file():
+            base = folder / "results" / row["evaluation_id"] / row["filename"]
+            if not (base.is_file() or base.with_name(base.name + ".gz").is_file()):
                 artefactos_faltantes.append(row["evaluation_id"] + "/" + row["filename"])
     con.close()
     resultado = {"integridad_sqlite": integridad, "archivos": len(manifest["archivos"]),
@@ -93,8 +96,8 @@ def verificar(folder: Path) -> dict:
 
 
 def main() -> None:
-    if sys.argv[1:] == ["respaldar"]:
-        manifest = respaldar()
+    if sys.argv[1:] in (["respaldar"], ["respaldar", "--con-fuentes"]):
+        manifest = respaldar(con_fuentes=sys.argv[-1] == "--con-fuentes")
         print(f"Respaldo: {len(manifest['archivos'])} archivos", file=sys.stderr)
     elif len(sys.argv) == 3 and sys.argv[1] == "verificar":
         resultado = verificar(Path(sys.argv[2]))

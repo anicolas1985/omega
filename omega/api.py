@@ -27,6 +27,8 @@ MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
 PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
+PATH_LIBERAR = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/liberar-fuente$")
+PATH_ELIMINAR = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/eliminar$")
 PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/" + MOTOR + "$")
 PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/cdxgen$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
@@ -770,6 +772,22 @@ class Handler(BaseHTTPRequestHandler):
                    "fuente=" + str(obj.get("input_id", "")) + " prioridad=" + str(obj.get("priority", "")))
         return self.json(201, {"id": eid, "state": "queued"})
 
+    def _fuente_liberar(self, p: Pedido):
+        try:
+            estado = data.liberar_fuente(p.m[1], p.usuario["username"])
+        except EntradaInvalida as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, {"fuente": estado})
+
+    def _evaluacion_eliminar(self, p: Pedido):
+        try:
+            return self.json(200, data.eliminar_evaluacion(p.m[1], p.usuario["username"]))
+        except EntradaInvalida as exc:
+            return self.fail(400, str(exc))
+
+    def _operacion_ver(self, p: Pedido):
+        return self.json(200, data.operacion_resumen())
+
     def _evaluacion_cancelar(self, p: Pedido):
         if data.get(p.m[1]) is None:
             return self.fail(404, "Evaluación inexistente")
@@ -826,6 +844,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(404, "Evaluación no encontrada")
         from .web.schedules import source_info
         result["revision"] = source_info(result["input_id"])
+        result["fuente"] = data.estado_fuente(p.m[1])
         result["requested_by"] = auth.primer_actor(p.m[1], "evaluacion.alta")
         return self.json(200, result)
 
@@ -935,6 +954,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/evaluations", "leer", H._evaluaciones_listar, "Evaluaciones", ("repository",)),
     Ruta("POST", "/api/evaluations", "evaluar", H._evaluacion_alta, "Crear una evaluación"),
     Ruta("POST", PATH_CANCEL, "evaluar", H._evaluacion_cancelar, "Cancelar una evaluación"),
+    Ruta("POST", PATH_LIBERAR, "evaluar", H._fuente_liberar, "Liberar la fuente ZIP de una evaluación con informe"),
+    Ruta("POST", PATH_ELIMINAR, "ajustes", H._evaluacion_eliminar, "Eliminar una evaluación sin informes"),
+    Ruta("GET", "/api/operacion", "ajustes", H._operacion_ver, "Estado operativo: cola, fallas, motores y volumen"),
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución de la evaluación (para ARGUS)"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),

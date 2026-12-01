@@ -1,6 +1,7 @@
 """Persistencia local, transaccional y sin dependencias externas."""
 from __future__ import annotations
 
+import gzip
 import hashlib
 import hmac
 import io
@@ -8,9 +9,11 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
-import time
 import stat
+import statistics
+import time
 import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta, timezone
@@ -40,6 +43,13 @@ def _dias_retencion() -> int:
 
 
 RETENCION_DIAS = _dias_retencion()
+def _dias_env(nombre: str, default: int) -> int:
+    texto = os.getenv(nombre, "").strip()
+    return int(texto) if texto.isdecimal() and 1 <= int(texto) <= 3650 else default
+
+
+# Resultados crudos de más de estos días se comprimen (sin pérdida). Default 30.
+COMPRIMIR_DIAS = _dias_env("OMEGA_COMPRIMIR_RESULTADOS_DIAS", 30)
 # Estados en los que una evaluación todavía puede necesitar su ZIP.
 ESTADOS_ACTIVOS = ("queued", "running", "cancelling", "interrupted")
 # Un tmp-*.part más viejo que esto quedó de una carga interrumpida.
@@ -301,6 +311,9 @@ def storage_report(days: int | None = None) -> dict:
     with connect() as con:
         vencidas = _vencidas(con, days)
         en_uso = len(_fuentes_en_uso(con))
+    st = os.statvfs(ROOT)
+    volumen_total = st.f_blocks * st.f_frsize
+    volumen_libre = st.f_bavail * st.f_frsize
     return {
         "dias_retencion": days,
         "archivos": archivos,
@@ -308,6 +321,9 @@ def storage_report(days: int | None = None) -> dict:
         "vencidas_archivos": len(vencidas),
         "vencidas_bytes": sum(tamano for _, tamano in vencidas),
         "en_uso": en_uso,
+        "volumen_total": volumen_total,
+        "volumen_libre": volumen_libre,
+        "volumen_libre_pct": round(100 * volumen_libre / volumen_total, 1) if volumen_total else 0.0,
     }
 
 
@@ -339,10 +355,11 @@ def prune_inputs(days: int | None = None, *, dry_run: bool = False) -> int:
 def background(stop) -> None:
     """Hilo del Core: aplica la retención cada hora, sin esperar a que alguien suba un archivo."""
     while not stop.is_set():
-        try:
-            prune_inputs()
-        except Exception as exc:
-            print("OMEGA retención:", type(exc).__name__, flush=True)
+        for tarea in (prune_inputs, comprimir_resultados):
+            try:
+                tarea()
+            except Exception as exc:
+                print("OMEGA retención:", tarea.__name__, type(exc).__name__, flush=True)
         stop.wait(3600)
 
 
@@ -670,7 +687,12 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
         ).fetchone()
         if not record:
             raise EntradaInvalida("Resultado no encontrado")
-    raw = (ROOT / "results" / eid / MOTORS[motor]).read_bytes()
+    base = ROOT / "results" / eid / MOTORS[motor]
+    gz = base.with_name(base.name + ".gz")
+    if gz.is_file():
+        raw = gzip.decompress(gz.read_bytes())
+    else:
+        raw = base.read_bytes()
     if hashlib.sha256(raw).hexdigest() != record["sha256"]:
         raise EntradaInvalida("La huella del artefacto difiere del registro")
     return raw
@@ -741,3 +763,153 @@ def interrupt_tasks() -> None:
         con.execute("UPDATE engine_tasks SET state='interrupted',finished=?,detail=? "
                     "WHERE state='running'",
                     (now(), "Worker reiniciado; se requiere nueva evaluación"))
+
+
+def comprimir_resultados(days: int | None = None) -> int:
+    """Comprime en gzip los resultados crudos más viejos que `days`. Sin pérdida: artifact_bytes
+    los descomprime y verifica la huella del contenido original antes de devolverlos."""
+    days = days or COMPRIMIR_DIAS
+    cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    with connect() as con:
+        rows = con.execute("SELECT evaluation_id, filename, sha256 FROM artifacts WHERE created < ?",
+                           (cutoff,)).fetchall()
+    comprimidos = 0
+    for row in rows:
+        origen = ROOT / "results" / row["evaluation_id"] / row["filename"]
+        destino = origen.with_name(origen.name + ".gz")
+        if not origen.is_file() or destino.exists():
+            continue
+        tmp = destino.with_name(destino.name + ".tmp")
+        with origen.open("rb") as f, gzip.open(tmp, "wb") as g:
+            shutil.copyfileobj(f, g, 1024 * 1024)
+        digest = hashlib.sha256()
+        with gzip.open(tmp, "rb") as g:
+            for chunk in iter(lambda: g.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != row["sha256"]:
+            tmp.unlink(missing_ok=True)
+            continue
+        os.chmod(tmp, 0o600)
+        tmp.replace(destino)
+        origen.unlink()
+        comprimidos += 1
+    return comprimidos
+
+
+def _tabla_existe(con, nombre: str) -> bool:
+    return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (nombre,)).fetchone() is not None
+
+
+def _tiene_informe(con, eid: str) -> bool:
+    return _tabla_existe(con, "report_versions") and con.execute(
+        "SELECT 1 FROM report_versions WHERE evaluation_id=? LIMIT 1", (eid,)).fetchone() is not None
+
+
+def estado_fuente(eid: str) -> dict | None:
+    """Estado de la fuente de una evaluación: guardada, liberada, protegida o no aplica."""
+    with connect() as con:
+        row = con.execute("SELECT input_id FROM evaluations WHERE id=?", (eid,)).fetchone()
+        if not row:
+            return None
+        input_id = row["input_id"]
+        if input_id == "demo":
+            return {"estado": "no_aplica", "protegida": False, "vence": None}
+        inp = con.execute("SELECT created FROM inputs WHERE id=?", (input_id,)).fetchone()
+        protegida = input_id in _fuentes_en_uso(con)
+    existe = (ROOT / "inputs" / (input_id + ".zip")).is_file()
+    vence = None
+    if existe and inp and not protegida:
+        vence = (datetime.fromisoformat(inp["created"]) + timedelta(days=retention_days())).isoformat()
+    return {"estado": "guardada" if existe else "liberada", "protegida": protegida, "vence": vence}
+
+
+def liberar_fuente(eid: str, actor: str) -> dict:
+    """Borra el ZIP de una evaluación con informe. Conserva el registro y los resultados."""
+    with connect() as con:
+        row = con.execute("SELECT input_id, state FROM evaluations WHERE id=?", (eid,)).fetchone()
+        if not row:
+            raise EntradaInvalida("Evaluación inexistente")
+        if row["input_id"] == "demo":
+            raise EntradaInvalida("La demostración no tiene fuente guardada")
+        if row["state"] in ESTADOS_ACTIVOS:
+            raise EntradaInvalida("La evaluación está en curso. Esperá a que termine o cancelala")
+        if not _tiene_informe(con, eid):
+            raise EntradaInvalida("Generá el informe antes de liberar la fuente")
+        if row["input_id"] in _fuentes_en_uso(con):
+            raise EntradaInvalida("Una programación de copia fija usa esta fuente")
+    purge_input(eid)
+    from . import auth
+    auth.audit(actor, "evaluacion.liberar_fuente", eid)
+    return estado_fuente(eid)
+
+
+def eliminar_evaluacion(eid: str, actor: str) -> dict:
+    """Borra una evaluación sin informes, con sus resultados y registros de ejecución.
+    Las evaluaciones con informe no se borran: esos informes son inmutables."""
+    with connect() as con:
+        row = con.execute("SELECT input_id, state FROM evaluations WHERE id=?", (eid,)).fetchone()
+        if not row:
+            raise EntradaInvalida("Evaluación inexistente")
+        if row["state"] in ESTADOS_ACTIVOS:
+            raise EntradaInvalida("La evaluación está en curso. Cancelala antes de eliminarla")
+        if _tiene_informe(con, eid):
+            raise EntradaInvalida("La evaluación tiene informes, que son inmutables y no se eliminan")
+        input_id = row["input_id"]
+        for tabla in ("coverage_backlog", "artifacts", "engine_tasks", "evaluation_context", "run_checks",
+                      "run_commands", "run_labels", "run_selection", "defectdojo_scheduled", "defectdojo_sends"):
+            if _tabla_existe(con, tabla):
+                con.execute(f"DELETE FROM {tabla} WHERE evaluation_id=?", (eid,))
+        if _tabla_existe(con, "run_retries"):
+            con.execute("DELETE FROM run_retries WHERE parent_id=? OR child_id=?", (eid, eid))
+        con.execute("DELETE FROM evaluations WHERE id=?", (eid,))
+        otra = con.execute("SELECT 1 FROM evaluations WHERE input_id=? LIMIT 1", (input_id,)).fetchone()
+        borrar_fuente = input_id != "demo" and otra is None and input_id not in _fuentes_en_uso(con)
+    if borrar_fuente:
+        (ROOT / "inputs" / (input_id + ".zip")).unlink(missing_ok=True)
+        with connect() as con:
+            con.execute("DELETE FROM inputs WHERE id=?", (input_id,))
+            con.execute("DELETE FROM input_versions WHERE input_id=?", (input_id,))
+            con.execute("DELETE FROM input_revisions WHERE input_id=?", (input_id,))
+    shutil.rmtree(ROOT / "results" / eid, ignore_errors=True)
+    from . import auth
+    auth.audit(actor, "evaluacion.eliminacion", eid, "fuente borrada" if borrar_fuente else "fuente conservada")
+    return {"eliminada": eid, "fuente_borrada": borrar_fuente}
+
+
+def operacion_resumen() -> dict:
+    """Estado operativo: cola, fallas recientes, duración y fallas por motor, y volumen."""
+    ahora = datetime.now(UTC)
+    desde_dia = (ahora - timedelta(hours=24)).isoformat()
+    desde_semana = (ahora - timedelta(days=7)).isoformat()
+    with connect() as con:
+        estados = {r["state"]: r["n"] for r in con.execute(
+            "SELECT state, count(*) AS n FROM evaluations GROUP BY state").fetchall()}
+        fallas = con.execute("SELECT count(*) FROM evaluations WHERE state='failed' AND updated>=?",
+                             (desde_dia,)).fetchone()[0]
+        completadas = con.execute("SELECT count(*) FROM evaluations WHERE state IN ('succeeded','partial','finished') "
+                                  "AND updated>=?", (desde_dia,)).fetchone()[0]
+        tareas = con.execute("SELECT motor, state, started, finished FROM engine_tasks "
+                             "WHERE stage='scan' AND started>=? LIMIT 20000", (desde_semana,)).fetchall()
+    motores: dict[str, dict] = {}
+    for t in tareas:
+        m = motores.setdefault(t["motor"], {"ejecuciones": 0, "fallas": 0, "_seg": []})
+        m["ejecuciones"] += 1
+        if t["state"] in ("failed", "timed_out"):
+            m["fallas"] += 1
+        if t["finished"]:
+            try:
+                m["_seg"].append((datetime.fromisoformat(t["finished"]) - datetime.fromisoformat(t["started"])).total_seconds())
+            except (TypeError, ValueError):
+                pass
+    for m in motores.values():
+        seg = m.pop("_seg")
+        m["mediana_s"] = round(statistics.median(seg), 1) if seg else None
+    return {
+        "cola": estados.get("queued", 0),
+        "en_curso": estados.get("running", 0) + estados.get("cancelling", 0),
+        "fallas_24h": fallas,
+        "completadas_24h": completadas,
+        "estados": estados,
+        "motores_7d": dict(sorted(motores.items())),
+        "almacenamiento": storage_report(),
+    }

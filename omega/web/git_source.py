@@ -39,6 +39,20 @@ def normalize_project(provider, project):
         project = u.path
     return project.strip("/").removesuffix(".git")
 
+def _transmitir(response, destino) -> None:
+    """Copia la respuesta a disco por partes: el ZIP nunca se carga completo en memoria."""
+    total = 0
+    with destino.open("wb") as out:
+        while True:
+            fragmento = response.read(1024 * 1024)
+            if not fragmento:
+                break
+            total += len(fragmento)
+            if total > data.MAX_ZIP:
+                raise EntradaInvalida("El repositorio supera el límite de 600 MiB comprimidos")
+            out.write(fragmento)
+
+
 def inspect_git(obj, desired=None):
     provider = obj.get("provider")
     project = str(obj.get("project") or "").strip().strip("/")
@@ -63,6 +77,7 @@ def inspect_git(obj, desired=None):
             url += "?"+urlencode({"sha":branch})
         if token:
             headers["PRIVATE-TOKEN"] = token
+    temp = data.temp_input()
     try:
         opener = build_opener(ArchiveRedirect())
         if provider == "github":
@@ -80,12 +95,20 @@ def inspect_git(obj, desired=None):
         else:
             url = "https://gitlab.com/api/v4/projects/"+quote(project,safe="")+"/repository/archive.zip?sha="+revision
         with opener.open(Request(url, headers=headers), timeout=30) as response:
-            blob = response.read(data.MAX_ZIP+1)
+            _transmitir(response, temp)
     except HTTPError as exc:
+        temp.unlink(missing_ok=True)
         raise EntradaInvalida(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
     except (URLError, TimeoutError, OSError):
+        temp.unlink(missing_ok=True)
         raise EntradaInvalida("No se pudo descargar el repositorio desde el proveedor.") from None
-    result = source.inspect(blob,"application/zip",desired)
+    except EntradaInvalida:
+        temp.unlink(missing_ok=True)
+        raise
+    try:
+        result = source.inspect_file(temp, "application/zip", desired)
+    finally:
+        temp.unlink(missing_ok=True)
     repository = "https://"+PROVIDERS[provider]+"/"+project
     with data.connect() as con:
         con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",(result["input_id"],repository,revision,branch))
