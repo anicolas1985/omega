@@ -1135,8 +1135,4 @@ el("setting-query").oninput=filterSettings;
 // app.js es diferido: corre antes de DOMContentLoaded, que se dispara cuando terminaron todos los scripts diferidos.
 const scriptsListos=new Promise(listo=>document.readyState==="complete"?listo():document.addEventListener("DOMContentLoaded",listo,{once:true}));
 Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).catch(e=>{if(el("login").hidden)error(e);});
-// Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
-fetch("/api/version").then(r=>r.json()).then(v=>{
-  const el=document.getElementById("release");
-  if(el&&v.release){el.textContent="build "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
-}).catch(()=>{});
+
