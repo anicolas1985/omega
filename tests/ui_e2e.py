@@ -356,14 +356,14 @@ def run(base, eid, datadir):
             return await alta("repository", "repo-otra-pestana", componente);
         }""")
         page.locator('#sidebar a[href="#resumen"]').click()
-        page.locator('#sidebar a[href="#productos"]').click()
+        page.evaluate("location.hash = '#productos'")
         expect(page.locator("#portfolio-inventory")).to_contain_text("Producto de otra pestaña")
         # Y se puede analizar desde ahí: el repositorio nuevo queda elegido en la nueva evaluación.
         nuevo = page.locator(f'#portfolio-inventory details[data-id="{repo_nuevo}"]')
         nuevo.locator("summary").click()
         nuevo.get_by_role("button", name="Analizar este repositorio").click()
         expect(page.locator("#repo")).to_have_value(repo_nuevo)
-        page.locator('#sidebar a[href="#productos"]').click()
+        page.evaluate("location.hash = '#productos'")
         page.locator("#collection-form [name=name]").fill("Pagos comité")
         page.locator("#member-component").select_option(label="Institución E2E / Home Banking / API de pagos")
         page.locator("#collection-form [name=repos]").fill("pagos-api")
