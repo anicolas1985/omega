@@ -58,3 +58,23 @@ Los ZIP que vencen se liberan con `prune_inputs`, que nunca borra una fuente que
 - **Productos (catálogo):** hoy define el repositorio de cada evaluación, el alcance de acceso de cada usuario (`alcance.py`), el tipo de producto y engagement que envía DefectDojo, y los informes. Quitarlo requiere reemplazar esas dependencias antes.
 - **Pipeline:** la pestaña "Integración CI" es donde se crean los tokens de CI por repositorio. Quitarla requiere moverlos a otro lugar antes.
 - **Caché de resultados por commit:** reutilizar el resultado de un motor si el commit, el digest de la imagen y la versión de la base de vulnerabilidades no cambiaron. Pendiente de definir la clave y la invalidación.
+
+## 5. Higiene del nodo (disco y expulsiones)
+
+Medido el 1 de diciembre de 2026 en `k3d-security-lab-server-0` (Ganimede):
+
+- **Disco del host:** 79 GiB, con 83 % usado en el peor momento. Los volúmenes Docker del nodo ocupan unos 11 GiB; hay un volumen `omega_omega-datos` sin enlaces que es el respaldo histórico y **no se borra** (ver `docs/DECISIONES_V2.md`).
+- **Kubelet:** GC de imágenes en 85 % alto y 80 % bajo (defaults). Expulsión por `imagefs` y `nodefs` al 5 % libre.
+- **Expulsiones observadas:** el Core, el Worker, `defectdojo-valkey`, `postgres-0` y `argocd-redis` fueron expulsados por `ephemeral-storage` durante el smoke test, cuando el disco bajó en ráfaga. Los pods sin `ephemeral-storage` declarado (`request is 0`) son los primeros en la lista.
+- **Imágenes de motores:** se borraron a mano con `crictl rmi --prune` el 1 de diciembre (8 GiB). Cada smoke test las vuelve a bajar, y eso genera la ráfaga de disco.
+
+**Cambios ya aplicados:**
+- Core y Worker declaran `ephemeral-storage` (request 256 Mi, límite 1 Gi), en PR 183, mergeado en `f7870df`.
+- Paralelismo de motores por evaluación de 3 a 2, en PR 184.
+- `argocd-repo-server` tiene `ephemeral-storage` request 256 Mi, aplicado a mano con `kubectl patch`. **No está en el repo**: hay que llevarlo a `ops/` o al chart que lo gestiona, para que no se pierda en una reinstalación.
+
+**Pendiente:**
+1. **Umbrales de GC de imágenes del kubelet** en 90 % alto y 85 % bajo, para que las imágenes de motores queden en caché entre smoke tests. Requiere `/etc/rancher/k3s/config.yaml` dentro del contenedor del nodo y reiniciarlo (corte de unos minutos de todo el clúster). Hoy no existe ese archivo.
+2. **`ephemeral-storage` en Argo CD y DefectDojo**, que vienen de charts externos. Lo mismo para `argocd-redis`, `argocd-dex-server`, `argocd-applicationset-controller` y `defectdojo-valkey`/`postgres`.
+3. **Más capacidad de disco.** Es la solución de fondo: el grupo de volúmenes `ubuntu-vg` no tiene espacio libre, así que hace falta un disco nuevo o mover datos.
+4. **Limpieza de pods terminados** (`Evicted`, `Error`). No ocupan disco, pero acumulan ruido. Se resuelve con una tarea periódica fuera del repo.
