@@ -949,6 +949,7 @@ def main() -> None:
     pipeline.initialize()
     schedules.initialize()
     threading.Thread(target=schedules.background,args=(stop,),daemon=True,name="agenda").start()
+    threading.Thread(target=data.background,args=(stop,),daemon=True,name="retencion").start()
     if config.INTELIGENCIA_FONDO:
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
