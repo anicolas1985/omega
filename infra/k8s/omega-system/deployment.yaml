@@ -42,8 +42,8 @@ spec:
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: "1", memory: 768Mi}
+            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "1", memory: 768Mi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -161,8 +161,8 @@ spec:
             - name: OMEGA_IMAGE
               value: ghcr.io/anicolas1985/omega-v2-backend@sha256:f9b4923ef347f289a8919da0ab9d9aaa9cf313b341a3ea50931eadb5c7a76f2b
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: "1", memory: 512Mi}
+            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
