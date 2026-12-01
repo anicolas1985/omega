@@ -482,6 +482,25 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.fail(409, str(exc))
 
+    def _almacenamiento_ver(self, p: Pedido):
+        return self.json(200, data.storage_report())
+
+    def _almacenamiento_guardar(self, p: Pedido):
+        actor = p.usuario["username"]
+        obj = self.json_body(1024)
+        if p.ruta.endswith("/limpiar"):
+            # Sin "ejecutar": true solo devuelve lo que se liberaría.
+            if obj.get("ejecutar") is not True:
+                return self.json(200, {"ejecutado": False, "borrados": 0, "reporte": data.storage_report()})
+            borrados = data.prune_inputs()
+            auth.audit(actor, "ajustes.almacenamiento", f"limpieza borrados={borrados}")
+            return self.json(200, {"ejecutado": True, "borrados": borrados, "reporte": data.storage_report()})
+        try:
+            data.set_retention_days(obj.get("dias"), actor)
+        except EntradaInvalida as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, data.storage_report())
+
     def _inteligencia_ver(self, p: Pedido):
         return self.json(200, inteligencia.status())
 
@@ -864,6 +883,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_DOJO, "leer", H._dojo_envios, "Envíos a DefectDojo de la evaluación y datos que faltan"),
     Ruta("POST", PATH_DOJO, "aprobar", H._dojo_enviar, "Enviar los hallazgos de la evaluación a DefectDojo"),
     Ruta("GET", PATH_DOJO_RESUMEN, "leer", H._dojo_resumen, "Vista previa de lo que se enviaría a DefectDojo"),
+    Ruta("GET", "/api/settings/almacenamiento", "ajustes", H._almacenamiento_ver, "Uso del volumen de fuentes y retención vigente"),
+    Ruta("POST", "/api/settings/almacenamiento", "ajustes", H._almacenamiento_guardar, "Cambiar los días de retención de las fuentes"),
+    Ruta("POST", "/api/settings/almacenamiento/limpiar", "ajustes", H._almacenamiento_guardar, "Simular (sin ejecutar) o liberar las fuentes vencidas"),
     Ruta("GET", "/api/settings/inteligencia", "leer", H._inteligencia_ver, "Estado de las bases KEV y EPSS"),
     Ruta("POST", "/api/settings/inteligencia", "ajustes", H._inteligencia_guardar, "Activar o desactivar la inteligencia de explotación"),
     Ruta("POST", "/api/settings/inteligencia/refresh", "ajustes", H._inteligencia_guardar, "Actualizar ahora las bases KEV y EPSS"),

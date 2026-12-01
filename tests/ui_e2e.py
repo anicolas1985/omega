@@ -257,7 +257,7 @@ def run(base, eid, datadir):
         page.locator('#sidebar a[href="#resumen"]').click()
         nav = page.locator("#sidebar .nav")
         hrefs = [nav.nth(i).get_attribute("href") for i in range(nav.count())]
-        assert hrefs[0] == "#resumen" and {"#historial","#hallazgos","#productos","#ajustes"} <= set(hrefs), hrefs
+        assert hrefs[0] == "#resumen" and {"#historial","#productos","#ajustes"} <= set(hrefs) and "#hallazgos" not in hrefs, hrefs
         expect(page.locator('#sidebar a[href="#arquitectura"]')).to_have_count(0)
         page.locator("#view-scope").select_option("selected")
         page.locator("#run-picker summary").click()

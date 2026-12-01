@@ -235,12 +235,13 @@ function setProviders(allowed){
 async function loadSettings(){
   settingsReady=false;el("settings-result").textContent="";
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=true;
-  const [intel,dojo,version,git]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers")]);
+  const [intel,dojo,version,git,storage]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers"),api("/api/settings/almacenamiento")]);
   el("intel-enabled").checked=intel.enabled;
   el("dojo-url").value=dojo.url||"";el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
   verifyTls=Boolean(dojo.verify_tls);el("dojo-verify").checked=verifyTls;
-  el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato");
+  el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato")+" · Versión "+(version.release||"sin dato");
+  pintarAlmacenamiento(storage);
   el("bases-status").textContent=version.engines.includes("trivy")?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git.":"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
   setProviders(git.providers);settingsReady=true;
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
@@ -291,6 +292,26 @@ window.addEventListener("hashchange",()=>{
   if(catalogData && !el("workspace").hidden && ["#historial","#resumen"].includes(location.hash))refresh().catch(error);
   notifyOnCompletion();
 });
+function tamano(bytes){return bytes>=1073741824?(bytes/1073741824).toFixed(1)+" GB":(bytes/1048576).toFixed(1)+" MB";}
+function pintarAlmacenamiento(r){
+  el("storage-days").value=r.dias_retencion;
+  el("storage-state").textContent=r.archivos+" fuentes ocupan "+tamano(r.bytes)+". Vencidas: "+r.vencidas_archivos+" ("+tamano(r.vencidas_bytes)+"). En uso por evaluaciones o programaciones: "+r.en_uso+".";
+}
+settingsForm("storage-settings",()=>post("/api/settings/almacenamiento",{dias:Number(el("storage-days").value)}).then(async r=>pintarAlmacenamiento(r)));
+el("storage-simulate").onclick=async()=>{
+  el("storage-result").textContent="Calculando…";
+  try{const r=await post("/api/settings/almacenamiento/limpiar",{ejecutar:false});
+    el("storage-result").textContent="Simulación: se liberarían "+r.reporte.vencidas_archivos+" fuentes ("+tamano(r.reporte.vencidas_bytes)+"). Nada se borró.";}
+  catch(err){el("storage-result").textContent=err.message;}
+};
+el("storage-clean").onclick=async()=>{
+  const r0=await api("/api/settings/almacenamiento");
+  if(!r0.vencidas_archivos){el("storage-result").textContent="No hay fuentes vencidas para liberar.";return;}
+  if(!confirm("¿Liberar "+r0.vencidas_archivos+" fuentes vencidas ("+tamano(r0.vencidas_bytes)+")? Los resultados y los informes se conservan."))return;
+  try{const r=await post("/api/settings/almacenamiento/limpiar",{ejecutar:true});
+    el("storage-result").textContent="Se liberaron "+r.borrados+" fuentes.";pintarAlmacenamiento(r.reporte);}
+  catch(err){el("storage-result").textContent=err.message;}
+};
 function settingsForm(id,save){
   el(id).onsubmit=async event=>{
     event.preventDefault();if(!settingsReady)return;
