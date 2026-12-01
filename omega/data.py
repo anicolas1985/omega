@@ -9,6 +9,7 @@ import os
 import re
 import secrets
 import sqlite3
+import time
 import stat
 import uuid
 import zipfile
@@ -32,7 +33,17 @@ def enabled_motors() -> list[str]:
 PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
 MAX_ZIP = 600 * 1024 * 1024
 MAX_UNZIPPED = 2 * 1024 * 1024 * 1024
-RETENCION_DIAS = 7
+def _dias_retencion() -> int:
+    """OMEGA_RETENCION_FUENTES_DIAS, entre 1 y 365. Un valor inválido deja el default de 7 días."""
+    texto = os.getenv("OMEGA_RETENCION_FUENTES_DIAS", "").strip()
+    return int(texto) if texto.isdecimal() and 1 <= int(texto) <= 365 else 7
+
+
+RETENCION_DIAS = _dias_retencion()
+# Estados en los que una evaluación todavía puede necesitar su ZIP.
+ESTADOS_ACTIVOS = ("queued", "running", "cancelling", "interrupted")
+# Un tmp-*.part más viejo que esto quedó de una carga interrumpida.
+TMP_HUERFANO_SEGUNDOS = 3600
 MAX_RESULT = 10 * 1024 * 1024
 
 
@@ -159,6 +170,7 @@ def temp_input() -> Path:
 
 def store_input(blob: bytes, filename: str = "repositorio.zip") -> str:
     validate_zip(blob)
+    prune_inputs()
     input_id = "src-" + uuid.uuid4().hex[:20]
     path = ROOT / "inputs" / (input_id + ".zip")
     with path.open("xb") as f:
@@ -183,8 +195,7 @@ def store_version(input_id: str, version: str, origen: str) -> None:
 def store_file(temp: Path, filename: str = "repositorio.zip") -> str:
     """Mueve un ZIP ya escrito en disco a inputs/ y registra su hash. No lo carga en memoria.
 
-    Cada carga es independiente: no se reutilizan archivos por hash, porque el ZIP se borra
-    cuando se generan los informes.
+    Cada carga es independiente: no se deduplica por hash. El ZIP vence según RETENCION_DIAS.
     """
     validate_zip(temp)
     prune_inputs()
@@ -214,15 +225,60 @@ def purge_input(eid: str) -> bool:
     return existed
 
 
+def _fuentes_en_uso(con) -> set[str]:
+    """Entradas que todavía necesita alguien: evaluaciones activas y programaciones de copia fija.
+
+    Una programación con política "branch" descarga el último commit en cada corrida, así que no
+    depende del ZIP original; las de "snapshot" repiten la misma copia y sí lo necesitan.
+    """
+    en_uso = {row["input_id"] for row in con.execute(
+        f"SELECT DISTINCT input_id FROM evaluations WHERE state IN ({','.join('?' * len(ESTADOS_ACTIVOS))})",
+        ESTADOS_ACTIVOS).fetchall()}
+    existe = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schedules'").fetchone()
+    if existe:
+        for row in con.execute("SELECT payload FROM schedules WHERE state='active'").fetchall():
+            try:
+                payload = json.loads(row["payload"])
+            except (TypeError, ValueError):
+                continue
+            if payload.get("source_policy") != "branch" and payload.get("input_id"):
+                en_uso.add(payload["input_id"])
+    return en_uso
+
+
 def prune_inputs(days: int = RETENCION_DIAS) -> int:
-    """Borra las entradas guardadas hace más de `days` días y deja de poder repetirlas."""
+    """Borra los ZIP guardados hace más de `days` días y los tmp-*.part huérfanos.
+
+    No borra lo que una evaluación activa o una programación de copia fija todavía necesita.
+    Devuelve la cantidad de ZIP borrados.
+    """
     cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    carpeta = ROOT / "inputs"
+    limite_tmp = time.time() - TMP_HUERFANO_SEGUNDOS
+    for parte in carpeta.glob("tmp-*.part"):
+        try:
+            if parte.stat().st_mtime < limite_tmp:
+                parte.unlink(missing_ok=True)
+        except OSError:
+            pass
     with connect() as con:
-        rows = con.execute("SELECT id FROM inputs WHERE created < ?", (cutoff,)).fetchall()
+        en_uso = _fuentes_en_uso(con)
+        rows = [r for r in con.execute("SELECT id FROM inputs WHERE created < ?", (cutoff,)).fetchall()
+                if r["id"] not in en_uso]
         for row in rows:
-            (ROOT / "inputs" / (row["id"] + ".zip")).unlink(missing_ok=True)
+            (carpeta / (row["id"] + ".zip")).unlink(missing_ok=True)
             con.execute("DELETE FROM inputs WHERE id=?", (row["id"],))
     return len(rows)
+
+
+def background(stop) -> None:
+    """Hilo del Core: aplica la retención cada hora, sin esperar a que alguien suba un archivo."""
+    while not stop.is_set():
+        try:
+            prune_inputs()
+        except Exception as exc:
+            print("OMEGA retención:", type(exc).__name__, flush=True)
+        stop.wait(3600)
 
 
 def create(input_id: str, priority: str, repository_id: str | None = None, *, source_name: str = "", branch: str = "", motors=None, checks=None, trial=None, frozen=None, on_create=None, transaction=None) -> str:
