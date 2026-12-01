@@ -860,26 +860,51 @@ function table(headers,rows){
   for(const values of rows){const row=body.insertRow();for(const v of values){const td=row.insertCell();td.append(v instanceof Node?v:document.createTextNode(String(v??"—")));}}
   return t;
 }
-function drawTrend(points){
-  const canvas=el("trend-chart"),ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;
-  ctx.clearRect(0,0,w,h);ctx.font="17px system-ui";const left=40,right=w-43,top=18,bottom=h-34;
+let trendPoints=[],trendCoords=[];
+function drawTrend(points,hoverIdx=-1){
+  if(points!==trendPoints){trendPoints=points;el("trend-tip").hidden=true;}
+  const canvas=el("trend-chart"),ctx=canvas.getContext("2d"),dpr=window.devicePixelRatio||1;
+  const w=700,h=225;
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);ctx.font="14px system-ui";const left=40,right=w-43,top=18,bottom=h-34;
   const max=Math.max(1,...points.flatMap(p=>severities.map(([s])=>p.counts[s]||0)));
   const x=i=>points.length===1?(left+right)/2:left+(right-left)*i/(points.length-1),y=v=>bottom-v*(bottom-top)/max;
   for(const v of new Set([0,Math.round(max/2),max])){
-    ctx.strokeStyle="#303d53";ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(right,y(v));ctx.stroke();
+    ctx.strokeStyle="#303d53";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(right,y(v));ctx.stroke();
     ctx.fillStyle="#a4b3ca";ctx.fillText(String(v),2,y(v)+5);
   }
-  ctx.textAlign="center";points.forEach((p,i)=>ctx.fillText(dateLabel(p.date),x(i),h-4));ctx.textAlign="left";
+  trendCoords=points.map((p,i)=>({x:x(i),p}));
+  if(hoverIdx>=0&&trendCoords[hoverIdx]){
+    ctx.save();ctx.strokeStyle="#64b7ff66";ctx.setLineDash([4,4]);ctx.beginPath();
+    ctx.moveTo(trendCoords[hoverIdx].x,top);ctx.lineTo(trendCoords[hoverIdx].x,bottom);ctx.stroke();ctx.restore();
+  }
+  ctx.textAlign="center";points.forEach((p,i)=>{ctx.fillStyle="#a4b3ca";ctx.fillText(dateLabel(p.date),x(i),h-4);});ctx.textAlign="left";
   for(const [key,,color] of severities){
-    ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=3;let prior=null;
+    ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2.5;let prior=null;
     points.forEach((p,i)=>{if(!p.lanes){prior=null;return;}const pt=[x(i),y(p.counts[key]||0)];
       if(prior){ctx.beginPath();ctx.moveTo(...prior);ctx.lineTo(...pt);ctx.stroke();}
-      ctx.beginPath();ctx.arc(...pt,4,0,2*Math.PI);ctx.fill();prior=pt;});
+      ctx.beginPath();ctx.arc(...pt,i===hoverIdx?5.5:3.5,0,2*Math.PI);ctx.fill();prior=pt;});
   }
   el("trend-key").replaceChildren(...severities.map(([k,name])=>{const s=node("span",name);s.className=k;return s;}));
   if(!points.some(p=>p.lanes))el("trend-key").append(node("p","Sin evidencia en este período."));
   el("trend-data").replaceChildren(table(["Fecha",...severities.map(x=>x[1])],points.map(p=>[dateLabel(p.date),...severities.map(([k])=>p.lanes?p.counts[k]||0:"—")])));
 }
+el("trend-chart").addEventListener("mousemove",e=>{
+  const c=el("trend-chart"),tip=el("trend-tip"),rect=c.getBoundingClientRect();
+  if(!trendCoords.length||!rect.width)return;
+  const mx=(e.clientX-rect.left)*(700/rect.width);
+  let best=-1,dist=45;
+  trendCoords.forEach((pt,i)=>{const d=Math.abs(pt.x-mx);if(d<dist){dist=d;best=i;}});
+  drawTrend(trendPoints,best);
+  if(best>=0&&trendPoints[best].lanes){
+    const p=trendPoints[best];
+    tip.replaceChildren(node("strong",dateLabel(p.date)),...severities.map(([k,n])=>node("div",n+": "+(p.counts[k]||0))));
+    tip.style.left=Math.max(0,Math.min(rect.width-130,Math.max(6,(trendCoords[best].x/700)*rect.width-55)))+"px";
+    tip.style.top="8px";tip.hidden=false;
+  }else tip.hidden=true;
+});
+el("trend-chart").addEventListener("mouseleave",()=>{el("trend-tip").hidden=true;drawTrend(trendPoints,-1);});
 function executionCard(title,d,command){
   const card=node("details","");card.className="execution-card";
   card.append(node("summary",title),node("pre",command));
