@@ -30,7 +30,7 @@ USUARIO = "usuario.prueba"
 CLAVE_ADMIN = "clave-inicial-de-foto-2026"
 
 GET = [
-    "/salud", "/api/version", "/api/settings/almacenamiento", "/", "/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js",
+    "/salud", "/api/version", "/api/settings/almacenamiento", "/api/operacion", "/", "/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js",
     "/v3/arquitectura.js", "/v3/administracion.js", "/v3/diagramas.css", "/v2", "/v2/viejo",
     "/v3/api", "/v3/swagger.js", "/v3/swagger.css", "/v3/vendor/swagger-ui/swagger-ui-bundle.js",
     "/v3/vendor/swagger-ui/swagger-ui.css",
@@ -54,6 +54,7 @@ POST = [
     "/api/session", "/api/users", f"/api/users/{USUARIO}",
     "/api/settings/sso", "/api/settings/defectdojo", "/api/settings/defectdojo/token", "/api/settings/git-tokens",
     f"/api/evaluations/{EV}/defectdojo", "/api/settings/inteligencia", "/api/settings/inteligencia/refresh", "/api/settings/almacenamiento", "/api/settings/almacenamiento/limpiar",
+    f"/api/evaluations/{EV}/liberar-fuente", f"/api/evaluations/{EV}/eliminar",
     "/api/v3/git-providers", "/api/v3/dashboard", "/api/v3/controls/sast/test", "/api/v3/controls/sast/command",
     "/api/v3/schedules", "/api/v3/schedule-pause", "/api/v3/schedule-resume", "/api/v3/schedule-delete",
     "/api/v3/repeat", "/api/v3/controls", "/api/v3/inspect-git", "/api/v3/inspect",
