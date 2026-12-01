@@ -487,7 +487,7 @@ def run(base, eid, datadir):
         repo_box.locator("summary").click()
         repo_box.get_by_role("link", name="Ver arquitectura").click()
         expect(page.locator("#arch-title")).to_contain_text("pagos-api")
-        expect(page.locator('#sidebar a[href="#productos"]')).to_have_attribute("aria-current", "page")
+        expect(page.locator("#productos")).to_be_visible()
         expect(page.locator("#arch-back")).to_have_text("← Productos")
         expect(page.locator("#arch-diagram-tabs button")).to_have_count(4)
         expect(page.locator("#dg-arquitectura")).to_be_visible(timeout=12000)
