@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (96 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (93 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -68,9 +68,6 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/settings/almacenamiento` | ajustes | Uso del volumen de fuentes y retención vigente |
 | POST | `/api/settings/almacenamiento` | ajustes | Cambiar los días de retención de las fuentes |
 | POST | `/api/settings/almacenamiento/limpiar` | ajustes | Simular (sin ejecutar) o liberar las fuentes vencidas |
-| GET | `/api/operacion` | ajustes | Estado operativo: cola, fallas, motores y volumen |
-| POST | `/api/evaluations/{}/liberar-fuente` | evaluar | Liberar la fuente ZIP de una evaluación con informe |
-| POST | `/api/evaluations/{}/eliminar` | ajustes | Eliminar una evaluación sin informes |
 | GET | `/api/v3/git-providers` | leer | Proveedores Git habilitados |
 | POST | `/api/v3/git-providers` | ajustes | Elegir los proveedores Git habilitados |
 
