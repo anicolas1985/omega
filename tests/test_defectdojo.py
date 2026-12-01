@@ -85,11 +85,11 @@ class DefectDojoTest(unittest.TestCase):
         self.assertEqual(req.full_url, "https://defectdojo.lab:8443/api/v2/import-scan/")
         self.assertEqual(req.headers["Authorization"], "Token token-de-prueba-dd")
         body = req.data.decode()
-        for expected in ("Generic Findings Import", "Home Banking / API Pagos", "Repo pagos-api",
+        for expected in ("Generic Findings Import", "Repositorio de demostración", "Repo Repositorio de demostración",
                          "CVE-2021-44228", "Actualizar log4j-core de 2.14.1 a 2.17.1", '"severity": "Info"',
                          '"severity": "Critical"', "unique_id_from_tool"):
             self.assertIn(expected, body)
-        self.assertIn('name="product_type_name"\r\n\r\nInst', body)
+        self.assertIn('name="product_type_name"\r\n\r\nSAE', body)
         self.assertEqual(defectdojo.history(self.eid)[0]["state"], "enviado")
 
     def test_omega_figura_como_detector_y_nunca_como_duenio(self):
@@ -108,24 +108,26 @@ class DefectDojoTest(unittest.TestCase):
             self.assertNotIn("Prioridad OMEGA", hallazgo["description"])
         self.assertIn('name="tags"\r\n\r\ndetectado-por-omega,' + self.eid, body)
 
-    def test_sin_catalogo_no_se_envia_ni_usa_omega_como_producto(self):
+    def test_sin_catalogo_se_envia_igual_y_solo_exige_la_rama(self):
         self.configure()
         suelta = data.create("demo", "normal")
         data.set_state(suelta, "succeeded", "")
         r = defectdojo.resumen(suelta)
-        self.assertEqual(r["faltantes"], [defectdojo.SIN_CATALOGO, defectdojo.SIN_RAMA])
-        self.assertEqual((r["tipo_producto"], r["producto"], r["engagement"]), ("Sin definir",) * 3)
+        self.assertEqual(r["faltantes"], [defectdojo.SIN_RAMA])
+        self.assertEqual((r["tipo_producto"], r["producto"], r["engagement"]),
+                         ("SAE", "Repositorio de demostración", "Repo Repositorio de demostración"))
         opener = FakeOpener()
         with self.assertRaises(ValueError) as error:
             defectdojo.send(suelta, "rev.sae", opener=opener)
-        self.assertIn("catálogo", str(error.exception))
+        self.assertIn("Rama declarada", str(error.exception))
         self.assertEqual(opener.requests, [])
-        self.assertEqual(defectdojo.history(suelta), [])
 
-    def test_tipo_de_producto_configurado_ya_no_se_usa(self):
+    def test_tipo_de_producto_viene_de_ajustes_o_es_el_por_defecto(self):
         cfg = self.configure()
-        self.assertEqual(cfg["product_type"], "")
-        self.assertEqual(defectdojo.resumen(self.eid)["tipo_producto"], "Inst")
+        self.assertEqual(cfg["product_type"], "SAE")
+        self.assertEqual(defectdojo.resumen(self.eid)["tipo_producto"], "SAE")
+        defectdojo.save_config("admin", {"url": "https://defectdojo.lab:8443/", "mode": "supervisado", "product_type": ""})
+        self.assertEqual(defectdojo.resumen(self.eid)["tipo_producto"], defectdojo.TIPO_POR_DEFECTO)
 
     def test_envia_kev_ransomware_y_epss_porque_defectdojo_no_los_consulta(self):
         feed = {"catalogVersion": "2026.11.28", "vulnerabilities":
@@ -260,9 +262,9 @@ class DefectDojoTest(unittest.TestCase):
     def test_resumen_muestra_los_parametros_sin_token(self):
         self.configure()
         r = defectdojo.resumen(self.eid)
-        self.assertEqual(r["tipo_producto"], "Inst")
-        self.assertEqual(r["producto"], "Home Banking / API Pagos")
-        self.assertEqual(r["engagement"], "Repo pagos-api")
+        self.assertEqual(r["tipo_producto"], "SAE")
+        self.assertEqual(r["producto"], "Repositorio de demostración")
+        self.assertEqual(r["engagement"], "Repo Repositorio de demostración")
         self.assertEqual(r["hallazgos"], 2)
         self.assertEqual(r["rama"], "main (declarada)")
         self.assertEqual(r["detectado_por"], "OMEGA")
@@ -292,7 +294,7 @@ class DefectDojoTest(unittest.TestCase):
         data.set_state(suelta, "succeeded", "")
         self.assertEqual(defectdojo.auto_pending(), [nueva])
         self.assertEqual(defectdojo.retenidos(), [{"evaluation_id": suelta,
-                                                   "faltantes": [defectdojo.SIN_CATALOGO, defectdojo.SIN_RAMA]}])
+                                                   "faltantes": [defectdojo.SIN_RAMA]}])
         for _ in range(3):
             defectdojo.send(nueva, "automatico", opener=FakeOpener(fail=500))
         self.assertEqual(defectdojo.auto_pending(), [])
@@ -300,14 +302,3 @@ class DefectDojoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class TipoProductoTest(unittest.TestCase):
-    def test_usa_institucion_del_catalogo(self):
-        self.assertEqual(defectdojo.tipo_producto({"institution": "Banca Norte"}), "Banca Norte")
-
-    def test_sin_institucion_no_hay_respaldo_propio(self):
-        self.assertEqual(defectdojo.tipo_producto({"institution": ""}), "")
-        self.assertEqual(defectdojo.tipo_producto({}), "")
-        self.assertEqual(defectdojo.faltantes({"repository": "r", "product": "p"}),
-                         ["Institución del repositorio (tipo de producto)"])
