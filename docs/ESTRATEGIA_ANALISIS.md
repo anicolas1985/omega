@@ -78,3 +78,15 @@ Medido el 1 de diciembre de 2026 en `k3d-security-lab-server-0` (Ganimede):
 2. **`ephemeral-storage` en Argo CD y DefectDojo**, que vienen de charts externos. Lo mismo para `argocd-redis`, `argocd-dex-server`, `argocd-applicationset-controller` y `defectdojo-valkey`/`postgres`.
 3. **Más capacidad de disco.** Es la solución de fondo: el grupo de volúmenes `ubuntu-vg` no tiene espacio libre, así que hace falta un disco nuevo o mover datos.
 4. **Limpieza de pods terminados** (`Evicted`, `Error`). No ocupan disco, pero acumulan ruido. Se resuelve con una tarea periódica fuera del repo.
+
+## 6. Pendientes y estado real (higiene)
+
+Esto es lo que quedó a medias o fuera del repo. No se considera terminado hasta que se cierre cada punto.
+
+- **Catálogo (Productos):** sale del menú, pero el código sigue. Controla el alcance de acceso por producto (`omega/alcance.py`), las programaciones, las variantes y la arquitectura. Falta la segunda etapa: quitarlo del código con un mecanismo de acceso que no dependa del catálogo.
+- **Pipeline:** la pestaña «Integración CI» crea los tokens de CI por repositorio del catálogo. Falta mover esos tokens antes de quitar la sección.
+- **Pods viejos en el clúster:** `Error` y `Evicted` de despliegues anteriores, en `omega-system`, `argocd` y `defectdojo`. Se borran con `kubectl get pods -A --field-selector=status.phase=Failed` y luego `delete`. Falta una tarea periódica que lo haga sola.
+- **Parche de Argo CD:** `ops/k3d/argocd-repo-server-ephemeral.yaml`, aplicado en `instalar-argocd.sh`. Hay que aplicarlo en el clúster existente una vez (el parche manual de la sesión ya está, pero el repo no lo reflejaba).
+- **Límite de disco:** el umbral de expulsión (5 % libre) se alcanza en ráfagas durante el smoke test. Falta más capacidad de disco o reducir el consumo de imágenes.
+- **Ramas en GitHub:** `fix/limites-ephemeral` y `ajuste/concurrencia-motores` quedaron del remoto por error y hay que borrarlas a mano.
+

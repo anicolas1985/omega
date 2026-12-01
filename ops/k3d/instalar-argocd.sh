@@ -45,6 +45,7 @@ echo "Instalando Argo CD ${ARGOCD_VERSION} (manifiesto oficial fijado por versi√
 kubectl --context "$CTX" apply --server-side --force-conflicts -n argocd -f "$MANIFEST"
 echo "Esperando disponibilidad del servidor y del repositorio..."
 kubectl --context "$CTX" -n argocd rollout status deployment/argocd-server --timeout=600s
+kubectl --context "$CTX" -n argocd patch deployment argocd-repo-server --type=strategic --patch-file "$(dirname "$0")/argocd-repo-server-ephemeral.yaml"
 kubectl --context "$CTX" -n argocd rollout status deployment/argocd-repo-server --timeout=600s
 kubectl --context "$CTX" -n argocd get pods
 echo
