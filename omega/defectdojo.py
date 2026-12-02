@@ -35,7 +35,6 @@ DETECTOR = "detectado-por-omega"
 TIPO_POR_DEFECTO = "Aplicaciones"
 SIN_RAMA = "Rama declarada (o subir el ZIP con el nombre repositorio-rama.zip)"
 NO_DISPONIBLE = "No disponible"
-REQUERIDOS = ()
 
 
 def initialize() -> None:
@@ -95,7 +94,6 @@ def payload(eid: str) -> tuple[dict, dict]:
         raise EntradaInvalida("Evaluación inexistente")
     ctx = analysis.get("context") or {}
     nombre = _nombre_de_la_carga(eid)
-    product = nombre
     findings = []
     for f in analysis["findings"]:
         description = "\n".join(x for x in (
@@ -118,11 +116,11 @@ def payload(eid: str) -> tuple[dict, dict]:
         findings.append({k: v for k, v in item.items() if v is not None})
     traza = trazabilidad(eid)
     branch = traza["rama"] or "Sin registrar"
-    context = {"product_name": product[:255],
+    context = {"product_name": nombre[:255],
                "engagement_name": ("Repo " + nombre)[:255] if nombre else "",
                "test_title": f"Análisis {analysis['created'][:16]} · rama {branch} · {analysis['status']}"[:255],
-               "institution": tipo_producto(ctx), "branch": branch, "trazabilidad": traza,
-               "faltantes": faltantes(None) + ([] if traza["rama"] else [SIN_RAMA])}
+               "institution": tipo_producto(), "branch": branch, "trazabilidad": traza,
+               "faltantes": [] if traza["rama"] else [SIN_RAMA]}
     return context, {"findings": findings}
 
 
@@ -162,27 +160,14 @@ def _multipart(fields: dict, filename: str, content: bytes) -> tuple[bytes, str]
     return bytes(out), "multipart/form-data; boundary=" + boundary
 
 
-def tipo_producto(ctx: dict) -> str:
+def tipo_producto() -> str:
     """Tipo de producto de DefectDojo: el configurado en Ajustes; por defecto «Aplicaciones»."""
     return (config().get("product_type") or TIPO_POR_DEFECTO).strip()[:100]
 
 
-def faltantes(ctx: dict | None) -> list[str]:
-    """Ya no depende del catálogo: DefectDojo recibe producto y engagement desde la carga misma (vacío = se puede enviar)."""
-    return []
-
-
-def faltantes_de(eid: str, _cache: dict | None = None) -> list[str]:
-    """Como faltantes() más la rama, sin analizar la evaluación: mira el catálogo y el origen."""
-    traza = trazabilidad(eid)
-    repo = traza["repository_id"]
-    if _cache is not None and repo in _cache:
-        result = _cache[repo]
-    else:
-        result = faltantes(None)
-        if _cache is not None:
-            _cache[repo] = result
-    return result + ([] if traza["rama"] else [SIN_RAMA])
+def faltantes_de(eid: str) -> list[str]:
+    """Lo que falta para enviar la evaluación: solo la rama declarada (el envío ya no depende del catálogo)."""
+    return [] if trazabilidad(eid)["rama"] else [SIN_RAMA]
 
 
 def _rama_del_archivo(nombre: str, repositorio: str) -> str:
@@ -225,7 +210,7 @@ def resumen(eid: str) -> dict:
     cfg = config()
     ctx, document = payload(eid)
     return {"destino": cfg["url"] or "Sin configurar", "modo": cfg["mode"],
-            "tipo_producto": tipo_producto(ctx) or "Sin definir", "producto": ctx["product_name"] or "Sin definir",
+            "tipo_producto": tipo_producto() or "Sin definir", "producto": ctx["product_name"] or "Sin definir",
             "engagement": ctx["engagement_name"] or "Sin definir", "test": ctx["test_title"],
             "rama": ctx["branch"] + (f" ({ctx['trazabilidad']['rama_origen']})" if ctx["trazabilidad"]["rama_origen"] else ""),
             "commit": ctx["trazabilidad"]["commit"] or NO_DISPONIBLE + " (archivo sin Git)",
@@ -247,7 +232,7 @@ def send(eid: str, actor: str, opener=None) -> dict:
     ctx, document = payload(eid)
     if ctx["faltantes"]:
         raise EntradaInvalida("Faltan datos para enviar a DefectDojo: " + "; ".join(ctx["faltantes"]))
-    fields = {"scan_type": "Generic Findings Import", "product_type_name": tipo_producto(ctx),
+    fields = {"scan_type": "Generic Findings Import", "product_type_name": tipo_producto(),
               "product_name": ctx["product_name"], "engagement_name": ctx["engagement_name"],
               "test_title": ctx["test_title"], "auto_create_context": "true", "active": "true",
               "verified": "false", "minimum_severity": "Info", "close_old_findings": "false",
@@ -304,16 +289,14 @@ def _en_cola(cfg: dict) -> list[str]:
 
 
 def auto_pending() -> list[str]:
-    """Hasta 5 evaluaciones listas para enviar; las que no tienen dueño en el catálogo quedan retenidas."""
-    cache: dict = {}
-    return [eid for eid in _en_cola(config()) if not faltantes_de(eid, cache)][:5]
+    """Hasta 5 evaluaciones listas para enviar; las que no tienen rama declarada quedan retenidas."""
+    return [eid for eid in _en_cola(config()) if not faltantes_de(eid)][:5]
 
 
 def retenidos() -> list[dict]:
-    """Evaluaciones que el envío automático retiene porque falta el dueño en el catálogo."""
-    cache: dict = {}
+    """Evaluaciones que el envío automático retiene porque falta la rama declarada."""
     return [{"evaluation_id": eid, "faltantes": miss} for eid in _en_cola(config())
-            if (miss := faltantes_de(eid, cache))]
+            if (miss := faltantes_de(eid))]
 
 
 def background(stop) -> None:

@@ -61,6 +61,7 @@ spec:
             requests:
               cpu: 100m
               memory: 128Mi
+              ephemeral-storage: 256Mi
             limits:
               cpu: "1"
               memory: 512Mi
@@ -133,7 +134,7 @@ spec:
             - name: ARGUS_IMAGE
               value: ghcr.io/anicolas1985/argus@sha256:14ac5d3042e1ba4a7cd822616413dc945254ce4b436c20ef3a5e7c619b759809
           resources:
-            requests: {cpu: 50m, memory: 64Mi}
+            requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 256Mi}
             limits: {cpu: 300m, memory: 256Mi}
           securityContext:
             allowPrivilegeEscalation: false

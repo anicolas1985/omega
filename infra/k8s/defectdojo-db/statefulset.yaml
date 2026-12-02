@@ -49,7 +49,7 @@ spec:
             - name: POSTGRES_INITDB_ARGS
               value: --auth-host=scram-sha-256 --auth-local=scram-sha-256
           resources:
-            requests: {cpu: 100m, memory: 256Mi}
+            requests: {cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi}
             limits: {cpu: "1", memory: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
