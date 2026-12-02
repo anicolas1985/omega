@@ -296,7 +296,7 @@ jobs:
           COMPARE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
           {
             echo "### Candidato publicado; despliegue pendiente de promocion"
-            echo "- Digest: `$digest`"
+            printf '%s\n' "- Digest: $digest"
             echo "- [Abrir PR de promocion]($COMPARE)"
             echo "- El PR requiere las pruebas obligatorias. No se escribe directamente en main."
           } >> "$GITHUB_STEP_SUMMARY"
