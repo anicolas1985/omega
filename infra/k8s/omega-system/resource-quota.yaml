@@ -1,4 +1,5 @@
-# Core y Worker, con margen para un rollout del Core. Desviación detectada por ARGUS (ns-resourcequota).
+# Core + Worker + un Core temporal durante RollingUpdate (3 pods de 500m/512Mi, límites 2 CPU/2Gi).
+# Mantener cuota acotada; no cambia almacenamiento ni número máximo de pods.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -7,9 +8,9 @@ metadata:
 spec:
   hard:
     pods: "6"
-    requests.cpu: "1"
-    requests.memory: 1Gi
-    limits.cpu: "4"
-    limits.memory: 3Gi
+    requests.cpu: "1500m"
+    requests.memory: 1536Mi
+    limits.cpu: "6"
+    limits.memory: 6Gi
     persistentvolumeclaims: "3"
     requests.storage: 30Gi
