@@ -2,6 +2,7 @@ name: OMEGA · pruebas y despliegue
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
     paths:
@@ -34,6 +35,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verificar imagen GitOps si cambia el digest
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: |
+          set -Eeuo pipefail
+          FILE=infra/k8s/omega-system/deployment.yaml
+          BASE="${BASE_SHA:-$(git rev-parse origin/main)}"
+          git cat-file -e "$BASE^{commit}"
+          OLD="$(git show "$BASE:$FILE" | grep -oE 'ghcr\.io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}' | sort -u)"
+          NEW="$(bash ops/omega/validar-digest-gitops.sh imagen)"
+          if [[ "$OLD" != "$NEW" ]]; then
+            printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+            trap 'docker logout ghcr.io >/dev/null' EXIT
+            bash ops/omega/validar-digest-gitops.sh verificar
+          fi
       - name: Probar contratos Python
         run: |
           python3 -m omega.engines
@@ -220,47 +238,78 @@ jobs:
     permissions:
       contents: write
       packages: write
+      pull-requests: write
     outputs:
-      digest: ${{ steps.image.outputs.digest }}
+      digest: ${{ steps.promocion.outputs.digest }}
+      promoted: ${{ steps.promocion.outputs.promoted }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
-      - name: Construir y publicar backend por digest
-        id: image
+          fetch-depth: 0
+      - name: Verificar digest aprobado o preparar candidato por PR
+        id: promocion
         env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IMAGE: ghcr.io/anicolas1985/omega-v2-backend:candidate-${{ github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          rc=0
+          bash ops/omega/validar-digest-gitops.sh verificar || rc=$?
+          if [[ "$rc" == 0 ]]; then
+            image="$(bash ops/omega/validar-digest-gitops.sh imagen)"
+            echo "digest=${image##*@}" >> "$GITHUB_OUTPUT"
+            echo "promoted=true" >> "$GITHUB_OUTPUT"
+            echo "Imagen inmutable aprobada en main; habilitada la etapa de despliegue." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Solo un cambio real del arbol de construccion requiere un nuevo candidato.
+          [[ "$rc" == 3 ]] || exit "$rc"
+          IMAGE="ghcr.io/anicolas1985/omega-v2-backend:candidate-$GITHUB_SHA"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" --file Dockerfile --tag "$IMAGE" .
           docker push "$IMAGE"
           digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          docker logout ghcr.io
-      - name: Publicar digest inmutable en GitOps
-        env:
-          SHA256: ${{ steps.image.outputs.digest }}
-        run: |
-          set -Eeuo pipefail
-          [[ "$SHA256" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          echo "promoted=false" >> "$GITHUB_OUTPUT"
+          # No promover una imagen si main avanzo mientras se construia.
+          git fetch origin refs/heads/main:refs/remotes/origin/main
+          [[ "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]] || {
+            echo "main avanzo; ejecutar el flujo desde la revision vigente" >&2; exit 2; }
+          FILE=infra/k8s/omega-system/deployment.yaml
+          sed -i -E "s#ghcr.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}#ghcr.io/anicolas1985/omega-v2-backend@$digest#g" "$FILE"
+          [[ "$(bash ops/omega/validar-digest-gitops.sh imagen)" == "ghcr.io/anicolas1985/omega-v2-backend@$digest" ]] || exit 2
           git config user.name "omega-v2-gitops"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git checkout main
-          git pull --ff-only origin main
-          FILE=infra/k8s/omega-system/deployment.yaml
-          sed -i -E "s#ghcr.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}#ghcr.io/anicolas1985/omega-v2-backend@$SHA256#g" "$FILE"
           git add "$FILE"
-          if ! git diff --cached --quiet; then
-            git commit -m "build(v2): fijar backend validado por digest [skip ci]"
-            git push origin main
+          git commit -m "build(v2): proponer digest validado"
+          BRANCH="gitops/omega-${GITHUB_SHA:0:12}-${digest:7:12}"
+          # Reintentos idempotentes: no sobrescribir ni forzar ramas remotas.
+          if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null; then
+            git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+            git diff --quiet HEAD "origin/$BRANCH" || {
+              echo "Rama de promocion existente con contenido distinto" >&2; exit 2; }
+          else
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
+          COMPARE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+          {
+            echo "### Candidato publicado; despliegue pendiente de promocion"
+            printf '%s\n' "- Digest: $digest"
+            echo "- [Abrir PR de promocion]($COMPARE)"
+            echo "- El PR requiere las pruebas obligatorias. No se escribe directamente en main."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ -z "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')" ]]; then
+            if ! gh pr create --base main --head "$BRANCH" \
+              --title "OMEGA: promover imagen validada ${GITHUB_SHA:0:12}" \
+              --body "Imagen inmutable $digest de la revision $GITHUB_SHA. Requiere CI y merge normal."; then
+              echo "::warning::No se pudo crear el PR automaticamente. Usar el enlace del resumen."
+            fi
           fi
 
   desplegar:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.publicar.outputs.promoted == 'true'
     needs: publicar
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 75
@@ -275,8 +324,10 @@ jobs:
           SHA256: ${{ needs.publicar.outputs.digest }}
         run: |
           set -Eeuo pipefail
-          git fetch origin main
+          git fetch origin refs/heads/main:refs/remotes/origin/main
           COMMIT="$(git rev-parse origin/main)"
+          [[ "$COMMIT" == "$GITHUB_SHA" ]] || {
+            echo "main avanzo despues de la validacion; no desplegar esta ejecucion" >&2; exit 2; }
           mkdir -p "$RUNNER_TEMP/omega-v2-cleanbreak"
           git archive "$COMMIT" ops/omega/bootstrap-cleanbreak.sh ops/omega/activar-core-local.sh ops/omega/acceso-ssh.py \
             ops/omega/smoke-cleanbreak.sh ops/omega/check-ephemeral-pods.py argus/collector.py argus/catalog/k8s_controls.json ops/omega/test-admission.sh ops/omega/argocd-applicationset.yaml \
