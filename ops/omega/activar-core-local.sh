@@ -2,8 +2,21 @@
 # Se ejecuta únicamente después del smoke test de Core y Worker.
 set -Eeuo pipefail
 CTX=k3d-security-lab
+etapa="rollout del Core"
+trap 'printf "ERROR: activación de OMEGA, etapa %s (línea %s, código %s)\n" "$etapa" "$LINENO" "$?" >&2' ERR
 [[ "$(hostname -s)" == "ganimede" ]] || exit 2
 kubectl --context "$CTX" -n omega-system rollout status deployment/omega-v2-core --timeout=120s
+
+etapa="bus systemd del usuario del runner"
+# El runner puede ejecutarse como servicio sin una sesión de inicio de usuario.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+if ! systemctl --user show-environment >/dev/null; then
+  echo "No se pudo conectar al systemd de usuario. Revisar que el gestor del usuario del runner esté activo en Ganimede." >&2
+  exit 2
+fi
+
+etapa="acceso directo al Core"
 UNIT="$HOME/.config/systemd/user/omega-v2-port-forward.service"
 BACKUP="$UNIT.old"
 mkdir -p "$(dirname "$UNIT")"
@@ -68,6 +81,7 @@ PY
 echo "OMEGA verificada vía HTTP del host: página de ingreso y API protegida por sesión."
 echo "OMEGA Core disponible en http://127.0.0.1:28082/v3, no público."
 
+etapa="credencial del acceso privado"
 # El túnel abre estos sockets con los permisos del usuario SSH (sin listener TCP adicional).
 ACCESS_DIR="$HOME/.local/share/omega-acceso"
 install -d -m 0700 "$ACCESS_DIR"
@@ -87,15 +101,6 @@ Restart=on-failure
 [Install]
 WantedBy=default.target
 EOF
-systemctl --user daemon-reload
-# El override sobrevive a los despliegues independientes del Core ARGUS.
-argus_override="$HOME/.config/systemd/user/argus-core-port-forward.service.d"
-install -d "$argus_override"
-cat > "$argus_override/acceso.conf" <<EOF
-[Service]
-ExecStart=
-ExecStart=$BIN --context $CTX -n argus-system port-forward --address 127.0.0.1 svc/argus-core 28083:18082
-EOF
 cat > "$HOME/.config/systemd/user/omega-web@.service" <<EOF
 [Unit]
 Description=Acceso local a %i
@@ -107,46 +112,65 @@ RestartSec=2
 [Install]
 WantedBy=default.target
 EOF
-systemctl --user disable --now omega-versiones.service
+etapa="servicios privados de OMEGA"
 systemctl --user daemon-reload
-systemctl --user restart argus-core-port-forward.service
-# La interfaz v2 se retiró: sus servicios de acceso dejan de existir en el host.
-systemctl --user disable --now omega-acceso@omega2.service omega-web@omega2.service 2>/dev/null || true
-for app in omega3 argus; do
-  systemctl --user enable "omega-acceso@$app.service" "omega-web@$app.service"
-  systemctl --user restart "omega-acceso@$app.service" "omega-web@$app.service"
+# Una instalación actual puede haber retirado ya estos units.
+for unit in omega-versiones.service omega-acceso@omega2.service omega-web@omega2.service; do
+  if [[ "$(systemctl --user show --property=LoadState --value "$unit")" == loaded ]]; then
+    systemctl --user disable --now "$unit"
+  fi
 done
-# Verificación de OMEGA v3: es obligatoria; si falla, el despliegue falla.
-verificar_app() {
-  local app="$1" port="$2" page="$3"
-  local base="http://127.0.0.1:$port"
-  curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base$page" >/dev/null
-  if [[ "$app" == omega3 ]]; then curl -fsS "$base/" | grep 'data-ssh="true"' >/dev/null; fi
-  local jar
-  jar="$(mktemp)"
-  curl -fsS -c "$jar" -H "Origin: $base" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/api/session" >/dev/null
-  curl -fsS -b "$jar" "$base/api/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
-  curl -fsS -b "$jar" -H 'X-OMEGA-CSRF: 1' -X POST "$base/api/session/logout" >/dev/null
-  rm -f "$jar"
-  echo "Ingreso admin por TCP confirmado en $app, puerto $port"
-}
-verificar_app omega3 8085 /v3
+systemctl --user enable omega-acceso@omega3.service omega-web@omega3.service
+systemctl --user restart omega-acceso@omega3.service omega-web@omega3.service
 
-# ARGUS es otro producto: su verificación informa, pero no corta el despliegue de OMEGA.
+etapa="verificación del ingreso privado de OMEGA"
+verificar_omega() (
+  local base="http://127.0.0.1:8085" jar html
+  html="$(curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base/")"
+  if [[ "$html" != *'data-ssh="true"'* ]]; then
+    echo "ERROR: el acceso local no entrega la página de ingreso de OMEGA" >&2
+    return 2
+  fi
+  jar="$(mktemp)"
+  trap 'rm -f -- "$jar"' EXIT
+  curl --noproxy '*' --max-time 15 -fsS -c "$jar" -H "Origin: $base" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/api/session" >/dev/null
+  curl --noproxy '*' --max-time 15 -fsS -b "$jar" "$base/api/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
+  curl --noproxy '*' --max-time 15 -fsS -b "$jar" -H 'X-OMEGA-CSRF: 1' -X POST "$base/api/session/logout" >/dev/null
+  echo "Ingreso admin por TCP confirmado en OMEGA, puerto 8085"
+)
+verificar_omega
+
+# ARGUS conserva su configuración de acceso y se verifica por separado.
+configurar_argus() {
+  # El override sobrevive a los despliegues independientes del Core ARGUS.
+  local argus_override="$HOME/.config/systemd/user/argus-core-port-forward.service.d"
+  install -d "$argus_override" || return
+  cat > "$argus_override/acceso.conf" <<EOF || return
+[Service]
+ExecStart=
+ExecStart=$BIN --context $CTX -n argus-system port-forward --address 127.0.0.1 svc/argus-core 28083:18082
+EOF
+  systemctl --user daemon-reload || return
+  systemctl --user restart argus-core-port-forward.service || return
+  systemctl --user enable omega-acceso@argus.service omega-web@argus.service || return
+  systemctl --user restart omega-acceso@argus.service omega-web@argus.service
+}
+
 verificar_argus() {
   local base="http://127.0.0.1:8083"
-  curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base/" >/dev/null
-  curl -fsS "$base/" | grep 'id="usuario"' >/dev/null
+  curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base/" >/dev/null || return
+  curl -fsS "$base/" | grep 'id="usuario"' >/dev/null || return
   local tok
   tok="$(curl -fsS -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/ssh/session" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
   printf 'Authorization: Bearer %s\n' "$tok" | curl -fsS -H @- "$base/api/v1/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
 }
-if verificar_argus; then
+if configurar_argus && verificar_argus; then
   echo "Ingreso admin de ARGUS confirmado en puerto 8083"
 else
-  echo "AVISO: la verificación de ARGUS (8083) falló; OMEGA no se ve afectado. Revisar ARGUS por separado." >&2
+  echo "AVISO: falló la configuración o verificación del acceso local de ARGUS (8083)." >&2
 fi
 
+etapa="acceso local de Argo CD"
 # Acceso local de Argo CD con el mismo contexto de Kubernetes.
 ARGO_UNIT="$HOME/.config/systemd/user/argocd-port-forward.service"
 cat > "$ARGO_UNIT" <<EOF
