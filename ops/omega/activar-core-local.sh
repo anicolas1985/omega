@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Se ejecuta únicamente después del smoke test de Core y Worker.
-fix/omega-user-bus-190
 set -Eeuo pipefail
 CTX=k3d-security-lab
 [[ "$(hostname -s)" == "ganimede" ]] || exit 2
