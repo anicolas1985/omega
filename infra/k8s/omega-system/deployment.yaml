@@ -42,8 +42,8 @@ spec:
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
           resources:
-            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
-            limits: {cpu: "1", memory: 768Mi, ephemeral-storage: 1Gi}
+            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -67,13 +67,20 @@ spec:
             - name: schedule-git
               mountPath: /run/omega-schedule-git
               readOnly: true
+          startupProbe:
+            httpGet: {path: /salud, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
           readinessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 3
+            timeoutSeconds: 3
             periodSeconds: 10
           livenessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 20
+            timeoutSeconds: 5
             periodSeconds: 30
       volumes:
         - name: datos
@@ -161,8 +168,8 @@ spec:
             - name: OMEGA_IMAGE
               value: ghcr.io/anicolas1985/omega-v2-backend@sha256:f557d575a5ef8dd1def95b29b29417a4a44eaeee91460649612f26132a216079
           resources:
-            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
-            limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 1Gi}
+            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
