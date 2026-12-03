@@ -249,10 +249,17 @@ else:
     print("ADVERTENCIA: el Core no pudo consultar KEV en línea:", kev.get("detail") or "sin intento registrado",
           "· la priorización queda solo por severidad hasta que haya salida a www.cisa.gov/api.first.org")
 PY
+SMOKE_SECONDS=$((SECONDS - SMOKE_START))
 printf 'Duración E2E de OMEGA: %ss total · %ss evaluación completa · %ss agenda · %ss biblioteca\n' \
-  "$((SECONDS - SMOKE_START))" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS"
+  "$SMOKE_SECONDS" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   printf '### Duración del E2E\n\n- **%s s** total (%s s evaluación completa, %s s agenda, %s s biblioteca).\n' \
-    "$((SECONDS - SMOKE_START))" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS" >> "$GITHUB_STEP_SUMMARY"
+    "$SMOKE_SECONDS" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS" >> "$GITHUB_STEP_SUMMARY"
+fi
+if [[ -n "${OMEGA_E2E_TIMINGS_FILE:-}" ]]; then
+  {
+    printf 'total_seconds,scan_seconds,schedule_seconds,library_seconds\n'
+    printf '%s,%s,%s,%s\n' "$SMOKE_SECONDS" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS"
+  } > "$OMEGA_E2E_TIMINGS_FILE"
 fi
 echo "OMEGA: E2E, catálogo, informes y denegación de red verificados"
