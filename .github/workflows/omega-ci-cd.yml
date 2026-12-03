@@ -343,13 +343,13 @@ jobs:
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/bootstrap-cleanbreak.sh" "$REVISION"
       - name: Recuperar y verificar acceso local a OMEGA v3
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/activar-core-local.sh"
+      - name: Validar admisión de Jobs en Kubernetes
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/test-admission.sh"
       - name: Prueba E2E real con motores sin red
         id: smoke
         env:
           OMEGA_E2E_TIMINGS_FILE: ${{ runner.temp }}/omega-e2e-${{ github.run_id }}-${{ github.run_attempt }}.csv
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/smoke-cleanbreak.sh"
-      - name: Validar admisión de Jobs en Kubernetes
-        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/test-admission.sh"
       - name: Resumen
         run: |
           echo "### OMEGA · pruebas y despliegue" >> "$GITHUB_STEP_SUMMARY"
