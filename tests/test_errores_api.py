@@ -110,6 +110,33 @@ class ConsultasFueraDelHandler(CoreEnProceso):
         eventos = self.admin.call("GET", "/api/audit")[1]["events"]
         self.assertEqual([e["detail"] for e in eventos if e["action"] == "control.comando"], [con_dos])
 
+    def test_borrado_requiere_confirmacion_y_evaluacion_terminal(self):
+        from omega import defectdojo
+        from omega.web import schedules
+
+        defectdojo.initialize()
+        schedules.initialize()
+        eid = data.create("demo", "normal")
+        other = data.create("demo", "normal")
+        path = "/api/evaluations/" + eid + "/delete"
+        self.assertEqual(self.admin.call("POST", path, {})[0], 400)
+        self.assertEqual(self.admin.call("POST", path, {"confirm": True})[0], 409)
+        data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[]}')
+        evidence = data.ROOT / "results" / eid
+        self.assertTrue(evidence.is_dir())
+        data.set_state(eid, "succeeded")
+        with self.falla(data.shutil, "rmtree", PermissionError()):
+            self.assertEqual(self.admin.call("POST", path, {"confirm": True}),
+                             (200, {"deleted": True, "cleanup_pending": True}))
+        self.assertEqual(self.admin.call("GET", "/api/evaluations/" + eid)[0], 404)
+        self.assertIsNotNone(data.get(other))
+        data.retry_evaluation_cleanup()
+        self.assertFalse(evidence.exists())
+        self.assertEqual(self.admin.call("POST", path, {"confirm": True}),
+                         (200, {"deleted": True, "cleanup_pending": False}))
+        events = [event for event in auth.audit_events() if event["resource"] == eid]
+        self.assertEqual([(e["action"], e["actor"]) for e in events], [("evaluacion.borrado", "admin")])
+
     def test_evaluacion_muestra_quien_la_pidio_y_su_contrato(self):
         status, cuerpo = self.admin.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "normal"})
         self.assertEqual(status, 201, cuerpo)

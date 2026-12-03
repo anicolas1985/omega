@@ -42,8 +42,8 @@ post_as() { local who="$1" path="$2" body="${3:-}"; [[ -n "$body" ]] || body='{}
   -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d "$body"; }
 
 PAGE="$(curl --noproxy '*' -fsS "$BASE/v3")"
-[[ "$PAGE" == *'id="login"'* && "$PAGE" == *'id="arch-canvas"'* && "$PAGE" == *'id="catalogo"'* ]] || {
-  echo "ERROR: a la interfaz OMEGA le falta el ingreso, la arquitectura o el catálogo" >&2; exit 2; }
+[[ "$PAGE" == *'id="login"'* && "$PAGE" == *'id="arch-canvas"'* && "$PAGE" == *'id="history"'* ]] || {
+  echo "ERROR: a la interfaz OMEGA le falta el ingreso, la arquitectura o el historial" >&2; exit 2; }
 [[ "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "$BASE/api/v3/overview")" == 401 ]] || {
   echo "ERROR: el Core entrega datos sin sesión" >&2; exit 2; }
 ensure_user smoke.analista analista
@@ -262,4 +262,4 @@ if [[ -n "${OMEGA_E2E_TIMINGS_FILE:-}" ]]; then
     printf '%s,%s,%s,%s\n' "$SMOKE_SECONDS" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS"
   } > "$OMEGA_E2E_TIMINGS_FILE"
 fi
-echo "OMEGA: E2E, catálogo, informes y denegación de red verificados"
+echo "OMEGA: E2E, informes y denegación de red verificados"
