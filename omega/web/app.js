@@ -43,21 +43,12 @@ function setOptions(id,options){
   select.replaceChildren(...options.map(([name,value])=>new Option(name,value)));
   if(options.some(([,value])=>value===old))select.value=old;
 }
-function parents(){
-  const parent={product:"institution",component:"product",repository:"component"}[el("node-kind").value];
-  el("parent-label").hidden=!parent;
-  setOptions("node-parent",catalogData.nodes.filter(n=>n.kind===parent).map(n=>[fullName(n.id),n.id]));
-}
-function branchValue(){el("production").value=catalogData.production_branches[el("branch-repo").value]||"";}
 async function loadCatalog(){
   catalogData=await api("/api/catalog");
   const options=kind=>catalogData.nodes.filter(n=>n.kind===kind).map(n=>[fullName(n.id),n.id]);
   setOptions("control-product",[["General",""],...options("product")]);
   setOptions("repo",[["Sin asociar",""],...options("repository")]);
-  setOptions("branch-repo",options("repository"));setOptions("member-component",options("component"));parents();branchValue();
-  const groups=catalogData.collections;
-  el("group-names").replaceChildren(...groups.map(g=>new Option(g.name,g.name)));
-  setOptions("view-scope",[["Todas las evaluaciones",""],["Elegir evaluaciones","selected"],...options("product").map(([name,id])=>["Producto · "+name,id]),...groups.map(g=>["Colección · "+g.name,g.id])]);
+  setOptions("view-scope",[["Todas las evaluaciones",""],["Elegir evaluaciones","selected"]]);
 }
 function filterDates(){
   const period=el("period").value;
@@ -139,54 +130,8 @@ async function overview(){
     el("alerts").textContent=el("findings").textContent=msg;}
   el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[link(e.repository||e.source_name,"#live/"+e.id),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
 }
-async function loadInventory(){
-  // Árbol completo del catálogo, con los nodos que todavía no tienen hijos: así se ve lo recién agregado.
-  // El catálogo y sus selectores se vuelven a cargar: otra persona u otra pestaña pudo agregar nodos desde el inicio
-  // de sesión, y «Analizar este repositorio» necesita que el repositorio nuevo exista en el selector.
-  const [d]=await Promise.all([api("/api/v3/overview?days=7"),loadCatalog()]);
-  const evidence=Object.fromEntries(d.repositories.map(r=>[r.id,r]));
-  const nodes=catalogData?catalogData.nodes:[],root=el("portfolio-inventory");
-  const kinds={institution:["Institución","productos"],product:["Producto","componentes"],component:["Componente","repositorios"]};
-  const count=(n,plural)=>n+" "+(n===1?plural.slice(0,-1):plural);
-  const repoCount=id=>nodes.filter(n=>n.parent_id===id).reduce((sum,n)=>sum+(n.kind==="repository"?1:repoCount(n.id)),0);
-  root.replaceChildren();
-  const draw=(n,parent)=>{
-    const box=node("details","");box.dataset.id=n.id;box.dataset.kind=n.kind;
-    if(n.kind==="repository"){
-      const r=evidence[n.id],engines=Object.entries(r?r.evidence:{}),branch=(r&&r.branch)||catalogData.production_branches[n.id]||"";
-      box.append(node("summary",[n.name,branch||"Sin rama declarada",engines.length+" herramientas con evidencia"].join(" · ")));
-      for(const [motor,e] of engines)box.append(link(motor+" · "+e.date,report(e.run)),node("br",""));
-      box.append(link("Ver arquitectura","#arquitectura/"+n.id),node("br",""));
-      if(canScan){const btn=node("button","Analizar este repositorio");btn.onclick=()=>{keepNewForm=true;el("repo").value=n.id;el("branch").value=branch;resetPlan();location.hash="nuevo";};box.append(btn);}
-    }else{
-      const [title,childName]=kinds[n.kind],kids=nodes.filter(k=>k.parent_id===n.id),repos=repoCount(n.id);
-      box.open=true;
-      box.append(node("summary",title+" · "+n.name+" · "+(kids.length?count(kids.length,childName)+(n.kind==="component"?"":" · "+count(repos,"repositorios")):"sin "+childName)));
-      if(!kids.length)box.append(node("p","Todavía no tiene "+childName+". Se agregan en «Configurar catálogo y ramas productivas»."));
-      for(const k of kids)draw(k,box);
-    }
-    parent.append(box);
-  };
-  for(const n of nodes.filter(n=>n.kind==="institution"))draw(n,root);
-  if(!root.children.length)root.textContent="El catálogo todavía está vacío.";
-}
-function openInventoryNode(id){
-  const target=el("portfolio-inventory").querySelector('details[data-id="'+CSS.escape(id)+'"]');
-  for(let box=target;box;box=box.parentElement&&box.parentElement.closest("details"))box.open=true;
-  if(target)target.scrollIntoView({block:"nearest"});
-}
 el("view-scope").onchange=()=>overview().catch(error);
-el("node-kind").onchange=parents;el("branch-repo").onchange=branchValue;
 el("repo").onchange=()=>{delete el("repo").dataset.auto;resetPlan();el("branch").value=catalogData.production_branches[el("repo").value]||"";};
-function saveForm(id,save){
-  el(id).onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;
-    btn.after(el("catalog-status"));
-    try{await save(new FormData(e.target));await loadCatalog();await loadInventory();await overview();el("catalog-status").textContent="Cambios guardados.";}
-    catch(err){el("catalog-status").textContent=err.message;}finally{btn.disabled=false;}};
-}
-saveForm("node-form",d=>post("/api/catalog",{kind:el("node-kind").value,name:d.get("name"),parent_id:el("node-kind").value==="institution"?null:el("node-parent").value}));
-saveForm("collection-form",d=>post("/api/catalog/collections",{name:d.get("name"),component:el("member-component").value,repositories:d.get("repos").split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}));
-saveForm("branch-form",()=>post("/api/v3/production-branch",{repo:el("branch-repo").value,branch:el("production").value.trim()}));
 async function refresh(){
   runs=(await api("/api/v3/evaluations")).evaluations;
   const selected=new Set([...el("reference").querySelectorAll(":checked")].map(x=>x.value));el("reference").replaceChildren();el("history").replaceChildren();
@@ -199,6 +144,15 @@ async function refresh(){
     row.append(info,badge,actions);
     if(["succeeded","partial"].includes(e.state))actions.append(link("Informe técnico",report(e.id)));
     if(["running","queued","cancelling"].includes(e.state)){const live=node("button","Seguir en vivo");live.onclick=()=>monitor(e.id,false);actions.append(live);}
+    if(canConfigure&&["succeeded","partial","failed","cancelled","blocked","timed_out"].includes(e.state)){
+      actions.append(action("Eliminar evaluación",async()=>{
+        if(!confirm("¿Eliminar la evaluación "+e.id+" y sus resultados? Esta acción es definitiva."))return;
+        const result=await post("/api/evaluations/"+encodeURIComponent(e.id)+"/delete",{confirm:true});
+        if(sessionStorage.getItem("omega-live")===e.id)sessionStorage.removeItem("omega-live");
+        await refresh();
+        if(result.cleanup_pending)alert("La evaluación se eliminó. Los archivos pendientes se limpiarán automáticamente.");
+      }));
+    }
     el("history").append(row);}
   filterHistory();
 
@@ -247,26 +201,22 @@ async function loadSettings(){
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={historial:"Evaluaciones",productos:"Productos",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["pipeline","programaciones","resumen","historial","hallazgos","productos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
-  const requested=({evidencia:"live",catalogo:"productos",controles:"ajustes",informes:"historial",aprobaciones:"historial",publicaciones:"historial",revision:"historial"})[hash]||hash;
+  const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",aprobaciones:"historial",publicaciones:"historial",revision:"historial"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
-  if(view==="nuevo" && currentView!=="nuevo"){if(keepNewForm)keepNewForm=false;else clearNewEvaluation();}
+  if(view==="nuevo" && currentView!=="nuevo")clearNewEvaluation();
   if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
   currentHash=location.hash;
   const liveBack=el("live-back");
   liveBack.href=returnView&&returnHash?returnHash:"#historial";
   liveBack.textContent="← "+(returnView&&returnHash?backLabels[returnView]||"OMEGA":"Evaluaciones");
-  const productosBack=el("productos-back");
-  productosBack.href=returnView==="ajustes"?returnHash:"#ajustes";
-  productosBack.hidden=returnView!=="ajustes";
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
-  const menu=({nuevo:"historial",live:"historial",arquitectura:"productos"})[view]||view;
+  const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
-  if(view==="productos" && catalogData)loadInventory().catch(error);
   if(view==="arquitectura")openArchitecture().catch(error);
   else archRoute="";
   if(view==="pipeline")openPipeline().catch(pipelineError);
@@ -358,7 +308,6 @@ async function start(user){
   showView();
   setProviders((await api("/api/v3/git-providers")).providers);
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
-  el("catalog-edit").hidden=!user.permissions.includes("catalogo");
   await loadAdministration(user.permissions);
   filterSettings();
   await loadCatalog();
@@ -381,7 +330,6 @@ el("change-source").onclick=()=>wizard("tech");
 el("change-controls").onclick=()=>{wizard(2);el("confirm-step").focus();};
 el("confirm-step").onclick=()=>{wizard(3);el("run-priority").focus();};
 function resetPlan(){wizard(1);inspectSequence++;input=null;}
-let keepNewForm=false;
 function clearNewEvaluation(){
   resetPlan();
   el("prepare").reset();
@@ -1075,13 +1023,15 @@ el("period").onchange=()=>overview().catch(error);
 function search(){
   const box=el("results"),q=el("search-input").value.trim().toLocaleLowerCase("es");
   box.replaceChildren();box.hidden=!q;if(!q||!catalogData)return;
-  for(const n of catalogData.nodes.filter(n=>n.kind!=="institution" && fullName(n.id).toLowerCase().includes(q)).slice(0,7)){
-    const btn=node("button",fullName(n.id));btn.onclick=()=>{if(n.kind==="product"){el("view-scope").value=n.id;location.hash="resumen";overview().catch(error);}
-      else if(n.kind==="repository"){el("view-scope").value="selected";for(const box of el("reference").querySelectorAll("input"))box.checked=runs.some(r=>r.id===box.value&&r.repository_id===n.id);location.hash="resumen";overview().catch(error);}
-      else{
-        el("view-scope").value=n.parent_id;location.hash="catalogo";
-        loadInventory().then(()=>openInventoryNode(n.id)).catch(error);
-      }closeSearch();};box.append(btn);}
+  for(const n of catalogData.nodes.filter(n=>n.kind==="repository" && fullName(n.id).toLowerCase().includes(q)).slice(0,7)){
+    const btn=action(fullName(n.id),()=>{
+      el("view-scope").value="selected";
+      for(const box of el("reference").querySelectorAll("input"))box.checked=runs.some(r=>r.id===box.value&&r.repository_id===n.id);
+      location.hash="resumen";closeSearch();
+      return overview();
+    });
+    box.append(btn);
+  }
   for(const e of runs.filter(e=>(label(e)+" "+e.id).toLowerCase().includes(q)).slice(0,5)){
     const a=link(label(e),["succeeded","partial"].includes(e.state)?report(e.id):"#live/"+e.id);a.onclick=closeSearch;box.append(a);}
   const findingsLink=link("Buscar «"+q+"» en todos los hallazgos","#hallazgos/"+encodeURIComponent(q));findingsLink.onclick=closeSearch;box.append(findingsLink);

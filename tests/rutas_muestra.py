@@ -61,7 +61,7 @@ POST = [
     "/api/catalog/collections", "/api/catalog",
     "/api/v3/pipeline-token", "/api/v3/revise-technologies", "/api/v3/variant-preview", "/api/v3/variants",
     "/api/v3/profiles", "/api/v3/launch",
-    "/api/evaluations", f"/api/evaluations/{EV}/cancel",
+    "/api/evaluations", f"/api/evaluations/{EV}/cancel", f"/api/evaluations/{EV}/delete",
     f"/api/v3/users/{USUARIO}/scope",
     "/api/no-existe",
     # Último: cierra la sesión de cada identidad.

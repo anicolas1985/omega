@@ -27,7 +27,7 @@ let archRoute="";
 let archOrigen="";
 async function openArchitecture(force=false){
   const [,repo,eid,origen]=location.hash.slice(1).split("/");
-  if(!/^cat-[a-f0-9]{20}$/.test(repo||"")){location.hash="productos";return;}
+  if(!/^cat-[a-f0-9]{20}$/.test(repo||"")){location.hash="historial";return;}
   if(!force&&location.hash===archRoute)return;
   if(!force&&archDirty){
     if(!confirm("Hay cambios sin guardar en la arquitectura. ¿Descartarlos?")){history.replaceState(null,"",archRoute);return;}
@@ -57,7 +57,7 @@ function drawArchitectureHead(){
   if(v.evaluacion)links.append(link("Abrir informe técnico",report(v.evaluacion.id)),link("Ver evaluación","#live/"+v.evaluacion.id));
   const back=el("arch-back");
   if(archOrigen){back.textContent="← Evaluación";back.href="#live/"+archOrigen;}
-  else{back.textContent="← Productos";back.href="#productos";}
+  else{back.textContent="← Evaluaciones";back.href="#historial";}
 }
 el("arch-evaluation").onchange=e=>{location.hash="arquitectura/"+archRepo+"/"+e.target.value+(archOrigen?"/"+archOrigen:"");};
 
