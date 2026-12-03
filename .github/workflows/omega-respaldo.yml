@@ -27,11 +27,18 @@ jobs:
         with:
           persist-credentials: true
       - name: Respaldar y verificar restauración
+        env:
+          OMEGA_BACKUP_RESTORE_DIR: ${{ vars.OMEGA_BACKUP_RESTORE_DIR }}
         run: |
           set -Eeuo pipefail
           git fetch --depth=1 origin "$GITHUB_SHA"
           SNAP="$RUNNER_TEMP/omega-respaldo"
           rm -rf "$SNAP" && mkdir -p "$SNAP"
           git archive "$GITHUB_SHA" omega ops/omega/respaldar-estado.sh | tar -x -C "$SNAP"
-          bash "$SNAP/ops/omega/respaldar-estado.sh" "$SNAP" | tee "$RUNNER_TEMP/respaldo.log"
-          { echo "### Respaldo OMEGA v2"; sed 's/^/- /' "$RUNNER_TEMP/respaldo.log"; } >> "$GITHUB_STEP_SUMMARY"
+          resultado=0
+          bash "$SNAP/ops/omega/respaldar-estado.sh" "$SNAP" | tee "$RUNNER_TEMP/respaldo.log" || resultado=$?
+          {
+            printf '### Respaldo OMEGA v2\n\nCódigo de salida: %s\n\n' "$resultado"
+            sed 's/^/- /' "$RUNNER_TEMP/respaldo.log"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$resultado"

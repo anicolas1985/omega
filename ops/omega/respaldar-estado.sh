@@ -8,10 +8,13 @@ CTX=k3d-security-lab
 k() { kubectl --context "$CTX" "$@"; }
 SRC="${1:?Uso: respaldar-estado.sh DIRECTORIO_CON_omega}"
 DEST="${OMEGA_BACKUP_DEST:-$HOME/.local/share/omega-backups/v2}"
+RESTORE_ROOT="${OMEGA_BACKUP_RESTORE_DIR:-$DEST}"
 KEEP="${OMEGA_BACKUP_KEEP:-4}"
 MIN_FREE_KIB="${OMEGA_BACKUP_MIN_FREE_KIB:-10485760}"
 [[ "$KEEP" =~ ^[1-9][0-9]{0,2}$ && "$MIN_FREE_KIB" =~ ^[1-9][0-9]{0,11}$ ]] || { echo "Configuración de retención inválida" >&2; exit 2; }
-mkdir -p "$DEST"
+mkdir -p -- "$DEST"
+[[ -d "$RESTORE_ROOT" && -w "$RESTORE_ROOT" ]] || {
+  echo "El directorio de restauración debe existir y permitir escritura al runner" >&2; exit 2; }
 exec 9>"$DEST/.backup.lock"
 flock -n 9 || { echo "Otro respaldo en curso" >&2; exit 2; }
 free_kib() { df -Pk "$1" | awk 'NR==2 {print $4}'; }
@@ -36,17 +39,23 @@ gzip -t "$FILE.parcial"
 [[ "$(free_kib "$DEST")" -ge "$MIN_FREE_KIB" ]] || exit 2
 
 # Prueba de restauración en un directorio temporal aislado.
-WORK="$(mktemp -d "$DEST/.restore-test.XXXXXXXX")"
+WORK="$(mktemp -d -- "$RESTORE_ROOT/.restore-test.XXXXXXXX")"
 python3 - "$FILE.parcial" "$WORK/restaurado" "$MIN_FREE_KIB" "$DEST" <<'PY'
 import sys, tarfile, shutil, os
 archive, target, reserve, dest = sys.argv[1:]
 reserve = int(reserve) * 1024
+mib = 1024 ** 2
 with tarfile.open(archive, "r:gz") as tar:
     members = tar.getmembers()
     required = sum(m.size for m in members if m.isfile())
-    if shutil.disk_usage(os.path.dirname(target)).free < required + reserve:
+    restore_free = shutil.disk_usage(os.path.dirname(target)).free
+    backup_free = shutil.disk_usage(dest).free
+    print(f"Espacio para restaurar: {restore_free / mib:.1f} MiB libres, "
+          f"{required / mib:.1f} MiB para extraer y {reserve / mib:.1f} MiB de reserva")
+    print(f"Espacio libre en el destino del respaldo: {backup_free / mib:.1f} MiB")
+    if restore_free < required + reserve:
         raise SystemExit("Espacio insuficiente para restauración de prueba")
-    if shutil.disk_usage(dest).free < reserve:
+    if backup_free < reserve:
         raise SystemExit("Reserva de almacenamiento insuficiente")
     tar.extractall(target, members=members, filter="data")
 PY
