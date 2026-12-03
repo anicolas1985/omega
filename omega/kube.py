@@ -1,7 +1,8 @@
-"""Cliente Kubernetes limitado al namespace omega-exec."""
+"""Cliente de ejecución en omega-exec, con lectura del Service interno del Core."""
 from __future__ import annotations
 
 import base64
+import ipaddress
 import json
 import os
 import ssl
@@ -18,6 +19,7 @@ API = "/apis/batch/v1/namespaces/" + NS + "/jobs"
 PVC = "/api/v1/namespaces/" + NS + "/persistentvolumeclaims"
 SECRET = "/api/v1/namespaces/" + NS + "/secrets"
 PODS = "/api/v1/namespaces/" + NS + "/pods"
+CORE_SERVICES = "/api/v1/namespaces/omega-system/services"
 SVC = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 
 
@@ -56,6 +58,16 @@ class Kubernetes:
 
     def get(self, collection: str, name: str) -> dict:
         return self.request("GET", collection + "/" + name)
+
+    def core_service_url(self) -> str:
+        """Obtiene la dirección vigente del Service, independiente de DNS y del Pod del Core."""
+        spec = self.get(CORE_SERVICES, "omega-v2-core").get("spec", {})
+        address = ipaddress.ip_address(spec.get("clusterIP"))
+        port = next((p["port"] for p in spec.get("ports", []) if p.get("name") == "http"), None)
+        if not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("Service de OMEGA sin puerto HTTP válido")
+        host = f"[{address}]" if address.version == 6 else str(address)
+        return f"http://{host}:{port}"
 
     def delete(self, collection: str, name: str) -> None:
         self.request("DELETE", collection + "/" + name,
@@ -214,7 +226,7 @@ def secret_spec(eid: str, token: str) -> dict:
             "data": {"token": base64.b64encode(token.encode()).decode()}}
 
 
-def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, checks=None) -> dict:
+def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, checks=None, *, core_url=None) -> dict:
     if motor not in CONTRACTS or stage not in ("prepare", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
     name = "omega-" + eid[3:] + "-" + motor + "-" + stage
@@ -237,6 +249,8 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                   {"name": "tmp", "mountPath": "/tmp"}]
         source_image = backend_image
         env = [{"name": "HOME", "value": "/tmp"}]
+        if core_url is not None:
+            env.append({"name": "OMEGA_CORE_URL", "value": core_url})
     volumes = [{"name": "data", "persistentVolumeClaim": {"claimName": volume_name(eid,motor)}},
                {"name": "tmp", "emptyDir": {"sizeLimit": "512Mi"}}]
     if stage != "scan":

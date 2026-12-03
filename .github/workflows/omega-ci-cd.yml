@@ -331,7 +331,7 @@ jobs:
             echo "main avanzo despues de la validacion; no desplegar esta ejecucion" >&2; exit 2; }
           mkdir -p "$RUNNER_TEMP/omega-v2-cleanbreak"
           git archive "$COMMIT" ops/omega/bootstrap-cleanbreak.sh ops/omega/activar-core-local.sh ops/omega/acceso-ssh.py \
-            ops/omega/smoke-cleanbreak.sh ops/omega/check-ephemeral-pods.py argus/collector.py argus/catalog/k8s_controls.json ops/omega/test-admission.sh ops/omega/argocd-applicationset.yaml \
+            ops/omega/smoke-cleanbreak.sh ops/omega/smoke-diagnostics.py ops/omega/check-ephemeral-pods.py argus/collector.py argus/catalog/k8s_controls.json ops/omega/test-admission.sh ops/omega/argocd-applicationset.yaml \
             infra/k8s/omega-system infra/k8s/omega-exec infra/k8s/omega-bases \
             | tar -x -C "$RUNNER_TEMP/omega-v2-cleanbreak"
           grep -q "$SHA256" "$RUNNER_TEMP/omega-v2-cleanbreak/infra/k8s/omega-system/deployment.yaml"

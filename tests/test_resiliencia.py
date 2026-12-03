@@ -2,9 +2,10 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from omega import data, worker
-from omega.kube import API, PVC, SECRET
+from omega.kube import API, CORE_SERVICES, PVC, SECRET, Kubernetes
 
 
 class FakeKube:
@@ -103,6 +104,32 @@ class ResilienciaTest(unittest.TestCase):
         finally:
             worker.Kubernetes = original
         self.assertEqual(data.state(row["id"]), "cancelled")
+
+    def test_worker_consulta_cluster_ip_y_solo_la_envia_a_transferencias(self):
+        eid = data.create("demo", "normal", motors=["cdxgen", "semgrep"])
+        row = data.claim()
+        self.assertEqual(row["id"], eid)
+        received = []
+        kube = FakeKube()
+        service_client = Kubernetes.__new__(Kubernetes)
+        with patch.object(service_client, "get", return_value={"spec": {
+            "clusterIP": "10.43.17.29", "ports": [{"name": "http", "port": 8080}],
+        }}) as get, patch.object(kube, "create", wraps=kube.create) as create, \
+                patch.object(kube, "core_service_url", service_client.core_service_url, create=True), \
+                patch.object(worker, "Kubernetes", return_value=kube), \
+                patch.object(worker.config, "CORE_URL", worker.config.DEFAULT_CORE_URL):
+            worker.evaluate(row)
+            get.assert_called_once_with(CORE_SERVICES, "omega-v2-core")
+            for call in create.call_args_list:
+                if call.args[0] == API:
+                    container = call.args[1]["spec"]["template"]["spec"]["containers"][0]
+                    env = {item["name"]: item["value"] for item in container["env"]}
+                    received.append((container["name"], env.get("OMEGA_CORE_URL")))
+
+        self.assertEqual(set(received), {("prepare", "http://10.43.17.29:8080"),
+                                         ("collect", "http://10.43.17.29:8080"), ("scan", None)})
+        self.assertEqual(data.state(row["id"]), "succeeded")
+        self.assertEqual(kube.objects, {})
 
     def test_timeout_y_error_de_api(self):
         row = self.running()
