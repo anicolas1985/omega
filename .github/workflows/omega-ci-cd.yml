@@ -337,6 +337,8 @@ jobs:
           echo "Árbol GitOps $COMMIT y digest $SHA256 validados"
       - name: Sincronizar arquitectura OMEGA v2
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/bootstrap-cleanbreak.sh"
+      - name: Recuperar y verificar acceso local a OMEGA v3
+        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/activar-core-local.sh"
       - name: Prueba E2E real con motores sin red
         id: smoke
         env:
@@ -344,8 +346,6 @@ jobs:
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/smoke-cleanbreak.sh"
       - name: Validar admisión de Jobs en Kubernetes
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/test-admission.sh"
-      - name: Cambiar acceso local a OMEGA v3
-        run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/activar-core-local.sh"
       - name: Resumen
         run: |
           echo "### OMEGA · pruebas y despliegue" >> "$GITHUB_STEP_SUMMARY"
