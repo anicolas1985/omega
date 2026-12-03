@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Smoke E2E sin permisos adicionales ni publicación pública.
 set -Eeuo pipefail
+SMOKE_START=$SECONDS
 CTX=k3d-security-lab
 [[ "$(hostname -s)" == "ganimede" ]] || exit 2
 k() { kubectl --context "$CTX" "$@"; }
@@ -40,9 +41,9 @@ as_user() { local who="$1"; shift; curl --noproxy '*' -fsS -b "$WORK/$who.jar" "
 post_as() { local who="$1" path="$2" body="${3:-}"; [[ -n "$body" ]] || body='{}'; as_user "$who" -X POST "$BASE$path" \
   -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d "$body"; }
 
-curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="login"'
-curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="arch-canvas"'
-curl --noproxy '*' -fsS "$BASE/v3" | grep -q 'id="catalogo"'
+PAGE="$(curl --noproxy '*' -fsS "$BASE/v3")"
+[[ "$PAGE" == *'id="login"'* && "$PAGE" == *'id="arch-canvas"'* && "$PAGE" == *'id="catalogo"'* ]] || {
+  echo "ERROR: a la interfaz OMEGA le falta el ingreso, la arquitectura o el catálogo" >&2; exit 2; }
 [[ "$(curl --noproxy '*' -s -o /dev/null -w '%{http_code}' "$BASE/api/v3/overview")" == 401 ]] || {
   echo "ERROR: el Core entrega datos sin sesión" >&2; exit 2; }
 ensure_user smoke.analista analista
@@ -66,6 +67,7 @@ checks=[c["id"] for c in rows if c["motor"]!="checkov" or c["id"] in fixture_che
 assert fixture_checkov | {"sbom","sca","sast","iac"} <= set(checks)
 assert {c["motor"] for c in rows if c["id"] in checks} == {c["motor"] for c in rows}
 print(json.dumps({"input_id":"demo","priority":"normal","checks":checks}))')"
+SCAN_START=$SECONDS
 EID="$(post_as smoke.analista /api/evaluations "$REQUEST" \
   | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')"
 echo "Smoke OMEGA v2: evaluación $EID"
@@ -108,6 +110,7 @@ done
 [[ "$PASSED" == yes ]] || { echo "E2E agotó espera sin los $EXPECTED artefactos" >&2; exit 2; }
 
 wait "$CHECK_PID"
+SCAN_SECONDS=$((SECONDS - SCAN_START))
 trap 'disable_smoke_users; kill "$PFPID" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 echo "== Prueba de aislamiento real de egress en omega-exec =="
@@ -187,23 +190,8 @@ as_user smoke.revisor -o "$WORK/informe.pdf" "$BASE/api/evaluations/$EID/reports
 [[ "$(as_user smoke.analista -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/evaluations/$EID/reports/ejecutivo/drafts" \
   -H 'X-OMEGA-CSRF: 1')" == 404 ]] || { echo "ERROR: el circuito editorial sigue publicado" >&2; exit 2; }
 echo "Informes ejecutivo, técnico y de remediación entregados en HTML, PDF y JSON"
-echo "== Inteligencia KEV/EPSS en línea (solo Core, salida limitada por Cilium) =="
-INTEL=""
-for _ in $(seq 1 24); do
-  INTEL="$(as_user smoke.analista "$BASE/api/settings/inteligencia")"
-  python3 -c 'import json,sys; v=json.loads(sys.argv[1]); sys.exit(0 if (v.get("kev") or {}).get("ok") else 1)' "$INTEL" && break
-  sleep 5
-done
-python3 - "$INTEL" <<'PY'
-import json, sys
-v = json.loads(sys.argv[1]); kev = v.get("kev") or {}; epss = v.get("epss") or {}
-if kev.get("ok"):
-    print("KEV en línea: %s registros (%s) · EPSS: %s" % (kev.get("items"), kev.get("detail"), epss.get("detail", "sin CVE para consultar")))
-else:
-    print("ADVERTENCIA: el Core no pudo consultar KEV en línea:", kev.get("detail") or "sin intento registrado",
-          "· la priorización queda solo por severidad hasta que haya salida a www.cisa.gov/api.first.org")
-PY
 # Crear y despachar una evaluación de la agenda con los mismos endpoints que la interfaz.
+SCHEDULE_START=$SECONDS
 schedule_payload="$(python3 -c 'import json,datetime as d
 due=d.datetime.now(d.timezone.utc)+d.timedelta(seconds=8)
 print(json.dumps(dict(input_id="demo",checks=["sast"],source_policy="snapshot",control_policy="pinned",cadence="once",due=due.isoformat())))')"
@@ -226,6 +214,8 @@ done
 python3 -c 'import json,sys
 v=json.load(sys.stdin);assert v["state"]=="succeeded" and v["artifacts"] and v["requested_by"]=="smoke.analista",v["note"]
 print("Evaluación programada verificada",v["id"])' <<< "$detail"
+SCHEDULE_SECONDS=$((SECONDS - SCHEDULE_START))
+LIBRARY_START=$SECONDS
 # Probar una edición sin guardarla, mediante el mismo endpoint que usa la biblioteca.
 for control in sast scorecard; do
   base_cmd="$(as_user smoke.analista "$BASE/api/v3/controls" | python3 -c 'import json,sys
@@ -245,4 +235,24 @@ scan=next(t for t in v["tasks"] if t["stage"]=="scan")
 assert scan["execution_details"]["command"]==sys.argv[1]
 print("Prueba de biblioteca aprobada:",v["id"],scan["execution_details"]["command"])' "$candidate" <<< "$detail"
 done
+LIBRARY_SECONDS=$((SECONDS - LIBRARY_START))
+echo "== Inteligencia KEV/EPSS en línea (solo Core, salida limitada por Cilium) =="
+# La sincronización de inteligencia corre en el Core. Registrar su estado al
+# terminar las pruebas funcionales, sin esperar una actualización externa.
+INTEL="$(as_user smoke.analista "$BASE/api/settings/inteligencia")"
+python3 - "$INTEL" <<'PY'
+import json, sys
+v = json.loads(sys.argv[1]); kev = v.get("kev") or {}; epss = v.get("epss") or {}
+if kev.get("ok"):
+    print("KEV en línea: %s registros (%s) · EPSS: %s" % (kev.get("items"), kev.get("detail"), epss.get("detail", "sin CVE para consultar")))
+else:
+    print("ADVERTENCIA: el Core no pudo consultar KEV en línea:", kev.get("detail") or "sin intento registrado",
+          "· la priorización queda solo por severidad hasta que haya salida a www.cisa.gov/api.first.org")
+PY
+printf 'Duración E2E de OMEGA: %ss total · %ss evaluación completa · %ss agenda · %ss biblioteca\n' \
+  "$((SECONDS - SMOKE_START))" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  printf '### Duración del E2E\n\n- **%s s** total (%s s evaluación completa, %s s agenda, %s s biblioteca).\n' \
+    "$((SECONDS - SMOKE_START))" "$SCAN_SECONDS" "$SCHEDULE_SECONDS" "$LIBRARY_SECONDS" >> "$GITHUB_STEP_SUMMARY"
+fi
 echo "OMEGA: E2E, catálogo, informes y denegación de red verificados"
