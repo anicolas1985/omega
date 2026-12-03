@@ -36,6 +36,8 @@ DEFECTDOJO_TOKEN_FILE = Path(os.getenv("OMEGA_DEFECTDOJO_TOKEN_FILE", "/run/omeg
 SCHEDULE_GIT_DIR = Path(os.getenv("OMEGA_SCHEDULE_GIT_DIR", "/run/omega-schedule-git"))
 # El Worker actualiza este archivo en cada vuelta de su ciclo; la sonda de vida lo controla.
 WORKER_LATIDO = Path(os.getenv("OMEGA_WORKER_LATIDO", "/tmp/omega-worker-latido"))
+WORKER_MAX_EVALUACIONES = _entero("OMEGA_WORKER_MAX_EVALUACIONES", 2)
+WORKER_MAX_MOTORES = _entero("OMEGA_WORKER_MAX_MOTORES", 1)
 
 
 def errores(rol: str) -> list[str]:
@@ -48,8 +50,13 @@ def errores(rol: str) -> list[str]:
             problemas.append("OMEGA_PORT debe ser un puerto entre 1 y 65535")
         if OIDC_MIN_RSA_BITS is None or OIDC_MIN_RSA_BITS < 2048:
             problemas.append("OMEGA_OIDC_MIN_RSA_BITS debe ser un entero de al menos 2048")
-    if rol == "worker" and not CORE_URL.startswith(("http://", "https://")):
-        problemas.append("OMEGA_CORE_URL debe empezar con http:// o https://")
+    if rol == "worker":
+        if not CORE_URL.startswith(("http://", "https://")):
+            problemas.append("OMEGA_CORE_URL debe empezar con http:// o https://")
+        if WORKER_MAX_EVALUACIONES is None or not 1 <= WORKER_MAX_EVALUACIONES <= 4:
+            problemas.append("OMEGA_WORKER_MAX_EVALUACIONES debe ser un entero entre 1 y 4")
+        if WORKER_MAX_MOTORES is None or not 1 <= WORKER_MAX_MOTORES <= 2:
+            problemas.append("OMEGA_WORKER_MAX_MOTORES debe ser un entero entre 1 y 2")
     return problemas
 
 
@@ -60,7 +67,8 @@ def resumen(rol: str) -> str:
         campos.update(puerto=PORT, cookie_segura=COOKIE_SECURE, inteligencia_en_fondo=INTELIGENCIA_FONDO,
                       oidc_rsa_min=OIDC_MIN_RSA_BITS)
     else:
-        campos.update(latido=str(WORKER_LATIDO))
+        campos.update(latido=str(WORKER_LATIDO), evaluaciones_simultaneas=WORKER_MAX_EVALUACIONES,
+                      motores_por_evaluacion=WORKER_MAX_MOTORES)
     return " · ".join(f"{k}={v}" for k, v in campos.items())
 
 
