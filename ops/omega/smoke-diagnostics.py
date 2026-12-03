@@ -32,6 +32,9 @@ def main():
         suffix = f" ({duration:g}s)" if isinstance(duration, (int, float)) else ""
         state = label(task.get("state"))
         detail = f"{label(task.get('motor'))}/{label(task.get('stage'))}={state}{suffix}"
+        log = (task.get("execution_details") or {}).get("log") or ""
+        if "Temporary failure in name resolution" in log:
+            detail += " [error DNS]"
         summary.append(detail)
         if state not in {"succeeded", "running"}:
             print(f"::warning title=Etapa de motor::{detail}" if os.getenv("GITHUB_ACTIONS") == "true" else detail)

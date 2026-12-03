@@ -26,7 +26,8 @@ PORT = _entero("OMEGA_PORT", 8080)
 RELEASE = os.getenv("OMEGA_RELEASE", "development")
 COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE") == "1"
 INTELIGENCIA_FONDO = os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1"
-CORE_URL = os.getenv("OMEGA_CORE_URL", "http://omega-v2-core.omega-system.svc.cluster.local:8080")
+DEFAULT_CORE_URL = "http://omega-v2-core.omega-system.svc.cluster.local:8080"
+CORE_URL = os.getenv("OMEGA_CORE_URL", DEFAULT_CORE_URL)
 BOOTSTRAP_ADMIN_FILE = Path(os.getenv("OMEGA_BOOTSTRAP_ADMIN_FILE", "/run/omega-auth/admin-password"))
 OIDC_SECRET_FILE = Path(os.getenv("OMEGA_OIDC_SECRET_FILE", "/run/omega-oidc/client-secret"))
 OIDC_MIN_RSA_BITS = _entero("OMEGA_OIDC_MIN_RSA_BITS", 2048)
