@@ -105,10 +105,13 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
     pending = [m for m in CONTRACTS if m in MOTOR_IMAGES and m in evaluation.get("motors", MOTOR_IMAGES)]
     results: dict[str, str] = {}
     running = {}
-    # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    # Mantener el cupo hasta que el motor termine también la limpieza de sus recursos.
+    max_motores = config.WORKER_MAX_MOTORES
+    with ThreadPoolExecutor(max_workers=max_motores) as pool:
         while pending or running:
             for motor in list(pending):
+                if len(running) >= max_motores:
+                    break
                 deps = CONTRACTS[motor]["depends"]
                 if any(d in MOTOR_IMAGES and d not in results for d in deps):
                     continue
@@ -253,7 +256,7 @@ def main() -> None:
             except Exception as exc:
                 print("OMEGA Worker: reconciliador falló", type(exc).__name__, flush=True)
         threads = {eid: t for eid, t in threads.items() if t.is_alive()}
-        if len(threads) < 4:
+        if len(threads) < config.WORKER_MAX_EVALUACIONES:
             row = data.claim()
             if row:
                 t = threading.Thread(target=evaluate, args=(row,), name=row["id"], daemon=False)

@@ -429,6 +429,26 @@ class SecretosIacYDagTest(unittest.TestCase):
         self.assertEqual(seen, ["semgrep"])
         self.assertEqual(results, {"trivy": "blocked", "semgrep": "succeeded"})
 
+    def test_dag_con_un_cupo_no_arranca_otro_motor_tras_cancelacion(self):
+        from unittest.mock import patch
+        from omega import worker
+
+        eid = data.create("demo", "normal")
+        data.set_state(eid, "running")
+        calls = []
+
+        def runner(_kube, _evaluation, motor):
+            calls.append(motor)
+            data.set_state(eid, "cancelling")
+            return "cancelled"
+
+        with patch.object(worker, "MOTOR_IMAGES", {"cdxgen": "img", "semgrep": "img"}), \
+                patch.object(worker.config, "WORKER_MAX_MOTORES", 1):
+            results = worker.run_dag(None, {"id": eid}, runner)
+
+        self.assertEqual(calls, ["cdxgen"])
+        self.assertEqual(results, {"cdxgen": "cancelled", "semgrep": "blocked"})
+
     def test_dag_ejecuta_dependiente_despues_de_su_dependencia(self):
         from omega import worker
         original = worker.MOTOR_IMAGES
