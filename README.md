@@ -6,7 +6,7 @@ El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy compart
 
 ## Diseño
 
-- `omega-system`: Core y Worker como Deployments separados. Un único PVC local `omega-v2-state` almacena evaluaciones, fuentes y resultados.
+- `omega-system` ejecuta Core y Worker como Deployments separados. El PVC local `omega-v2-state` guarda la base y los resultados, y `omega-v2-inputs` guarda los ZIP de entrada.
 - `omega-exec`: para cada motor se crea un PVC independiente y tres Jobs: preparador confiable, scanner offline y recolector confiable. Los Pods scanner no reciben Secret ni token Kubernetes y quedan bajo `NetworkPolicy` deny-all.
 - `omega-bases`: namespace separado y cerrado, pendiente de implementar el actualizador automático.
 - Cilium restringe la comunicación del Worker a Kubernetes y de los Jobs confiables al Core.
@@ -42,7 +42,13 @@ El workflow `.github/workflows/omega-ci-cd.yml` prueba el backend, publica una i
 
 Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
-Punto de recuperación del código anterior: rama `archive/omega-legacy-pre-v2-20261122` (commit `1e3fad42eac18fc81dce117ae7c7573f47790040`). Los backups se guardan en `~/.local/share/omega-backups` de Ganimede, con permisos privados y hash SHA-256.
+La rama `archive/omega-legacy-pre-v2-20261122` (commit `1e3fad42eac18fc81dce117ae7c7573f47790040`) permite recuperar el código anterior.
+
+El workflow `omega-respaldo.yml` genera un archivo con la base, los resultados y los ZIP disponibles, lo restaura en un directorio temporal y conserva las últimas cuatro copias verificadas por defecto. Los archivos se guardan en `~/.local/share/omega-backups/v2` en Ganimede con permisos privados y hash SHA-256.
+
+La prueba restaura en el mismo volumen por defecto y requiere espacio para los datos descomprimidos más una reserva de 10 GiB. Si ese volumen no alcanza, prepará un directorio privado y escribible en otro volumen de Ganimede y configurá su ruta en la variable de GitHub Actions `OMEGA_BACKUP_RESTORE_DIR`. El workflow muestra en el resumen el espacio libre, el tamaño a extraer y la reserva. La copia final sigue guardándose en el destino del respaldo.
+
+En una ejecución manual, activá `solo_espacio` para consultar el espacio de los volúmenes locales. Para probar un directorio durante un solo respaldo, usá `directorio_restauracion`.
 
 ## Actualización de bases independiente
 
