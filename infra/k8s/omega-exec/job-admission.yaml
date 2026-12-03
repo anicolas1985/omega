@@ -124,7 +124,10 @@ spec:
         variables.pod.containers.all(c,
           (!has(c.envFrom) || c.envFrom.size() == 0) &&
           (!has(c.env) || c.env.all(e,
-            e.name in ['HOME', 'TMPDIR', 'SEMGREP_SEND_METRICS'] && !has(e.valueFrom))))
+            !has(e.valueFrom) &&
+            (e.name in ['HOME', 'TMPDIR', 'SEMGREP_SEND_METRICS'] ||
+             (variables.role == 'transfer' && e.name == 'OMEGA_CORE_URL' &&
+              has(e.value) && (e.value.startsWith('http://') || e.value.startsWith('https://')))))))
       message: "Variables de entorno fuera de la lista permitida o tomadas de Secrets/ConfigMaps."
     - expression: >-
         !has(variables.pod.imagePullSecrets) ||
