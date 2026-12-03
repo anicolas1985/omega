@@ -48,6 +48,8 @@ El workflow `omega-respaldo.yml` genera un archivo con la base, los resultados y
 
 La prueba restaura en el mismo volumen por defecto y requiere espacio para los datos descomprimidos más una reserva de 10 GiB. Si ese volumen no alcanza, prepará un directorio privado y escribible en otro volumen de Ganimede y configurá su ruta en la variable de GitHub Actions `OMEGA_BACKUP_RESTORE_DIR`. El workflow muestra en el resumen el espacio libre, el tamaño a extraer y la reserva. La copia final sigue guardándose en el destino del respaldo.
 
+En una ejecución manual, activá `solo_espacio` para consultar el espacio de los volúmenes locales. Para probar un directorio durante un solo respaldo, usá `directorio_restauracion`.
+
 ## Actualización de bases independiente
 
 El workflow `.github/workflows/omega-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación; puede lanzarse manualmente desde Actions o dispararse mediante el archivo `ops/omega/base-update-request.txt`. La UX administrativa enlaza a ese workflow; el Core local sin autenticación no tiene un token de escritura para GitHub.

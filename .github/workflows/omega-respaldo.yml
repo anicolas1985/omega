@@ -2,6 +2,15 @@ name: OMEGA · respaldo del estado y prueba de restauración
 
 on:
   workflow_dispatch:
+    inputs:
+      solo_espacio:
+        description: 'Consultar el espacio libre en Ganimede sin ejecutar el respaldo'
+        type: boolean
+        default: false
+      directorio_restauracion:
+        description: 'Directorio de restauración para esta ejecución'
+        type: string
+        required: false
   schedule:
     - cron: '17 6 * * *'
   push:
@@ -23,12 +32,25 @@ jobs:
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 30
     steps:
+      - name: Consultar espacio en Ganimede
+        if: ${{ inputs.solo_espacio == true }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$(hostname -s)" == ganimede ]]
+          {
+            printf '### Espacio en los volúmenes locales de Ganimede\n\n'
+            printf '```text\n'
+            df --human-readable --local --output=target,avail -x tmpfs -x devtmpfs -x squashfs
+            printf '```\n'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.solo_espacio != true }}
         with:
           persist-credentials: true
       - name: Respaldar y verificar restauración
+        if: ${{ inputs.solo_espacio != true }}
         env:
-          OMEGA_BACKUP_RESTORE_DIR: ${{ vars.OMEGA_BACKUP_RESTORE_DIR }}
+          OMEGA_BACKUP_RESTORE_DIR: ${{ inputs.directorio_restauracion || vars.OMEGA_BACKUP_RESTORE_DIR }}
         run: |
           set -Eeuo pipefail
           git fetch --depth=1 origin "$GITHUB_SHA"
