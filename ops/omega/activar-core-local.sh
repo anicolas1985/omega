@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Se ejecuta únicamente después del smoke test de Core y Worker.
+# Se ejecuta después de que Core y Worker terminan el rollout.
 set -Eeuo pipefail
 CTX=k3d-security-lab
 etapa="rollout del Core"
