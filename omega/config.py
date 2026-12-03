@@ -38,7 +38,7 @@ SCHEDULE_GIT_DIR = Path(os.getenv("OMEGA_SCHEDULE_GIT_DIR", "/run/omega-schedule
 # El Worker actualiza este archivo en cada vuelta de su ciclo; la sonda de vida lo controla.
 WORKER_LATIDO = Path(os.getenv("OMEGA_WORKER_LATIDO", "/tmp/omega-worker-latido"))
 WORKER_MAX_EVALUACIONES = _entero("OMEGA_WORKER_MAX_EVALUACIONES", 2)
-WORKER_MAX_MOTORES = _entero("OMEGA_WORKER_MAX_MOTORES", 1)
+WORKER_MAX_MOTORES = _entero("OMEGA_WORKER_MAX_MOTORES", 3)
 
 
 def errores(rol: str) -> list[str]:
@@ -56,8 +56,8 @@ def errores(rol: str) -> list[str]:
             problemas.append("OMEGA_CORE_URL debe empezar con http:// o https://")
         if WORKER_MAX_EVALUACIONES is None or not 1 <= WORKER_MAX_EVALUACIONES <= 4:
             problemas.append("OMEGA_WORKER_MAX_EVALUACIONES debe ser un entero entre 1 y 4")
-        if WORKER_MAX_MOTORES is None or not 1 <= WORKER_MAX_MOTORES <= 2:
-            problemas.append("OMEGA_WORKER_MAX_MOTORES debe ser un entero entre 1 y 2")
+        if WORKER_MAX_MOTORES is None or not 1 <= WORKER_MAX_MOTORES <= 3:
+            problemas.append("OMEGA_WORKER_MAX_MOTORES debe ser un entero entre 1 y 3")
     return problemas
 
 
