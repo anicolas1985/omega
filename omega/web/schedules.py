@@ -14,6 +14,7 @@ from ..errores import EntradaInvalida
 UTC = timezone.utc
 LOCAL = timezone(timedelta(hours=-3))
 PERIOD = {"once": 0, "daily": 1, "weekly": 7, "biweekly": 14, "monthly": None}
+PREVIOUS_ACTIVE = ("queued", "running", "cancelling")
 
 
 def next_due(cadence, anchor, cutoff, day):
@@ -140,8 +141,19 @@ def save(obj, user):
 
 def listing(user):
     with data.connect() as con:
-        rows=con.execute("SELECT * FROM schedules WHERE owner=? ORDER BY due",(user,)).fetchall()
-    return [{**dict(r),"payload":json.loads(r["payload"])} for r in rows]
+        rows = con.execute("""SELECT s.*, e.state AS previous_state FROM schedules s
+                            LEFT JOIN evaluations e ON e.id=s.last_run
+                            WHERE s.owner=? ORDER BY s.due""", (user,)).fetchall()
+    now = data.now()
+    result = []
+    for row in rows:
+        item = dict(row)
+        previous_state = item.pop("previous_state")
+        if item["state"] == "active" and item["due"] <= now and previous_state in PREVIOUS_ACTIVE:
+            item["note"] = "Esperando que termine la última ejecución."
+        item["payload"] = json.loads(item["payload"])
+        result.append(item)
+    return result
 
 
 def pause(obj, user):
@@ -208,7 +220,13 @@ def dispatch(row):
 
 def tick():
     with data.connect() as con:
-        rows=con.execute("SELECT * FROM schedules WHERE state='active' AND due<=? ORDER BY due LIMIT 10",(data.now(),)).fetchall()
+        # La ocurrencia queda vencida hasta que termine la anterior. Se omiten
+        # las demás ocurrencias perdidas al calcular la próxima fecha en dispatch.
+        rows = con.execute("""SELECT s.* FROM schedules s
+                            WHERE s.state='active' AND s.due<=? AND NOT EXISTS (
+                                SELECT 1 FROM evaluations e
+                                WHERE e.id=s.last_run AND e.state IN (?,?,?)
+                            ) ORDER BY s.due LIMIT 10""", (data.now(), *PREVIOUS_ACTIVE)).fetchall()
     for row in rows:
         try:
             dispatch(row)
