@@ -361,12 +361,6 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
     el("confirmation").hidden=true;
-    if(provider!=="archivo" && (!el("repo").value || el("repo").dataset.auto===el("repo").value)){
-      const name=new URL(preparedName).pathname.split("/").filter(Boolean).pop()?.replace(/\.git$/i,"").toLowerCase();
-      const matches=catalogData.nodes.filter(n=>n.kind==="repository"&&n.name.toLowerCase()===name);
-      el("repo").value=matches.length===1?matches[0].id:"";
-      el("repo").dataset.auto=el("repo").value;
-    }
     el("profile").replaceChildren(...[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].map(value=>node("span",value)));
     preparedRevision=d.commit||"";
     const fields=el("technology-fields");fields.replaceChildren();
