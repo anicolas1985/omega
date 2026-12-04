@@ -14,7 +14,9 @@ CONTEXTO="${1:-k3d-security-lab}"
 NS="omega-exec"
 # Destinos como host:puerto. Se mide solo si se abre la conexión TCP,
 # no el código HTTP: un 401 del Core también significa que hay red.
-CORE="omega-v2-core.omega-system.svc.cluster.local:8080"
+# El Core se prueba por ClusterIP: los scanners no tienen DNS por política,
+# así que un nombre no resolvería y daría un falso bloqueo.
+CORE_SVC="omega-v2-core"
 EXTERNO="example.com:80"
 
 k() { kubectl --context "$CONTEXTO" "$@"; }
@@ -38,6 +40,7 @@ EOF
 }
 
 k -n "$NS" get networkpolicy default-deny >/dev/null
+CORE="$(k -n omega-system get svc "$CORE_SVC" -o jsonpath='{.spec.clusterIP}'):8080"
 
 fallos=0
 probar() {
