@@ -10,8 +10,10 @@ set -euo pipefail
 
 CONTEXTO="${1:-k3d-security-lab}"
 NS="omega-exec"
-CORE="http://omega-v2-core.omega-system.svc.cluster.local:8080/"
-EXTERNO="http://example.com/"
+# Destinos como host:puerto. Se mide solo si se abre la conexión TCP,
+# no el código HTTP: un 401 del Core también significa que hay red.
+CORE="omega-v2-core.omega-system.svc.cluster.local:8080"
+EXTERNO="example.com:80"
 
 k() { kubectl --context "$CONTEXTO" "$@"; }
 
@@ -20,10 +22,11 @@ k -n "$NS" get networkpolicy default-deny >/dev/null
 fallos=0
 probar() {
   local nombre="$1" url="$2"
-  # wget debe fallar (timeout o conexión rechazada). Si responde, es un fallo.
+  # nc debe fallar (timeout o conexión rechazada). Si conecta, es un fallo.
+  local host="${url%:*}" puerto="${url##*:}"
   if k -n "$NS" run "prueba-red-$RANDOM" --rm -i --restart=Never \
        --labels=omega-role=scanner --image=busybox:1.36 \
-       --command -- wget -T 5 -q -O /dev/null "$url" >/dev/null 2>&1; then
+       --command -- nc -z -w 5 "$host" "$puerto" >/dev/null 2>&1; then
     echo "FALLO: $nombre respondió (el aislamiento no se aplica)" >&2
     fallos=$((fallos + 1))
   else
