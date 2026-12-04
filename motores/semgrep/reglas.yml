@@ -139,3 +139,39 @@ rules:
           - metavariable-regex:
               metavariable: $V
               regex: ^.{4,}$
+
+  # Angular (reglas propias, sin descarga: viajan dentro de la imagen)
+  - id: omega-angular-bypass-sanitizador
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "bypassSecurityTrust* desactiva el sanitizador de Angular. Solo con contenido fijo y revisado, nunca con datos de usuario."
+    metadata: {category: security, cwe: "CWE-79"}
+    pattern-either:
+      - pattern: $S.bypassSecurityTrustHtml(...)
+      - pattern: $S.bypassSecurityTrustScript(...)
+      - pattern: $S.bypassSecurityTrustUrl(...)
+      - pattern: $S.bypassSecurityTrustResourceUrl(...)
+      - pattern: $S.bypassSecurityTrustStyle(...)
+
+  - id: omega-angular-sanitize-none
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "DomSanitizer.sanitize con SecurityContext.NONE no sanitiza nada. Revisar la fuente del valor."
+    metadata: {category: security, cwe: "CWE-79"}
+    pattern: $S.sanitize(SecurityContext.NONE, $X)
+
+  - id: omega-angular-innerhtml-directo
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "Asignar innerHTML desde código salta el sanitizador de Angular. Usar binding de plantilla o textContent."
+    metadata: {category: security, cwe: "CWE-79"}
+    pattern: $E.innerHTML = $X
+
+  - id: omega-angular-plantilla-innerhtml
+    languages: [generic]
+    paths:
+      include: ["*.html"]
+    severity: WARNING
+    message: "Binding [innerHTML] en plantilla: confirmar que el valor es de confianza o pasa por el sanitizador."
+    metadata: {category: security, cwe: "CWE-79"}
+    pattern-regex: '\[innerHTML\]\s*='
