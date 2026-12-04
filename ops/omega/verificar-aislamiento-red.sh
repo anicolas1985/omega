@@ -29,6 +29,7 @@ overrides() {
     "name":"$nombre",
     "image":"busybox:1.36",
     "command":["nc","-z","-w","5","$host","$puerto"],
+    "resources":{"requests":{"cpu":"10m","memory":"16Mi"},"limits":{"cpu":"100m","memory":"32Mi"}},
     "securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},
       "runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}}
   }]
@@ -43,10 +44,18 @@ probar() {
   local etiqueta="$1" destino="$2"
   local host="${destino%:*}" puerto="${destino##*:}"
   local nombre="prueba-red-$RANDOM"
-  # nc debe fallar (timeout o conexión rechazada). Si conecta, es un fallo.
-  if k -n "$NS" run "$nombre" --rm -i --restart=Never \
+  # Si el pod no se crea (cuota, PodSecurity), no hay medición: se corta con error.
+  local salida rc=0
+  salida=$(k -n "$NS" run "$nombre" --rm -i --restart=Never \
        --labels=omega-role=scanner --image=busybox:1.36 \
-       --overrides="$(overrides "$nombre" "$host" "$puerto")" >/dev/null 2>&1; then
+       --overrides="$(overrides "$nombre" "$host" "$puerto")" 2>&1) || rc=$?
+  if grep -q "Error from server" <<<"$salida"; then
+    echo "ERROR: no se pudo crear el pod de prueba para $etiqueta:" >&2
+    echo "$salida" >&2
+    exit 2
+  fi
+  # nc con rc=0 significa que la conexión abrió: es un fallo.
+  if [ "$rc" -eq 0 ]; then
     echo "FALLO: $etiqueta respondió (el aislamiento no se aplica)" >&2
     fallos=$((fallos + 1))
   else
