@@ -71,6 +71,22 @@ class LimitedReader:
         return chunk
 
 class Handler(BaseHTTPRequestHandler):
+    def audit(self, event, **fields):
+        if self.server.app != "omega3":
+            return
+        # No URL, query, headers, body, credentials or exception messages.
+        print(json.dumps({"event": event, "request_id": self.request_id,
+                          "method": self.command, "route_hash": self.route_hash,
+                          "elapsed_ms": round((time.monotonic()-self.started)*1000),
+                          **fields}), file=sys.stderr, flush=True)
+
+    def send_response(self, code, message=None):
+        super().send_response(code, message)
+        if self.server.app == "omega3" and hasattr(self, "request_id"):
+            self.response_started = True
+            self.send_header("X-Request-ID", self.request_id)
+            self.audit("response", status=code)
+
     def log_message(self, *_):
         pass
 
@@ -85,6 +101,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def forward(self):
         app = self.server.app
+        self.request_id = secrets.token_hex(16)
+        self.route_hash = hashlib.sha256(self.path.split("?", 1)[0].encode()).hexdigest()[:16]
+        self.started = time.monotonic()
+        self.response_started = False
+        phase = "client_input"
         local, upstream = TARGETS[app]
         host = self.headers.get("Host","")
         origin = self.headers.get("Origin")
@@ -98,7 +119,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.path.startswith("/") or self.path.startswith("//") or self.headers.get("Transfer-Encoding"):
             return self.send_error(400)
         try:
-            length = int(self.headers.get("Content-Length","0"))
+            try:
+                length = int(self.headers.get("Content-Length","0"))
+            except ValueError:
+                return self.send_error(400)
             if not 0 <= length <= LIMITS[app]:
                 return self.send_error(413)
             headers = {k:v for k,v in self.headers.items() if k.lower() not in HOP}
@@ -126,14 +150,30 @@ class Handler(BaseHTTPRequestHandler):
                 token=self.headers.get("Authorization","").removeprefix("Bearer ")
                 if valid(token):
                     headers["Authorization"]="Bearer "+(Path.home()/".local/share/argus-auth/admin-token").read_text().strip()
+            phase = "upstream"
             conn=http.client.HTTPConnection("127.0.0.1",upstream,timeout=UPSTREAM_TIMEOUT[app])
             try:
                 if streaming:
                     conn.blocksize = MIB
                     headers["Content-Length"] = str(length)
                     body = LimitedReader(self.rfile, length)
-                conn.request(self.command,path,body=body,headers=headers)
-                resp=conn.getresponse()
+                if app == "omega3":
+                    headers["X-Request-ID"] = self.request_id
+                # Only retry a bodyless GET before receiving response headers.
+                attempts = 2 if app == "omega3" and self.command == "GET" and length == 0 else 1
+                for attempt in range(attempts):
+                    try:
+                        conn.request(self.command,path,body=body,headers=headers)
+                        resp=conn.getresponse()
+                        break
+                    except (ConnectionRefusedError, ConnectionResetError, http.client.RemoteDisconnected):
+                        if attempt + 1 == attempts:
+                            raise
+                        self.audit("upstream_retry", attempt=attempt+1)
+                        conn.close()
+                        time.sleep(0.2)
+                        conn=http.client.HTTPConnection("127.0.0.1",upstream,timeout=UPSTREAM_TIMEOUT[app])
+                phase = "upstream_body"
                 result=resp.read()
                 if app=="omega3" and self.command=="GET" and path.split("?",1)[0]=="/v3" and resp.status==200:
                     result=result.replace(b'id="omega-v3"', b'id="omega-v3" data-ssh="true"', 1)
@@ -144,22 +184,37 @@ class Handler(BaseHTTPRequestHandler):
                     html=html[:begin]+'<label for="usuario">Usuario</label><input id="usuario" name="usuario" autocomplete="username" required><label for="access-token">Contraseña</label><input id="access-token" type="password" autocomplete="current-password" required>'+html[end:]
                     html=html.replace("Ingresá con el token de laboratorio de ARGUS. La credencial se mantiene únicamente en memoria mientras esta pestaña permanezca abierta.","Acceso local por SSH a Ganimede.")
                     result=html.replace('</body>','<script src="/ssh/login.js" defer></script></body>').encode()
+                phase = "client_response"
                 self.send_body(resp.status,result,resp.getheaders())
             finally:
                 conn.close()
-        except (OSError,ValueError,http.client.HTTPException):
-            self.send_error(502)
+        except (OSError,ValueError,http.client.HTTPException) as exc:
+            if app != "omega3":
+                self.send_error(502)
+                return
+            self.audit("proxy_error", phase=phase, error_type=type(exc).__name__,
+                       response_started=self.response_started)
+            if self.response_started or phase == "client_response":
+                self.close_connection = True
+                return
+            code = 400 if phase == "client_input" else (504 if isinstance(exc, TimeoutError) else 502)
+            try:
+                self.send_error(code)
+            except OSError:
+                self.close_connection = True
 
     do_GET=forward
     do_POST=forward
 
 class Server(socketserver.ThreadingMixIn,socketserver.UnixStreamServer):
     daemon_threads=True
+    request_queue_size = 128
 
 class LocalServer(socketserver.ThreadingTCPServer):
     """El cliente TCP debe pertenecer al mismo usuario que el socket Unix privado."""
     allow_reuse_address = True
     daemon_threads = True
+    request_queue_size = 128
 
     def verify_request(self, request, client_address):
         if client_address[0] != "127.0.0.1":

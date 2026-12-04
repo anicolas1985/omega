@@ -52,7 +52,7 @@ IMG.update({n:"ghcr.io/anicolas1985/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATA
 errors = 0
 for motor in IMG:
     for stage in ("prepare", "scan", "collect"):
-        f = evaluate(job_spec(EID, motor, stage, IMG[motor], BACK))
+        f = evaluate(job_spec(EID, motor, stage, IMG[motor], BACK, core_url="http://10.43.17.29:8080"))
         status = "PERMITIDO" if not f else "DENEGADO " + str(f)
         print("real", motor, stage, "->", status)
         errors += bool(f)
@@ -91,6 +91,8 @@ variant("scanner-shell", "cdxgen", "scan", lambda j, p: c0(p).update(command=["s
 variant("scanner-binario-de-otra-imagen", "cdxgen", "scan", lambda j, p: c0(p).update(command=["trivy", "fs", "/"]))
 variant("env-desde-secret", "semgrep", "scan", lambda j, p: c0(p)["env"].append({"name": "HOME", "valueFrom": {"secretKeyRef": {"name": "x", "key": "y"}}}))
 variant("env-no-permitida", "semgrep", "scan", lambda j, p: c0(p)["env"].append({"name": "HTTPS_PROXY", "value": "http://x"}))
+variant("scanner-con-url-del-core", "semgrep", "scan", lambda j, p: c0(p)["env"].append({"name": "OMEGA_CORE_URL", "value": "http://10.43.17.29:8080"}))
+variant("transfer-url-desde-secret", "semgrep", "prepare", lambda j, p: c0(p)["env"].append({"name": "OMEGA_CORE_URL", "valueFrom": {"secretKeyRef": {"name": "x", "key": "y"}}}))
 variant("envFrom", "semgrep", "scan", lambda j, p: c0(p).update(envFrom=[{"secretRef": {"name": "x"}}]))
 variant("initContainer", "trivy", "scan", lambda j, p: p.update(initContainers=[dict(c0(p), name="i")]))
 variant("hostPath", "cdxgen", "scan", lambda j, p: p["volumes"].append({"name": "h", "hostPath": {"path": "/"}}))

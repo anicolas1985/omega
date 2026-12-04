@@ -43,13 +43,18 @@ SUFFIX="${EV#ev-}"
 TRANSFER_CMD="[\"python3\",\"-m\",\"omega.transfer\",\"prepare\",\"$EV\",\"cdxgen\"]"
 SCAN_CMD='["cdxgen","-r","--no-install-deps","-o","/salida/sbom.cdx.json","/repo"]'
 
-# mkjob IMAGEN ROL COMANDO_JSON: Job con la misma forma que genera omega/kube.py.
+# mkjob IMAGEN ROL COMANDO_JSON [CORE_URL]: Job con la misma forma que genera omega/kube.py.
 mkjob() {
-  local image="$1" role="$2" command="$3" credential=""
+  local image="$1" role="$2" command="$3" credential="" core_env=""
   if [[ "$role" == transfer ]]; then
     credential="
         - name: credential
           secret: {secretName: omega-cred-$SUFFIX}"
+  fi
+  if [[ -n "${4:-}" ]]; then
+    core_env="
+            - name: OMEGA_CORE_URL
+              value: \"$4\""
   fi
   cat <<YAML
 apiVersion: batch/v1
@@ -90,7 +95,7 @@ spec:
           command: $command
           env:
             - name: HOME
-              value: /tmp
+              value: /tmp$core_env
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -117,11 +122,13 @@ assert_denied() {
   echo "  denegado: $label"
 }
 echo "== Admisión positiva: forma exacta de transferencia y scanner =="
-mkjob "$BACKEND" transfer "$TRANSFER_CMD" | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
+CORE_URL=http://10.43.17.29:8080
+mkjob "$BACKEND" transfer "$TRANSFER_CMD" "$CORE_URL" | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
 mkjob "$SCANNER" scanner "$SCAN_CMD" | "${KUBECTL[@]}" create --dry-run=server -f - >/dev/null
 echo "  permitidos: transfer y scanner con la forma del Worker"
 
 echo "== Casos negativos =="
+mkjob "$SCANNER" scanner "$SCAN_CMD" "$CORE_URL" | assert_denied scanner-con-url-del-core
 mkjob 'docker.io/library/alpine:latest' transfer "$TRANSFER_CMD" | assert_denied imagen-externa
 mkjob "$SCANNER" transfer "$TRANSFER_CMD" | assert_denied scanner-como-transfer
 mkjob "$BACKEND" scanner "$SCAN_CMD" | assert_denied backend-como-scanner

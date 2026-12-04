@@ -27,6 +27,7 @@ MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
 PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
+PATH_EVAL_DELETE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/delete$")
 PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/" + MOTOR + "$")
 PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/cdxgen$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
@@ -777,6 +778,17 @@ class Handler(BaseHTTPRequestHandler):
         auth.audit(p.usuario["username"], "evaluacion.cancelacion", p.m[1], "solicitada" if changed else "sin efecto")
         return self.json(200, {"requested": changed, "state": data.state(p.m[1])})
 
+    def _evaluacion_borrar(self, p: Pedido):
+        if self.json_body(512).get("confirm") is not True:
+            return self.fail(400, "Confirmá el borrado de la evaluación.")
+        try:
+            cleaned = data.delete_evaluation(p.m[1], p.usuario["username"])
+        except EntradaInvalida as exc:
+            return self.fail(409, str(exc))
+        if cleaned is None:
+            return self.fail(404, "Evaluación inexistente")
+        return self.json(200, {"deleted": True, "cleanup_pending": not cleaned})
+
     def _contrato_ejecucion(self, p: Pedido):
         ev = data.get(p.m[1])
         if ev is None:
@@ -935,6 +947,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/evaluations", "leer", H._evaluaciones_listar, "Evaluaciones", ("repository",)),
     Ruta("POST", "/api/evaluations", "evaluar", H._evaluacion_alta, "Crear una evaluación"),
     Ruta("POST", PATH_CANCEL, "evaluar", H._evaluacion_cancelar, "Cancelar una evaluación"),
+    Ruta("POST", PATH_EVAL_DELETE, "ajustes", H._evaluacion_borrar, "Eliminar una evaluación finalizada"),
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución de la evaluación (para ARGUS)"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),

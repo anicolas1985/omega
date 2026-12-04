@@ -8,6 +8,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import time
 import stat
@@ -341,6 +342,7 @@ def background(stop) -> None:
     while not stop.is_set():
         try:
             prune_inputs()
+            retry_evaluation_cleanup()
         except Exception as exc:
             print("OMEGA retención:", type(exc).__name__, flush=True)
         stop.wait(3600)
@@ -556,6 +558,53 @@ def cancel(eid: str) -> bool:
             "ELSE 'cancelling' END, updated=? WHERE id=? "
             "AND state IN ('queued','running')", (now(), eid))
         return bool(cur.rowcount)
+
+
+def delete_evaluation(eid: str, actor: str) -> bool | None:
+    """Retira una evaluación terminal y conserva su auditoría y la fuente compartida."""
+    if not re.fullmatch(r"ev-[a-f0-9]{20}", eid):
+        raise EntradaInvalida("Identificador de evaluación inválido")
+    with connect() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT state FROM evaluations WHERE id=?", (eid,)).fetchone()
+        if row is None:
+            if not con.execute("SELECT 1 FROM audit_log WHERE action='evaluacion.borrado' AND resource=?",
+                               (eid,)).fetchone():
+                return None
+        else:
+            if row["state"] not in {"succeeded", "partial", "failed", "cancelled", "blocked", "timed_out"}:
+                raise EntradaInvalida("Solo se pueden eliminar evaluaciones finalizadas.")
+            if con.execute("SELECT 1 FROM report_versions WHERE evaluation_id=?", (eid,)).fetchone():
+                raise EntradaInvalida("Esta evaluación tiene versiones de informe archivadas e inmutables.")
+            for table in ("artifacts", "engine_tasks", "evaluation_context", "run_commands",
+                          "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled"):
+                con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
+            con.execute("DELETE FROM run_retries WHERE parent_id=? OR child_id=?", (eid, eid))
+            con.execute("UPDATE schedules SET last_run=NULL WHERE last_run=?", (eid,))
+            con.execute("DELETE FROM evaluations WHERE id=?", (eid,))
+            con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
+                        (now(), actor, "evaluacion.borrado", eid, row["state"]))
+    return remove_evaluation_results(eid)
+
+
+def remove_evaluation_results(eid: str) -> bool:
+    try:
+        shutil.rmtree(ROOT / "results" / eid)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        print("OMEGA limpieza de evaluación:", eid, type(exc).__name__, flush=True)
+        return False
+    return True
+
+
+def retry_evaluation_cleanup() -> None:
+    with connect() as con:
+        rows = con.execute("SELECT DISTINCT resource FROM audit_log WHERE action='evaluacion.borrado'").fetchall()
+    for row in rows:
+        eid = row["resource"]
+        if re.fullmatch(r"ev-[a-f0-9]{20}", eid) and (ROOT / "results" / eid).exists():
+            remove_evaluation_results(eid)
 
 
 def state(eid: str) -> str:

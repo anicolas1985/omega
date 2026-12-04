@@ -40,7 +40,8 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 current_stage = stage
                 data.start_task(eid, motor, stage)
                 name = "omega-" + eid[3:] + "-" + motor + "-" + stage
-                job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE, evaluation.get("checks"))
+                job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE, evaluation.get("checks"),
+                               core_url=evaluation.get("core_url"))
                 if stage == "scan" and motor in evaluation.get("commands", {}):
                     job["spec"]["template"]["spec"]["containers"][0]["command"] = evaluation["commands"][motor]
                 admitted = kube.create(API, job)
@@ -105,10 +106,13 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
     pending = [m for m in CONTRACTS if m in MOTOR_IMAGES and m in evaluation.get("motors", MOTOR_IMAGES)]
     results: dict[str, str] = {}
     running = {}
-    # Kubernetes admite o deja Pending cada Pod según CPU/memoria solicitada.
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    # Mantener el cupo hasta que el motor termine también la limpieza de sus recursos.
+    max_motores = config.WORKER_MAX_MOTORES
+    with ThreadPoolExecutor(max_workers=max_motores) as pool:
         while pending or running:
             for motor in list(pending):
+                if len(running) >= max_motores:
+                    break
                 deps = CONTRACTS[motor]["depends"]
                 if any(d in MOTOR_IMAGES and d not in results for d in deps):
                     continue
@@ -145,6 +149,14 @@ def evaluate(evaluation: dict) -> None:
     created = False
     results = {}
     try:
+        if data.state(eid) == "running" and not STOP.is_set():
+            try:
+                url = kube.core_service_url() if config.CORE_URL == config.DEFAULT_CORE_URL else config.CORE_URL
+            except Exception as exc:
+                print("OMEGA Worker: Service interno del Core no disponible:", type(exc).__name__, flush=True)
+                data.set_state(eid, "failed", "No se pudo obtener la dirección del Service interno del Core")
+                return
+            evaluation = {**evaluation, "core_url": url}
         kube.create(SECRET, secret_spec(eid, evaluation["token"]))
         created = True
         results.update(run_dag(kube, evaluation))
@@ -253,7 +265,7 @@ def main() -> None:
             except Exception as exc:
                 print("OMEGA Worker: reconciliador falló", type(exc).__name__, flush=True)
         threads = {eid: t for eid, t in threads.items() if t.is_alive()}
-        if len(threads) < 4:
+        if len(threads) < config.WORKER_MAX_EVALUACIONES:
             row = data.claim()
             if row:
                 t = threading.Thread(target=evaluate, args=(row,), name=row["id"], daemon=False)

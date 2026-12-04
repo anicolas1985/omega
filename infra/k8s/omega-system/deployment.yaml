@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:37df3f4c3d509124e0231889b6d8b113588175e8171b17290f0158d44d2d151a
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:ce13909fff22d038b1ef6e7a18349633b0ae604c75edd8fdaaf9433773bdfc8d
           command: ["python3","-m","omega.api"]
           ports:
             - name: http
@@ -42,8 +42,8 @@ spec:
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
           resources:
-            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
-            limits: {cpu: "1", memory: 768Mi, ephemeral-storage: 1Gi}
+            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -67,13 +67,20 @@ spec:
             - name: schedule-git
               mountPath: /run/omega-schedule-git
               readOnly: true
+          startupProbe:
+            httpGet: {path: /salud, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
           readinessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 3
+            timeoutSeconds: 3
             periodSeconds: 10
           livenessProbe:
             httpGet: {path: /salud, port: http}
             initialDelaySeconds: 20
+            timeoutSeconds: 5
             periodSeconds: 30
       volumes:
         - name: datos
@@ -144,7 +151,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:37df3f4c3d509124e0231889b6d8b113588175e8171b17290f0158d44d2d151a
+          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:ce13909fff22d038b1ef6e7a18349633b0ae604c75edd8fdaaf9433773bdfc8d
           command: ["python3","-m","omega.worker"]
           # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
           # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
@@ -159,10 +166,12 @@ spec:
             - name: OMEGA_DATA
               value: /datos
             - name: OMEGA_IMAGE
-              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:37df3f4c3d509124e0231889b6d8b113588175e8171b17290f0158d44d2d151a
+              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:ce13909fff22d038b1ef6e7a18349633b0ae604c75edd8fdaaf9433773bdfc8d
+            - name: OMEGA_WORKER_MAX_MOTORES
+              value: "3"
           resources:
-            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
-            limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 1Gi}
+            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

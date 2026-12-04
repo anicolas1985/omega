@@ -324,54 +324,10 @@ def run(base, eid, datadir):
         page.get_by_role("button",name="Guardar proveedores").click()
         expect(page.locator("#settings-result")).to_have_text("Cambios guardados.")
         page.get_by_role("link",name="Ajustes",exact=True).click()
-        page.get_by_role("button",name="Productos y colecciones",exact=True).click()
-        expect(page.locator("#productos-back")).to_have_text("← Ajustes")
-        page.locator("#catalog-edit summary").click()
-        page.locator("#branch-repo").select_option(repo_value)
-        page.locator("#production").fill("release/pagos")
-        page.locator("#branch-form button").click()
-        expect(page.locator("#portfolio-inventory")).to_contain_text("2 herramientas con evidencia")
-        # Un producto recién agregado, sin componentes ni repositorios, tiene que verse en el árbol.
-        page.locator("#node-kind").select_option("product")
-        page.locator("#node-parent").select_option(label="Institución E2E")
-        page.locator("#node-form [name=name]").fill("Producto sin componentes")
-        page.locator("#node-form button").click()
-        expect(page.locator("#catalog-status")).to_have_text("Cambios guardados.")
-        expect(page.locator('#portfolio-inventory details[data-kind="product"]').filter(has_text="Producto sin componentes")
-               ).to_contain_text("sin componentes")
-        shot(page,"v3-productos")
-        # Un alta hecha desde otra pestaña (sin recargar esta) aparece al volver a Productos.
-        repo_nuevo = page.evaluate("""async () => {
-            const alta = async (kind, name, parent_id) => {
-                const r = await fetch("/api/catalog", {method: "POST", headers: {"Content-Type": "application/json", "X-OMEGA-CSRF": "1"},
-                                                       body: JSON.stringify({kind, name, parent_id})});
-                if (!r.ok) throw new Error("alta fallida " + r.status);
-                const cat = await (await fetch("/api/catalog")).json();
-                return cat.nodes.find(n => n.kind === kind && n.name === name).id;
-            };
-            const cat = await (await fetch("/api/catalog")).json();
-            const inst = cat.nodes.find(n => n.kind === "institution").id;
-            const producto = await alta("product", "Producto de otra pestaña", inst);
-            const componente = await alta("component", "Componente de otra pestaña", producto);
-            return await alta("repository", "repo-otra-pestana", componente);
-        }""")
-        page.locator('#sidebar a[href="#resumen"]').click()
+        expect(page.get_by_role("button",name="Productos y colecciones",exact=True)).to_have_count(0)
         page.evaluate("location.hash = '#productos'")
-        expect(page.locator("#portfolio-inventory")).to_contain_text("Producto de otra pestaña")
-        # Y se puede analizar desde ahí: el repositorio nuevo queda elegido en la nueva evaluación.
-        nuevo = page.locator(f'#portfolio-inventory details[data-id="{repo_nuevo}"]')
-        nuevo.locator("summary").click()
-        nuevo.get_by_role("button", name="Analizar este repositorio").click()
-        expect(page.locator("#repo")).to_have_value(repo_nuevo)
-        page.evaluate("location.hash = '#productos'")
-        page.locator("#collection-form [name=name]").fill("Pagos comité")
-        page.locator("#member-component").select_option(label="Institución E2E / Home Banking / API de pagos")
-        page.locator("#collection-form [name=repos]").fill("pagos-api")
-        page.locator("#collection-form button").click()
+        expect(page.locator("#historial")).to_be_visible()
         page.locator('#sidebar a[href="#resumen"]').click()
-        page.locator("#view-scope").select_option(label="Colección · Pagos comité")
-        expect(page.locator("#findings")).to_contain_text("omega.secreto")
-        expect(page.locator("#portfolio-inventory")).to_contain_text("release/pagos")
         expect(page.locator("#alerts")).to_contain_text("omega.secreto")
         shot(page,"00-portada-v3")
         page.set_viewport_size({"width":390,"height":844})
@@ -482,12 +438,9 @@ def run(base, eid, datadir):
         page.locator("#run-notice a").click()
         expect(page.locator("#run-title")).to_have_text("Fallida")
         # Arquitectura del componente: diagramas, reconciliación con vista previa y edición de SAE.
-        page.goto(base + "/v3#productos")
-        repo_box = page.locator('#portfolio-inventory details[data-kind="repository"]').filter(has_text="pagos-api").first
-        repo_box.locator("summary").click()
-        repo_box.get_by_role("link", name="Ver arquitectura").click()
+        page.goto(base + "/v3#arquitectura/" + repo_value)
         expect(page.locator("#arch-title")).to_contain_text("pagos-api")
-        expect(page.locator("#arch-back")).to_have_text("← Productos")
+        expect(page.locator("#arch-back")).to_have_text("← Evaluaciones")
         expect(page.locator("#arch-diagram-tabs button")).to_have_count(4)
         expect(page.locator("#dg-arquitectura")).to_be_visible(timeout=12000)
         page.locator("#arch-diagram-tabs").get_by_role("button", name="Grafo de dependencias").click()

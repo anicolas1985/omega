@@ -2,6 +2,8 @@
 # OMEGA: reconciliación GitOps idempotente. No depende del runtime legacy.
 set -Eeuo pipefail
 [[ "$(hostname -s)" == "ganimede" ]] || { echo "Destino distinto de Ganimede" >&2; exit 2; }
+REVISION="${1:-}"
+[[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || { echo "Se requiere el SHA completo validado por CI" >&2; exit 2; }
 CTX=k3d-security-lab
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 k() { kubectl --context "$CTX" "$@"; }
@@ -38,7 +40,8 @@ if ! k -n omega-system get secret omega-auth >/dev/null 2>&1; then
 fi
 [[ -s "$AUTH_DIR/admin-password" ]] || { echo "Falta $AUTH_DIR/admin-password para los smokes autenticados" >&2; exit 2; }
 
-k apply -f "$ROOT/ops/omega/argocd-applicationset.yaml"
+# Fijar también el objetivo automático de Argo CD durante y después del despliegue.
+sed "s/__OMEGA_GITOPS_REVISION__/$REVISION/" "$ROOT/ops/omega/argocd-applicationset.yaml" | k apply -f -
 for app in omega-exec omega-bases omega-system; do
   ok=no
   for _ in $(seq 1 45); do
@@ -46,21 +49,20 @@ for app in omega-exec omega-bases omega-system; do
     sleep 2
   done
   [[ "$ok" == yes ]] || { echo "Application $app no generada" >&2; exit 2; }
-  k -n argocd patch application "$app" --type=merge \
-    -p '{"operation":{"sync":{"revision":"main","prune":false}}}' >/dev/null
   ok=no
   for _ in $(seq 1 85); do
-    phase="$(k -n argocd get application "$app" -o jsonpath='{.status.operationState.phase}')"
-    health="$(k -n argocd get application "$app" -o jsonpath='{.status.health.status}')"
-    sync="$(k -n argocd get application "$app" -o jsonpath='{.status.sync.status}')"
-    [[ "$phase" == Failed || "$phase" == Error ]] && break
-    if [[ "$phase" == Succeeded && "$health" == Healthy && "$sync" == Synced ]]; then
-      ok=yes;break
+    status="$(k -n argocd get application "$app" -o jsonpath='{.spec.source.targetRevision}{"|"}{.status.sync.revision}{"|"}{.status.sync.status}{"|"}{.status.health.status}{"|"}{.status.operationState.phase}{"|"}{.status.operationState.syncResult.revision}')"
+    IFS='|' read -r target applied sync health phase attempted <<< "$status"
+    if [[ "$target" == "$REVISION" && "$applied" == "$REVISION" && "$health" == Healthy && "$sync" == Synced && "$phase" != Running && "$phase" != Terminating ]]; then
+      ok=yes; break
+    fi
+    if [[ "$target" == "$REVISION" && "$attempted" == "$REVISION" && ( "$phase" == Failed || "$phase" == Error ) ]]; then
+      break
     fi
     sleep 4
   done
   if [[ "$ok" != yes ]]; then
-    echo "Sincronización de $app fallida (fase=$phase, salud=$health, sync=$sync)" >&2
+    echo "Sincronización de $app fallida (esperada=$REVISION, objetivo=$target, comparada=$applied, fase=$phase, salud=$health, sync=$sync)" >&2
     k -n argocd get application "$app" -o jsonpath='{range .status.operationState.syncResult.resources[?(@.status=="SyncFailed")]}{.kind}{"/"}{.name}{"\n"}{end}' >&2
     if [[ "$app" == omega-exec ]]; then
       k apply --dry-run=server -f "$ROOT/infra/k8s/omega-exec/job-admission.yaml" >&2

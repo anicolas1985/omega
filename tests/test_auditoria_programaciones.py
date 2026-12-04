@@ -59,6 +59,34 @@ class AuditoriaProgramaciones(unittest.TestCase):
         self.assertEqual(status, 200, cuerpo)
         self.assertEqual(self.eventos(sid), ["programacion.alta", "programacion.cambio", "programacion.pausa"])
 
+    def test_agenda_espera_la_evaluacion_anterior_sin_bloquear_otras(self):
+        future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(timespec="seconds")
+        past = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat(timespec="seconds")
+        payload = {"due": future, "cadence": "daily", "input_id": "demo", "checks": ["sbom"],
+                   "source_policy": "snapshot", "control_policy": "current"}
+        occupied = schedules.save(payload, "admin")
+        free = schedules.save(payload, "admin")
+        previous = data.create("demo", "normal")
+        with data.connect() as con:
+            con.execute("UPDATE schedules SET last_run=? WHERE id=?", (previous, occupied))
+            con.execute("UPDATE schedules SET due=?,anchor=? WHERE id IN (?,?)", (past, past, occupied, free))
+
+        schedules.tick()
+        items = {row["id"]: row for row in schedules.listing("admin")}
+        self.assertEqual(items[occupied]["last_run"], previous)
+        self.assertEqual(items[occupied]["version"], 1)
+        self.assertEqual(items[occupied]["note"], "Esperando que termine la última ejecución.")
+        self.assertEqual(data.state(items[free]["last_run"]), "queued")
+
+        data.set_state(previous, "cancelled")
+        schedules.tick()
+        items = {row["id"]: row for row in schedules.listing("admin")}
+        self.assertNotEqual(items[occupied]["last_run"], previous)
+        self.assertEqual(data.state(items[occupied]["last_run"]), "queued")
+        self.assertGreater(items[occupied]["due"], data.now())
+        self.assertEqual(items[occupied]["note"], "")
+        self.assertEqual(items[occupied]["version"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
