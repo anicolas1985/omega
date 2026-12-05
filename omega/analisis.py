@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 
-from . import catalog, data, engines, source_map
+from . import catalog, data, engines, excepciones, source_map
 
 SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
@@ -163,8 +163,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                 str(component.get("type") or "")[:40]))
     _controles_fallidos(evaluation, validated, findings)
     _identidad_estable(findings)
-    # Sin excepciones en OMEGA: el riesgo aceptado se gestiona en DefectDojo. Todos los hallazgos están activos.
-    activos = findings
+    # Excepciones aprobadas (con vencimiento) quitan el hallazgo del riesgo; siguen listados, marcados.
+    activos = excepciones.aplicar(findings, evaluation.get("repository_id"))
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
     previous = previous_ids(evaluation) if enrich else None
     for f in findings:
