@@ -93,9 +93,61 @@ class Ejecucion(unittest.TestCase):
         self.assertEqual(por_id["H-eco"]["commit"], "abc")
         self.assertEqual(por_id["H-eco"]["evidencia"]["estado_http"], 200)
 
+    def test_envia_el_cuerpo_de_un_post_como_formulario(self):
+        recibido = {}
+
+        class Eco(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                largo = int(self.headers.get("Content-Length", 0))
+                recibido["tipo"] = self.headers.get("Content-Type")
+                recibido["cuerpo"] = self.rfile.read(largo).decode("utf-8")
+                datos = b"ok"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(datos)))
+                self.end_headers()
+                self.wfile.write(datos)
+
+            def log_message(self, *args):
+                pass
+
+        servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Eco)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{servidor.server_address[1]}"
+            arnes.peticion(base, {"hallazgo": "H", "metodo": "POST", "ruta": "/x", "cuerpo": "nombre=a",
+                                  "confirma": {"estado": 200}})
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+        self.assertEqual(recibido, {"tipo": "application/x-www-form-urlencoded", "cuerpo": "nombre=a"})
+
     def test_sin_respuesta_queda_no_probado(self):
         resultado = arnes.ejecutar({"hallazgos": [comprobacion()]}, "http://127.0.0.1:9")
         self.assertEqual(resultado[0]["estado"], "no_probado")
+
+
+class SinPlan(unittest.TestCase):
+    def test_los_hallazgos_sin_plan_aparecen_como_no_probados(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / "plan.json"
+            plan.write_text(json.dumps({"hallazgos": [],
+                                        "sin_plan": [{"hallazgo": "H-sin", "sin_plan": "no se identificó la ruta HTTP"}]}),
+                            encoding="utf-8")
+            salida = Path(tmp) / "res.json"
+            entorno = {"DAST_PLAN": str(plan), "DAST_SALIDA": str(salida)}
+            with patch.dict(os.environ, entorno), \
+                 patch.object(arnes, "red_sellada", return_value=[]), \
+                 patch.object(arnes, "esperar_app", return_value=True):
+                arnes.main()
+            documento = json.loads(salida.read_text(encoding="utf-8"))
+        resultado = documento["resultados"][0]
+        self.assertEqual((resultado["hallazgo"], resultado["estado"]), ("H-sin", "no_probado"))
+        self.assertEqual(resultado["motivo"], "no se identificó la ruta HTTP")
+        self.assertEqual(documento["resumen"]["no_probado"], 1)
+
+    def test_valida_que_sin_plan_tenga_hallazgo_y_motivo(self):
+        with self.assertRaises(arnes.PlanInvalido):
+            arnes.validar_plan({"hallazgos": [], "sin_plan": [{"hallazgo": "H"}]})
 
 
 class RedSellada(unittest.TestCase):

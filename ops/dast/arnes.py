@@ -38,6 +38,9 @@ def validar_plan(plan):
         raise PlanInvalido("El plan necesita una lista 'hallazgos'")
     if len(plan["hallazgos"]) > MAX_COMPROBACIONES:
         raise PlanInvalido(f"Máximo {MAX_COMPROBACIONES} comprobaciones")
+    for s in plan.get("sin_plan", []):
+        if not isinstance(s, dict) or not isinstance(s.get("hallazgo"), str) or not isinstance(s.get("sin_plan"), str):
+            raise PlanInvalido("Cada entrada de 'sin_plan' necesita 'hallazgo' y 'sin_plan' (motivo)")
     for i, c in enumerate(plan["hallazgos"]):
         if not isinstance(c, dict) or not isinstance(c.get("hallazgo"), str) or not c["hallazgo"]:
             raise PlanInvalido(f"Comprobación {i}: falta 'hallazgo'")
@@ -97,12 +100,19 @@ def esperar_app(base, segundos=60):
 def peticion(base, comprobacion):
     url = base + comprobacion["ruta"]
     datos = comprobacion.get("cuerpo", "").encode("utf-8") if comprobacion.get("metodo", "GET") == "POST" else None
-    req = urllib.request.Request(url, data=datos, method=comprobacion.get("metodo", "GET"))
+    cabeceras = {"Content-Type": "application/x-www-form-urlencoded"} if datos is not None else {}
+    req = urllib.request.Request(url, data=datos, headers=cabeceras, method=comprobacion.get("metodo", "GET"))
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             return r.status, r.read(200_000).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, e.read(200_000).decode("utf-8", "replace")
+
+
+def sin_plan_resultados(plan, imagen="", commit=""):
+    """Hallazgos que el planificador no pudo comprobar: quedan como no probados, con su motivo."""
+    return [{"hallazgo": s["hallazgo"], "imagen": imagen, "commit": commit, "estado": "no_probado",
+             "motivo": s["sin_plan"]} for s in plan.get("sin_plan", [])]
 
 
 def ejecutar(plan, base, imagen="", commit=""):
@@ -147,6 +157,8 @@ def main():
         else:
             resultados = ejecutar(plan, base, imagen, commit)
         codigo = 0
+    # Los hallazgos sin plan no desaparecen del resultado: se reportan como no probados.
+    resultados += sin_plan_resultados(plan, imagen, commit)
 
     documento = {"version": 1, "sellado": not alcanzables, "imagen": imagen, "commit": commit,
                  "resultados": resultados,
