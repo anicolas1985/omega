@@ -1,0 +1,163 @@
+# Higiene automática: borra pods en fase Failed (Error, Evicted, ContainerStatusUnknown) con más de
+# 30 minutos de antigüedad. No toca pods Running ni Pending, ni secretos, ni otros recursos.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omega-hygiene
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: limpieza-pods
+  namespace: omega-hygiene
+automountServiceAccountToken: true
+---
+# Permiso mínimo, en cada namespace de OMEGA: listar y borrar pods, nada más.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: limpieza-pods
+  namespace: omega-system
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: limpieza-pods
+  namespace: omega-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: limpieza-pods
+subjects:
+  - kind: ServiceAccount
+    name: limpieza-pods
+    namespace: omega-hygiene
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: limpieza-pods
+  namespace: omega-exec
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: limpieza-pods
+  namespace: omega-exec
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: limpieza-pods
+subjects:
+  - kind: ServiceAccount
+    name: limpieza-pods
+    namespace: omega-hygiene
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: limpieza-pods
+  namespace: omega-dast
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: limpieza-pods
+  namespace: omega-dast
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: limpieza-pods
+subjects:
+  - kind: ServiceAccount
+    name: limpieza-pods
+    namespace: omega-hygiene
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: limpieza-script
+  namespace: omega-hygiene
+data:
+  limpiar.sh: |
+    #!/bin/sh
+    # Borra pods Failed con más de MINUTOS_MINIMOS de antigüedad, en los namespaces de NAMESPACES.
+    set -eu
+    MINUTOS="${MINUTOS_MINIMOS:-30}"
+    CORTE=$(date -u -d "-${MINUTOS} minutes" +%Y-%m-%dT%H:%M:%SZ)
+    for ns in $NAMESPACES; do
+      kubectl -n "$ns" get pods --field-selector=status.phase=Failed \
+        -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.creationTimestamp}{"\n"}{end}' \
+        | awk -v c="$CORTE" 'NF==2 && $2 < c {print $1}' \
+        | while read -r pod; do
+            echo "borrando $ns/$pod"
+            kubectl -n "$ns" delete pod "$pod" --wait=false
+          done
+    done
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: limpieza-pods
+  namespace: omega-hygiene
+spec:
+  schedule: "*/30 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 900
+      template:
+        metadata:
+          labels:
+            omega-role: higiene
+        spec:
+          restartPolicy: Never
+          serviceAccountName: limpieza-pods
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: limpieza
+              image: bitnami/kubectl:1.33@sha256:REEMPLAZAR   # REEMPLAZAR por el digest real
+              command: ["sh", "/script/limpiar.sh"]
+              env:
+                - {name: NAMESPACES, value: "omega-system omega-exec omega-dast"}
+                - {name: MINUTOS_MINIMOS, value: "30"}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi, ephemeral-storage: 64Mi}
+                limits: {cpu: 200m, memory: 128Mi, ephemeral-storage: 128Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+                readOnlyRootFilesystem: true
+              volumeMounts:
+                - {name: script, mountPath: /script, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: script
+              configMap:
+                name: limpieza-script
+            - name: tmp
+              emptyDir: {sizeLimit: 16Mi}
