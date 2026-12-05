@@ -47,14 +47,22 @@ def es_reflexion(regla: str) -> bool:
     return bool(REGLAS_XSS.search(regla or ""))
 
 
-def comprobacion(hallazgo: dict, linea: str, ruta: str | None) -> dict:
-    """Comprobación para un hallazgo de reflexión, o el motivo por el que no se puede armar."""
+def comprobacion(hallazgo: dict, linea: str, ruta: str | None, formularios: bool = False) -> dict:
+    """Comprobación para un hallazgo de reflexión, o el motivo por el que no se puede armar.
+
+    `formularios` indica que el handler acepta el cuerpo como formulario (application/x-www-form-urlencoded).
+    Sin ese dato no se asume: un handler que solo lee JSON nunca vería el payload.
+    """
     id_hallazgo = str(hallazgo.get("id") or hallazgo.get("rule") or "")
     if not es_reflexion(str(hallazgo.get("rule") or "")):
         return {"hallazgo": id_hallazgo, "sin_plan": "regla no soportada en la fase 1"}
     parametros = parametros_de_linea(linea)
     if not parametros:
         return {"hallazgo": id_hallazgo, "sin_plan": "no se identificó el parámetro de entrada"}
+    if len(parametros) > 1:
+        # Probar uno solo podría dejar intacto el parámetro vulnerable: sin un plan fiable, no se descarta.
+        nombres = ", ".join(n for n, _ in parametros)
+        return {"hallazgo": id_hallazgo, "sin_plan": f"varios parámetros en la línea ({nombres}): no se puede comprobar cada uno"}
     if not ruta:
         return {"hallazgo": id_hallazgo, "sin_plan": "no se identificó la ruta HTTP"}
     nombre, origen = parametros[0]
@@ -64,6 +72,8 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None) -> dict:
     # Solo se exige el reflejo: el código HTTP no se conoce desde el hallazgo, y exigir 200 descartaría respuestas válidas.
     confirma = {"contiene": PAYLOAD_XSS}
     if origen == "cuerpo":
+        if not formularios:
+            return {"hallazgo": id_hallazgo, "sin_plan": "codificación del cuerpo no determinada (no se asume formulario)"}
         # El valor viaja en el cuerpo del POST, como formulario; la URL queda limpia.
         return {"hallazgo": id_hallazgo, "metodo": "POST", "ruta": ruta,
                 "cuerpo": nombre + "=" + codificado, "confirma": confirma}
@@ -72,12 +82,14 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None) -> dict:
             "confirma": confirma}
 
 
-def construir(hallazgos: list[dict], leer_linea, rutas: dict[str, str]) -> dict:
-    """Plan para el arnés. `leer_linea(path, line)` devuelve el código; `rutas` mapea archivo a ruta HTTP."""
+def construir(hallazgos: list[dict], leer_linea, rutas: dict[str, str], formularios: set[str] | None = None) -> dict:
+    """Plan para el arnés. `leer_linea(path, line)` devuelve el código; `rutas` mapea archivo a ruta HTTP;
+    `formularios` son los archivos cuyo handler acepta cuerpo de formulario."""
     plan, sin_plan = [], []
     for h in hallazgos:
-        linea = leer_linea(h.get("path"), h.get("line"))
-        resultado = comprobacion(h, linea, rutas.get(h.get("path")))
+        archivo = h.get("path")
+        linea = leer_linea(archivo, h.get("line"))
+        resultado = comprobacion(h, linea, rutas.get(archivo), formularios=archivo in (formularios or set()))
         if "sin_plan" in resultado:
             sin_plan.append(resultado)
         else:

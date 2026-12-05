@@ -39,11 +39,25 @@ class Plan(unittest.TestCase):
         self.assertEqual(c["confirma"]["contiene"], dp.PAYLOAD_XSS)
 
     def test_parametro_de_cuerpo_viaja_en_post_y_no_en_la_url(self):
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.body.nombre)", {"app/vista.js": "/buscar"})
+        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.body.nombre)", {"app/vista.js": "/buscar"},
+                            formularios={"app/vista.js"})
         c = plan["hallazgos"][0]
         self.assertEqual(c["metodo"], "POST")
         self.assertEqual(c["ruta"], "/buscar")
         self.assertTrue(c["cuerpo"].startswith("nombre="))
+
+    def test_cuerpo_sin_codificacion_conocida_queda_sin_plan(self):
+        # Express con solo express.json(): el handler no lee formularios, así que no se arma el POST.
+        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.body.nombre)", {"app/vista.js": "/buscar"})
+        self.assertEqual(plan["hallazgos"], [])
+        self.assertIn("codificación", plan["sin_plan"][0]["sin_plan"])
+
+    def test_varios_parametros_en_la_linea_quedan_sin_plan(self):
+        # escape(req.query.safe) + req.query.raw: probar solo `safe` podría descartar un hallazgo real.
+        linea = "res.send(escape(req.query.safe) + req.query.raw)"
+        plan = dp.construir([hallazgo()], lambda p, l: linea, {"app/vista.js": "/x"})
+        self.assertEqual(plan["hallazgos"], [])
+        self.assertIn("varios parámetros", plan["sin_plan"][0]["sin_plan"])
 
     def test_parametro_de_ruta_queda_sin_plan(self):
         plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.params.id)", {"app/vista.js": "/x"})
