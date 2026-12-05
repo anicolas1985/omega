@@ -26,9 +26,9 @@ spec:
           type: RuntimeDefault
       volumes:
         - name: arnes
-          configMap: {name: dast-arnes}
+          configMap: {name: dast-demo-arnes}
         - name: plan
-          configMap: {name: dast-plan}
+          configMap: {name: dast-demo-plan}
         - name: app
           configMap: {name: dast-demo-app}
         - name: tmp-aplicacion

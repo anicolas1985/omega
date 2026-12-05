@@ -6,8 +6,8 @@ CTX="${CONTEXTO:-k3d-security-lab}"
 RAIZ="$(cd "$(dirname "$0")/../../.." && pwd)"
 K="kubectl --context $CTX -n omega-dast"
 $K delete job dast-demo --ignore-not-found
-$K create configmap dast-arnes --from-file=arnes.py="$RAIZ/ops/dast/arnes.py" --dry-run=client -o yaml | $K apply -f -
-$K create configmap dast-plan --from-file=plan.json="$RAIZ/ops/dast/demo/plan.json" --dry-run=client -o yaml | $K apply -f -
+$K create configmap dast-demo-arnes --from-file=arnes.py="$RAIZ/ops/dast/arnes.py" --dry-run=client -o yaml | $K apply -f -
+$K create configmap dast-demo-plan --from-file=plan.json="$RAIZ/ops/dast/demo/plan.json" --dry-run=client -o yaml | $K apply -f -
 $K create configmap dast-demo-app --from-file=app.py="$RAIZ/ops/dast/demo/app.py" --dry-run=client -o yaml | $K apply -f -
 $K apply -f "$RAIZ/infra/k8s/omega-dast/job-demo.yaml"
 # Espera a que el contenedor del arnés termine (el Job de demo no termina solo: la app sigue corriendo).
