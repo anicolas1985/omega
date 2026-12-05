@@ -1,5 +1,6 @@
 """Plan DAST desde hallazgos: el parámetro sale de la línea y el hallazgo sin datos queda sin plan."""
 import unittest
+import urllib.parse
 
 from omega import dast_plan as dp
 
@@ -68,6 +69,15 @@ class Plan(unittest.TestCase):
         plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.q)", {"app/vista.js": "/echo?lang=es"})
         self.assertEqual(plan["hallazgos"][0]["ruta"].split("?")[1].split("&")[0], "lang=es")
         self.assertIn("&q=", plan["hallazgos"][0]["ruta"])
+
+    def test_reemplaza_el_parametro_probado_si_ya_esta_en_la_ruta(self):
+        # Flask devuelve el primer valor: sin reemplazo, `q=baseline` taparía el payload.
+        plan = dp.construir([hallazgo()], lambda p, l: "return request.args.get('q')", {"app/vista.js": "/echo?q=baseline&lang=es"})
+        ruta = plan["hallazgos"][0]["ruta"]
+        self.assertNotIn("baseline", ruta)
+        self.assertEqual(ruta.count("q="), 1)
+        self.assertIn("lang=es", ruta)
+        self.assertTrue(ruta.endswith(urllib.parse.quote(dp.PAYLOAD_XSS, safe="")))
 
     def test_no_exige_un_codigo_http_concreto(self):
         plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.q)", {"app/vista.js": "/x"})

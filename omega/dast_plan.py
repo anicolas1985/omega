@@ -77,9 +77,16 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None, formularios: bool
         # El valor viaja en el cuerpo del POST, como formulario; la URL queda limpia.
         return {"hallazgo": id_hallazgo, "metodo": "POST", "ruta": ruta,
                 "cuerpo": nombre + "=" + codificado, "confirma": confirma}
-    separador = "&" if "?" in ruta else "?"
-    return {"hallazgo": id_hallazgo, "metodo": "GET", "ruta": ruta + separador + nombre + "=" + codificado,
+    return {"hallazgo": id_hallazgo, "metodo": "GET", "ruta": _con_parametro(ruta, nombre, codificado),
             "confirma": confirma}
+
+
+def _con_parametro(ruta: str, nombre: str, codificado: str) -> str:
+    """Ruta con `nombre` fijado al valor dado: reemplaza sus ocurrencias (los frameworks leen el primer
+    valor, así que agregar otro dejaría el original) y conserva el resto de la query tal cual."""
+    base, _, query = ruta.partition("?")
+    otros = [p for p in query.split("&") if p and p.split("=", 1)[0] != nombre]
+    return base + "?" + "&".join(otros + [nombre + "=" + codificado])
 
 
 def construir(hallazgos: list[dict], leer_linea, rutas: dict[str, str], formularios: set[str] | None = None) -> dict:
