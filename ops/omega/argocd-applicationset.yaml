@@ -17,6 +17,8 @@ spec:
       server: https://kubernetes.default.svc
     - namespace: omega-bases
       server: https://kubernetes.default.svc
+    - namespace: omega-hygiene
+      server: https://kubernetes.default.svc
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -46,6 +48,9 @@ spec:
           - name: omega-bases
             namespace: omega-bases
             path: infra/k8s/omega-bases
+          - name: omega-hygiene
+            namespace: omega-hygiene
+            path: infra/k8s/omega-hygiene
   template:
     metadata:
       name: "{{name}}"

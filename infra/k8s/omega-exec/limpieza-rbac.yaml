@@ -1,0 +1,24 @@
+# Permiso mínimo para la limpieza de pods (CronJob en omega-hygiene): get, list y delete sobre pods.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: limpieza-pods
+  namespace: omega-exec
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: limpieza-pods
+  namespace: omega-exec
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: limpieza-pods
+subjects:
+  - kind: ServiceAccount
+    name: limpieza-pods
+    namespace: omega-hygiene

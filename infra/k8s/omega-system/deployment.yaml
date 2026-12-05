@@ -5,6 +5,7 @@ metadata:
   name: omega-v2-core
   namespace: omega-system
 spec:
+  revisionHistoryLimit: 2
   replicas: 1
   selector:
     matchLabels:
@@ -127,6 +128,7 @@ metadata:
   name: omega-v2-worker
   namespace: omega-system
 spec:
+  revisionHistoryLimit: 2
   replicas: 1
   strategy: {type: Recreate}
   selector:
