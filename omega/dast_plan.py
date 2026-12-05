@@ -61,12 +61,14 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None) -> dict:
     if origen == "ruta":
         return {"hallazgo": id_hallazgo, "sin_plan": "parámetro de ruta: no soportado en la fase 1"}
     codificado = urllib.parse.quote(PAYLOAD_XSS, safe="")
-    confirma = {"estado": 200, "contiene": PAYLOAD_XSS}
+    # Solo se exige el reflejo: el código HTTP no se conoce desde el hallazgo, y exigir 200 descartaría respuestas válidas.
+    confirma = {"contiene": PAYLOAD_XSS}
     if origen == "cuerpo":
         # El valor viaja en el cuerpo del POST, como formulario; la URL queda limpia.
         return {"hallazgo": id_hallazgo, "metodo": "POST", "ruta": ruta,
                 "cuerpo": nombre + "=" + codificado, "confirma": confirma}
-    return {"hallazgo": id_hallazgo, "metodo": "GET", "ruta": ruta + "?" + nombre + "=" + codificado,
+    separador = "&" if "?" in ruta else "?"
+    return {"hallazgo": id_hallazgo, "metodo": "GET", "ruta": ruta + separador + nombre + "=" + codificado,
             "confirma": confirma}
 
 

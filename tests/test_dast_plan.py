@@ -50,6 +50,15 @@ class Plan(unittest.TestCase):
         self.assertEqual(plan["hallazgos"], [])
         self.assertIn("ruta", plan["sin_plan"][0]["sin_plan"])
 
+    def test_la_query_existente_se_conserva(self):
+        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.q)", {"app/vista.js": "/echo?lang=es"})
+        self.assertEqual(plan["hallazgos"][0]["ruta"].split("?")[1].split("&")[0], "lang=es")
+        self.assertIn("&q=", plan["hallazgos"][0]["ruta"])
+
+    def test_no_exige_un_codigo_http_concreto(self):
+        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.q)", {"app/vista.js": "/x"})
+        self.assertNotIn("estado", plan["hallazgos"][0]["confirma"])
+
     def test_sin_ruta_queda_sin_plan_con_motivo(self):
         plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.nombre)", {})
         self.assertEqual(plan["hallazgos"], [])
