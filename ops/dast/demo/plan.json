@@ -1,0 +1,16 @@
+{
+  "hallazgos": [
+    {
+      "hallazgo": "DEMO-xss-eco",
+      "metodo": "GET",
+      "ruta": "/eco?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+      "confirma": {"estado": 200, "contiene": "<script>alert(1)</script>"}
+    },
+    {
+      "hallazgo": "DEMO-xss-seguro",
+      "metodo": "GET",
+      "ruta": "/seguro?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+      "confirma": {"estado": 200, "contiene": "<script>alert(1)</script>"}
+    }
+  ]
+}
