@@ -41,6 +41,7 @@ PATH_REPO_ARCH = re.compile(r"^/api/v3/repositories/(cat-[a-f0-9]{20})/(architec
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
 PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
 PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/resumen$")
+PATH_DAST = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/dast$")
 PATH_USER = re.compile(r"^/api/users/([a-z][a-z0-9._-]{2,31})$")
 PATH_USER_SCOPE = re.compile(r"^/api/v3/users/([a-z][a-z0-9._-]{2,31})/scope$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
@@ -54,6 +55,7 @@ ESTATICOS = {
     "/v3/style.css": ("style.css", "text/css"),
     "/v3/profiles.js": ("profiles.js", "text/javascript"),
     "/v3/pipeline.js": ("pipeline.js", "text/javascript"),
+    "/v3/dast.js": ("dast.js", "text/javascript"),
     "/v3/arquitectura.js": ("arquitectura.js", "text/javascript"),
     "/v3/administracion.js": ("administracion.js", "text/javascript"),
 }
@@ -477,6 +479,18 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.fail(409, str(exc))
 
+    def _dast_ver(self, p: Pedido):
+        if data.get(p.m[1]) is None:
+            return self.fail(404, "Evaluación inexistente")
+        from . import validaciones_dinamicas
+        return self.json(200, validaciones_dinamicas.listar(p.m[1]))
+
+    def _dast_guardar(self, p: Pedido):
+        if data.get(p.m[1]) is None:
+            return self.fail(404, "Evaluación inexistente")
+        from . import validaciones_dinamicas
+        return self.json(200, validaciones_dinamicas.guardar(p.m[1], self.json_body(2_000_000)))
+
     def _dojo_enviar(self, p: Pedido):
         try:
             return self.json(200, defectdojo.send(p.m[1], p.usuario["username"]))
@@ -895,6 +909,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_DOJO, "leer", H._dojo_envios, "Envíos a DefectDojo de la evaluación y datos que faltan"),
     Ruta("POST", PATH_DOJO, "aprobar", H._dojo_enviar, "Enviar los hallazgos de la evaluación a DefectDojo"),
     Ruta("GET", PATH_DOJO_RESUMEN, "leer", H._dojo_resumen, "Vista previa de lo que se enviaría a DefectDojo"),
+    Ruta("GET", PATH_DAST, "leer", H._dast_ver, "Resultados de la validación dinámica (DAST) de la evaluación"),
+    Ruta("POST", PATH_DAST, "evaluar", H._dast_guardar, "Reemplazar los resultados DAST de la evaluación con los del arnés"),
     Ruta("GET", "/api/settings/almacenamiento", "ajustes", H._almacenamiento_ver, "Uso del volumen de fuentes y retención vigente"),
     Ruta("POST", "/api/settings/almacenamiento", "ajustes", H._almacenamiento_guardar, "Cambiar los días de retención de las fuentes"),
     Ruta("POST", "/api/settings/almacenamiento/limpiar", "ajustes", H._almacenamiento_guardar, "Simular (sin ejecutar) o liberar las fuentes vencidas"),

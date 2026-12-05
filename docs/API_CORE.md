@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (94 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (97 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -26,7 +26,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/salud` | Estado del Core |
 | GET | `/api/version` | Versión de OMEGA y motores habilitados |
 | GET | `/`, `/v2`, `/v3` | Páginas de la web |
-| GET | `/v3/app.js`, `/v3/style.css`, `/v3/profiles.js`, `/v3/pipeline.js`, `/v3/arquitectura.js`, `/v3/administracion.js`, `/v3/diagramas.css` | Recursos de la web |
+| GET | `/v3/app.js`, `/v3/style.css`, `/v3/profiles.js`, `/v3/pipeline.js`, `/v3/dast.js`, `/v3/arquitectura.js`, `/v3/administracion.js`, `/v3/diagramas.css` | Recursos de la web |
 
 ### Sesión e ingreso
 
@@ -101,6 +101,8 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/evaluations/{evaluacion}/defectdojo` | leer | Envíos a DefectDojo y datos que faltan |
 | POST | `/api/evaluations/{evaluacion}/defectdojo` | aprobar | Enviar los hallazgos a DefectDojo |
 | GET | `/api/evaluations/{evaluacion}/defectdojo/resumen` | leer | Vista previa de lo que se enviaría |
+| GET | `/api/evaluations/{evaluacion}/dast` | leer | Resultados de la validación dinámica (DAST) de la evaluación |
+| POST | `/api/evaluations/{evaluacion}/dast` | evaluar | Reemplazar los resultados DAST de la evaluación con los del arnés |
 
 ### Flujo v3 (planes, programaciones, controles y tableros)
 

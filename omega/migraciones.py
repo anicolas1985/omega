@@ -50,6 +50,7 @@ def _2_users_origen(con: sqlite3.Connection) -> None:
 # debe figurar acá; `tests/test_migraciones.py` falla si aparece una tabla nueva sin registrarla.
 TABLAS = frozenset({
     "alcance_lector",
+    "validaciones_dinamicas",
     "architecture_revisions",
     "artifacts",
     "storage_settings",
@@ -128,6 +129,25 @@ def _5_excepciones_hallazgo(con: sqlite3.Connection) -> None:
                 "ON excepciones_hallazgo(repository_id, finding_id, estado)")
 
 
+def _6_validaciones_dinamicas(con: sqlite3.Connection) -> None:
+    # Resultados de la validación dinámica (DAST) por evaluación: validado, descartado o no probado.
+    con.execute("""CREATE TABLE IF NOT EXISTS validaciones_dinamicas(
+        id TEXT PRIMARY KEY,
+        evaluation_id TEXT NOT NULL,
+        hallazgo TEXT NOT NULL,
+        estado TEXT NOT NULL CHECK(estado IN ('validado','descartado','no_probado')),
+        motivo TEXT,
+        metodo TEXT,
+        ruta TEXT,
+        estado_http INTEGER,
+        fragmento TEXT,
+        imagen TEXT,
+        commit_sha TEXT,
+        registrado_en TEXT NOT NULL)""")
+    con.execute("CREATE INDEX IF NOT EXISTS validaciones_dinamicas_eval "
+                "ON validaciones_dinamicas(evaluation_id)")
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
@@ -135,6 +155,7 @@ MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("excepciones: huella de la línea de código del hallazgo", _3_excepciones_huella),
     ("kev: uso conocido en campañas de ransomware", _4_kev_ransomware),
     ("excepciones_hallazgo: excepciones aprobadas con vencimiento", _5_excepciones_hallazgo),
+    ("validaciones_dinamicas: resultados DAST por evaluación", _6_validaciones_dinamicas),
 ]
 
 
