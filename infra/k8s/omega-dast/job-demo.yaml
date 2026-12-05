@@ -1,0 +1,73 @@
+# Corrida de demostración: app de prueba (ops/dast/demo/app.py) + arnés, en pod sellado.
+# La crea ops/dast/demo/correr.sh, que pone los ConfigMaps antes de aplicar este Job.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: dast-demo
+  namespace: omega-dast
+  labels:
+    omega-role: validacion-dinamica
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        omega-role: validacion-dinamica
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: arnes
+          configMap: {name: dast-arnes}
+        - name: plan
+          configMap: {name: dast-plan}
+        - name: app
+          configMap: {name: dast-demo-app}
+        - name: tmp-aplicacion
+          emptyDir: {sizeLimit: 64Mi}
+        - name: salida
+          emptyDir: {sizeLimit: 16Mi}
+      containers:
+        - name: aplicacion
+          image: python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+          command: ["python3", "/app/app.py"]
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "1", memory: 256Mi, ephemeral-storage: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: app, mountPath: /app, readOnly: true}
+            - {name: tmp-aplicacion, mountPath: /tmp}
+        - name: arnes
+          image: python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+          command: ["python3", "/arnes/arnes.py"]
+          env:
+            - {name: DAST_PLAN, value: /plan/plan.json}
+            - {name: DAST_SALIDA, value: /salida/resultados.json}
+            - {name: DAST_BASE_URL, value: "http://127.0.0.1:8080"}
+            - {name: DAST_IMAGEN, value: "demo-python-3.12-slim"}
+            - {name: DAST_COMMIT, value: "demo"}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi, ephemeral-storage: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: arnes, mountPath: /arnes, readOnly: true}
+            - {name: plan, mountPath: /plan, readOnly: true}
+            - {name: salida, mountPath: /salida}
