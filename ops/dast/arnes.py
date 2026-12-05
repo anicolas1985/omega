@@ -97,7 +97,8 @@ def esperar_app(base, segundos=60):
 def peticion(base, comprobacion):
     url = base + comprobacion["ruta"]
     datos = comprobacion.get("cuerpo", "").encode("utf-8") if comprobacion.get("metodo", "GET") == "POST" else None
-    req = urllib.request.Request(url, data=datos, method=comprobacion.get("metodo", "GET"))
+    cabeceras = {"Content-Type": "application/x-www-form-urlencoded"} if datos is not None else {}
+    req = urllib.request.Request(url, data=datos, headers=cabeceras, method=comprobacion.get("metodo", "GET"))
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             return r.status, r.read(200_000).decode("utf-8", "replace")

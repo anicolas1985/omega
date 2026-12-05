@@ -7,17 +7,25 @@ de entrada y se arma la comprobación que el arnés ejecuta. Sin ruta identifica
 Lo que no hace todavía: inferir la ruta HTTP a partir del framework, ni generar stubs de base de datos.
 """
 import re
+import urllib.parse
 
-# Patrones de lectura de parámetros HTTP por framework. Cada uno captura el nombre del parámetro.
+# Patrones de lectura de parámetros HTTP por framework: (patrón, origen). El origen decide cómo se envía
+# el payload: "query" (GET, en la URL), "cuerpo" (POST, formulario) o "ruta" (parámetro de ruta, sin plan).
 PATRONES_PARAMETRO = [
-    re.compile(r"req\.(?:query|body|params)\.([A-Za-z_]\w*)"),                 # Express / Koa
-    re.compile(r"request\.(?:args|form|values)\.get\(\s*['\"]([^'\"]+)['\"]"),  # Flask
-    re.compile(r"request\.(?:GET|POST)\.get\(\s*['\"]([^'\"]+)['\"]"),          # Django
-    re.compile(r"request\.(?:args|form)\[\s*['\"]([^'\"]+)['\"]\s*\]"),         # Flask (índice)
-    re.compile(r"@RequestParam\(\s*(?:value\s*=\s*|name\s*=\s*)?['\"]([^'\"]+)['\"]"),  # Spring
-    re.compile(r"getParameter\(\s*['\"]([^'\"]+)['\"]\s*\)"),                  # Servlet
-    re.compile(r"\$_(?:GET|POST|REQUEST)\[\s*['\"]([^'\"]+)['\"]\s*\]"),       # PHP
-    re.compile(r"params\[\s*:([A-Za-z_]\w*)\s*\]"),                            # Rails
+    (re.compile(r"req\.query\.([A-Za-z_]\w*)"), "query"),                     # Express / Koa
+    (re.compile(r"req\.body\.([A-Za-z_]\w*)"), "cuerpo"),
+    (re.compile(r"req\.params\.([A-Za-z_]\w*)"), "ruta"),
+    (re.compile(r"request\.args\.get\(\s*['\"]([^'\"]+)['\"]"), "query"),     # Flask
+    (re.compile(r"request\.args\[\s*['\"]([^'\"]+)['\"]\s*\]"), "query"),
+    (re.compile(r"request\.form\.get\(\s*['\"]([^'\"]+)['\"]"), "cuerpo"),
+    (re.compile(r"request\.form\[\s*['\"]([^'\"]+)['\"]\s*\]"), "cuerpo"),
+    (re.compile(r"request\.GET\.get\(\s*['\"]([^'\"]+)['\"]"), "query"),     # Django
+    (re.compile(r"request\.POST\.get\(\s*['\"]([^'\"]+)['\"]"), "cuerpo"),
+    (re.compile(r"@RequestParam\(\s*(?:value\s*=\s*|name\s*=\s*)?['\"]([^'\"]+)['\"]"), "query"),  # Spring
+    (re.compile(r"getParameter\(\s*['\"]([^'\"]+)['\"]\s*\)"), "query"),   # Servlet
+    (re.compile(r"\$_GET\[\s*['\"]([^'\"]+)['\"]\s*\]"), "query"),         # PHP
+    (re.compile(r"\$_POST\[\s*['\"]([^'\"]+)['\"]\s*\]"), "cuerpo"),
+    (re.compile(r"params\[\s*:([A-Za-z_]\w*)\s*\]"), "query"),              # Rails
 ]
 
 # Reglas de reflexión: el valor de entrada vuelve a la respuesta sin escapar.
@@ -25,13 +33,13 @@ PAYLOAD_XSS = "<script>omega-dast</script>"
 REGLAS_XSS = re.compile(r"xss|reflected|innerHTML|dangerouslySetInnerHTML|mark-safe|\|\s*safe|autoescape", re.I)
 
 
-def parametros_de_linea(linea: str) -> list[str]:
-    """Nombres de parámetros HTTP que aparecen en la línea de código, sin repetir."""
-    vistos: list[str] = []
-    for patron in PATRONES_PARAMETRO:
+def parametros_de_linea(linea: str) -> list[tuple[str, str]]:
+    """Pares (nombre, origen) de los parámetros HTTP de la línea, sin repetir."""
+    vistos: list[tuple[str, str]] = []
+    for patron, origen in PATRONES_PARAMETRO:
         for nombre in patron.findall(linea or ""):
-            if nombre not in vistos:
-                vistos.append(nombre)
+            if (nombre, origen) not in vistos:
+                vistos.append((nombre, origen))
     return vistos
 
 
@@ -49,9 +57,17 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None) -> dict:
         return {"hallazgo": id_hallazgo, "sin_plan": "no se identificó el parámetro de entrada"}
     if not ruta:
         return {"hallazgo": id_hallazgo, "sin_plan": "no se identificó la ruta HTTP"}
-    consulta = parametros[0] + "=" + PAYLOAD_XSS.replace("<", "%3C").replace(">", "%3E")
-    return {"hallazgo": id_hallazgo, "metodo": "GET", "ruta": ruta + "?" + consulta,
-            "confirma": {"estado": 200, "contiene": PAYLOAD_XSS}}
+    nombre, origen = parametros[0]
+    if origen == "ruta":
+        return {"hallazgo": id_hallazgo, "sin_plan": "parámetro de ruta: no soportado en la fase 1"}
+    codificado = urllib.parse.quote(PAYLOAD_XSS, safe="")
+    confirma = {"estado": 200, "contiene": PAYLOAD_XSS}
+    if origen == "cuerpo":
+        # El valor viaja en el cuerpo del POST, como formulario; la URL queda limpia.
+        return {"hallazgo": id_hallazgo, "metodo": "POST", "ruta": ruta,
+                "cuerpo": nombre + "=" + codificado, "confirma": confirma}
+    return {"hallazgo": id_hallazgo, "metodo": "GET", "ruta": ruta + "?" + nombre + "=" + codificado,
+            "confirma": confirma}
 
 
 def construir(hallazgos: list[dict], leer_linea, rutas: dict[str, str]) -> dict:

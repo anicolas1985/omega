@@ -19,7 +19,12 @@ class Parametros(unittest.TestCase):
         }
         for linea, esperado in casos.items():
             with self.subTest(linea=linea):
-                self.assertEqual(dp.parametros_de_linea(linea), esperado)
+                self.assertEqual([n for n, _ in dp.parametros_de_linea(linea)], esperado)
+
+    def test_el_origen_distingue_query_de_cuerpo(self):
+        self.assertEqual(dp.parametros_de_linea("req.body.nombre"), [("nombre", "cuerpo")])
+        self.assertEqual(dp.parametros_de_linea("$_POST['x']"), [("x", "cuerpo")])
+        self.assertEqual(dp.parametros_de_linea("req.params.id"), [("id", "ruta")])
 
     def test_sin_parametro_no_inventa_uno(self):
         self.assertEqual(dp.parametros_de_linea("const x = 1;"), [])
@@ -32,6 +37,18 @@ class Plan(unittest.TestCase):
         c = plan["hallazgos"][0]
         self.assertTrue(c["ruta"].startswith("/buscar?nombre="))
         self.assertEqual(c["confirma"]["contiene"], dp.PAYLOAD_XSS)
+
+    def test_parametro_de_cuerpo_viaja_en_post_y_no_en_la_url(self):
+        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.body.nombre)", {"app/vista.js": "/buscar"})
+        c = plan["hallazgos"][0]
+        self.assertEqual(c["metodo"], "POST")
+        self.assertEqual(c["ruta"], "/buscar")
+        self.assertTrue(c["cuerpo"].startswith("nombre="))
+
+    def test_parametro_de_ruta_queda_sin_plan(self):
+        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.params.id)", {"app/vista.js": "/x"})
+        self.assertEqual(plan["hallazgos"], [])
+        self.assertIn("ruta", plan["sin_plan"][0]["sin_plan"])
 
     def test_sin_ruta_queda_sin_plan_con_motivo(self):
         plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.nombre)", {})

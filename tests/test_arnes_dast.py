@@ -93,6 +93,34 @@ class Ejecucion(unittest.TestCase):
         self.assertEqual(por_id["H-eco"]["commit"], "abc")
         self.assertEqual(por_id["H-eco"]["evidencia"]["estado_http"], 200)
 
+    def test_envia_el_cuerpo_de_un_post_como_formulario(self):
+        recibido = {}
+
+        class Eco(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                largo = int(self.headers.get("Content-Length", 0))
+                recibido["tipo"] = self.headers.get("Content-Type")
+                recibido["cuerpo"] = self.rfile.read(largo).decode("utf-8")
+                datos = b"ok"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(datos)))
+                self.end_headers()
+                self.wfile.write(datos)
+
+            def log_message(self, *args):
+                pass
+
+        servidor = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Eco)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        try:
+            base = f"http://127.0.0.1:{servidor.server_address[1]}"
+            arnes.peticion(base, {"hallazgo": "H", "metodo": "POST", "ruta": "/x", "cuerpo": "nombre=a",
+                                  "confirma": {"estado": 200}})
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+        self.assertEqual(recibido, {"tipo": "application/x-www-form-urlencoded", "cuerpo": "nombre=a"})
+
     def test_sin_respuesta_queda_no_probado(self):
         resultado = arnes.ejecutar({"hallazgos": [comprobacion()]}, "http://127.0.0.1:9")
         self.assertEqual(resultado[0]["estado"], "no_probado")
