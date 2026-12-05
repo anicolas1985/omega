@@ -30,14 +30,14 @@ USUARIO = "usuario.prueba"
 CLAVE_ADMIN = "clave-inicial-de-foto-2026"
 
 GET = [
-    "/salud", "/api/version", "/api/settings/almacenamiento", "/", "/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js",
+    "/salud", "/api/version", "/api/settings/almacenamiento", "/", "/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/dast.js",
     "/v3/arquitectura.js", "/v3/administracion.js", "/v3/diagramas.css", "/v2", "/v2/viejo",
     "/v3/api", "/v3/swagger.js", "/v3/swagger.css", "/v3/vendor/swagger-ui/swagger-ui-bundle.js",
     "/v3/vendor/swagger-ui/swagger-ui.css",
     f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen",
     "/api/session", "/api/oidc/status", "/api/oidc/login", "/api/oidc/callback", "/api/settings/sso",
     "/api/users", "/api/settings/defectdojo", "/api/settings/git-tokens", f"/api/evaluations/{EV}/defectdojo",
-    f"/api/evaluations/{EV}/defectdojo/resumen", "/api/settings/inteligencia", "/api/audit", "/api/openapi.json",
+    f"/api/evaluations/{EV}/defectdojo/resumen", f"/api/evaluations/{EV}/dast", "/api/settings/inteligencia", "/api/audit", "/api/openapi.json",
     f"/api/evaluations/{EV}/gate",
     "/api/v3/pipeline", "/api/v3/variants", "/api/v3/git-providers", "/api/v3/schedules", "/api/v3/backlog",
     "/api/v3/findings-search", "/api/v3/controls", "/api/v3/evaluations", "/api/v3/overview",
@@ -50,6 +50,7 @@ GET = [
 ]
 
 POST = [
+    f"/api/evaluations/{EV}/dast",
     f"/internal/result/{EV}/cdxgen",
     "/api/session", "/api/users", f"/api/users/{USUARIO}",
     "/api/settings/sso", "/api/settings/defectdojo", "/api/settings/defectdojo/token", "/api/settings/git-tokens",

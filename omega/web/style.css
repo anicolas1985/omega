@@ -239,3 +239,15 @@ form, fieldset { min-width: 0; }
 
 .nav svg{flex-shrink:0}
 @media(max-width:640px){.workflow:has(.workflow-column:nth-child(2)) .workflow-track{grid-template-columns:1fr}}
+
+/* Validaciones DAST: pod efímero y tarjetas por hallazgo */
+.dast-pod{border:1px dashed currentColor;border-radius:12px;padding:12px;display:grid;gap:8px;max-width:520px}
+.dast-pod-boxes{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dast-box{border:1px solid currentColor;border-radius:8px;padding:8px 10px;font-size:.9rem}
+.dast-card{border:1px solid currentColor;border-radius:12px;padding:12px;display:grid;gap:6px}
+.dast-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dast-card[data-estado="validado"]{border-left:6px solid #b42318}
+.dast-card[data-estado="descartado"]{border-left:6px solid #067647}
+.dast-card[data-estado="no_probado"]{border-left:6px solid #b54708}
+.dast-evidencia{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;margin:0}
+@media (max-width:600px){.dast-pod-boxes{flex-direction:column;align-items:stretch}}
