@@ -145,6 +145,18 @@ rules:
     languages: [typescript, javascript]
     severity: WARNING
     message: "bypassSecurityTrust* desactiva el sanitizador de Angular. Solo con contenido fijo y revisado, nunca con datos de usuario."
+    paths:
+      exclude:
+        - "*.spec.ts"
+        - "*.spec.js"
+        - "*.test.ts"
+        - "*.test.js"
+        - "**/__tests__/**"
+        - "**/tests/**"
+        - "**/node_modules/**"
+        - "**/dist/**"
+        - "*.d.ts"
+        - "*.generated.ts"
     metadata: {category: security, cwe: "CWE-79"}
     pattern-either:
       - pattern: $S.bypassSecurityTrustHtml(...)
@@ -157,6 +169,18 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
     message: "DomSanitizer.sanitize con SecurityContext.NONE no sanitiza nada. Revisar la fuente del valor."
+    paths:
+      exclude:
+        - "*.spec.ts"
+        - "*.spec.js"
+        - "*.test.ts"
+        - "*.test.js"
+        - "**/__tests__/**"
+        - "**/tests/**"
+        - "**/node_modules/**"
+        - "**/dist/**"
+        - "*.d.ts"
+        - "*.generated.ts"
     metadata: {category: security, cwe: "CWE-79"}
     pattern: $S.sanitize(SecurityContext.NONE, $X)
 
@@ -164,6 +188,18 @@ rules:
     languages: [typescript, javascript]
     severity: WARNING
     message: "Asignar innerHTML desde código salta el sanitizador de Angular. Usar binding de plantilla o textContent."
+    paths:
+      exclude:
+        - "*.spec.ts"
+        - "*.spec.js"
+        - "*.test.ts"
+        - "*.test.js"
+        - "**/__tests__/**"
+        - "**/tests/**"
+        - "**/node_modules/**"
+        - "**/dist/**"
+        - "*.d.ts"
+        - "*.generated.ts"
     metadata: {category: security, cwe: "CWE-79"}
     pattern: $E.innerHTML = $X
 
@@ -171,6 +207,10 @@ rules:
     languages: [generic]
     paths:
       include: ["*.html"]
+      exclude:
+        - "**/tests/**"
+        - "**/node_modules/**"
+        - "**/dist/**"
     severity: WARNING
     message: "Binding [innerHTML] en plantilla: confirmar que el valor es de confianza o pasa por el sanitizador."
     metadata: {category: security, cwe: "CWE-79"}
