@@ -126,6 +126,30 @@ class Ejecucion(unittest.TestCase):
         self.assertEqual(resultado[0]["estado"], "no_probado")
 
 
+class SinPlan(unittest.TestCase):
+    def test_los_hallazgos_sin_plan_aparecen_como_no_probados(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / "plan.json"
+            plan.write_text(json.dumps({"hallazgos": [],
+                                        "sin_plan": [{"hallazgo": "H-sin", "sin_plan": "no se identificó la ruta HTTP"}]}),
+                            encoding="utf-8")
+            salida = Path(tmp) / "res.json"
+            entorno = {"DAST_PLAN": str(plan), "DAST_SALIDA": str(salida)}
+            with patch.dict(os.environ, entorno), \
+                 patch.object(arnes, "red_sellada", return_value=[]), \
+                 patch.object(arnes, "esperar_app", return_value=True):
+                arnes.main()
+            documento = json.loads(salida.read_text(encoding="utf-8"))
+        resultado = documento["resultados"][0]
+        self.assertEqual((resultado["hallazgo"], resultado["estado"]), ("H-sin", "no_probado"))
+        self.assertEqual(resultado["motivo"], "no se identificó la ruta HTTP")
+        self.assertEqual(documento["resumen"]["no_probado"], 1)
+
+    def test_valida_que_sin_plan_tenga_hallazgo_y_motivo(self):
+        with self.assertRaises(arnes.PlanInvalido):
+            arnes.validar_plan({"hallazgos": [], "sin_plan": [{"hallazgo": "H"}]})
+
+
 class RedSellada(unittest.TestCase):
     def test_pod_sellado_no_ejecuta_nada_y_sale_con_3(self):
         with tempfile.TemporaryDirectory() as tmp:
