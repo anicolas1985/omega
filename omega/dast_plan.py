@@ -1,8 +1,8 @@
 """Plan de validación dinámica generado a partir de los hallazgos de la evaluación.
 
 Fase 1: a partir de la línea de código de un hallazgo de reflexión (XSS) se identifica el parámetro
-de entrada y se arma la comprobación que el arnés ejecuta. Sin ruta identificada, el hallazgo queda
-«no probado» con el motivo; nunca se descarta por falta de información.
+de entrada y se arma la comprobación que el arnés ejecuta. Sin ruta, método o codificación identificados,
+el hallazgo queda «no probado» con el motivo; nunca se descarta por falta de información.
 
 Lo que no hace todavía: inferir la ruta HTTP a partir del framework, ni generar stubs de base de datos.
 """
@@ -47,11 +47,11 @@ def es_reflexion(regla: str) -> bool:
     return bool(REGLAS_XSS.search(regla or ""))
 
 
-def comprobacion(hallazgo: dict, linea: str, ruta: str | None, formularios: bool = False) -> dict:
+def comprobacion(hallazgo: dict, linea: str, ruta: str | None, contrato: dict | None = None) -> dict:
     """Comprobación para un hallazgo de reflexión, o el motivo por el que no se puede armar.
 
-    `formularios` indica que el handler acepta el cuerpo como formulario (application/x-www-form-urlencoded).
-    Sin ese dato no se asume: un handler que solo lee JSON nunca vería el payload.
+    `contrato` describe la ruta: {"metodo": "GET"|"POST", "formulario": bool}. Nada se asume: un handler que
+    solo acepta POST recibe 405 con un GET, y uno que solo lee JSON nunca ve un cuerpo de formulario.
     """
     id_hallazgo = str(hallazgo.get("id") or hallazgo.get("rule") or "")
     if not es_reflexion(str(hallazgo.get("rule") or "")):
@@ -68,35 +68,41 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None, formularios: bool
     nombre, origen = parametros[0]
     if origen == "ruta":
         return {"hallazgo": id_hallazgo, "sin_plan": "parámetro de ruta: no soportado en la fase 1"}
+    metodo = (contrato or {}).get("metodo")
+    if metodo not in ("GET", "POST"):
+        return {"hallazgo": id_hallazgo, "sin_plan": "método HTTP de la ruta no determinado"}
+    nombre_codificado = urllib.parse.quote(nombre, safe="")
     codificado = urllib.parse.quote(PAYLOAD_XSS, safe="")
     # Solo se exige el reflejo: el código HTTP no se conoce desde el hallazgo, y exigir 200 descartaría respuestas válidas.
     confirma = {"contiene": PAYLOAD_XSS}
     if origen == "cuerpo":
-        if not formularios:
-            return {"hallazgo": id_hallazgo, "sin_plan": "codificación del cuerpo no determinada (no se asume formulario)"}
+        if metodo != "POST" or not (contrato or {}).get("formulario"):
+            return {"hallazgo": id_hallazgo, "sin_plan": "la ruta no acepta POST con cuerpo de formulario"}
         # El valor viaja en el cuerpo del POST, como formulario; la URL queda limpia.
         return {"hallazgo": id_hallazgo, "metodo": "POST", "ruta": ruta,
-                "cuerpo": nombre + "=" + codificado, "confirma": confirma}
-    return {"hallazgo": id_hallazgo, "metodo": "GET", "ruta": _con_parametro(ruta, nombre, codificado),
-            "confirma": confirma}
+                "cuerpo": nombre_codificado + "=" + codificado, "confirma": confirma}
+    if metodo != "GET":
+        return {"hallazgo": id_hallazgo, "sin_plan": "parámetro de consulta en una ruta que no es GET"}
+    return {"hallazgo": id_hallazgo, "metodo": "GET",
+            "ruta": _con_parametro(ruta, nombre_codificado, codificado), "confirma": confirma}
 
 
-def _con_parametro(ruta: str, nombre: str, codificado: str) -> str:
-    """Ruta con `nombre` fijado al valor dado: reemplaza sus ocurrencias (los frameworks leen el primer
+def _con_parametro(ruta: str, nombre_codificado: str, codificado: str) -> str:
+    """Ruta con el parámetro fijado al valor dado: reemplaza sus ocurrencias (los frameworks leen el primer
     valor, así que agregar otro dejaría el original) y conserva el resto de la query tal cual."""
     base, _, query = ruta.partition("?")
-    otros = [p for p in query.split("&") if p and p.split("=", 1)[0] != nombre]
-    return base + "?" + "&".join(otros + [nombre + "=" + codificado])
+    otros = [p for p in query.split("&") if p and p.split("=", 1)[0] != nombre_codificado]
+    return base + "?" + "&".join(otros + [nombre_codificado + "=" + codificado])
 
 
-def construir(hallazgos: list[dict], leer_linea, rutas: dict[str, str], formularios: set[str] | None = None) -> dict:
+def construir(hallazgos: list[dict], leer_linea, rutas: dict[str, str], contratos: dict[str, dict] | None = None) -> dict:
     """Plan para el arnés. `leer_linea(path, line)` devuelve el código; `rutas` mapea archivo a ruta HTTP;
-    `formularios` son los archivos cuyo handler acepta cuerpo de formulario."""
+    `contratos` mapea archivo a {"metodo", "formulario"} de su handler."""
     plan, sin_plan = [], []
     for h in hallazgos:
         archivo = h.get("path")
         linea = leer_linea(archivo, h.get("line"))
-        resultado = comprobacion(h, linea, rutas.get(archivo), formularios=archivo in (formularios or set()))
+        resultado = comprobacion(h, linea, rutas.get(archivo), (contratos or {}).get(archivo))
         if "sin_plan" in resultado:
             sin_plan.append(resultado)
         else:

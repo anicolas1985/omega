@@ -4,9 +4,16 @@ import urllib.parse
 
 from omega import dast_plan as dp
 
+GET = {"metodo": "GET"}
+FORM = {"metodo": "POST", "formulario": True}
+
 
 def hallazgo(regla="xss-reflejado", path="app/vista.js", line=10, hid="H1"):
     return {"id": hid, "rule": regla, "path": path, "line": line}
+
+
+def plan_de(linea, ruta, contrato):
+    return dp.construir([hallazgo()], lambda p, l: linea, {"app/vista.js": ruta}, {"app/vista.js": contrato})
 
 
 class Parametros(unittest.TestCase):
@@ -32,64 +39,76 @@ class Parametros(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
-    def test_hallazgo_con_parametro_y_ruta_genera_comprobacion_de_reflexion(self):
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.nombre)", {"app/vista.js": "/buscar"})
-        self.assertEqual(len(plan["hallazgos"]), 1)
-        c = plan["hallazgos"][0]
+    def test_hallazgo_con_parametro_y_ruta_get_genera_comprobacion_de_reflexion(self):
+        c = plan_de("res.send(req.query.nombre)", "/buscar", GET)["hallazgos"][0]
         self.assertTrue(c["ruta"].startswith("/buscar?nombre="))
         self.assertEqual(c["confirma"]["contiene"], dp.PAYLOAD_XSS)
 
     def test_parametro_de_cuerpo_viaja_en_post_y_no_en_la_url(self):
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.body.nombre)", {"app/vista.js": "/buscar"},
-                            formularios={"app/vista.js"})
-        c = plan["hallazgos"][0]
+        c = plan_de("res.send(req.body.nombre)", "/buscar", FORM)["hallazgos"][0]
         self.assertEqual(c["metodo"], "POST")
         self.assertEqual(c["ruta"], "/buscar")
         self.assertTrue(c["cuerpo"].startswith("nombre="))
 
-    def test_cuerpo_sin_codificacion_conocida_queda_sin_plan(self):
+    def test_cuerpo_sin_contrato_de_formulario_queda_sin_plan(self):
         # Express con solo express.json(): el handler no lee formularios, así que no se arma el POST.
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.body.nombre)", {"app/vista.js": "/buscar"})
+        plan = plan_de("res.send(req.body.nombre)", "/buscar", {"metodo": "POST"})
         self.assertEqual(plan["hallazgos"], [])
-        self.assertIn("codificación", plan["sin_plan"][0]["sin_plan"])
+        self.assertIn("formulario", plan["sin_plan"][0]["sin_plan"])
 
-    def test_varios_parametros_en_la_linea_quedan_sin_plan(self):
-        # escape(req.query.safe) + req.query.raw: probar solo `safe` podría descartar un hallazgo real.
-        linea = "res.send(escape(req.query.safe) + req.query.raw)"
-        plan = dp.construir([hallazgo()], lambda p, l: linea, {"app/vista.js": "/x"})
+    def test_parametro_de_consulta_en_ruta_post_queda_sin_plan(self):
+        # Un POST-only que lee query daría 405 con un GET: no se asume el método.
+        plan = plan_de("return request.args.get('q')", "/echo", {"metodo": "POST"})
         self.assertEqual(plan["hallazgos"], [])
-        self.assertIn("varios parámetros", plan["sin_plan"][0]["sin_plan"])
+        self.assertIn("no es GET", plan["sin_plan"][0]["sin_plan"])
+
+    def test_metodo_desconocido_queda_sin_plan(self):
+        plan = plan_de("res.send(req.query.q)", "/echo", {})
+        self.assertEqual(plan["hallazgos"], [])
+        self.assertIn("método", plan["sin_plan"][0]["sin_plan"])
 
     def test_parametro_de_ruta_queda_sin_plan(self):
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.params.id)", {"app/vista.js": "/x"})
+        plan = plan_de("res.send(req.params.id)", "/x", GET)
         self.assertEqual(plan["hallazgos"], [])
         self.assertIn("ruta", plan["sin_plan"][0]["sin_plan"])
 
     def test_la_query_existente_se_conserva(self):
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.q)", {"app/vista.js": "/echo?lang=es"})
-        self.assertEqual(plan["hallazgos"][0]["ruta"].split("?")[1].split("&")[0], "lang=es")
-        self.assertIn("&q=", plan["hallazgos"][0]["ruta"])
+        ruta = plan_de("res.send(req.query.q)", "/echo?lang=es", GET)["hallazgos"][0]["ruta"]
+        self.assertEqual(ruta.split("?")[1].split("&")[0], "lang=es")
+        self.assertIn("&q=", ruta)
 
     def test_reemplaza_el_parametro_probado_si_ya_esta_en_la_ruta(self):
         # Flask devuelve el primer valor: sin reemplazo, `q=baseline` taparía el payload.
-        plan = dp.construir([hallazgo()], lambda p, l: "return request.args.get('q')", {"app/vista.js": "/echo?q=baseline&lang=es"})
-        ruta = plan["hallazgos"][0]["ruta"]
+        ruta = plan_de("return request.args.get('q')", "/echo?q=baseline&lang=es", GET)["hallazgos"][0]["ruta"]
         self.assertNotIn("baseline", ruta)
         self.assertEqual(ruta.count("q="), 1)
         self.assertIn("lang=es", ruta)
         self.assertTrue(ruta.endswith(urllib.parse.quote(dp.PAYLOAD_XSS, safe="")))
 
+    def test_codifica_el_nombre_del_parametro(self):
+        ruta = plan_de("return request.args.get('a&b')", "/echo", GET)["hallazgos"][0]["ruta"]
+        self.assertTrue(ruta.startswith("/echo?a%26b="))
+        cuerpo = plan_de("return request.form.get('a&b')", "/echo", FORM)["hallazgos"][0]["cuerpo"]
+        self.assertTrue(cuerpo.startswith("a%26b="))
+
     def test_no_exige_un_codigo_http_concreto(self):
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.q)", {"app/vista.js": "/x"})
-        self.assertNotIn("estado", plan["hallazgos"][0]["confirma"])
+        c = plan_de("res.send(req.query.q)", "/x", GET)["hallazgos"][0]
+        self.assertNotIn("estado", c["confirma"])
 
     def test_sin_ruta_queda_sin_plan_con_motivo(self):
-        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.nombre)", {})
+        plan = dp.construir([hallazgo()], lambda p, l: "res.send(req.query.nombre)", {}, {"app/vista.js": GET})
         self.assertEqual(plan["hallazgos"], [])
         self.assertIn("ruta", plan["sin_plan"][0]["sin_plan"])
 
+    def test_varios_parametros_en_la_linea_quedan_sin_plan(self):
+        # escape(req.query.safe) + req.query.raw: probar solo `safe` podría descartar un hallazgo real.
+        plan = plan_de("res.send(escape(req.query.safe) + req.query.raw)", "/x", GET)
+        self.assertEqual(plan["hallazgos"], [])
+        self.assertIn("varios parámetros", plan["sin_plan"][0]["sin_plan"])
+
     def test_regla_que_no_es_reflexion_no_genera_plan(self):
-        plan = dp.construir([hallazgo(regla="sql-injection")], lambda p, l: "req.query.id", {"app/vista.js": "/x"})
+        plan = dp.construir([hallazgo(regla="sql-injection")], lambda p, l: "req.query.id",
+                            {"app/vista.js": "/x"}, {"app/vista.js": GET})
         self.assertEqual(plan["hallazgos"], [])
         self.assertIn("no soportada", plan["sin_plan"][0]["sin_plan"])
 
