@@ -65,6 +65,19 @@ class Higiene(unittest.TestCase):
                                    capture_output=True, text=True, check=True)
         self.assertEqual(resultado.stdout.split(), ["viejo-error"])
 
+    @unittest.skipUnless(shutil.which("sh") and shutil.which("awk"), "requiere sh y awk")
+    def test_un_fallo_del_listado_hace_fallar_el_job(self):
+        script = next(d for d in self.docs if d["kind"] == "ConfigMap")["data"]["limpiar.sh"]
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = Path(tmp) / "limpiar.sh"
+            ruta.write_text(script, encoding="utf-8")
+            kubectl = Path(tmp) / "kubectl"
+            kubectl.write_text("#!/bin/sh\necho 'forbidden' >&2\nexit 1\n", encoding="utf-8")
+            kubectl.chmod(0o755)
+            entorno = {"PATH": f"{tmp}:/usr/bin:/bin", "NAMESPACES": "omega-system"}
+            resultado = subprocess.run(["sh", str(ruta)], env=entorno, capture_output=True, text=True)
+            self.assertNotEqual(resultado.returncode, 0)
+
     def test_el_script_es_sintaxis_valida(self):
         script = next(d for d in self.docs if d["kind"] == "ConfigMap")["data"]["limpiar.sh"]
         with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as f:

@@ -29,9 +29,10 @@ data:
     MINUTOS="${MINUTOS_MINIMOS:-30}"
     CORTE=$(date -u -d "-${MINUTOS} minutes" +%Y-%m-%dT%H:%M:%SZ)
     for ns in $NAMESPACES; do
-      kubectl -n "$ns" get pods --field-selector=status.phase=Failed \
-        -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.creationTimestamp}{"\n"}{end}' \
-        | awk -v c="$CORTE" 'NF==2 && $2 < c {print $1}' \
+      # Si el listado falla (API caída, RBAC), set -e corta aquí: el fallo no queda oculto tras el pipe.
+      listado=$(kubectl -n "$ns" get pods --field-selector=status.phase=Failed \
+        -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.creationTimestamp}{"\n"}{end}')
+      echo "$listado" | awk -v c="$CORTE" 'NF==2 && $2 < c {print $1}' \
         | while read -r pod; do
             echo "borrando $ns/$pod"
             kubectl -n "$ns" delete pod "$pod" --wait=false
