@@ -61,6 +61,7 @@ TABLAS = frozenset({
     "defectdojo_scheduled",
     "defectdojo_sends",
     "engine_tasks",
+    "excepciones_hallazgo",
     "epss",
     "evaluation_context",
     "evaluations",
@@ -106,12 +107,34 @@ def _4_kev_ransomware(con: sqlite3.Connection) -> None:
     agregar_columna(con, "kev", "ransomware", "INTEGER NOT NULL DEFAULT 0")
 
 
+def _5_excepciones_hallazgo(con: sqlite3.Connection) -> None:
+    # Excepciones aprobadas por hallazgo y repositorio. Nombre nuevo: la tabla "excepciones" es la versión anterior.
+    con.execute("""CREATE TABLE IF NOT EXISTS excepciones_hallazgo(
+        id TEXT PRIMARY KEY,
+        repository_id TEXT NOT NULL,
+        finding_id TEXT NOT NULL,
+        regla TEXT,
+        ruta TEXT,
+        justificacion TEXT NOT NULL,
+        solicitado_por TEXT NOT NULL,
+        solicitado_en TEXT NOT NULL,
+        aprobado_por TEXT,
+        aprobado_en TEXT,
+        vence TEXT NOT NULL,
+        estado TEXT NOT NULL CHECK(estado IN ('pendiente','activa','revocada')),
+        revocado_por TEXT,
+        revocado_en TEXT)""")
+    con.execute("CREATE INDEX IF NOT EXISTS excepciones_hallazgo_repo "
+                "ON excepciones_hallazgo(repository_id, finding_id, estado)")
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
     ("users: origen de la cuenta e identificador externo", _2_users_origen),
     ("excepciones: huella de la línea de código del hallazgo", _3_excepciones_huella),
     ("kev: uso conocido en campañas de ransomware", _4_kev_ransomware),
+    ("excepciones_hallazgo: excepciones aprobadas con vencimiento", _5_excepciones_hallazgo),
 ]
 
 

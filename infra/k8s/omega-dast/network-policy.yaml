@@ -1,0 +1,9 @@
+# Denegación total: el pod de validación no entra ni sale tráfico. El arnés verifica el sellado antes de correr.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: omega-dast
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]

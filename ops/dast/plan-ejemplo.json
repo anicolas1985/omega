@@ -1,0 +1,10 @@
+{
+  "hallazgos": [
+    {
+      "hallazgo": "EJEMPLO-xss-reflejado",
+      "metodo": "GET",
+      "ruta": "/buscar?q=%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+      "confirma": {"estado": 200, "contiene": "<script>alert(1)</script>"}
+    }
+  ]
+}
