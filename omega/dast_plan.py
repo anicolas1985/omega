@@ -12,9 +12,11 @@ import urllib.parse
 # Patrones de lectura de parámetros HTTP por framework: (patrón, origen). El origen decide cómo se envía
 # el payload: "query" (GET, en la URL), "cuerpo" (POST, formulario) o "ruta" (parámetro de ruta, sin plan).
 PATRONES_PARAMETRO = [
-    (re.compile(r"req\.query\.([A-Za-z_]\w*)"), "query"),                     # Express / Koa
-    (re.compile(r"req\.body\.([A-Za-z_]\w*)"), "cuerpo"),
-    (re.compile(r"req\.params\.([A-Za-z_]\w*)"), "ruta"),
+    # El lookahead descarta el acceso anidado (req.query.user.name, req.query.user[name]): el valor que llega
+    # es un objeto, no un string, y probar solo `user` no reproduce esa entrada.
+    (re.compile(r"req\.query\.([A-Za-z_]\w*)(?![\w.\[])"), "query"),        # Express / Koa
+    (re.compile(r"req\.body\.([A-Za-z_]\w*)(?![\w.\[])"), "cuerpo"),
+    (re.compile(r"req\.params\.([A-Za-z_]\w*)(?![\w.\[])"), "ruta"),
     (re.compile(r"request\.args\.get\(\s*['\"]([^'\"]+)['\"]"), "query"),     # Flask
     (re.compile(r"request\.args\[\s*['\"]([^'\"]+)['\"]\s*\]"), "query"),
     (re.compile(r"request\.form\.get\(\s*['\"]([^'\"]+)['\"]"), "cuerpo"),

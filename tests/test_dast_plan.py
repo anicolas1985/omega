@@ -34,6 +34,11 @@ class Parametros(unittest.TestCase):
         self.assertEqual(dp.parametros_de_linea("$_POST['x']"), [("x", "cuerpo")])
         self.assertEqual(dp.parametros_de_linea("req.params.id"), [("id", "ruta")])
 
+    def test_acceso_anidado_no_se_toma_por_el_parametro_raiz(self):
+        # req.query.user.name llega como objeto: probar `user` como string no reproduce esa entrada.
+        self.assertEqual(dp.parametros_de_linea("res.send(req.query.user.name)"), [])
+        self.assertEqual(dp.parametros_de_linea("req.body.user[name]"), [])
+
     def test_sin_parametro_no_inventa_uno(self):
         self.assertEqual(dp.parametros_de_linea("const x = 1;"), [])
 
