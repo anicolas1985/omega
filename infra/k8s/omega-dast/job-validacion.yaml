@@ -1,0 +1,80 @@
+# Plantilla de una corrida. No se aplica sola: el Job usa dos ConfigMaps creados desde el repo:
+#   kubectl -n omega-dast create configmap dast-arnes --from-file=ops/dast/arnes.py
+#   kubectl -n omega-dast create configmap dast-plan --from-file=plan.json=<ruta-al-plan.json>
+# Reemplazar IMAGEN_APLICACION y las marcas REEMPLAZAR antes de aplicar.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: dast-validacion
+  namespace: omega-dast
+  labels:
+    omega-role: validacion-dinamica
+spec:
+  backoffLimit: 0
+  # La aplicación no termina sola; el Job se corta aquí. Los resultados salen por los logs del arnés.
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        omega-role: validacion-dinamica
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: arnes
+          configMap:
+            name: dast-arnes
+        - name: plan
+          configMap:
+            name: dast-plan
+        - name: tmp-aplicacion
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: salida
+          emptyDir:
+            sizeLimit: 16Mi
+      containers:
+        - name: aplicacion
+          image: IMAGEN_APLICACION   # REEMPLAZAR por la imagen de la aplicación, con digest sha256
+          command: ["sh", "-c", "exec timeout 840 ./arranque"]   # REEMPLAZAR por el comando de arranque
+          env:
+            - name: PORT
+              value: "8080"
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
+            limits: {cpu: "1", memory: 512Mi, ephemeral-storage: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: tmp-aplicacion, mountPath: /tmp}
+        - name: arnes
+          image: python:3.13-slim@sha256:REEMPLAZAR   # REEMPLAZAR por el digest real
+          command: ["python3", "/arnes/arnes.py"]
+          env:
+            - {name: DAST_PLAN, value: /plan/plan.json}
+            - {name: DAST_SALIDA, value: /salida/resultados.json}
+            - {name: DAST_BASE_URL, value: "http://127.0.0.1:8080"}
+            - {name: DAST_IMAGEN, value: "IMAGEN_APLICACION"}
+            - {name: DAST_COMMIT, value: "REEMPLAZAR-sha-del-commit"}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi, ephemeral-storage: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi, ephemeral-storage: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: arnes, mountPath: /arnes, readOnly: true}
+            - {name: plan, mountPath: /plan, readOnly: true}
+            - {name: salida, mountPath: /salida}
