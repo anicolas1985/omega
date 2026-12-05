@@ -1,4 +1,5 @@
 """Higiene de pods: permisos mínimos, no concurrencia y filtro que solo toca pods Failed viejos."""
+import pathlib
 import re
 import shutil
 import subprocess
@@ -18,10 +19,11 @@ def documentos(ruta):
 class Higiene(unittest.TestCase):
     def setUp(self):
         self.docs = documentos(RAIZ / "omega-hygiene" / "limpieza.yaml")
-        self.roles = [d for d in self.docs if d["kind"] == "Role"]
+        self.roles = [d for ns in ("omega-system", "omega-exec")
+                      for d in documentos(RAIZ / ns / "limpieza-rbac.yaml") if d["kind"] == "Role"]
 
     def test_permisos_solo_sobre_pods_y_solo_leer_y_borrar(self):
-        self.assertEqual(len(self.roles), 3)
+        self.assertEqual(len(self.roles), 2)
         for role in self.roles:
             self.assertEqual(len(role["rules"]), 1)
             regla = role["rules"][0]
@@ -30,12 +32,22 @@ class Higiene(unittest.TestCase):
 
     def test_los_roles_cubren_solo_los_namespaces_de_omega(self):
         ns = {r["metadata"]["namespace"] for r in self.roles}
-        self.assertEqual(ns, {"omega-system", "omega-exec", "omega-dast"})
+        self.assertEqual(ns, {"omega-system", "omega-exec"})
 
     def test_cronjob_sin_solapamiento_y_con_limite_de_tiempo(self):
         cron = next(d for d in self.docs if d["kind"] == "CronJob")["spec"]
         self.assertEqual(cron["concurrencyPolicy"], "Forbid")
         self.assertLessEqual(cron["jobTemplate"]["spec"]["activeDeadlineSeconds"], 300)
+
+    def test_el_applicationset_incluye_la_higiene(self):
+        appset = pathlib.Path(RAIZ.parents[1] / "ops" / "omega" / "argocd-applicationset.yaml").read_text(encoding="utf-8")
+        self.assertIn("path: infra/k8s/omega-hygiene", appset)
+        self.assertIn("- namespace: omega-hygiene", appset)
+
+    def test_la_imagen_queda_fijada_por_digest(self):
+        imagen = next(c for c in next(d for d in self.docs if d["kind"] == "CronJob")["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"])["image"]
+        self.assertIn("@sha256:", imagen)
+        self.assertNotIn("REEMPLAZAR", imagen)
 
     def test_deployments_de_core_y_worker_limitan_el_historial(self):
         for d in documentos(RAIZ / "omega-system" / "deployment.yaml"):
