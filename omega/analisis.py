@@ -163,6 +163,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                 str(component.get("type") or "")[:40]))
     _controles_fallidos(evaluation, validated, findings)
     _identidad_estable(findings)
+    findings = unir_sca(findings)
     # Excepciones aprobadas (con vencimiento) quitan el hallazgo del riesgo; siguen listados, marcados.
     activos = excepciones.aplicar(findings, evaluation.get("repository_id"))
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
@@ -339,6 +340,40 @@ def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> Non
                          "severity": "alta", "priority": "pendiente_contexto", "path": "", "line": None,
                          "message": motor + funcion + ": " + causa[:400],
                          "remediation": "Revisar el diagnóstico de la ejecución, corregir la causa y repetir la evaluación."})
+
+
+SCA_MOTORES = frozenset({"trivy", "trivy-fs", "osv", "grype"})
+
+
+def unir_sca(findings: list) -> list:
+    """Una fila por dependencia vulnerable (CVE, paquete y versión), sin importar cuántos motores la reportaron.
+
+    La fila conserva la severidad más alta, la lista de motores que la encontraron (`motores`) y las rutas
+    donde aparece (`rutas`). Los hallazgos sin paquete no se unen. El id depende solo de la dependencia,
+    así que no cambia con el motor ni con el orden de aparición.
+    """
+    grupos: dict[tuple, list] = {}
+    resto = []
+    for f in findings:
+        if f.get("engine") in SCA_MOTORES and f.get("package"):
+            clave = (str(f.get("rule") or ""), str(f["package"]), str(f.get("installed") or ""))
+            grupos.setdefault(clave, []).append(f)
+        else:
+            resto.append(f)
+    unidos = []
+    for clave, miembros in grupos.items():
+        miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), m["engine"]))
+        fila = dict(miembros[0])
+        fila["id"] = hashlib.sha256("\x00".join(["sca", *clave]).encode("utf-8")).hexdigest()[:24]
+        motores = sorted({m["engine"] for m in miembros})
+        fila["engine"] = motores[0]
+        fila["motores"] = motores
+        fila["rutas"] = sorted({m["path"] for m in miembros if m.get("path")})
+        fila["path"] = fila["rutas"][0] if fila["rutas"] else fila.get("path", "")
+        fila["fixed"] = next((m["fixed"] for m in miembros if m.get("fixed")), "")
+        fila["description"] = next((m["description"] for m in miembros if m.get("description")), "")
+        unidos.append(fila)
+    return resto + unidos
 
 
 def _identidad_estable(findings: list) -> None:
