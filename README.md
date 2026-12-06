@@ -2,13 +2,16 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
+El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. DAST (`omega-dast`) valida en un Job sellado los hallazgos de reflexión de Semgrep, y su resultado se muestra como confirmado o descartado en el informe. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
 
 ## Diseño
 
 - `omega-system` ejecuta Core y Worker como Deployments separados. El PVC local `omega-v2-state` guarda la base y los resultados, y `omega-v2-inputs` guarda los ZIP de entrada.
 - `omega-exec`: para cada motor se crea un PVC independiente y tres Jobs: preparador confiable, scanner offline y recolector confiable. Los Pods scanner no reciben Secret ni token Kubernetes y quedan bajo `NetworkPolicy` deny-all.
-- `omega-bases`: namespace separado y cerrado, pendiente de implementar el actualizador automático.
+- `omega-bases`: namespace cerrado con `NetworkPolicy` deny-all. El actualizador de la base Trivy es el workflow `omega-bases.yml` (ver más abajo).
+- `omega-dast`: namespace de la validación dinámica. Su Job de validación se lanza con dos ConfigMaps creados desde el repo (`ops/dast/arnes.py` y el plan).
+- `omega-hygiene`: CronJob cada 30 minutos que borra solo los Pods en fase `Failed` con más de 30 minutos. No toca Pods en ejecución, Secrets ni otros recursos.
+- `omega-exec` aplica además una `ValidatingAdmissionPolicy` (`infra/k8s/omega-exec/job-admission.yaml`) que fija imagen, comando, volúmenes y variables de cada Job. Se prueba con `tests/politica_admision.py`.
 - Cilium restringe la comunicación del Worker a Kubernetes y de los Jobs confiables al Core.
 - `local-path` mantiene el estado solamente en Ganimede. No hay HA ni almacenamiento de objetos.
 - El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker mantiene un límite de seguridad de hasta cuatro orquestaciones simultáneas.
@@ -52,8 +55,10 @@ En una ejecución manual, activá `solo_espacio` para consultar el espacio de lo
 
 ## Actualización de bases independiente
 
-El workflow `.github/workflows/omega-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación; puede lanzarse manualmente desde Actions o dispararse mediante el archivo `ops/omega/base-update-request.txt`. La UX administrativa enlaza a ese workflow; el Core local sin autenticación no tiene un token de escritura para GitHub.
+El workflow `.github/workflows/omega-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación.
+
+Hoy se lanza **a mano** desde Actions (`workflow_dispatch`). El disparo diario fue retirado porque fallaba al empujar el lock a `main`, que está protegida (`GH006`). Mientras no haya un camino por PR para ese cambio, la base se actualiza con la corrida manual. El Core local sin autenticación no tiene un token de escritura para GitHub.
 
 ## Límites pendientes
 
-Actualización independiente de bases, Grype, OSV, Checkov, Bearer, Presidio y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, controles de admisión de Jobs, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
+Actualización automática de bases por PR (hoy manual), Grype, OSV, Checkov, Bearer, Presidio y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
