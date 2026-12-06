@@ -181,6 +181,9 @@ def scan_choices(profile, paths, enabled=None):
         n.endswith((".csproj", ".fsproj", ".lock", ".deps.json")) for n in names))
     choices = []
     for motor in enabled:
+        if motor == "dast":
+            # DAST no se elige: corre automáticamente después de Semgrep sobre los hallazgos.
+            continue
         if motor in extended.CATALOG:
             if extended.applicable(motor,profile):
                 choices.append({"motor":motor,"label":engines.CONTRACTS[motor]["label"],
