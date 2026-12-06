@@ -29,7 +29,7 @@ PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
 PATH_EVAL_DELETE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/delete$")
 PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/" + MOTOR + "$")
-PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/cdxgen$")
+PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/(cdxgen|semgrep)$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
 PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
@@ -338,9 +338,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, src, "application/zip")
         return self.reply_file(200, src, "application/zip")
 
-    def _interna_sbom(self, p: Pedido):
+    def _interna_artefacto(self, p: Pedido):
+        # Solo los artefactos que otros motores necesitan: SBOM (cdxgen) y SARIF (semgrep), de la misma evaluación.
         try:
-            raw = data.artifact_bytes(p.m[1], "cdxgen")
+            raw = data.artifact_bytes(p.m[1], p.m[2])
         except ValueError:
             return self.fail(409, "SBOM requerido no disponible")
         return self.reply(200, raw)
@@ -881,7 +882,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/v3/diagramas.css", PUBLICO, H._diagramas_css),
     # Internas: Jobs de transferencia con la credencial de su evaluación.
     Ruta("GET", PATH_INPUT, INTERNO, H._interna_entrada, "Fuente a analizar (ZIP) para el Job de la evaluación"),
-    Ruta("GET", PATH_INTERNAL_ART, INTERNO, H._interna_sbom, "SBOM de la evaluación, para los motores que dependen de él"),
+    Ruta("GET", PATH_INTERNAL_ART, INTERNO, H._interna_artefacto, "SBOM o SARIF de la evaluación, para los motores que dependen de ellos"),
     Ruta("POST", PATH_RESULT, INTERNO, H._interna_resultado, "Resultado de un motor"),
     # Sesión y SSO.
     Ruta("GET", "/api/session", PUBLICO, H._sesion_actual, "Usuario de la sesión actual"),
