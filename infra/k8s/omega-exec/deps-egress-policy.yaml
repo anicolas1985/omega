@@ -1,0 +1,38 @@
+# Etapa de dependencias: única salida permitida, por nombre de host, a los registros de paquetes (TLS 443).
+# Los pods de escaneo (omega-role: scanner) no reciben ninguna excepción. Los hosts coinciden con
+# omega/dependencias.py::HOSTS; tests/test_manifiestos_dependencias.py verifica que no se desalineen.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-deps-egress
+  namespace: omega-exec
+spec:
+  endpointSelector:
+    matchLabels:
+      omega-role: dependencias
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: registry.npmjs.org
+              - matchName: pypi.org
+              - matchName: files.pythonhosted.org
+              - matchName: repo.maven.apache.org
+              - matchName: repo1.maven.org
+    - toFQDNs:
+        - matchName: registry.npmjs.org
+        - matchName: pypi.org
+        - matchName: files.pythonhosted.org
+        - matchName: repo.maven.apache.org
+        - matchName: repo1.maven.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
