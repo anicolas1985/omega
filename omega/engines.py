@@ -19,6 +19,7 @@ BASE_IMAGES = {
     "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:ba8162b69b7816ae47fb178b8fac93d73c1242718042e318f20484dd8203a235",
 }
 TRIVY_PATTERN = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[0-9a-f]{64}$")
+DAST_PATTERN = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-dast@sha256:[0-9a-f]{64}$")
 LOCK = Path(__file__).with_name("engine_lock.json")
 TRIVY_DB_DIR = "/opt/trivy-cache"
 _TRIVY_OFFLINE = ["--skip-db-update", "--skip-java-db-update", "--skip-version-check",
@@ -54,6 +55,12 @@ CONTRACTS: dict[str, dict] = {
                     "--output", "/salida/trivy-fs.json", "/repo"]},
 }
 
+# DAST: valida dinámicamente los hallazgos de Semgrep levantando la app en el pod efímero (correr.py).
+# Sin plan o sin app, los hallazgos quedan «no probados»; nunca se descartan por falta de datos.
+CONTRACTS["dast"] = {
+    "label": "DAST", "capabilities": ["DAST"], "depends": ["semgrep"], "output": "dast.json",
+    "command": ["python3", "/opt/omega-dast/correr.py"]}
+
 for name,(label,capability) in extended.CATALOG.items():
     CONTRACTS[name] = {"label":label,"capabilities":[capability],"depends":[],
                        "output":name+".json","command":["/opt/omega-scan",name]}
@@ -77,6 +84,11 @@ def enabled_images() -> dict[str, str]:
         if isinstance(image, str) and TRIVY_PATTERN.fullmatch(image):
             result["trivy"] = image
             result["trivy-fs"] = image
+    dast = manifest().get("dast")
+    if isinstance(dast, dict):
+        image = dast.get("image")
+        if isinstance(image, str) and DAST_PATTERN.fullmatch(image):
+            result["dast"] = image
     result.update(extended.images())
     return result
 

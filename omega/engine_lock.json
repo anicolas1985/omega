@@ -6,5 +6,10 @@
     "created": "2026-12-02T03:57:48.350892+00:00",
     "update_run": "46806002846"
   },
-  "note": "El workflow independiente de bases incorpora Trivy solo tras publicar imagen offline con DB verificada."
+  "note": "El workflow independiente de bases incorpora Trivy solo tras publicar imagen offline con DB verificada.",
+  "dast": {
+    "image": "ghcr.io/anicolas1985/omega-v2-dast@sha256:486c3ee8edb589f6a4999e5706e75be083be36e5cb93d8af3e2db5bcb7cb5908",
+    "source_commit": "c5ac34f",
+    "publish_run": "47653857722"
+  }
 }
