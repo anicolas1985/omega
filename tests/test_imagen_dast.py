@@ -1,0 +1,31 @@
+"""La imagen DAST: base fijada por digest y fuentes que existen en el repo."""
+import re
+import unittest
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+DOCKERFILE = RAIZ / "motores" / "dast" / "Dockerfile"
+
+
+class ImagenDast(unittest.TestCase):
+    def setUp(self):
+        self.texto = DOCKERFILE.read_text(encoding="utf-8")
+
+    def test_la_base_queda_fijada_por_digest(self):
+        base = re.search(r"^FROM (\S+)", self.texto, re.MULTILINE).group(1)
+        self.assertRegex(base, r"@sha256:[0-9a-f]{64}$")
+        self.assertNotIn("latest", base)
+
+    def test_copia_solo_fuentes_que_existen(self):
+        for origen in re.findall(r"^COPY (\S+) ", self.texto, re.MULTILINE):
+            self.assertTrue((RAIZ / origen).is_file(), origen)
+
+    def test_el_entrypoint_es_el_arnes(self):
+        self.assertIn('ENTRYPOINT ["python3", "/opt/omega-dast/arnes.py"]', self.texto)
+
+    def test_corre_sin_root(self):
+        self.assertIn("USER 10001:10001", self.texto)
+
+
+if __name__ == "__main__":
+    unittest.main()
