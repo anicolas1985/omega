@@ -62,7 +62,7 @@ spec:
     - expression: >-
         variables.pod.containers.size() == 1 &&
         variables.pod.containers.all(c,
-          (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(backend|cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog)@sha256:[a-f0-9]{64}$')) &&
+          (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(backend|cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|dast)@sha256:[a-f0-9]{64}$')) &&
           c.securityContext.allowPrivilegeEscalation == false &&
           c.securityContext.readOnlyRootFilesystem == true &&
           c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -74,14 +74,14 @@ spec:
            c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$'))) ||
         (variables.role == 'scanner' &&
          variables.pod.containers.all(c,
-           (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog)@sha256:[a-f0-9]{64}$'))))
+           (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|dast)@sha256:[a-f0-9]{64}$'))))
       message: "Los Jobs de transferencia y scanner requieren las imágenes de su rol."
     - expression: >-
         variables.role != 'transfer' ||
         variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
           c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
           c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog'])
+          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'dast'])
       message: "La transferencia solo ejecuta omega.transfer para su propia evaluación."
     - expression: >-
         variables.role != 'scanner' ||
@@ -95,6 +95,7 @@ spec:
              (c.command.size() == 17 && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
               c.command == ['timeout', string(c.command[1])] + variables.checkovCmd + [c.command[16]] &&
               c.command[16].matches('^[a-z_]+(,[a-z_]+)*$')))) ||
+           (c.image.startsWith('ghcr.io/anicolas1985/omega-v2-dast@') && c.command == ['python3', '/opt/omega-dast/correr.py']) ||
            (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog'] &&
             c.image.startsWith('ghcr.io/anicolas1985/omega-v2-' + c.command[1] + '@')) ||
            (c.command.size() == 4 && c.command[0] == 'timeout' && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
@@ -116,7 +117,8 @@ spec:
             'omega-' + variables.suffix + '-presidio',
             'omega-' + variables.suffix + '-scorecard',
             'omega-' + variables.suffix + '-zizmor',
-            'omega-' + variables.suffix + '-guarddog']) ||
+            'omega-' + variables.suffix + '-guarddog',
+            'omega-' + variables.suffix + '-dast']) ||
           (variables.role == 'transfer' && has(v.secret) &&
            v.secret.secretName == 'omega-cred-' + variables.suffix))
       message: "Solo se montan el PVC y la credencial de la propia evaluación; los scanners no reciben secretos."
