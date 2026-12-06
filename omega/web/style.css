@@ -251,3 +251,28 @@ form, fieldset { min-width: 0; }
 .dast-card[data-estado="no_probado"]{border-left:6px solid #b54708}
 .dast-evidencia{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;margin:0}
 @media (max-width:600px){.dast-pod-boxes{flex-direction:column;align-items:stretch}}
+
+/* Mapa de ejecución tipo subte: líneas por motor, bifurcaciones y logs de falla debajo. */
+.metro{overflow-x:auto;margin-top:12px;padding:8px 4px}
+.metro svg{display:block;min-width:720px;width:100%;height:auto}
+.metro .ln{fill:none;stroke-width:4;stroke-linecap:round}
+.metro .ln-ok{stroke:#3fb27f}
+.metro .ln-run{stroke:#64b7ff;stroke-dasharray:10 8;animation:metro-flow 1s linear infinite}
+.metro .ln-bad{stroke:#ef4f5f}
+.metro .ln-skip{stroke:#2d3f5c;stroke-dasharray:3 7;stroke-width:3}
+@keyframes metro-flow{to{stroke-dashoffset:-36}}
+.metro .station{cursor:pointer;outline:none}
+.metro .station circle{fill:#0c1422;stroke:#3d5578;stroke-width:3}
+.metro .station.st-ok circle{fill:#3fb27f;stroke:#3fb27f}
+.metro .station.st-run circle{fill:#64b7ff;stroke:#64b7ff;animation:pcb-pulse 1.8s ease-in-out infinite}
+.metro .station.st-bad circle{fill:#ef4f5f;stroke:#ef4f5f}
+.metro .station:focus-visible circle{stroke:#fff}
+.metro .metro-end{fill:#3fb27f}
+.metro text{fill:#9fb3cc;font:12px system-ui,sans-serif;text-anchor:middle}
+.metro .metro-line-name{text-anchor:start;fill:#e6eefb;font-weight:600}
+.metro .metro-dur{fill:#6f86a6;font-size:11px}
+.metro-logs{margin-top:16px;display:grid;gap:10px}
+.metro-logs>h3{font-size:15px}
+.metro-log{border:1px solid #7a2a35;border-radius:10px;padding:10px 12px;background:#14080c}
+.metro-log>summary{cursor:pointer;color:#ff9aa5;font-weight:600}
+.metro-log-text{white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}

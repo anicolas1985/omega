@@ -444,48 +444,92 @@ el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disab
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
 const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado por la política",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
 const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
+const FAILED_STATES=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
+const closedFailureLogs=new Set();
+const SVG_NS="http://www.w3.org/2000/svg";
+const svgEl=(tag,attrs,text)=>{const n=document.createElementNS(SVG_NS,tag);for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);if(text!=null)n.textContent=text;return n;};
+const lineKind=s=>s==="succeeded"?"ok":s==="running"?"run":FAILED_STATES.includes(s)?"bad":"skip";
+function metroMap(e,tasks,motors){
+  const X0=120,DX=130,ROW=92,R=10,TOP=60;
+  const deps=m=>(e.dependencies[m]||[]).filter(d=>motors.includes(d));
+  const rows=[],seen=new Set();
+  for(const m of motors){
+    if(seen.has(m)||deps(m).length)continue;
+    rows.push(m);seen.add(m);
+    for(const c of motors)if(!seen.has(c)&&deps(c)[0]===m){rows.push(c);seen.add(c);}
+  }
+  for(const m of motors)if(!seen.has(m)){rows.push(m);seen.add(m);}
+  const live=["queued","running","cancelling"].includes(e.state);
+  const failedMotor=m=>tasks.some(t=>t.motor===m&&FAILED_STATES.includes(t.state));
+  const stateOf=(m,key)=>tasks.find(t=>t.motor===m&&t.stage===key)?.state||(failedMotor(m)||!live?"omitted":"pending");
+  const branched=m=>Boolean(deps(m)[0]&&rows.includes(deps(m)[0]));
+  const xi=(m,k)=>branched(m)?2+k:k;
+  const sx=(m,k)=>X0+DX*xi(m,k);
+  const y=m=>TOP+rows.indexOf(m)*ROW;
+  const endX=X0+DX*6;
+  const svg=svgEl("svg",{viewBox:`0 0 ${endX+DX*0.8} ${TOP+rows.length*ROW}`,role:"img","aria-label":"Mapa de ejecución"});
+  // Bifurcaciones: sale del Analizar del motor padre y baja al carril hijo.
+  for(const m of rows)if(branched(m)){
+    const p=deps(m)[0],x0=sx(p,1),y0=y(p),x1=sx(m,0),y1=y(m);
+    svg.append(svgEl("path",{d:`M${x0} ${y0} C${x0+DX*0.5} ${y0}, ${x1-DX*0.5} ${y1}, ${x1} ${y1}`,class:"ln ln-"+lineKind(stateOf(m,"prepare"))}));
+  }
+  // Tramos horizontales de cada carril y cierre hacia la estación final.
+  for(const m of rows){
+    for(let k=0;k<3;k++)svg.append(svgEl("line",{x1:sx(m,k),y1:y(m),x2:sx(m,k+1),y2:y(m),class:"ln ln-"+lineKind(stateOf(m,phases[k+1][0]))}));
+    svg.append(svgEl("line",{x1:sx(m,3),y1:y(m),x2:endX,y2:y(m),class:"ln ln-"+lineKind(stateOf(m,"cleanup"))}));
+  }
+  if(rows.length>1)svg.append(svgEl("line",{x1:endX,y1:y(rows[0]),x2:endX,y2:y(rows[rows.length-1]),class:"ln ln-skip"}));
+  // Nombre de cada línea y estaciones.
+  for(const m of rows){
+    const label=(motorNames[m]||m)+(branched(m)?" · desde "+(motorNames[deps(m)[0]]||deps(m)[0]):"");
+    svg.append(svgEl("text",{x:sx(m,0)-R,y:y(m)-R-10,class:"metro-line-name"},label));
+    phases.forEach(([key,label],k)=>{
+      const state=stateOf(m,key),cx=sx(m,k),cy=y(m);
+      const g=svgEl("g",{class:"station st-"+lineKind(state)+(state==="failed"||FAILED_STATES.includes(state)?" is-failed":""),tabindex:"0","data-log-key":m+"-"+key});
+      g.append(svgEl("title",{},label+" · "+(states[state]||FAILED_TEXT[state]||state)));
+      g.append(svgEl("circle",{cx,cy,r:R}));
+      const tt=tasks.find(t=>t.motor===m&&t.stage===key);
+      if(tt?.duration_s!=null)g.append(svgEl("text",{x:cx,y:cy-R-6,class:"metro-dur"},tt.duration_s+" s"));
+      g.append(svgEl("text",{x:cx,y:cy+R+16,class:"metro-phase"},label));
+      const jump=()=>document.querySelector(`[data-log-key="${m}-${key}"].metro-log`)?.scrollIntoView({behavior:"smooth",block:"center"});
+      g.addEventListener("click",jump);g.addEventListener("keydown",ev=>{if(ev.key==="Enter")jump();});
+      svg.append(g);
+    });
+  }
+  const mid=rows.length?y(rows[Math.floor((rows.length-1)/2)]):TOP;
+  svg.append(svgEl("circle",{cx:endX,cy:mid,r:R+3,class:"st-ok metro-end"}),svgEl("text",{x:endX,y:mid+R+22,class:"metro-phase"},"Fin"));
+  const wrap=node("div","");wrap.className="metro";wrap.append(svg);
+  return wrap;
+}
+function failureLogs(tasks){
+  const failures=tasks.filter(t=>FAILED_STATES.includes(t.state));
+  if(!failures.length)return null;
+  const box=node("section","");box.className="metro-logs";
+  box.append(node("h3","Fallas"));
+  for(const t of failures){
+    const key=t.motor+"-"+t.stage,d=node("details","");
+    d.className="metro-log";d.dataset.logKey=key;d.dataset.taskKey=key+"-falla";
+    d.open=!closedFailureLogs.has(key);
+    d.addEventListener("toggle",()=>{d.open?closedFailureLogs.delete(key):closedFailureLogs.add(key);});
+    const stage=phases.find(([k])=>k===t.stage)?.[1]||t.stage;
+    d.append(node("summary",(motorNames[t.motor]||t.motor)+" · "+stage+" · "+(FAILED_TEXT[t.state]||t.state)));
+    if(t.detail)d.append(node("small",t.detail));
+    const log=t.execution_details?.log;
+    if(log){const pre=node("pre",log);pre.className="metro-log-text";d.append(pre);}
+    if(t.execution_details)d.append(executionCard("Comando del Job",t.execution_details,t.execution_details.command));
+    else if(!log)d.append(node("small","Sin registro del comando del Job."));
+    box.append(d);
+  }
+  return box;
+}
 function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
   const active=tasks.filter(t=>t.state==="running");
-  const openTasks=new Set([...out.querySelectorAll("details[open][data-task-key]")].map(d=>d.dataset.taskKey));
-  const keep=details=>{details.open=openTasks.has(details.dataset.taskKey);return details;};
   out.replaceChildren(node("h3",states[e.state]||e.state),node("p",active.length?active.length+" carril(es) en ejecución":"Evaluación "+e.id));
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by));
-  const graph=node("div","");graph.className="workflow";
-  const independent=node("div",""),dependent=node("div","");
-  independent.className=dependent.className="workflow-column";
-  independent.append(node("h3","Carriles independientes"));
-  dependent.append(node("h3","Después de sus dependencias"));
-  graph.append(independent);
-  if(motors.some(m=>e.dependencies[m]?.length))graph.append(dependent);
-  for(const motor of motors){
-    const lane=node("article","");lane.className="workflow-lane";
-    const deps=e.dependencies[motor]||[];
-    lane.append(node("h3",motorNames[motor]||motor),node("small",deps.length?"Depende de "+deps.map(d=>motorNames[d]||d).join(", "):"Carril independiente"));
-    const track=node("ol","");track.className="workflow-track";
-    const failed=tasks.some(t=>t.motor===motor && ["failed","timed_out","blocked","cancelled","interrupted"].includes(t.state));
-    for(const [key,label] of phases){
-      const t=tasks.find(t=>t.motor===motor&&t.stage===key);
-      const state=t?.state||((failed||!["queued","running","cancelling"].includes(e.state))?"omitted":"pending");
-      const step=node("li","");step.className="step "+state;
-      const icon={succeeded:"✓",running:"●",failed:"×",blocked:"!",timed_out:"!",omitted:"–"}[state]||"○";
-      step.append(node("b",icon+" "+label),node("small",states[state]||({pending:"En espera",omitted:"Sin ejecutar",interrupted:"Interrumpida",cleanup_failed:"Limpieza fallida"}[state])||state));
-      if(t?.duration_s!=null)step.append(node("small",t.duration_s+" s"));
-      if(t?.heartbeat && state==="running")step.append(node("small","Señal "+new Date(t.heartbeat).toLocaleTimeString("es-AR")));
-      if(t?.detail){const details=node("details","");details.dataset.taskKey=motor+"-"+key+"-detalle";details.append(node("summary","Detalle"),node("small",t.detail));step.append(keep(details));}
-      if(t?.execution_details){
-        const card=executionCard("Comando del Job",t.execution_details,t.execution_details.command);
-        card.dataset.taskKey=motor+"-"+key;
-        card.open=openTasks.has(card.dataset.taskKey);
-        step.append(card);
-      }else if(t?.finished && key!=="cleanup"){
-        step.append(node("small","Sin registro del comando del Job."));
-      }
-      track.append(step);
-    }
-    lane.append(track);(deps.length?dependent:independent).append(lane);
-  }
-  out.append(graph);
+  out.append(metroMap(e,tasks,motors));
+  const logs=failureLogs(tasks);
+  if(logs)out.append(logs);
 }
 let watching=0,authenticatedRoute="",preparedRevision="";
 let followedRun="",noticeTimer;
