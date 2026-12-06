@@ -56,24 +56,27 @@ def history():
 
 
 
-def _estado_dast(estado_evaluacion, estado_tarea, resultados):
-    """Estado del control DAST: confirmados cuentan como hallazgos; sin tarea terminada no hay evidencia."""
+def _estado_dast(estado_evaluacion, estado_tarea, estado_recoleccion, resultados):
+    """Estado del control DAST. Confirmados cuentan como hallazgos. «Sin hallazgos» exige que el scan y la
+    recolección hayan terminado: si la recolección falló, la evidencia nunca llegó al Core."""
     validados = sum(1 for r in resultados if r.get("estado") == "validado")
-    if estado_evaluacion in ACTIVE or estado_tarea in ("queued", "running", "pending"):
+    if estado_evaluacion in ACTIVE or estado_tarea in ("queued", "running", "pending") \
+            or estado_recoleccion in ("queued", "running", "pending"):
         return "running", 0, False
     if validados:
         return "findings", validados, True
-    if estado_tarea == "succeeded":
+    if estado_tarea == "succeeded" and estado_recoleccion == "succeeded":
         return "clear", 0, True
     return "failed", 0, False
 
 
 def _control_dast(row, rule):
     with data.connect() as con:
-        tarea = con.execute("SELECT state FROM engine_tasks WHERE evaluation_id=? AND motor='dast' AND stage='scan'",
-                            (row["id"],)).fetchone()
+        etapas = {fila["stage"]: fila["state"] for fila in con.execute(
+            "SELECT stage,state FROM engine_tasks WHERE evaluation_id=? AND motor='dast' AND stage IN ('scan','collect')",
+            (row["id"],)).fetchall()}
     resultados = validaciones_dinamicas.listar(row["id"])["resultados"]
-    status, findings, complete = _estado_dast(row["state"], tarea["state"] if tarea else None, resultados)
+    status, findings, complete = _estado_dast(row["state"], etapas.get("scan"), etapas.get("collect"), resultados)
     return {"evaluation_id": row["id"], "engine": engines.CONTRACTS["dast"]["label"], "variant": rule["name"],
             "blocking": rule["blocking"], "status": status, "complete": complete,
             "findings": findings, "first_finding": None}
