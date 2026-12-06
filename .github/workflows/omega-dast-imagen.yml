@@ -32,7 +32,7 @@ jobs:
           docker run --rm --entrypoint sh "$tag" -c 'node --version && python3 --version && java -version && mvn -v >/dev/null'
           # Sin plan, el arnés debe salir con código 2 (plan inválido), nunca ejecutar nada.
           set +e
-          docker run --rm "$tag" >/dev/null 2>&1
+          docker run --rm --entrypoint python3 "$tag" /opt/omega-dast/arnes.py >/dev/null 2>&1
           codigo=$?
           set -e
           [ "$codigo" -eq 2 ] || { echo "el arnés no rechazó un plan ausente: $codigo"; exit 1; }

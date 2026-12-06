@@ -63,6 +63,13 @@ def prepare(eid: str, motor: str) -> None:
         if manifest.get("bomFormat") != "CycloneDX" or not isinstance(manifest.get("components"), list):
             raise ValueError("SBOM generado inválido para Trivy")
         (repo / "omega-generated-sbom.cdx.json").write_bytes(sbom)
+    if motor == "dast":
+        # El motor DAST arma su plan desde los hallazgos de Semgrep: se entrega junto al código, solo lectura.
+        sarif = request("GET", "/internal/artifact/" + eid + "/semgrep")
+        informe = json.loads(sarif)
+        if informe.get("version") != "2.1.0" or not isinstance(informe.get("runs"), list):
+            raise ValueError("SARIF de Semgrep inválido para DAST")
+        (repo / "omega-semgrep.sarif").write_bytes(sarif)
     # Permitir lectura del repositorio con usuario no privilegiado; nunca escribir en él.
     for path in repo.rglob("*"):
         if path.is_dir():

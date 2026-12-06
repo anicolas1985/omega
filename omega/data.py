@@ -685,6 +685,8 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor == "semgrep" and (obj.get("version") != "2.1.0"
                                 or not isinstance(obj.get("runs"), list)):
         raise EntradaInvalida("SARIF no válido")
+    if motor == "dast" and (obj.get("version") != 1 or not isinstance(obj.get("resultados"), list)):
+        raise EntradaInvalida("Resultado DAST no válido")
     if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
                                            or not isinstance(obj.get("Results") or [], list)):
         raise EntradaInvalida("Resultado Trivy no válido")
@@ -707,6 +709,10 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     with connect() as con:
         con.execute("INSERT OR REPLACE INTO artifacts VALUES(?,?,?,?,?)",
                     (eid, motor, sha, MOTORS[motor], now()))
+    if motor == "dast":
+        # Los veredictos alimentan el menú «Validaciones DAST» y los informes.
+        from . import validaciones_dinamicas
+        validaciones_dinamicas.guardar(eid, obj)
     return sha
 
 

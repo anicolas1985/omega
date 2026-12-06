@@ -20,8 +20,9 @@ class ImagenDast(unittest.TestCase):
         for origen in re.findall(r"^COPY (\S+) ", self.texto, re.MULTILINE):
             self.assertTrue((RAIZ / origen).is_file(), origen)
 
-    def test_el_entrypoint_es_el_arnes(self):
-        self.assertIn('ENTRYPOINT ["python3", "/opt/omega-dast/arnes.py"]', self.texto)
+    def test_el_entrypoint_es_el_runner_y_copia_el_arnes(self):
+        self.assertIn('ENTRYPOINT ["python3", "/opt/omega-dast/correr.py"]', self.texto)
+        self.assertIn("COPY motores/dast/correr.py /opt/omega-dast/correr.py", self.texto)
 
     def test_corre_sin_root(self):
         self.assertIn("USER 10001:10001", self.texto)
