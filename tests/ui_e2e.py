@@ -380,8 +380,8 @@ def run(base, eid, datadir):
         page.get_by_role("button", name="Continuar a confirmar").click()
         page.get_by_role("button", name="Ejecutar ahora").click()
         expect(page.locator("#progress")).to_contain_text("En cola")
-        expect(page.locator(".workflow-lane")).to_have_count(1)
-        expect(page.locator(".workflow-track .step")).to_have_count(4)
+        expect(page.locator(".metro .metro-line-name")).to_have_count(1)
+        expect(page.locator(".metro .station")).to_have_count(4)
         with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
             assert con.execute("SELECT motors FROM run_selection ORDER BY rowid DESC LIMIT 1").fetchone()[0] == '["semgrep"]'
         shot(page, "06-v3-ejecucion")
