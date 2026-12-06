@@ -10,6 +10,7 @@ INFO = {
     "data-rules":("Datos sensibles","Ocho reglas de v1.5.6 para PAN, CBU, registros sensibles, tokens, HTTP, debug y CORS."),
     "secrets":("Secretos","Busca credenciales y otros secretos en archivos."),
     "iac":("IaC","Revisa configuraciones de infraestructura compatibles con Trivy."),
+    "dast":("Validación dinámica","Prueba en un pod sellado los hallazgos de reflexión (XSS) que reporta Semgrep y confirma o descarta cada uno. Corre después de Semgrep."),
 }
 INFO.update({name:(cap,label) for name,(label,cap) in engines.extended.CATALOG.items()})
 
@@ -26,6 +27,7 @@ TECHNOLOGIES = {
     "osv": ["Manifiestos", "Lockfiles"], "data-rules": ["Texto"],
     "secrets": ["Archivos"], "iac": ["Dockerfile", "Kubernetes", "Terraform"],
     "presidio": ["Texto"], "zizmor": ["GitHub Actions"], "scorecard": ["Git"],
+    "dast": ["Aplicaciones web (Node, Python, Java)"],
 }
 
 def technologies(check):
@@ -55,6 +57,7 @@ def applicability(check):
         "presidio":"Texto del repositorio",
         "zizmor":"Workflows de GitHub Actions",
         "scorecard":"Repositorio local y sus archivos de configuración",
+        "dast":"Hallazgos de reflexión (XSS) de Semgrep en una aplicación con ruta HTTP identificable",
     }[check]
 
 

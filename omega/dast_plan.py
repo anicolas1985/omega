@@ -105,6 +105,8 @@ def construir(hallazgos: list[dict], leer_linea, rutas: dict[str, str], contrato
         archivo = h.get("path")
         linea = leer_linea(archivo, h.get("line"))
         resultado = comprobacion(h, linea, rutas.get(archivo), (contratos or {}).get(archivo))
+        # Archivo y línea viajan con el resultado para cruzarlo con el hallazgo del informe.
+        resultado = {**resultado, "archivo": archivo, "linea": h.get("line")}
         if "sin_plan" in resultado:
             sin_plan.append(resultado)
         else:

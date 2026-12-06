@@ -59,6 +59,11 @@ details.nodo .hz-cuerpo{grid-template-columns:1fr;padding:0 12px 12px}
 .pie-informe{margin-top:40px;color:#5B6472;font-size:12px;border-top:1px solid #E3E6EB;padding-top:12px}
 @media print{@page{size:A4 landscape;margin:12mm}.informe{padding:0;max-width:none}.indice,.filtros,.contador,.solo-pantalla{display:none}
 .seccion{break-before:page}.seccion:first-of-type{break-before:auto}.tarjeta,.hz,.ep,.accion{break-inside:avoid}}
+.dast-veredicto{margin:.4rem 0;padding:.35rem .6rem;border-left:4px solid #888;border-radius:4px;font-size:.9rem}
+.dast-validado{border-color:#1f7a3f;background:#eaf7ef}
+.dast-descartado{border-color:#8a6d00;background:#fdf6dc}
+.dast-no_probado{border-color:#6b6b6b;background:#f2f2f2}
+.consolidado{margin:.3rem 0;font-size:.85rem;color:#444}
 """
 
 SCRIPT = """
@@ -123,7 +128,51 @@ def _resumen(hallazgos: list[Hallazgo], incompleta: bool) -> str:
 # ------------------------------------------------------------------------------------------------- hallazgos
 
 
-def _lista_hallazgos(hallazgos: list[Hallazgo], fichas: list[dict]) -> str:
+_FRASE_DAST = {"validado": "validó", "descartado": "descartó", "no_probado": "no probó"}
+_ETIQUETA_DAST = {"validado": "Confirmado por DAST", "descartado": "Descartado por DAST", "no_probado": "No probado por DAST"}
+
+
+def _veredictos(validaciones: dict | None) -> dict:
+    """Veredicto DAST por hallazgo, cruzado por archivo, línea y regla."""
+    if not validaciones:
+        return {}
+    return {(r.get("archivo") or "", r.get("linea") or 0, r.get("regla") or ""): r
+            for r in validaciones.get("resultados", [])}
+
+
+def _marca_dast(h: Hallazgo, veredictos: dict) -> str:
+    """Marca del hallazgo: veredicto DAST y, si corresponde, que está consolidado de varias herramientas."""
+    partes = []
+    r = veredictos.get((h.archivo or "", h.linea or 0, h.regla or ""))
+    if r:
+        partes.append(f'<div class="dast-veredicto dast-{e(r["estado"])}"><b>{e(_ETIQUETA_DAST[r["estado"]])}</b>'
+                      f' · Prueba hecha en contenedor efímero: {_FRASE_DAST[r["estado"]]} este hallazgo.'
+                      + (f' <span>{e(r["motivo"])}</span>' if r.get("motivo") else "") + "</div>")
+    if len(h.herramientas) > 1:
+        partes.append(f'<div class="consolidado">Consolidado: {len(h.herramientas)} herramientas reportan este mismo hallazgo '
+                      f'({e(", ".join(h.herramientas))}). Se cuenta una sola vez.</div>')
+    return "".join(partes)
+
+
+def _dast_html(validaciones: dict) -> str:
+    resultados = validaciones.get("resultados", [])
+    resumen = validaciones.get("resumen", {})
+    cifras = "".join(f'<div class="metrica"><b>{resumen.get(k, 0)}</b><span>{e(_ETIQUETA_DAST[k])}</span></div>'
+                     for k in ("validado", "descartado", "no_probado"))
+    filas = "".join(
+        f'<tr><td>{e(r.get("archivo") or "—")}{(":" + str(r["linea"])) if r.get("linea") else ""}</td>'
+        f'<td>{e(_ETIQUETA_DAST[r["estado"]])}</td><td>{e(r.get("ruta") or "—")}</td>'
+        f'<td>{e(r.get("motivo") or "")}</td></tr>' for r in resultados)
+    return (f'<div class="metricas">{cifras}</div>'
+            '<p class="nota">Cada prueba corre en un pod efímero sellado, sin salida a internet. Un hallazgo '
+            'validado quedó confirmado por la respuesta real de la aplicación; uno descartado no se confirmó; '
+            'uno no probado no tuvo un plan fiable.</p>'
+            '<div class="tabla-scroll"><table><thead><tr><th>Ubicación</th><th>Veredicto</th>'
+            f'<th>Ruta probada</th><th>Motivo</th></tr></thead><tbody>{filas}</tbody></table></div>')
+
+
+def _lista_hallazgos(hallazgos: list[Hallazgo], fichas: list[dict], validaciones: dict | None = None) -> str:
+    veredictos = _veredictos(validaciones)
     tipos = [ETIQUETA_TIPO[t] for t in ETIQUETA_TIPO if any(h.tipo == t for h in hallazgos)]
     filtros = ('<div class="filtros"><select id="f-prioridad" aria-label="Prioridad (P0–P4)"><option value="">Todas las prioridades</option>'
                + "".join(f'<option value="{p}">{p} · {NOMBRE_P[p]}</option>' for p in PRIORIDADES) + '</select>'
@@ -135,7 +184,7 @@ def _lista_hallazgos(hallazgos: list[Hallazgo], fichas: list[dict]) -> str:
     for h, ficha in visibles:
         busqueda = " ".join(x for x in (h.titulo, h.regla, h.cve, h.archivo, h.paquete, h.version, ", ".join(h.herramientas)) if x).lower()
         filas.append(f'<div class="fila-hz" data-p="{e(h.prioridad)}" data-t="{e(ETIQUETA_TIPO[h.tipo])}" data-x="{e(busqueda)}">'
-                     f'{dg.hallazgo(ficha)}</div>')
+                     f'{_marca_dast(h, veredictos)}{dg.hallazgo(ficha)}</div>')
     return (filtros + f'<p class="contador">Mostrando <span id="cuantos">{len(visibles)} de {len(visibles)}</span>. '
             'Abrí cada hallazgo para ver qué es, cómo arreglarlo y el código.</p>'
             + f'<div id="lista-hallazgos">{"".join(filas) or "<p class=vacio>Sin hallazgos.</p>"}</div>'  )
@@ -286,7 +335,8 @@ def armar_diagramas(modelo: dict, repo: str) -> str:
 # ------------------------------------------------------------------------------------------------- herramientas y fuentes
 
 
-def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, contrato_html, fuentes_html, herramientas_html):
+def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, contrato_html, fuentes_html, herramientas_html,
+          validaciones=None):
     context = item.get("context") or {}
     repo = context.get("repository") or item.get("source_name") or item["id"]
     producto = context.get("product")
@@ -299,6 +349,8 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
     indice = [("resumen", "Resumen"), ("primeros", "Lo primero"), ("hallazgos", "Hallazgos"), ("diagramas", "Diagramas"),
               ("datos-sensibles", "Datos sensibles"), ("cripto", "Criptografía"), ("practicas", "Buenas prácticas"),
               ("contrato", "Contrato OpenAPI"), ("herramientas", "Herramientas"), ("fuentes", "Fuentes")]
+    if validaciones and validaciones.get("resultados"):
+        indice.insert(3, ("dast", "DAST"))
     nav = ('<nav class="secciones indice" aria-label="En este informe">'
            + "".join(f'<a href="#{i}">{t}</a>' for i, t in indice) + '</nav>')
     bajada = " · ".join(x for x in [f"Producto <b>{e(producto)}</b>" if producto else "",
@@ -324,7 +376,9 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
         _seccion("primeros", "Lo primero a atender", f"Los {PRIMEROS} hallazgos P0, P1 y P2 más importantes, con su explicación.",
                  primeros_html),
         _seccion("hallazgos", "Todos los hallazgos", "Ordenados por prioridad. Se pueden filtrar por prioridad, tipo o texto.",
-                 actualizar + _lista_hallazgos(hallazgos, fichas)),
+                 actualizar + _lista_hallazgos(hallazgos, fichas, validaciones)),
+        *([_seccion("dast", "Validación dinámica (DAST)", "Los hallazgos de reflexión probados en el pod efímero: confirmados, descartados o no probados.",
+                    _dast_html(validaciones))] if validaciones and validaciones.get("resultados") else []),
         _seccion("diagramas", "Diagramas", "Arquitectura de la aplicación, flujo de datos, grafo de dependencias y mapa de endpoints.",
                  armar_diagramas(modelo, repo)),
         _seccion("datos-sensibles", "Datos sensibles", "Qué datos personales o secretos aparecen en el código, dónde y hacia quién viajan.",

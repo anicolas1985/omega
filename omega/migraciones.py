@@ -129,6 +129,12 @@ def _5_excepciones_hallazgo(con: sqlite3.Connection) -> None:
                 "ON excepciones_hallazgo(repository_id, finding_id, estado)")
 
 
+def _7_validaciones_archivo_linea(con: sqlite3.Connection) -> None:
+    # Ubicación del hallazgo para cruzar el veredicto DAST con el hallazgo del informe.
+    agregar_columna(con, "validaciones_dinamicas", "archivo", "TEXT")
+    agregar_columna(con, "validaciones_dinamicas", "linea", "INTEGER")
+
+
 def _6_validaciones_dinamicas(con: sqlite3.Connection) -> None:
     # Resultados de la validación dinámica (DAST) por evaluación: validado, descartado o no probado.
     con.execute("""CREATE TABLE IF NOT EXISTS validaciones_dinamicas(
@@ -156,6 +162,7 @@ MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("kev: uso conocido en campañas de ransomware", _4_kev_ransomware),
     ("excepciones_hallazgo: excepciones aprobadas con vencimiento", _5_excepciones_hallazgo),
     ("validaciones_dinamicas: resultados DAST por evaluación", _6_validaciones_dinamicas),
+    ("validaciones_dinamicas: archivo y línea del hallazgo", _7_validaciones_archivo_linea),
 ]
 
 

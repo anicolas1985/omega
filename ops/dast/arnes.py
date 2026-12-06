@@ -112,13 +112,15 @@ def peticion(base, comprobacion):
 def sin_plan_resultados(plan, imagen="", commit=""):
     """Hallazgos que el planificador no pudo comprobar: quedan como no probados, con su motivo."""
     return [{"hallazgo": s["hallazgo"], "imagen": imagen, "commit": commit, "estado": "no_probado",
-             "motivo": s["sin_plan"]} for s in plan.get("sin_plan", [])]
+             "motivo": s["sin_plan"], "archivo": s.get("archivo"), "linea": s.get("linea")}
+            for s in plan.get("sin_plan", [])]
 
 
 def ejecutar(plan, base, imagen="", commit=""):
     resultados = []
     for c in plan["hallazgos"]:
         base_res = {"hallazgo": c["hallazgo"], "imagen": imagen, "commit": commit,
+                    "archivo": c.get("archivo"), "linea": c.get("linea"),
                     "peticion": {"metodo": c.get("metodo", "GET"), "ruta": c["ruta"]}}
         try:
             estado, cuerpo = peticion(base, c)

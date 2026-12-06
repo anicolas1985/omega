@@ -143,6 +143,7 @@ CHECKS = {
 }
 
 CHECKS.update({name:(label,name) for name,(label,_) in extended.CATALOG.items()})
+CHECKS["dast"] = ("Validación dinámica (DAST)", "dast")
 
 from .web.deteccion import QUE_REVISA
 

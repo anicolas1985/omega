@@ -16,7 +16,7 @@ def archive(files):
 
 class Recorrido(unittest.TestCase):
     def test_plan_por_fuente(self):
-        for name, expected in (("app.py", {"semgrep","cdxgen","trivy","trivy-fs"}),
+        for name, expected in (("app.py", {"semgrep","cdxgen","trivy","trivy-fs","dast"}),
                                ("README.md", {"trivy-fs"}), ("main.tf", {"trivy-fs"}),
                                ("pom.xml", {"cdxgen","trivy","trivy-fs"})):
             with self.subTest(name=name), patch.object(source.data,"store_input",return_value="src-demo"):
@@ -53,6 +53,9 @@ class Recorrido(unittest.TestCase):
             redirect.redirect_request(req,None,302,"",{},"https://otro.example/archive")
 
     def test_informe_portatil_con_evidencia(self):
+        _dast = patch("omega.validaciones_dinamicas.listar", return_value={"resultados": [], "resumen": {}})
+        _dast.start()
+        self.addCleanup(_dast.stop)
         secret = "AKIAQWERTYUIOP123456"
         blob = archive({"src/app.py":'token = "'+secret+'"\n', "package.json":"{}", "tls.crt":"test"})
         f = dict(engine="trivy-fs",rule="aws-access-key",message="AWS key "+secret,capability="Secretos",

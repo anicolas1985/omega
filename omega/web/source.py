@@ -181,21 +181,19 @@ def scan_choices(profile, paths, enabled=None):
         n.endswith((".csproj", ".fsproj", ".lock", ".deps.json")) for n in names))
     choices = []
     for motor in enabled:
-        if motor == "dast":
-            # DAST no se elige: corre automáticamente después de Semgrep sobre los hallazgos.
-            continue
         if motor in extended.CATALOG:
             if extended.applicable(motor,profile):
                 choices.append({"motor":motor,"label":engines.CONTRACTS[motor]["label"],
                                 "reason":extended.CATALOG[motor][1]})
             continue
-        if motor == "semgrep" and not code:
+        if motor in ("semgrep", "dast") and not code:
             continue
         if motor in ("cdxgen", "trivy") and not dependency_source:
             continue
         reason = {"semgrep": "Reglas instaladas para " + ", ".join(code),
                   "cdxgen": "Inventario de componentes del repositorio",
                   "trivy": "Analiza dependencias e incluye el SBOM de cdxgen",
+                  "dast": "Valida en un pod sellado los hallazgos de reflexión de Semgrep",
                   "trivy-fs": "Secretos en archivos" + (" e infraestructura: " + ", ".join(profile.marcos_iac) if profile.marcos_iac else "")}
         choices.append({"motor": motor, "label": engines.CONTRACTS[motor]["label"], "reason": reason[motor]})
     return choices

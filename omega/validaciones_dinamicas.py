@@ -17,6 +17,10 @@ def _texto(valor: object, largo: int) -> str:
     return str(valor or "")[:largo]
 
 
+def _linea(valor: object) -> int | None:
+    return valor if isinstance(valor, int) and valor >= 1 else None
+
+
 def guardar(evaluation_id: str, documento: dict) -> dict:
     """Reemplaza los resultados DAST de la evaluación por los del documento del arnés."""
     resultados = documento.get("resultados") if isinstance(documento, dict) else None
@@ -35,12 +39,15 @@ def guardar(evaluation_id: str, documento: dict) -> dict:
                       _texto(peticion.get("ruta"), 500),
                       estado_http if isinstance(estado_http, int) else None,
                       _texto(evidencia.get("fragmento"), 300), _texto(r.get("imagen") or documento.get("imagen"), 200),
-                      _texto(r.get("commit") or documento.get("commit"), 64), ahora))
+                      _texto(r.get("commit") or documento.get("commit"), 64), ahora,
+                      _texto(r.get("archivo"), 500), _linea(r.get("linea"))))
     with data.connect() as con:
         con.execute("BEGIN")
         try:
             con.execute("DELETE FROM validaciones_dinamicas WHERE evaluation_id=?", (evaluation_id,))
-            con.executemany("INSERT INTO validaciones_dinamicas VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", filas)
+            con.executemany("INSERT INTO validaciones_dinamicas(id,evaluation_id,hallazgo,estado,motivo,metodo,ruta,"
+                            "estado_http,fragmento,imagen,commit_sha,registrado_en,archivo,linea) "
+                            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", filas)
             con.execute("COMMIT")
         except Exception:
             con.execute("ROLLBACK")
@@ -52,9 +59,9 @@ def guardar(evaluation_id: str, documento: dict) -> dict:
 def listar(evaluation_id: str) -> dict:
     with data.connect() as con:
         filas = con.execute(
-            "SELECT hallazgo,estado,motivo,metodo,ruta,estado_http,fragmento,imagen,commit_sha,registrado_en "
+            "SELECT hallazgo,estado,motivo,metodo,ruta,estado_http,fragmento,imagen,commit_sha,registrado_en,archivo,linea "
             "FROM validaciones_dinamicas WHERE evaluation_id=? ORDER BY hallazgo", (evaluation_id,)).fetchall()
-    resultados = [dict(f) for f in filas]
+    resultados = [dict(f, regla=f["hallazgo"].rsplit("#", 1)[0]) for f in filas]
     return {"evaluation_id": evaluation_id,
             "resultados": resultados,
             "resumen": {e: sum(r["estado"] == e for r in resultados) for e in ESTADOS}}
