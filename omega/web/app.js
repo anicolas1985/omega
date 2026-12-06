@@ -443,7 +443,7 @@ el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disab
 }catch(err){error(err,el("run"));}finally{el("run").textContent=etiqueta;updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
 const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado por la política",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
-const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
+const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep",dast:"DAST · validación"};
 function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
   const active=tasks.filter(t=>t.state==="running");
