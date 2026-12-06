@@ -34,7 +34,7 @@ GET = [
     "/v3/arquitectura.js", "/v3/administracion.js", "/v3/diagramas.css", "/v2", "/v2/viejo",
     "/v3/api", "/v3/swagger.js", "/v3/swagger.css", "/v3/vendor/swagger-ui/swagger-ui-bundle.js",
     "/v3/vendor/swagger-ui/swagger-ui.css",
-    f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen",
+    f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen", f"/internal/artifact/{EV}/semgrep",
     "/api/session", "/api/oidc/status", "/api/oidc/login", "/api/oidc/callback", "/api/settings/sso",
     "/api/users", "/api/settings/defectdojo", "/api/settings/git-tokens", f"/api/evaluations/{EV}/defectdojo",
     f"/api/evaluations/{EV}/defectdojo/resumen", f"/api/evaluations/{EV}/dast", "/api/settings/inteligencia", "/api/audit", "/api/openapi.json",

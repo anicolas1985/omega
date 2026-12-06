@@ -139,5 +139,5 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | GET | `/internal/input/{evaluacion}` | interno | Fuente a analizar (ZIP) para el Job |
-| GET | `/internal/artifact/{evaluacion}/cdxgen` | interno | SBOM de la evaluación |
+| GET | `/internal/artifact/{evaluacion}/{motor}` | interno | SBOM (`cdxgen`) o SARIF (`semgrep`) de la evaluación, para los motores que dependen de ellos |
 | POST | `/internal/result/{evaluacion}/{motor}` | interno | Resultado de un motor |
