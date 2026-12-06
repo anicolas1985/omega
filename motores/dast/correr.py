@@ -1,0 +1,123 @@
+"""Motor DAST: arma el plan desde el SARIF de Semgrep, arranca la app del repositorio y ejecuta el arnés.
+
+Entradas (solo lectura): /repo (código de la evaluación) y /repo/omega-semgrep.sarif (entregado por la
+etapa de preparación). Salida: /salida/dast.json. Sin plan o sin app, los hallazgos quedan «no probados».
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+import arnes
+from omega import dast_plan, dast_rutas
+
+REPO = Path(os.environ.get("DAST_REPO", "/repo"))
+SARIF = REPO / "omega-semgrep.sarif"
+SALIDA = Path(os.environ.get("DAST_SALIDA", "/salida/dast.json"))
+PLAN = Path(os.environ.get("DAST_PLAN_TMP", "/tmp/plan.json"))
+APP = Path("/tmp/app")
+PUERTO = int(os.environ.get("DAST_PUERTO", "8080"))
+EXTENSIONES = {".js", ".jsx", ".ts", ".tsx", ".py", ".java"}
+MAX_BYTES = 512_000
+
+
+def archivos_fuente(raiz: Path = REPO):
+    for ruta in sorted(raiz.rglob("*")):
+        if ruta.is_file() and not ruta.is_symlink() and ruta.suffix in EXTENSIONES \
+                and ruta.stat().st_size <= MAX_BYTES:
+            yield ruta.relative_to(raiz).as_posix()
+
+
+def _relativa(uri: str, raiz: Path) -> str:
+    uri = (uri or "").replace("\\", "/")
+    prefijo = str(raiz).rstrip("/") + "/"
+    if uri.startswith(prefijo):
+        uri = uri[len(prefijo):]
+    return uri.lstrip("/")
+
+
+def hallazgos_desde_sarif(doc: dict, raiz: Path = REPO) -> list[dict]:
+    hallazgos = []
+    for run in doc.get("runs", []):
+        for n, res in enumerate(run.get("results", [])):
+            fisica = ((res.get("locations") or [{}])[0]).get("physicalLocation", {})
+            hallazgos.append({
+                "id": f"{res.get('ruleId', 'regla')}#{n}",
+                "rule": res.get("ruleId", ""),
+                "path": _relativa(fisica.get("artifactLocation", {}).get("uri", ""), raiz),
+                "line": fisica.get("region", {}).get("startLine"),
+            })
+    return hallazgos
+
+
+def plan_desde_repo(raiz: Path, doc_sarif: dict | None):
+    """(plan, stack) a partir del código y de los hallazgos de Semgrep."""
+    fuentes = {rel: (raiz / rel).read_text(encoding="utf-8", errors="replace") for rel in archivos_fuente(raiz)}
+    # El stack se detecta sobre todos los archivos (package.json, pom.xml…), no solo sobre el código fuente.
+    todos = [p.relative_to(raiz).as_posix() for p in raiz.rglob("*") if p.is_file() and not p.is_symlink()]
+    stack = dast_rutas.detectar_stack(todos)
+    rutas, contratos = dast_rutas.mapa_de_rutas(fuentes)
+    hallazgos = hallazgos_desde_sarif(doc_sarif, raiz) if doc_sarif else []
+
+    def leer_linea(archivo, linea):
+        texto = fuentes.get(archivo)
+        if texto is None or not isinstance(linea, int) or linea < 1:
+            return ""
+        lineas = texto.splitlines()
+        return lineas[linea - 1] if linea <= len(lineas) else ""
+
+    return dast_plan.construir(hallazgos, leer_linea, rutas, contratos), stack
+
+
+def arrancar(stack: str | None):
+    """Copia el repositorio (solo lectura en origen) y arranca la app con el comando del stack."""
+    comando = json.loads(os.environ["OMEGA_DAST_ARRANQUE"]) if os.environ.get("OMEGA_DAST_ARRANQUE") \
+        else dast_rutas.arranque_sugerido(stack)
+    if not comando:
+        return None
+    shutil.rmtree(APP, ignore_errors=True)
+    shutil.copytree(REPO, APP, symlinks=False, ignore_dangling_symlinks=True)
+    entorno = {**os.environ, "PORT": str(PUERTO), "HOME": "/tmp"}
+    registro = open("/tmp/app.log", "w", encoding="utf-8")
+    return subprocess.Popen(comando, cwd=APP, env=entorno, stdout=registro, stderr=registro,
+                            start_new_session=True)
+
+
+def documento_sin_app(plan: dict) -> dict:
+    resultados = [{"hallazgo": s["hallazgo"], "estado": "no_probado", "motivo": s["sin_plan"]}
+                  for s in plan["sin_plan"]]
+    resultados += [{"hallazgo": c["hallazgo"], "estado": "no_probado", "motivo": "sin aplicación para validar"}
+                   for c in plan["hallazgos"]]
+    return {"version": 1, "sellado": True, "resultados": resultados,
+            "resumen": {e: sum(r["estado"] == e for r in resultados) for e in arnes.ESTADOS}}
+
+
+def correr() -> int:
+    doc_sarif = json.loads(SARIF.read_text(encoding="utf-8")) if SARIF.is_file() else None
+    plan, stack = plan_desde_repo(REPO, doc_sarif)
+    PLAN.write_text(json.dumps({"hallazgos": plan["hallazgos"], "sin_plan": plan["sin_plan"]},
+                               ensure_ascii=False), encoding="utf-8")
+    if not plan["hallazgos"]:
+        # Nada que ejecutar: no se arranca la app; los motivos quedan en el documento.
+        SALIDA.parent.mkdir(parents=True, exist_ok=True)
+        SALIDA.write_text(json.dumps(documento_sin_app(plan), ensure_ascii=False, indent=2), encoding="utf-8")
+        return 0
+    proceso = arrancar(stack)
+    os.environ["DAST_PLAN"] = str(PLAN)
+    os.environ["DAST_SALIDA"] = str(SALIDA)
+    os.environ.setdefault("DAST_BASE_URL", f"http://127.0.0.1:{PUERTO}")
+    try:
+        return arnes.main()
+    finally:
+        if proceso is not None:
+            try:
+                os.killpg(proceso.pid, signal.SIGTERM)
+            except OSError:
+                pass
+
+
+if __name__ == "__main__":
+    sys.exit(correr())
