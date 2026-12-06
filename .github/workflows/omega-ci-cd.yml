@@ -147,14 +147,6 @@ jobs:
       - name: Resolver versión de Trivy
         id: trivy
         run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
-      - name: Inventario de Trivy offline
-        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
-        with:
-          image: docker:${{ steps.trivy.outputs.image }}
-          format: cyclonedx-json
-          artifact-name: omega-trivy-offline.cdx.json
-          syft-version: v1.30.0
-          upload-release-assets: false
       - name: Ejecutar capacidades de Checkov sobre la fuente de prueba aislada
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
