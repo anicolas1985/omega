@@ -6,3 +6,4 @@ resources:
   - worker-role.yaml
   - resource-quota.yaml
   - job-admission.yaml
+  - deps-egress-policy.yaml
