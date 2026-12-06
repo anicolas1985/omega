@@ -3,7 +3,7 @@ import hashlib
 import json
 import secrets
 
-from .. import auth, catalog, data, engines, reporting
+from .. import auth, catalog, data, engines, reporting, validaciones_dinamicas
 from .findings_search import origin_control
 from ..errores import EntradaInvalida
 
@@ -55,6 +55,29 @@ def history():
     return [dict(row) for row in rows]
 
 
+
+def _estado_dast(estado_evaluacion, estado_tarea, resultados):
+    """Estado del control DAST: confirmados cuentan como hallazgos; sin tarea terminada no hay evidencia."""
+    validados = sum(1 for r in resultados if r.get("estado") == "validado")
+    if estado_evaluacion in ACTIVE or estado_tarea in ("queued", "running", "pending"):
+        return "running", 0, False
+    if validados:
+        return "findings", validados, True
+    if estado_tarea == "succeeded":
+        return "clear", 0, True
+    return "failed", 0, False
+
+
+def _control_dast(row, rule):
+    with data.connect() as con:
+        tarea = con.execute("SELECT state FROM engine_tasks WHERE evaluation_id=? AND motor='dast' AND stage='scan'",
+                            (row["id"],)).fetchone()
+    resultados = validaciones_dinamicas.listar(row["id"])["resultados"]
+    status, findings, complete = _estado_dast(row["state"], tarea["state"] if tarea else None, resultados)
+    return {"evaluation_id": row["id"], "engine": engines.CONTRACTS["dast"]["label"], "variant": rule["name"],
+            "blocking": rule["blocking"], "status": status, "complete": complete,
+            "findings": findings, "first_finding": None}
+
 def result(eid):
     with data.connect() as con:
         rows = con.execute("""SELECT e.id,e.state,m.policy FROM scan_members m
@@ -72,6 +95,9 @@ def result(eid):
                 pass  # Evidencia no utilizable: el control no puede aprobarse.
         for rule in policy:
             motor = rule["motor"]
+            if motor == "dast":
+                controls.append(_control_dast(row, rule))
+                continue
             findings = [f for f in (document or {}).get("findings", [])
                         if f["engine"] == motor and origin_control(f) == rule["template"]]
             unknown = motor == "checkov" and any(
