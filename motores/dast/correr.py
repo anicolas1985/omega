@@ -87,10 +87,10 @@ def arrancar(stack: str | None):
 
 
 def documento_sin_app(plan: dict) -> dict:
-    resultados = [{"hallazgo": s["hallazgo"], "estado": "no_probado", "motivo": s["sin_plan"]}
-                  for s in plan["sin_plan"]]
-    resultados += [{"hallazgo": c["hallazgo"], "estado": "no_probado", "motivo": "sin aplicación para validar"}
-                   for c in plan["hallazgos"]]
+    resultados = [{"hallazgo": s["hallazgo"], "estado": "no_probado", "motivo": s["sin_plan"],
+                   "archivo": s.get("archivo"), "linea": s.get("linea")} for s in plan["sin_plan"]]
+    resultados += [{"hallazgo": c["hallazgo"], "estado": "no_probado", "motivo": "sin aplicación para validar",
+                    "archivo": c.get("archivo"), "linea": c.get("linea")} for c in plan["hallazgos"]]
     return {"version": 1, "sellado": True, "resultados": resultados,
             "resumen": {e: sum(r["estado"] == e for r in resultados) for e in arnes.ESTADOS}}
 

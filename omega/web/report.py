@@ -160,5 +160,8 @@ def render(item):
                  [(t["label"], ", ".join(t["capabilities"]), t["estado"], t["image"], t["bases"] or "—")
                   for t in item["tools"]])
     sources = rows(["Prioridad (P0–P4)", "Criterio"], reporting.PRIORITY_RULES) + rows(["Riesgo", "Criterio"], reporting.RISK_RULES)
+    from .. import validaciones_dinamicas
+    validaciones = validaciones_dinamicas.listar(item["id"])
     return informe_completo.armar(item, hs, cards, model, sensitive, crypto, hygiene,
-                                  vistas.cuerpo_contrato(contract), sources, tools).encode()
+                                  vistas.cuerpo_contrato(contract), sources, tools,
+                                  validaciones=validaciones).encode()

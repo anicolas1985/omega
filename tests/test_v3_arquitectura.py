@@ -65,6 +65,9 @@ class Diagramas(unittest.TestCase):
             return fn(self.item()).decode() if fn is report.render else fn(self.item())
 
     def test_cuatro_vistas_iguales_en_informe_y_web(self):
+        _dast = patch("omega.validaciones_dinamicas.listar", return_value={"resultados": [], "resumen": {}})
+        _dast.start()
+        self.addCleanup(_dast.stop)
         fragmento = self.render(report.diagramas)
         ids = re.findall(r'<div class="sub-seccion" id="([^"]+)"', fragmento)
         self.assertEqual(ids, ["dg-arquitectura", "dg-datos", "dg-dependencias", "dg-endpoints"])
