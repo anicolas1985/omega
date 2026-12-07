@@ -33,7 +33,8 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
         else:
             kube.create(PVC, volume_spec(eid, motor))
             pvc_created = True
-            for stage in ("prepare", "scan", "collect"):
+            etapas = ("prepare", "deps", "scan", "collect") if motor == "dast" else ("prepare", "scan", "collect")
+            for stage in etapas:
                 if cancel_requested():
                     outcome = "cancelled"
                     break
@@ -50,7 +51,7 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 data.heartbeat(eid, motor, stage, name)
                 captured = []
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
-                                        timeout=900 if stage == "scan" else 180,
+                                        timeout=900 if stage in ("scan", "deps") else 180,
                                         tick=lambda: data.heartbeat(eid, motor, stage),
                                         before_timeout_delete=lambda: captured.append(kube.log_tail(name)))
                 data.set_exit_code(eid, motor, stage, kube.exit_code(name) if outcome in ("succeeded", "failed") else None)
@@ -218,8 +219,8 @@ def reconcile(kube: Kubernetes) -> int:
             elif collection == PVC:
                 names = {volume_name(eid, motor): "workspace" for motor in CONTRACTS}
             else:
-                names = {f"{volume_name(eid, motor)}-{stage}": "scanner" if stage == "scan" else "transfer"
-                         for motor in CONTRACTS for stage in ("prepare", "scan", "collect")}
+                names = {f"{volume_name(eid, motor)}-{stage}": {"scan": "scanner", "deps": "dependencias"}.get(stage, "transfer")
+                         for motor in CONTRACTS for stage in ("prepare", "deps", "scan", "collect")}
             if name not in names or labels.get("omega-role") != names[name]:
                 continue
             try:
