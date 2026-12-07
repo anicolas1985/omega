@@ -731,7 +731,7 @@ def artifact_bytes(eid: str, motor: str) -> bytes:
     return raw
 
 
-STAGES = {"prepare", "scan", "collect", "cleanup"}
+STAGES = {"prepare", "deps", "scan", "collect", "cleanup"}
 TASK_STATES = {"running", "succeeded", "failed", "cancelled", "timed_out",
                "missing", "cleanup_failed", "interrupted", "blocked"}
 

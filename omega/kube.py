@@ -227,8 +227,10 @@ def secret_spec(eid: str, token: str) -> dict:
 
 
 def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, checks=None, *, core_url=None) -> dict:
-    if motor not in CONTRACTS or stage not in ("prepare", "scan", "collect"):
+    if motor not in CONTRACTS or stage not in ("prepare", "deps", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
+    if stage == "deps" and motor != "dast":
+        raise ValueError("Solo DAST tiene etapa de dependencias")
     name = "omega-" + eid[3:] + "-" + motor + "-" + stage
     if stage == "scan":
         cmd = scan_command(motor, checks)
@@ -236,11 +238,24 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/salida", "subPath": "out"},
                   {"name": "tmp", "mountPath": "/tmp"}]
+        if motor == "dast":
+            # Dependencias instaladas por la etapa previa: solo lectura, sin red.
+            mounts.append({"name": "data", "mountPath": "/deps", "subPath": "deps", "readOnly": True})
         # Las selecciones históricas aún usan el adaptador /opt/omega-scan.
         source_image = CHECKOV_NATIVE_IMAGE if motor == "checkov" and cmd[0] == "checkov" else image
         env = [{"name": "HOME", "value": "/tmp"},
                {"name": "TMPDIR", "value": "/tmp"},
                {"name": "SEMGREP_SEND_METRICS", "value": "off"}]
+    elif stage == "deps":
+        # Lee el repo (solo lectura) e instala en su subPath «deps», que el scan monta en solo lectura.
+        # Red solo a los registros de paquetes (política omega-deps-egress).
+        cmd = ["python3", "/opt/omega-dast/correr.py", "deps"]
+        labels = tags(eid, "dependencias")
+        mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
+                  {"name": "data", "mountPath": "/deps", "subPath": "deps"},
+                  {"name": "tmp", "mountPath": "/tmp"}]
+        source_image = image
+        env = [{"name": "HOME", "value": "/tmp"}]
     else:
         cmd = ["python3", "-m", "omega.transfer", stage, eid, motor]
         labels = tags(eid, "transfer")
@@ -253,7 +268,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
             env.append({"name": "OMEGA_CORE_URL", "value": core_url})
     volumes = [{"name": "data", "persistentVolumeClaim": {"claimName": volume_name(eid,motor)}},
                {"name": "tmp", "emptyDir": {"sizeLimit": "512Mi"}}]
-    if stage != "scan":
+    if stage in ("prepare", "collect"):
         volumes.append({"name": "credential", "secret": {"secretName": credential_name(eid)}})
     return {
         "apiVersion": "batch/v1", "kind": "Job",
