@@ -6,3 +6,4 @@ omega-datos/
 *.zip
 .env
 /repos/
+.pytest_cache/
