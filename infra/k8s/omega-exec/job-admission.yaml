@@ -38,7 +38,7 @@ spec:
         object.metadata.namespace == 'omega-exec' &&
         object.metadata.labels['app.kubernetes.io/part-of'] == 'omega-v2' &&
         variables.eid.matches('^ev-[a-f0-9]{20}$') &&
-        variables.role in ['scanner', 'transfer']
+        variables.role in ['scanner', 'transfer', 'dependencias']
       message: "El Worker solo puede crear Jobs identificados de OMEGA v2."
     - expression: >-
         object.spec.template.metadata.labels['omega-role'] == variables.role &&
@@ -74,8 +74,16 @@ spec:
            c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$'))) ||
         (variables.role == 'scanner' &&
          variables.pod.containers.all(c,
-           (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|dast)@sha256:[a-f0-9]{64}$'))))
-      message: "Los Jobs de transferencia y scanner requieren las imágenes de su rol."
+           (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|dast)@sha256:[a-f0-9]{64}$'))))  ||
+        (variables.role == 'dependencias' &&
+         variables.pod.containers.all(c,
+           c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-dast@sha256:[a-f0-9]{64}$')))
+      message: "Los Jobs de transferencia, scanner y dependencias requieren las imágenes de su rol."
+    - expression: >-
+        variables.role != 'dependencias' ||
+        variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
+          c.command == ['python3', '/opt/omega-dast/correr.py', 'deps'])
+      message: "La etapa de dependencias solo ejecuta el subcomando deps del motor DAST."
     - expression: >-
         variables.role != 'transfer' ||
         variables.pod.containers.all(c, has(c.command) && !has(c.args) &&

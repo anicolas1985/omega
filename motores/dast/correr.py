@@ -12,12 +12,15 @@ import sys
 from pathlib import Path
 
 import arnes
-from omega import dast_plan, dast_rutas
+from omega import dast_plan, dast_rutas, dependencias
 
 REPO = Path(os.environ.get("DAST_REPO", "/repo"))
 SARIF = REPO / "omega-semgrep.sarif"
 SALIDA = Path(os.environ.get("DAST_SALIDA", "/salida/dast.json"))
 PLAN = Path(os.environ.get("DAST_PLAN_TMP", "/tmp/plan.json"))
+# Volumen compartido con la etapa de dependencias (subPath deps): lo escribe «deps», lo lee el scan.
+DEPS = Path(os.environ.get("DAST_DEPS", "/deps"))
+ESTADO_DEPS = DEPS / "estado.json"
 APP = Path("/tmp/app")
 PUERTO = int(os.environ.get("DAST_PUERTO", "8080"))
 EXTENSIONES = {".js", ".jsx", ".ts", ".tsx", ".py", ".java"}
@@ -80,19 +83,57 @@ def arrancar(stack: str | None):
         return None
     shutil.rmtree(APP, ignore_errors=True)
     shutil.copytree(REPO, APP, symlinks=False, ignore_dangling_symlinks=True)
+    if (DEPS / "node_modules").is_dir():
+        # Dependencias instaladas por la etapa previa (solo lectura, sin red).
+        (APP / "node_modules").symlink_to(DEPS / "node_modules")
     entorno = {**os.environ, "PORT": str(PUERTO), "HOME": "/tmp"}
     registro = open("/tmp/app.log", "w", encoding="utf-8")
     return subprocess.Popen(comando, cwd=APP, env=entorno, stdout=registro, stderr=registro,
                             start_new_session=True)
 
 
-def documento_sin_app(plan: dict) -> dict:
+def documento_sin_app(plan: dict, motivo_general: str = "sin aplicación para validar") -> dict:
     resultados = [{"hallazgo": s["hallazgo"], "estado": "no_probado", "motivo": s["sin_plan"],
                    "archivo": s.get("archivo"), "linea": s.get("linea")} for s in plan["sin_plan"]]
-    resultados += [{"hallazgo": c["hallazgo"], "estado": "no_probado", "motivo": "sin aplicación para validar",
+    resultados += [{"hallazgo": c["hallazgo"], "estado": "no_probado", "motivo": motivo_general,
                     "archivo": c.get("archivo"), "linea": c.get("linea")} for c in plan["hallazgos"]]
     return {"version": 1, "sellado": True, "resultados": resultados,
             "resumen": {e: sum(r["estado"] == e for r in resultados) for e in arnes.ESTADOS}}
+
+
+def instalar_dependencias() -> int:
+    """Etapa deps: instala las dependencias fijadas del repositorio en /deps y deja el resultado en estado.json.
+
+    Solo npm en esta fase (npm ci --ignore-scripts). Siempre termina con código 0: el scan lee el estado y
+    marca los hallazgos como «no probados» si no hubo instalación.
+    """
+    archivos = [p.relative_to(REPO).as_posix() for p in REPO.rglob("*") if p.is_file() and not p.is_symlink()]
+    requisitos = REPO / "requirements.txt"
+    texto = requisitos.read_text(encoding="utf-8", errors="replace") if requisitos.is_file() else None
+    plan = dependencias.plan_dependencias(archivos, texto)
+    if "sin_plan" not in plan and plan["gestor"] != "npm":
+        plan = {"sin_plan": f"gestor {plan['gestor']} aún no soportado en la etapa de dependencias"}
+    DEPS.mkdir(parents=True, exist_ok=True)
+    if "sin_plan" in plan:
+        ESTADO_DEPS.write_text(json.dumps({"estado": "sin_plan", "motivo": plan["sin_plan"]},
+                                          ensure_ascii=False), encoding="utf-8")
+        return 0
+    for nombre in ("package.json", "package-lock.json"):
+        shutil.copyfile(REPO / nombre, DEPS / nombre)
+    try:
+        proc = subprocess.run(plan["comando"], cwd=DEPS, capture_output=True, text=True, timeout=780,
+                              env={**os.environ, "HOME": "/tmp", "npm_config_cache": "/tmp/npm"})
+        codigo, error = proc.returncode, (proc.stderr or "")[-800:]
+    except subprocess.TimeoutExpired:
+        codigo, error = -1, "tiempo agotado instalando dependencias"
+    estado = {"estado": "instalado" if codigo == 0 else "fallido", "gestor": plan["gestor"],
+              "motivo": None if codigo == 0 else error}
+    ESTADO_DEPS.write_text(json.dumps(estado, ensure_ascii=False), encoding="utf-8")
+    return 0
+
+
+def estado_dependencias() -> dict | None:
+    return json.loads(ESTADO_DEPS.read_text(encoding="utf-8")) if ESTADO_DEPS.is_file() else None
 
 
 def correr() -> int:
@@ -100,10 +141,15 @@ def correr() -> int:
     plan, stack = plan_desde_repo(REPO, doc_sarif)
     PLAN.write_text(json.dumps({"hallazgos": plan["hallazgos"], "sin_plan": plan["sin_plan"]},
                                ensure_ascii=False), encoding="utf-8")
-    if not plan["hallazgos"]:
-        # Nada que ejecutar: no se arranca la app; los motivos quedan en el documento.
+    dep = estado_dependencias()
+    if not plan["hallazgos"] or (dep and dep.get("estado") == "fallido"):
+        # Nada que ejecutar, o la app no tiene dependencias instaladas: no se arranca; los motivos quedan en el documento.
+        motivo = "sin aplicación para validar"
+        if dep and dep.get("estado") == "fallido":
+            motivo = "dependencias no instaladas: " + (dep.get("motivo") or "error de instalación")
         SALIDA.parent.mkdir(parents=True, exist_ok=True)
-        SALIDA.write_text(json.dumps(documento_sin_app(plan), ensure_ascii=False, indent=2), encoding="utf-8")
+        SALIDA.write_text(json.dumps(documento_sin_app(plan, motivo), ensure_ascii=False, indent=2),
+                          encoding="utf-8")
         return 0
     proceso = arrancar(stack)
     os.environ["DAST_PLAN"] = str(PLAN)
@@ -120,4 +166,4 @@ def correr() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(correr())
+    sys.exit(instalar_dependencias() if sys.argv[1:] == ["deps"] else correr())

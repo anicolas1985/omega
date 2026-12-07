@@ -52,7 +52,7 @@ IMG.update({n:"ghcr.io/anicolas1985/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATA
 IMG["dast"] = "ghcr.io/anicolas1985/omega-v2-dast@sha256:" + "d" * 64
 errors = 0
 for motor in IMG:
-    for stage in ("prepare", "scan", "collect"):
+    for stage in ("prepare", "scan", "collect") + (("deps",) if motor == "dast" else ()):
         f = evaluate(job_spec(EID, motor, stage, IMG[motor], BACK, core_url="http://10.43.17.29:8080"))
         status = "PERMITIDO" if not f else "DENEGADO " + str(f)
         print("real", motor, stage, "->", status)
@@ -103,5 +103,11 @@ variant("hostNetwork", "cdxgen", "scan", lambda j, p: p.update(hostNetwork=True)
 variant("sin-limites", "cdxgen", "scan", lambda j, p: c0(p)["resources"].pop("limits"))
 variant("pull-secret-ajeno", "cdxgen", "scan", lambda j, p: p.update(imagePullSecrets=[{"name": "otro"}]))
 variant("etiqueta-pod-distinta", "cdxgen", "scan", lambda j, p: j["spec"]["template"]["metadata"]["labels"].update({"omega-role": "transfer"}))
+variant("deps-comando-arbitrario", "dast", "deps", lambda j, p: c0(p).update(command=["python3", "-c", "import os"]))
+variant("deps-sin-subcomando", "dast", "deps", lambda j, p: c0(p).update(command=["python3", "/opt/omega-dast/correr.py"]))
+variant("deps-imagen-backend", "dast", "deps", lambda j, p: c0(p).update(image=BACK))
+variant("deps-con-secreto", "dast", "deps", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))
+variant("deps-pvc-ajeno", "dast", "deps", lambda j, p: p["volumes"][0]["persistentVolumeClaim"].update(claimName="omega-" + "b" * 20 + "-dast"))
+variant("deps-env-secreto", "dast", "deps", lambda j, p: c0(p)["env"].append({"name": "NPM_TOKEN", "valueFrom": {"secretKeyRef": {"name": "x", "key": "y"}}}))
 print("ERRORES:", errors)
 sys.exit(1 if errors else 0)

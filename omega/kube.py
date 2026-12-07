@@ -247,10 +247,12 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                {"name": "TMPDIR", "value": "/tmp"},
                {"name": "SEMGREP_SEND_METRICS", "value": "off"}]
     elif stage == "deps":
-        # Instala en el volumen compartido, con red solo a los registros de paquetes (política dependencias).
+        # Lee el repo (solo lectura) e instala en su subPath «deps», que el scan monta en solo lectura.
+        # Red solo a los registros de paquetes (política omega-deps-egress).
         cmd = ["python3", "/opt/omega-dast/correr.py", "deps"]
         labels = tags(eid, "dependencias")
-        mounts = [{"name": "data", "mountPath": "/data"},
+        mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
+                  {"name": "data", "mountPath": "/deps", "subPath": "deps"},
                   {"name": "tmp", "mountPath": "/tmp"}]
         source_image = image
         env = [{"name": "HOME", "value": "/tmp"}]
