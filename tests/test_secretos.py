@@ -196,7 +196,7 @@ class Manifiestos(unittest.TestCase):
         core = next(d for d in self.docs("deployment.yaml") if d["kind"] == "Deployment" and d["metadata"]["name"] == "omega-v2-core")
         pod = core["spec"]["template"]
         self.assertEqual(pod["spec"]["serviceAccountName"], "omega-v2-core")
-        self.assertEqual(pod["metadata"]["labels"]["argus.io/requires-api-token"], "true")
+        self.assertTrue(pod["spec"]["automountServiceAccountToken"])
         montajes = {m["name"]: m["mountPath"] for m in pod["spec"]["containers"][0]["volumeMounts"]}
         self.assertEqual(montajes["schedule-git"], "/run/omega-schedule-git")
         self.assertEqual(montajes["defectdojo"], str(config.DEFECTDOJO_TOKEN_FILE.parent))

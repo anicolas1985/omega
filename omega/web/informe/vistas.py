@@ -327,7 +327,7 @@ def cuerpo_contrato(contrato: dict, filtro: str = "", filtros_html: str = "", pr
         explicacion = (f'<h3>{icono("escudo")} Inferido del código</h3><p class="nota">El repo no trae una especificación propia. '
                        'Omega armó el contrato leyendo las rutas del código: tiene rutas, métodos y parámetros de ruta, pero no el '
                        'formato de los cuerpos, los tipos ni la autenticación.</p>')
-    explicacion += '<p class="nota">La dirección del servidor queda como variable para que ARGUS la complete según el ambiente.</p>'
+    explicacion += '<p class="nota">La dirección del servidor queda como variable para configurarla según el ambiente.</p>'
     filas = []
     for x in endpoints:
         if x.get("documentado"):

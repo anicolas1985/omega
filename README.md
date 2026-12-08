@@ -27,12 +27,11 @@ Todo dato y toda acción requieren sesión. Hay cuatro roles (lector, analista, 
 | --- | --- |
 | Argo CD | https://127.0.0.1:8081/ |
 | OMEGA | http://127.0.0.1:8085/v3 |
-| ARGUS | http://127.0.0.1:8083/ |
 
 Desde otro equipo con acceso SSH a Ganimede:
 
 ```bash
-ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8083:127.0.0.1:8083 -L 8085:127.0.0.1:8085 andy@ganimede
+ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8085:127.0.0.1:8085 andy@ganimede
 ```
 
 `http://127.0.0.1:8085/v3` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. El acceso local usa identidad con roles. La integración con Entra ID requiere configurar el tenant. La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.

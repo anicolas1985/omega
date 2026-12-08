@@ -67,9 +67,8 @@ class ReenviadorZip(unittest.TestCase):
         conexion.close()
         return respuesta.status, datos
 
-    def test_limites_por_aplicacion(self):
+    def test_limite_de_omega(self):
         self.assertEqual(self.acceso.LIMITS["omega3"], 600 * MIB)
-        self.assertEqual(self.acceso.LIMITS["argus"], 20 * MIB)
         self.assertNotIn("omega2", self.acceso.LIMITS)
 
     def test_omega3_recibe_zip_de_25_mib_integro(self):
@@ -92,19 +91,6 @@ class ReenviadorZip(unittest.TestCase):
         puerto = self.puerta("omega3")
         estado, _ = self.pedir(puerto, "/api/v3/inspect", tamano=600 * MIB + 1)
         self.assertEqual(estado, 413)
-
-    def test_argus_conserva_su_tope_de_20_mib(self):
-        puerto = self.puerta("argus")
-        estado, _ = self.pedir(puerto, "/api/v1/cases", tamano=21 * MIB, tipo="application/json")
-        self.assertEqual(estado, 413)
-
-    def test_argus_sigue_reenviando_cuerpos_chicos(self):
-        puerto = self.puerta("argus")
-        cuerpo = os.urandom(MIB)
-        estado, datos = self.pedir(puerto, "/api/v1/cases", cuerpo, tipo="application/json")
-        self.assertEqual(estado, 201)
-        self.assertEqual(json.loads(datos)["bytes"], len(cuerpo))
-
 
 if __name__ == "__main__":
     unittest.main()

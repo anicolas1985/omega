@@ -5,7 +5,6 @@ La selección funcional, los comandos y las dependencias se resuelven en `omega/
 | Componente | Qué se empaqueta y por qué | Evidencia en GitHub Actions |
 |---|---|---|
 | Core OMEGA | Python y código propio. La base se fija por digest. | Construcción del Core, HTTP, Chrome, contratos y autorización. |
-| Core ARGUS | Aplicación, interfaz, OpenSSL, Kubescape y reglas. Base Python por digest y descargas de Kubescape con checksum. | Construcción, pruebas de permisos, persistencia y análisis offline de un manifiesto sintético. |
 | cdxgen | Runtime Node, Git y cdxgen fijado. Genera CycloneDX sin instalar dependencias del proyecto. | Contrato offline y validación de la estructura del SBOM. |
 | Semgrep | Runtime Python, versión de Semgrep y reglas de OMEGA. | Contrato offline y validación del SARIF. |
 | Trivy SCA / archivos | Imagen offline que incorpora las bases general y Java. Los dos modos comparten imagen. | SBOM de prueba con vulnerabilidades conocidas y ejecución de secretos e IaC en la suite del Core. |
@@ -18,7 +17,7 @@ La selección funcional, los comandos y las dependencias se resuelven en `omega/
 | zizmor | Adaptador de reglas de GitHub Actions. | Contrato y JSON normalizado. |
 | GuardDog | Adaptador de detección de paquetes sospechosos. | Contrato y JSON normalizado. |
 
-Los workflows publican como artefactos de cada corrida los inventarios CycloneDX de las imágenes de motores y de ambos Cores. El inventario de ARGUS incluye Kubescape y las dependencias empaquetadas en ese Core. La imagen nativa e histórica de Checkov tienen inventarios separados.
+Los workflows publican como artefactos de cada corrida los inventarios CycloneDX de las imágenes de motores y del Core de OMEGA. La imagen nativa e histórica de Checkov tienen inventarios separados.
 
 La matriz se deriva del manifiesto de la versión. Ejecuta imágenes por digest sin red, con usuario sin privilegios y repositorio de sólo lectura. La suite del Core cubre los dos modos de Trivy, que requieren preparación de entrada específica. Un contrato aprobado acredita que el motor corrió y produjo evidencia válida sobre la fixture. La guía distingue esa cobertura de una auditoría de seguridad independiente o una validación exhaustiva de detección.
 

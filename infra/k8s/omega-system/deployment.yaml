@@ -15,7 +15,6 @@ spec:
       labels:
         app: omega-v2-core
         # Declara que el Pod monta credencial de la API (para escribir sus Secrets de tokens).
-        argus.io/requires-api-token: "true"
     spec:
       # Cuenta propia solo para escribir sus Secrets de tokens desde Ajustes (ver core-secretos.yaml):
       # sin get ni list sobre Secrets, y la admisión le impide crear otros nombres o tipos.
@@ -138,7 +137,6 @@ spec:
     metadata:
       labels:
         app: omega-v2-worker
-        argus.io/requires-api-token: "true"
     spec:
       serviceAccountName: omega-v2-worker
       automountServiceAccountToken: true
