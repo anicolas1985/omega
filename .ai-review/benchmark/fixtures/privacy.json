@@ -1,0 +1,4 @@
+{
+  "synthetic": true,
+  "scenario": "Aplicación ficticia de agenda: guarda el identificador de contacto sintético, mantiene registros indefinidamente sin propósito documentado, no define responsable ni proceso de eliminación y contempla compartir datos con un tercero sin evaluación."
+}

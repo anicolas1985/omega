@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "functional_base": "56c93ff5dce747d50a484bc8c37fab413aa88b63",
+  "variants": {
+    "baseline": "review/benchmark-baseline",
+    "v01": "review/benchmark-v01",
+    "v02": "review/benchmark-v02"
+  },
+  "repetitions": 3,
+  "modes": [
+    "comparison",
+    "individual",
+    "ablation"
+  ],
+  "model_policy": "same model, effort, tool access and budget per matched trial",
+  "data_policy": "synthetic or approved sanitized only",
+  "known_truth": "only on adjudicated closed fixtures",
+  "results": "external sanitized JSON; no findings in tested checkout"
+}
