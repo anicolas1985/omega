@@ -1,1 +1,0 @@
-case_id,variant,repo,base_sha,head_sha,model,effort,runtime,skills,input_tokens,output_tokens,cached_tokens,elapsed_seconds,confirmed_findings,false_positives,missed_known_findings,tests_passed,tests_failed,regressions,unnecessary_changes,evidence_ref,notes
