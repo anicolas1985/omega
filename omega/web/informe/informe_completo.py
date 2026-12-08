@@ -387,7 +387,7 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
                  cripto_html),
         _seccion("practicas", "Buenas prácticas del repo", "Cómo está armado el repo y su CI, más allá de las vulnerabilidades.",
                  higiene_html),
-        _seccion("contrato", "Contrato OpenAPI", "Mapa de la API, para que ARGUS la recorra con pruebas DAST.", contrato_html),
+        _seccion("contrato", "Contrato OpenAPI", "Mapa de la API para pruebas DAST.", contrato_html),
         _seccion("herramientas", "Herramientas", "Qué corrió, con qué versión, y qué quedó sin revisar.",
                  '<div class="tarjeta">' + herramientas_html + '</div>'),
         _seccion("fuentes", "Fuentes y criterios", "De dónde sale cada dato y cómo se ordena.", fuentes_html),

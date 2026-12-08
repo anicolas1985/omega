@@ -101,7 +101,7 @@ async function overview(){
   el("all-alerts").onclick=()=>{findingsScope=filters;el("all-findings").reset();};
   const latest=d.latest||d.recent[0],latestBox=el("latest-scan");latestBox.hidden=!latest;
   if(latest){latestBox.replaceChildren(node("h2",d.latest?"Última evaluación con evidencia":"Última evaluación del alcance"),node("strong",label(latest)),node("p",states[latest.state]||latest.state));
-    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#live/"+latest.id));latestBox.append(link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
+    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#live/"+latest.id));latestBox.append(link("Contrato de ejecución","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
   const profile=el("risk-profile");
   profile.replaceChildren(node("h3","Hallazgos por severidad"));
   const total=severities.reduce((sum,[key])=>sum+(d.counts[key]||0),0);
@@ -647,7 +647,7 @@ async function drawReports(e){
   if(!ready){out.append(node("p",ACTIVE.includes(e.state)?"Los informes se generan al terminar la evaluación.":"Esta evaluación no tiene evidencia para generar informes."));return;}
   if(!["succeeded","partial"].includes(e.state))out.append(node("p","La evaluación terminó sin completarse: el informe es parcial e incluye solo las herramientas que entregaron evidencia."));
   const links=node("div","");links.className="row";
-  links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato para ARGUS","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
+  links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato de ejecución","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
   if(e.repository_id)links.append(link("Arquitectura del componente","#arquitectura/"+e.repository_id+"/"+e.id+"/"+e.id));
   out.append(links);
   // Informe ejecutivo y plan de remediación de la evaluación, en HTML, PDF y JSON (antes solo desde la Revisión SAE).

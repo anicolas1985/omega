@@ -1,9 +1,0 @@
-[CAhandler]
-handler_module: acme2certifier.cahandlers.mscertsrv_ca_handler
-host_variable: ARGUS_ADCS_HOST
-user_variable: ARGUS_ADCS_USER
-password_variable: ARGUS_ADCS_PASSWORD
-ca_bundle: /run/secrets/adcs-ca.pem
-auth_method: ntlm
-template: LabWebServer
-allowed_domainlist: ["tls.lab.example"]

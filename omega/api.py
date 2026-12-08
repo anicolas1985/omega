@@ -965,7 +965,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/evaluations", "evaluar", H._evaluacion_alta, "Crear una evaluación"),
     Ruta("POST", PATH_CANCEL, "evaluar", H._evaluacion_cancelar, "Cancelar una evaluación"),
     Ruta("POST", PATH_EVAL_DELETE, "ajustes", H._evaluacion_borrar, "Eliminar una evaluación finalizada"),
-    Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución de la evaluación (para ARGUS)"),
+    Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución y procedencia de la evaluación"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
     Ruta("GET", PATH_EVAL, "leer", H._evaluacion_ver, "Detalle de una evaluación"),

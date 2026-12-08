@@ -367,7 +367,7 @@ def vista_endpoints(rel: str, modelo: dict, filtro: str, con_filtros: bool = Tru
         grupos.append(f'<div class="grupo-ctrl"><div class="titulo-tarjeta"><h3>{e(g["controlador"])} '
                       f'<span class="nota">· {len(items)} endpoint{"s" if len(items) != 1 else ""}</span></h3>'
                       f'<span class="nota mono">{e(g["archivo"])}</span></div>{"".join(fichas)}</div>')
-    pie = '<p class="nota">Estos campos también van al contrato OpenAPI que usa ARGUS para las pruebas DAST.</p>'
+    pie = '<p class="nota">Estos campos también van al contrato OpenAPI para las pruebas DAST.</p>'
     return leer + metricas + filtros + ("".join(grupos) or '<p class="vacio">Ningún endpoint cumple el filtro.</p>') + pie
 
 

@@ -1,6 +1,5 @@
 # Tope de seguridad para Jobs de evaluación: el Worker admite hasta 4 evaluaciones con 3 motores
-# simultáneos cada una (12 Pods). Evita que un Worker defectuoso agote el nodo. Desviación detectada
-# por ARGUS Control Health (ns-resourcequota).
+# simultáneos cada una (12 Pods). Evita que un Worker defectuoso agote el nodo.
 apiVersion: v1
 kind: ResourceQuota
 metadata:

@@ -1,4 +1,4 @@
-"""Contrato OpenAPI de un repo, para que ARGUS (DAST) sepa qué endpoints recorrer.
+"""Contrato OpenAPI de un repo, para identificar los endpoints a verificar con DAST.
 
 Se arma con lo que Omega ya extrae (escaner/endpoints.py):
   - si el repo trae su propia especificación OpenAPI/Swagger, sus rutas son la base ("documentadas");
@@ -6,7 +6,7 @@ Se arma con lo que Omega ya extrae (escaner/endpoints.py):
   - si no hay especificación, el contrato sale entero del código y queda marcado como inferido.
 
 Lo inferido del código tiene rutas, métodos y parámetros de ruta; no tiene el formato de los cuerpos, los
-tipos ni la autenticación. La dirección del servidor queda como variable para que ARGUS la complete.
+tipos ni la autenticación. La dirección del servidor queda como variable para configurarla por ambiente.
 Se escribe en OpenAPI 3.0.3, el formato que mejor importan ZAP y la mayoría de las herramientas DAST.
 """
 from __future__ import annotations

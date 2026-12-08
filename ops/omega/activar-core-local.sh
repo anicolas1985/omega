@@ -140,36 +140,6 @@ verificar_omega() (
 )
 verificar_omega
 
-# ARGUS conserva su configuración de acceso y se verifica por separado.
-configurar_argus() {
-  # El override sobrevive a los despliegues independientes del Core ARGUS.
-  local argus_override="$HOME/.config/systemd/user/argus-core-port-forward.service.d"
-  install -d "$argus_override" || return
-  cat > "$argus_override/acceso.conf" <<EOF || return
-[Service]
-ExecStart=
-ExecStart=$BIN --context $CTX -n argus-system port-forward --address 127.0.0.1 svc/argus-core 28083:18082
-EOF
-  systemctl --user daemon-reload || return
-  systemctl --user restart argus-core-port-forward.service || return
-  systemctl --user enable omega-acceso@argus.service omega-web@argus.service || return
-  systemctl --user restart omega-acceso@argus.service omega-web@argus.service
-}
-
-verificar_argus() {
-  local base="http://127.0.0.1:8083"
-  curl --noproxy '*' --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "$base/" >/dev/null || return
-  curl -fsS "$base/" | grep 'id="usuario"' >/dev/null || return
-  local tok
-  tok="$(curl -fsS -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}' "$base/ssh/session" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')"
-  printf 'Authorization: Bearer %s\n' "$tok" | curl -fsS -H @- "$base/api/v1/session" | python3 -c 'import json,sys;assert json.load(sys.stdin)["role"]=="admin"'
-}
-if configurar_argus && verificar_argus; then
-  echo "Ingreso admin de ARGUS confirmado en puerto 8083"
-else
-  echo "AVISO: falló la configuración o verificación del acceso local de ARGUS (8083)." >&2
-fi
-
 etapa="acceso local de Argo CD"
 # Acceso local de Argo CD con el mismo contexto de Kubernetes.
 ARGO_UNIT="$HOME/.config/systemd/user/argocd-port-forward.service"

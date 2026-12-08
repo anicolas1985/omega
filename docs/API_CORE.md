@@ -96,7 +96,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/evaluations/{evaluacion}/normalized` | leer | Hallazgos normalizados y priorizados |
 | GET | `/api/evaluations/{evaluacion}/reports/{ejecutivo\|tecnico\|remediacion}` | leer | Informe en HTML, PDF o JSON |
 | GET | `/api/evaluations/{evaluacion}/artifacts/{motor}` | leer | Evidencia cruda de un motor |
-| GET | `/api/evaluations/{evaluacion}/runtime-contract` | leer | Contrato de ejecución (para ARGUS) |
+| GET | `/api/evaluations/{evaluacion}/runtime-contract` | leer | Contrato de ejecución y procedencia |
 | GET | `/api/evaluations/{evaluacion}/gate` | ci_o_leer | Resultado de la compuerta para el pipeline |
 | GET | `/api/evaluations/{evaluacion}/defectdojo` | leer | Envíos a DefectDojo y datos que faltan |
 | POST | `/api/evaluations/{evaluacion}/defectdojo` | aprobar | Enviar los hallazgos a DefectDojo |
