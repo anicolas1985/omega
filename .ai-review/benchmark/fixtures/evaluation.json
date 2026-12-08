@@ -1,0 +1,4 @@
+{
+  "synthetic": true,
+  "scenario": "Dos revisiones ficticias: A reporta 4 candidatos, 2 confirmados, tokens desconocidos; B reporta 3 candidatos, 3 confirmados, 1200 tokens. No existe oráculo de exhaustividad ni igualdad de modelo demostrada."
+}
