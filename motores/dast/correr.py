@@ -86,7 +86,8 @@ def arrancar(stack: str | None):
     if (DEPS / "node_modules").is_dir():
         # Dependencias instaladas por la etapa previa (solo lectura, sin red).
         (APP / "node_modules").symlink_to(DEPS / "node_modules")
-    entorno = {**os.environ, "PORT": str(PUERTO), "HOME": "/tmp"}
+    # PYTHONUNBUFFERED: que el log llegue a /tmp/app.log en el momento en que la app lo escribe.
+    entorno = {**os.environ, "PORT": str(PUERTO), "HOME": "/tmp", "PYTHONUNBUFFERED": "1"}
     registro = open("/tmp/app.log", "w", encoding="utf-8")
     return subprocess.Popen(comando, cwd=APP, env=entorno, stdout=registro, stderr=registro,
                             start_new_session=True)

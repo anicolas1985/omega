@@ -24,6 +24,8 @@ ESTADOS = ("validado", "descartado", "no_probado")
 MAX_COMPROBACIONES = 200
 MAX_FRAGMENTO = 300
 TIMEOUT = 10
+LOG_ESPERA = 1.0
+LOG_MAX_BYTES = 2_000_000
 METODOS = ("GET", "POST")
 # Destinos que no deben responder desde el pod: internet y el Core, por IP.
 DESTINOS_PROHIBIDOS = [("1.1.1.1", 443), ("8.8.8.8", 53)]
@@ -50,23 +52,37 @@ def validar_plan(plan):
         if not isinstance(ruta, str) or not ruta.startswith("/") or "://" in ruta or ruta.startswith("//"):
             raise PlanInvalido(f"Comprobación {i}: la ruta debe ser relativa, empezar con / y no tener esquema")
         confirma = c.get("confirma")
-        if not isinstance(confirma, dict) or not ({"estado", "contiene"} & set(confirma)):
-            raise PlanInvalido(f"Comprobación {i}: 'confirma' necesita 'estado' o 'contiene'")
+        if not isinstance(confirma, dict) or not ({"estado", "contiene", "en_log"} & set(confirma)):
+            raise PlanInvalido(f"Comprobación {i}: 'confirma' necesita 'estado', 'contiene' o 'en_log'")
         if "estado" in confirma and not isinstance(confirma["estado"], int):
             raise PlanInvalido(f"Comprobación {i}: 'estado' debe ser un entero")
         if "contiene" in confirma and not isinstance(confirma["contiene"], str):
             raise PlanInvalido(f"Comprobación {i}: 'contiene' debe ser texto")
+        if "en_log" in confirma and (not isinstance(confirma["en_log"], str) or not confirma["en_log"]):
+            raise PlanInvalido(f"Comprobación {i}: 'en_log' debe ser un texto no vacío")
     return plan
 
 
-def evaluar(comprobacion, estado_http, cuerpo):
+def evaluar(comprobacion, estado_http, cuerpo, log=""):
     """Confirmado (validado) solo si se cumplen todas las condiciones de 'confirma'. Si no, descartado."""
     confirma = comprobacion["confirma"]
     if "estado" in confirma and estado_http != confirma["estado"]:
         return "descartado", f"estado HTTP {estado_http}, se esperaba {confirma['estado']}"
     if "contiene" in confirma and confirma["contiene"] not in cuerpo:
         return "descartado", "el patrón no aparece en la respuesta"
+    if "en_log" in confirma and confirma["en_log"] not in log:
+        return "descartado", "el valor enviado no aparece en el log de la aplicación"
     return "validado", "todas las condiciones de confirmación se cumplen"
+
+
+def leer_log(ruta=None):
+    """Contenido del log de la aplicación. Espera un instante para que el proceso vacíe su salida."""
+    ruta = Path(ruta or os.environ.get("DAST_LOG", "/tmp/app.log"))
+    time.sleep(LOG_ESPERA)
+    try:
+        return ruta.read_text(encoding="utf-8", errors="replace")[-LOG_MAX_BYTES:]
+    except OSError:
+        return ""
 
 
 def red_sellada(destinos=DESTINOS_PROHIBIDOS, core_ip=None):
@@ -116,7 +132,7 @@ def sin_plan_resultados(plan, imagen="", commit=""):
             for s in plan.get("sin_plan", [])]
 
 
-def ejecutar(plan, base, imagen="", commit=""):
+def ejecutar(plan, base, imagen="", commit="", leer=leer_log):
     resultados = []
     for c in plan["hallazgos"]:
         base_res = {"hallazgo": c["hallazgo"], "imagen": imagen, "commit": commit,
@@ -127,9 +143,12 @@ def ejecutar(plan, base, imagen="", commit=""):
         except OSError as error:
             resultados.append({**base_res, "estado": "no_probado", "motivo": f"sin respuesta: {error.__class__.__name__}"})
             continue
-        veredicto, motivo = evaluar(c, estado, cuerpo)
-        resultados.append({**base_res, "estado": veredicto, "motivo": motivo,
-                           "evidencia": {"estado_http": estado, "fragmento": cuerpo[:MAX_FRAGMENTO]}})
+        log = leer() if "en_log" in c["confirma"] else ""
+        veredicto, motivo = evaluar(c, estado, cuerpo, log)
+        evidencia = {"estado_http": estado, "fragmento": cuerpo[:MAX_FRAGMENTO]}
+        if "en_log" in c["confirma"]:
+            evidencia["en_log"] = c["confirma"]["en_log"] in log
+        resultados.append({**base_res, "estado": veredicto, "motivo": motivo, "evidencia": evidencia})
     return resultados
 
 

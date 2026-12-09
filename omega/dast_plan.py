@@ -7,6 +7,7 @@ el hallazgo queda «no probado» con el motivo; nunca se descarta por falta de i
 Lo que no hace todavía: inferir la ruta HTTP a partir del framework, ni generar stubs de base de datos.
 """
 import re
+import secrets
 import urllib.parse
 
 # Patrones de lectura de parámetros HTTP por framework: (patrón, origen). El origen decide cómo se envía
@@ -33,6 +34,8 @@ PATRONES_PARAMETRO = [
 # Reglas de reflexión: el valor de entrada vuelve a la respuesta sin escapar.
 PAYLOAD_XSS = "<script>omega-dast</script>"
 REGLAS_XSS = re.compile(r"xss|reflected|innerHTML|dangerouslySetInnerHTML|mark-safe|\|\s*safe|autoescape", re.I)
+# Reglas de dato sensible en log: se envía un canario como valor del parámetro y se confirma que queda en el log.
+REGLAS_LOG = re.compile(r"log-dato-sensible|log-request-completo", re.I)
 
 
 def parametros_de_linea(linea: str) -> list[tuple[str, str]]:
@@ -49,14 +52,27 @@ def es_reflexion(regla: str) -> bool:
     return bool(REGLAS_XSS.search(regla or ""))
 
 
-def comprobacion(hallazgo: dict, linea: str, ruta: str | None, contrato: dict | None = None) -> dict:
-    """Comprobación para un hallazgo de reflexión, o el motivo por el que no se puede armar.
+def es_log(regla: str) -> bool:
+    return bool(REGLAS_LOG.search(regla or ""))
+
+
+def comprobacion(hallazgo: dict, linea: str, ruta: str | None, contrato: dict | None = None,
+                 canario: str | None = None) -> dict:
+    """Comprobación para un hallazgo de reflexión o de dato sensible en log, o el motivo por el que no se puede armar.
 
     `contrato` describe la ruta: {"metodo": "GET"|"POST", "formulario": bool}. Nada se asume: un handler que
     solo acepta POST recibe 405 con un GET, y uno que solo lee JSON nunca ve un cuerpo de formulario.
+    En reglas de log, `canario` es el valor enviado: se confirma si aparece en el log de la aplicación.
     """
     id_hallazgo = str(hallazgo.get("id") or hallazgo.get("rule") or "")
-    if not es_reflexion(str(hallazgo.get("rule") or "")):
+    regla = str(hallazgo.get("rule") or "")
+    if es_log(regla):
+        payload = canario or secrets.token_hex(8)
+        confirma = {"en_log": payload}
+    elif es_reflexion(regla):
+        payload = PAYLOAD_XSS
+        confirma = {"contiene": PAYLOAD_XSS}
+    else:
         return {"hallazgo": id_hallazgo, "sin_plan": "regla no soportada en la fase 1"}
     parametros = parametros_de_linea(linea)
     if not parametros:
@@ -74,9 +90,7 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None, contrato: dict | 
     if metodo not in ("GET", "POST"):
         return {"hallazgo": id_hallazgo, "sin_plan": "método HTTP de la ruta no determinado"}
     nombre_codificado = urllib.parse.quote(nombre, safe="")
-    codificado = urllib.parse.quote(PAYLOAD_XSS, safe="")
-    # Solo se exige el reflejo: el código HTTP no se conoce desde el hallazgo, y exigir 200 descartaría respuestas válidas.
-    confirma = {"contiene": PAYLOAD_XSS}
+    codificado = urllib.parse.quote(payload, safe="")
     if origen == "cuerpo":
         if metodo != "POST" or not (contrato or {}).get("formulario"):
             return {"hallazgo": id_hallazgo, "sin_plan": "la ruta no acepta POST con cuerpo de formulario"}
