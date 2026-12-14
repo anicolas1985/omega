@@ -48,6 +48,8 @@ def catalog(con):
         if item["predefined"]:
             item["parameter"]=configured.get(item["template"],"")
         defaults[item["id"]]=item
+    if "dast" not in engines.enabled_names():
+        return {k: v for k, v in defaults.items() if v["motor"] != "dast"}
     return defaults
 
 
@@ -67,6 +69,8 @@ def save_variant(obj, actor):
     if template not in engines.CHECKS or template=="checkov":
         raise EntradaInvalida("Plantilla inválida.")
     motor=engines.CHECKS[template][1]
+    if motor == "dast" and motor not in engines.enabled_names():
+        raise EntradaInvalida("DAST no está habilitado en este entorno.")
     value=obj.get("parameter","")
     if not isinstance(value,str):
         raise EntradaInvalida("Parámetro inválido.")

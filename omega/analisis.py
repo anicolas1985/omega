@@ -28,12 +28,22 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
     issues = []
+    dast = None
     for motor in available:
         try:
             artifact = json.loads(data.artifact_bytes(eid, motor))
         except (ValueError, OSError, json.JSONDecodeError):
             issues.append("Artefacto " + motor + " no legible")
             continue
+        if motor == "dast":
+            # La compuerta solo usa el artefacto con huella verificada, nunca la carga manual.
+            from . import validaciones_dinamicas as vd
+            try:
+                vd.validar(artifact)
+            except ValueError:
+                issues.append("DAST con resultados inválidos")
+                continue
+            dast = vd.metricas(vd.resumen(artifact["resultados"]))
         validated.add(motor)
         if motor == "semgrep":
             for run in artifact.get("runs", []):
@@ -183,9 +193,18 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             "motores": motors,
             "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
-    status = "parcial" if missing or evaluation["state"] != "succeeded" or issues else "completa"
+    artefactos_completos = not missing and evaluation["state"] == "succeeded" and not issues
+    status = "completa" if artefactos_completos and dast is None else "parcial"
+    if dast is not None:
+        c = dast["cobertura"]
+        coverage["DAST"] = {"motores": ["dast"], "estado": "experimental" if c["con_veredicto"] else "sin_evidencia"}
+        detalle = (f"{c['con_veredicto']} de {c['aplicables']} resultados aplicables con veredicto. "
+                   f"Pendientes {c['pendientes']}." if c["aplicables"] else "Sin resultados aplicables.")
+        issues.append(f"Motor DAST experimental. Confirmados por el motor {dast['resumen']['validado']}. "
+                      f"{detalle} No acredita cobertura de toda la aplicación.")
     return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
-            "status": status, "context": context, "branch": evaluation.get("branch"),
+            "artefactos_completos": artefactos_completos,
+            "dast_motor": dast, "status": status, "context": context, "branch": evaluation.get("branch"),
             "source_name": evaluation.get("source_name"), "engines": sorted(validated),
             "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
             "findings": sorted(findings, key=lambda x: (PRIORITIES.index(x["priority"]) if x["priority"] in PRIORITIES else 9,
@@ -205,7 +224,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                 "Una evaluación es una fotografía fechada: su vigencia cambia con el código y las amenazas.",
                 "Sin hallazgos no significa ausencia de vulnerabilidades.",
             ] + ["Capacidad sin cobertura en esta evaluación: " + cap
-                 for cap, info in coverage.items() if info["estado"] != "cubierta"] + issues}
+                 for cap, info in coverage.items() if info["estado"] in ("sin_cobertura", "sin_evidencia")] + issues}
 
 
 

@@ -10,7 +10,7 @@ INFO = {
     "data-rules":("Datos sensibles","Ocho reglas de v1.5.6 para PAN, CBU, registros sensibles, tokens, HTTP, debug y CORS."),
     "secrets":("Secretos","Busca credenciales y otros secretos en archivos."),
     "iac":("IaC","Revisa configuraciones de infraestructura compatibles con Trivy."),
-    "dast":("Validación dinámica","Prueba en un pod sellado los hallazgos de reflexión (XSS) que reporta Semgrep y confirma o descarta cada uno. Corre después de Semgrep."),
+    "dast":("Validación dinámica","Control experimental para hallazgos de reflexión de Semgrep. Requiere revisión y está deshabilitado en producción."),
 }
 INFO.update({name:(cap,label) for name,(label,cap) in engines.extended.CATALOG.items()})
 

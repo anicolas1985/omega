@@ -99,6 +99,22 @@ class IdentityAndReportsTest(unittest.TestCase):
         data.set_state(eid, "partial", "semgrep: succeeded, cdxgen: failed")
         return eid
 
+    def test_dast_registra_actor_autenticado_y_rechaza_cargas_invalidas(self):
+        client = self.user("ana.lista")
+        ruta = "/api/evaluations/" + self.finished_evaluation(client) + "/dast"
+        doc = {"actor": "otro", "origen": "motor", "resultados": [
+            {"hallazgo": "H1", "estado": "inconcluso", "motivo": "Faltan datos"}]}
+        self.assertEqual(self.user("lec.tor").call("POST", ruta, doc)[0], 403)
+        status, saved = client.call("POST", ruta, doc)
+        self.assertEqual(status, 200, saved)
+        self.assertEqual(saved["cobertura"]["pendientes"], 1)
+        self.assertEqual(client.call("POST", ruta, {"resultados": [{}]})[0], 400)
+        status, result = client.call("GET", ruta)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(len(result["historial"]), 1)
+        registro = result["historial"][0]
+        self.assertEqual((registro["actor"], registro["origen"]), ("ana.lista", "api"))
+
     def test_cliente_pipeline_reanuda_e_informa_cobertura_parcial(self):
         eid = self.finished_evaluation(self.user("ana.lista"))
         script = Path(__file__).resolve().parents[1] / "ops/omega/omega-ci.py"

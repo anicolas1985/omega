@@ -62,6 +62,7 @@ def result(eid):
             ORDER BY m.eid""",(eid,)).fetchall()
         root_row = con.execute("SELECT root FROM scan_members WHERE eid=?", (eid,)).fetchone()
     controls = []
+    solo_dast = True
     for row in rows:
         policy = json.loads(row["policy"])
         document = None
@@ -72,30 +73,42 @@ def result(eid):
                 pass  # Evidencia no utilizable: el control no puede aprobarse.
         for rule in policy:
             motor = rule["motor"]
+            if motor != "dast":
+                solo_dast = False
             findings = [f for f in (document or {}).get("findings", [])
                         if f["engine"] == motor and origin_control(f) == rule["template"]]
             unknown = motor == "checkov" and any(
                 f["engine"] == motor and origin_control(f) == motor
                 for f in (document or {}).get("findings", []))
-            complete = (document is not None and document["status"] == "completa"
+            complete = (document is not None and document["artefactos_completos"]
                         and motor in document["engines"] and not unknown)
             status = ("running" if row["state"] in ACTIVE else
                       "findings" if findings else "clear" if complete else "failed")
+            count = len(findings)
+            if motor == "dast" and status != "running":
+                # Un resultado experimental jamás basta para declarar el control limpio.
+                complete = False
+                dast = (document or {}).get("dast_motor")
+                if dast:
+                    count += dast["resumen"]["validado"]
+                    status = "findings" if count else "incomplete"
+                elif not count:
+                    status = "failed"
             controls.append({"evaluation_id":row["id"], "engine":engines.CONTRACTS[motor]["label"],
                              "variant":rule["name"],"blocking":rule["blocking"],"status":status,
-                             "complete":complete,"findings":len(findings),
+                             "complete":complete,"findings":count,
                              "first_finding":findings[0]["id"] if findings else None})
     blockers = [c for c in controls if c["blocking"]]
     if any(c["findings"] or c["status"] == "failed" for c in blockers):
         status = "not_approved"
     elif any(c["status"] == "running" for c in controls):
         status = "running"
-    elif not controls or any(not c["complete"] for c in blockers):
+    elif not controls or any(not c["complete"] for c in blockers) or (not blockers and solo_dast):
         status = "incomplete"
     else:
         status = "approved"
     root = root_row["root"] if root_row else eid
     return {"evaluation_id":root, "status":status, "controls":controls,
             "blocking_failures":[c for c in blockers if c["findings"] or c["status"] == "failed"],
-            "incomplete_controls":[c for c in blockers if c["status"] == "failed"],
+            "incomplete_controls":[c for c in blockers if c["status"] in ("failed", "incomplete")],
             "report_url":f"/api/evaluations/{root}/reports/tecnico?format=v3"}

@@ -2,7 +2,7 @@
 
 OMEGA analiza repositorios de software mediante motores aislados. El flujo de una evaluación es **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. DAST (`omega-dast`) valida en un Job sellado los hallazgos de reflexión de Semgrep, y su resultado se muestra como confirmado o descartado en el informe. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
+El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. El [control DAST experimental](#alcance-de-dast) queda fuera del catálogo de producción. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
 
 ## Prerrequisitos de instalación en producción
 
@@ -95,13 +95,36 @@ kubectl kustomize infra/overlays/corporativo |
 - `omega-system` ejecuta Core y Worker como Deployments separados. El PVC `omega-v2-state` guarda la base y los resultados, y `omega-v2-inputs` guarda los ZIP de entrada.
 - `omega-exec`: para cada motor se crea un PVC independiente y tres Jobs: preparador confiable, scanner offline y recolector confiable. Los Pods scanner no reciben Secret ni token Kubernetes y quedan bajo `NetworkPolicy` deny-all.
 - `omega-bases`: namespace cerrado con `NetworkPolicy` deny-all. El actualizador de la base Trivy es el workflow `omega-bases.yml` (ver más abajo).
-- `omega-dast`: namespace de la validación dinámica. Su Job de validación se lanza con dos ConfigMaps creados desde el repo (`ops/dast/arnes.py` y el plan).
+- El namespace de demostración `omega-dast` pertenece exclusivamente al laboratorio.
 - `omega-hygiene`: CronJob cada 30 minutos que borra solo los Pods en fase `Failed` con más de 30 minutos. No toca Pods en ejecución, Secrets ni otros recursos.
 - `omega-exec` aplica además una `ValidatingAdmissionPolicy` (`infra/k8s/omega-exec/job-admission.yaml`) que fija imagen, comando, volúmenes y variables de cada Job. Se prueba con `tests/politica_admision.py`.
 - Cilium restringe la comunicación del Worker a Kubernetes y de los Jobs confiables al Core.
 - En el laboratorio, `local-path` mantiene el estado en Ganimede. En producción se usa la clase de almacenamiento configurada. Ningún perfil proporciona alta disponibilidad de SQLite.
 - El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker mantiene un límite de seguridad de hasta cuatro orquestaciones simultáneas.
 - Cancelación cooperativa, con separación de estado entre solicitud y confirmación. Se conservan resultados ya recibidos.
+
+## Alcance de DAST
+
+**En producción el motor DAST está deshabilitado.** Con `OMEGA_PROFILE=production`, Core y Worker excluyen la imagen experimental. La revisión de origen declarada en `omega/engine_lock.json` todavía no acredita que la imagen corresponda al código actual. Revisá los perfiles y las programaciones heredadas del laboratorio. Si incluyen DAST, OMEGA rechaza la selección y hay que actualizarlos antes de usarlos.
+
+El alcance experimental se limita a determinados hallazgos de reflexión de Semgrep. No acredita cobertura de todas las rutas, autenticación con Entra ID, permisos entre roles ni lógica de negocio.
+
+En **Validaciones DAST**, elegí una evaluación. El panel y el informe técnico v3 muestran la última carga y su origen. El panel permite consultar los diez resúmenes más recientes. La cobertura se calcula únicamente sobre los registros recibidos.
+
+| Estado | Cómo se cuenta |
+|---|---|
+| Confirmado (`validado`) | Hay evidencia a favor del hallazgo. Cuenta como veredicto. |
+| Descartado (`descartado`) | La prueba no confirmó ese caso. Cuenta como veredicto. |
+| No probado (`no_probado`) | Pendiente por falta de prueba. |
+| Inconcluso (`inconcluso`) | Pendiente por evidencia insuficiente. |
+| Error técnico (`error_tecnico`) | Pendiente por un fallo de ejecución. |
+| No aplicable (`no_aplicable`) | Se excluye de los casos aplicables. |
+
+Por ejemplo, con un confirmado, un descartado, un error técnico y un caso no aplicable, hay **2 de 3 casos aplicables con veredicto** y uno pendiente. Una carga vacía no acredita cobertura.
+
+**Decisión de CI en `/gate`.** Solo se usa el artefacto del motor tras verificar su huella. Una [importación por API](docs/API_CORE.md#resultados-dast) cambia el detalle visible y conserva el historial de resúmenes, sin modificar el artefacto ni la decisión. El informe con DAST experimental queda parcial. Si DAST es bloqueante, un hallazgo confirmado o un artefacto ausente o inválido impide la aprobación. En los demás casos el control queda incompleto. Si es informativo, los controles bloqueantes deciden la aprobación. DAST por sí solo nunca aprueba una evaluación.
+
+El cliente `ops/omega/omega-ci.py` evalúa la cobertura global del informe. Cuando la cobertura es parcial, devuelve código 2 aunque la política de `/gate` permita aprobar otros controles.
 
 ## Identidad e informes
 

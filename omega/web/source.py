@@ -193,7 +193,7 @@ def scan_choices(profile, paths, enabled=None):
         reason = {"semgrep": "Reglas instaladas para " + ", ".join(code),
                   "cdxgen": "Inventario de componentes del repositorio",
                   "trivy": "Analiza dependencias e incluye el SBOM de cdxgen",
-                  "dast": "Valida en un pod sellado los hallazgos de reflexión de Semgrep",
+                  "dast": "Control experimental de reflexión a partir de Semgrep",
                   "trivy-fs": "Secretos en archivos" + (" e infraestructura: " + ", ".join(profile.marcos_iac) if profile.marcos_iac else "")}
         choices.append({"motor": motor, "label": engines.CONTRACTS[motor]["label"], "reason": reason[motor]})
     return choices

@@ -102,7 +102,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/evaluations/{evaluacion}/defectdojo` | aprobar | Enviar los hallazgos a DefectDojo |
 | GET | `/api/evaluations/{evaluacion}/defectdojo/resumen` | leer | Vista previa de lo que se enviaría |
 | GET | `/api/evaluations/{evaluacion}/dast` | leer | Resultados de la validación dinámica (DAST) de la evaluación |
-| POST | `/api/evaluations/{evaluacion}/dast` | evaluar | Reemplazar los resultados DAST de la evaluación con los del arnés |
+| POST | `/api/evaluations/{evaluacion}/dast` | evaluar | Importar resultados DAST y registrar su procedencia |
 
 ### Flujo v3 (planes, programaciones, controles y tableros)
 
@@ -141,3 +141,13 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/internal/input/{evaluacion}` | interno | Fuente a analizar (ZIP) para el Job |
 | GET | `/internal/artifact/{evaluacion}/{motor}` | interno | SBOM (`cdxgen`) o SARIF (`semgrep`) de la evaluación, para los motores que dependen de ellos |
 | POST | `/internal/result/{evaluacion}/{motor}` | interno | Resultado de un motor |
+
+## Resultados DAST
+
+`GET /api/evaluations/{evaluacion}/dast` devuelve `evaluation_id`, el último detalle en `resultados`, `total`, los seis contadores de `resumen`, `cobertura` e `historial`. La cobertura indica `con_veredicto`, `aplicables` y `pendientes` según los [estados documentados](../README.md#alcance-de-dast).
+
+El historial devuelve hasta diez resúmenes, del más nuevo al más antiguo, con `registrado_en`, `origen` (`api` o `motor`), `actor` y `sha256`. La huella corresponde al artefacto original del motor o al JSON importado serializado con claves ordenadas, caracteres no ASCII escapados y sin espacios entre campos. El historial omite los fragmentos de evidencia. Los datos anteriores a la migración 8 pueden carecer de origen registrado.
+
+`POST /api/evaluations/{evaluacion}/dast` requiere permiso `evaluar` y un objeto con `resultados`, una lista de hasta 200 elementos. Cada elemento requiere un identificador `hallazgo` único de hasta 200 caracteres y un `estado` válido. Para `inconcluso`, `no_aplicable` y `error_tecnico` también se exige un `motivo` con contenido. OMEGA toma el actor de la sesión. Evitá incluir credenciales o datos personales en la evidencia.
+
+Una carga válida reemplaza el detalle anterior incluso si la lista está vacía. Devuelve `evaluation_id`, `total`, `resumen` y `cobertura`. La importación no altera el artefacto que usa CI. Una carga rechazada conserva el detalle anterior.
