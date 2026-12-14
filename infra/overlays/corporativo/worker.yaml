@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-v2-worker
+  namespace: omega-system
+spec:
+  template:
+    spec:
+      # SQLite WAL y el volumen RWO requieren el mismo nodo que el Core.
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app: omega-v2-core
+      containers:
+        - name: worker
+          envFrom:
+            - configMapRef:
+                name: omega-entorno

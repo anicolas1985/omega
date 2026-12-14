@@ -12,6 +12,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import config
 from .engines import CHECKOV_NATIVE_IMAGE, CONTRACTS, scan_command
 
 NS = "omega-exec"
@@ -206,7 +207,7 @@ def volume_spec(eid: str, motor: str) -> dict:
         "apiVersion": "v1", "kind": "PersistentVolumeClaim",
         "metadata": {"name": volume_name(eid, motor), "namespace": NS,
                      "labels": tags(eid, "workspace")},
-        "spec": {"accessModes": ["ReadWriteOnce"], "storageClassName": "local-path",
+        "spec": {"accessModes": ["ReadWriteOnce"], "storageClassName": config.STORAGE_CLASS,
                  "resources": {"requests": {"storage": "1Gi"}}}}
 
 

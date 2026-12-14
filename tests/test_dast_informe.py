@@ -39,6 +39,21 @@ class Veredictos(unittest.TestCase):
         self.assertNotIn("<script>x", html)
         self.assertIn("&lt;script&gt;", html)
 
+    def test_estados_y_origen_sin_atribuir_una_ejecucion(self):
+        for estado, texto in [("inconcluso", "Inconcluso"), ("error_tecnico", "Error técnico"),
+                              ("no_aplicable", "No aplicable")]:
+            doc = {"resultados": [validacion(estado)], "historial": [{"origen": "api", "actor": "<actor>"}]}
+            html = ic._dast_html(doc)
+            self.assertIn(texto, html)
+            self.assertIn("&lt;actor&gt;", html)
+            marca = ic._marca_dast(hallazgo(), ic._veredictos(doc))
+            self.assertIn("Importación", marca)
+            self.assertNotIn("contenedor", marca)
+
+    def test_ubicacion_ambigua_no_sobrescribe_el_veredicto(self):
+        filas = [validacion("validado"), dict(validacion("descartado"), hallazgo="omega-xss#1")]
+        self.assertFalse(ic._marca_dast(hallazgo(), ic._veredictos({"resultados": filas})))
+
     def test_sin_validaciones_no_hay_marca(self):
         self.assertEqual(ic._marca_dast(hallazgo(), ic._veredictos(None)), "")
 
@@ -72,10 +87,10 @@ class Ubicacion(unittest.TestCase):
                 "estado_http": 200, "fragmento": "", "imagen": "", "commit_sha": "", "registrado_en": "",
                 "archivo": "a.js", "linea": 4}
         class Con:
-            def execute(self, *_):
+            def execute(self, sql, *_):
                 class Cur:
                     def fetchall(self_inner):
-                        return [fila]
+                        return [] if "dast_historial" in sql else [fila]
                 return Cur()
             def __enter__(self): return self
             def __exit__(self, *a): return False

@@ -5,7 +5,7 @@ admisión se derivan de acá. Ningún motor descarga bases, reglas ni ejecutable
 """
 from __future__ import annotations
 
-from . import extended
+from . import config, extended
 from datetime import datetime
 from graphlib import TopologicalSorter
 import json
@@ -85,7 +85,8 @@ def enabled_images() -> dict[str, str]:
             result["trivy"] = image
             result["trivy-fs"] = image
     dast = manifest().get("dast")
-    if isinstance(dast, dict):
+    # El origen declarado de la imagen DAST todavía no acredita el contrato actual.
+    if config.PROFILE != "production" and isinstance(dast, dict):
         image = dast.get("image")
         if isinstance(image, str) and DAST_PATTERN.fullmatch(image):
             result["dast"] = image
@@ -108,6 +109,8 @@ def release_manifest() -> dict:
     """Valida y exporta las imágenes y recetas de esta versión antes de desplegar."""
     images = enabled_images()
     missing = CONTRACTS.keys() - extended.CATALOG.keys() - images.keys()
+    if config.PROFILE == "production":
+        missing.discard("dast")
     if missing:
         raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))
     for name in images:

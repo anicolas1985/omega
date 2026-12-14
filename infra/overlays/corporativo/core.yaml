@@ -1,0 +1,15 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-v2-core
+  namespace: omega-system
+spec:
+  strategy:
+    type: Recreate
+  template:
+    spec:
+      containers:
+        - name: core
+          envFrom:
+            - configMapRef:
+                name: omega-entorno

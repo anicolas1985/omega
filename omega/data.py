@@ -576,7 +576,8 @@ def delete_evaluation(eid: str, actor: str) -> bool | None:
                 raise EntradaInvalida("Solo se pueden eliminar evaluaciones finalizadas.")
             if con.execute("SELECT 1 FROM report_versions WHERE evaluation_id=?", (eid,)).fetchone():
                 raise EntradaInvalida("Esta evaluación tiene versiones de informe archivadas e inmutables.")
-            for table in ("artifacts", "engine_tasks", "evaluation_context", "run_commands",
+            for table in ("validaciones_dinamicas", "dast_historial",
+                          "artifacts", "engine_tasks", "evaluation_context", "run_commands",
                           "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled"):
                 con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
             con.execute("DELETE FROM run_retries WHERE parent_id=? OR child_id=?", (eid, eid))
@@ -685,8 +686,11 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor == "semgrep" and (obj.get("version") != "2.1.0"
                                 or not isinstance(obj.get("runs"), list)):
         raise EntradaInvalida("SARIF no válido")
-    if motor == "dast" and (obj.get("version") != 1 or not isinstance(obj.get("resultados"), list)):
-        raise EntradaInvalida("Resultado DAST no válido")
+    if motor == "dast":
+        from . import validaciones_dinamicas
+        if obj.get("version") != 1:
+            raise EntradaInvalida("Resultado DAST no válido")
+        validaciones_dinamicas.validar(obj)
     if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
                                            or not isinstance(obj.get("Results") or [], list)):
         raise EntradaInvalida("Resultado Trivy no válido")
@@ -707,12 +711,11 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     tmp.replace(path)
     sha = hashlib.sha256(raw).hexdigest()
     with connect() as con:
+        con.execute("BEGIN IMMEDIATE")
         con.execute("INSERT OR REPLACE INTO artifacts VALUES(?,?,?,?,?)",
                     (eid, motor, sha, MOTORS[motor], now()))
-    if motor == "dast":
-        # Los veredictos alimentan el menú «Validaciones DAST» y los informes.
-        from . import validaciones_dinamicas
-        validaciones_dinamicas.guardar(eid, obj)
+        if motor == "dast":
+            validaciones_dinamicas.registrar(con, eid, obj, "motor", None, sha)
     return sha
 
 

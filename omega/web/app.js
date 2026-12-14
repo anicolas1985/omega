@@ -178,8 +178,12 @@ el("history-kind").onchange=()=>{historyLimit=20;filterHistory();};
 el("history-more").onclick=()=>{historyLimit+=20;filterHistory();};
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
-let canScan=false,canConfigure=false,canApprove=false,settingsReady=false,verifyTls=true;
-function setProviders(allowed){
+let canScan=false,canConfigure=false,canApprove=false,settingsReady=false;
+function setProviders({providers:allowed,hosts}){
+  if(hosts){
+    el("gitlab-host").textContent=hosts.gitlab;
+    el("git-token-repo").placeholder="https://"+hosts.gitlab+"/grupo/repositorio";
+  }
   for(const box of origins){
     box.disabled=box.value!=="archivo" && !allowed.includes(box.value);
     if(box.disabled && box.checked){box.checked=false;changeOrigin();}
@@ -193,11 +197,10 @@ async function loadSettings(){
   el("intel-enabled").checked=intel.enabled;
   el("dojo-url").value=dojo.url||"";el("dojo-product-type").value=dojo.product_type||"";el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
-  verifyTls=Boolean(dojo.verify_tls);el("dojo-verify").checked=verifyTls;
   el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato")+" · Versión "+(version.release||"sin dato");
   pintarAlmacenamiento(storage);
   el("bases-status").textContent=version.engines.includes("trivy")?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git.":"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
-  setProviders(git.providers);settingsReady=true;
+  setProviders(git);settingsReady=true;
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
 let currentView="",currentHash="",returnView="",returnHash="";
@@ -296,10 +299,10 @@ tokenForm("dojo-token-form",quitar=>["/api/settings/defectdojo/token",quitar?{qu
 tokenForm("git-token-form",quitar=>["/api/settings/git-tokens",{repositorio:el("git-token-repo").value.trim(),...(quitar?{quitar:true}:{token:el("git-token-value").value})}]);
 settingsForm("git-settings",async()=>{
   const providers=["github","gitlab"].filter(name=>el("allow-"+name).checked);
-  setProviders((await post("/api/v3/git-providers",{providers})).providers);
+  setProviders(await post("/api/v3/git-providers",{providers}));
 });
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
-settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-product-type").value.trim(),mode:el("dojo-mode").value,verify_tls:el("dojo-verify").checked}));
+settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-product-type").value.trim(),mode:el("dojo-mode").value}));
 async function start(user){
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
@@ -307,7 +310,7 @@ async function start(user){
   el("new-history").hidden=el("agenda-side").hidden=!canScan;el("settings-nav").hidden=false;
   el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
-  setProviders((await api("/api/v3/git-providers")).providers);
+  setProviders(await api("/api/v3/git-providers"));
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   await loadAdministration(user.permissions);
   filterSettings();
@@ -346,7 +349,7 @@ function changeOrigin(){
   delete el("repo").dataset.auto;
   el("source-fields").hidden=!provider;el("project").value="";el("file").value="";
   el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
-  el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://gitlab.com/grupo/subgrupo/repositorio";
+  el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://"+el("gitlab-host").textContent+"/grupo/subgrupo/repositorio";
   el("archive-field").hidden=!archive;el("file").required=archive;
   el("git-project").hidden=archive;el("git-token").hidden=archive;el("project").required=Boolean(provider)&&!archive;
   el("token").value="";

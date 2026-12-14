@@ -1,27 +1,149 @@
-# OMEGA v2 · PoC Kubernetes
+# OMEGA v2 en Kubernetes
 
-OMEGA analiza repositorios de software mediante motores aislados. El objetivo de esta versión es demostrar el flujo **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
+OMEGA analiza repositorios de software mediante motores aislados. El flujo de una evaluación es **crear evaluación → preparar código → ejecutar motores sin red → recuperar evidencia → consultar resultados**.
 
-El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. DAST (`omega-dast`) valida en un Job sellado los hallazgos de reflexión de Semgrep, y su resultado se muestra como confirmado o descartado en el informe. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
+El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. El [control DAST experimental](#alcance-de-dast) queda fuera del catálogo de producción. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
+
+## Prerrequisitos de instalación en producción
+
+**Ganimede es el laboratorio.** Para un clúster de trabajo usá la [configuración corporativa de Kustomize](infra/overlays/corporativo/kustomization.yaml) y la [Application de Argo CD](ops/omega/argocd-corporativo.yaml). No ejecutes el bootstrap de k3d ni los scripts de acceso local en producción. La plantilla requiere datos reales de la empresa y una imagen aprobada antes de poder arrancar.
+
+**Guía rápida** · [Requisitos](#qué-debe-estar-disponible) · [Argo CD](#preparar-el-despliegue-con-argo-cd) · [Validación](#validación-previa-y-puesta-en-servicio) · [Laboratorio](#acceso-al-laboratorio-de-ganimede)
+
+### Qué debe estar disponible
+
+Reutilizá los servicios corporativos existentes. Las versiones indicadas son referencias de los manifiestos o herramientas usadas para la validación local. Confirmá la compatibilidad de las versiones instaladas en el clúster de destino.
+
+| Componente | Cuándo se necesita | Responsable sugerido | Comprobación |
+| --- | --- | --- | --- |
+| Kubernetes | Siempre. Las políticas de admisión usan la API estable de Kubernetes 1.30 o posterior. Usá una versión con soporte vigente. | Plataforma | `kubectl version` y `kubectl api-resources --api-group=admissionregistration.k8s.io` deben mostrar soporte para políticas y bindings. |
+| Cilium, DNS y políticas de red | La plantilla requiere `CiliumNetworkPolicy` v2 con DNS y reglas por dominio, además de NetworkPolicy. | Redes | `kubectl get crd ciliumnetworkpolicies.cilium.io`. Confirmá que el DNS del clúster coincida con los selectores y que las políticas se apliquen. |
+| Argo CD y Git | Para GitOps. Requiere acceso de lectura al repositorio y soporte de Kustomize con `replacements`. | Plataforma | Revisá el acceso al repo, al clúster y la vista de manifiestos de la Application. |
+| Registro OCI y CI | Para publicar el backend y descargar las imágenes fijadas por digest. | DevOps | Comprobá que los nodos accedan a GHCR y a la imagen de limpieza de Docker Hub, directamente o por un espejo transparente autorizado. |
+| Volúmenes persistentes | Siempre. StorageClass dinámica RWO con bloqueo de archivos compatible con SQLite WAL. | Almacenamiento | `kubectl get storageclass`. Probá aprovisionamiento, escritura, recuperación y política de retención en preproducción. |
+| DNS de OMEGA e Ingress interno | Para acceso corporativo. La plantilla usa `networking.k8s.io/v1`. | Redes y PKI | `kubectl get ingressclass`. Confirmá el dominio, la red interna, HTTPS obligatorio y el Secret TLS antes de publicar. |
+| Secrets y RBAC | Siempre. Kubernetes Secrets o un gestor que los materialice en el clúster. | Plataforma y Seguridad | Verificá los nombres, las claves requeridas y las cuentas de servicio sin imprimir valores. |
+| Microsoft Entra ID | Para SSO. Aplicación Web de un solo directorio con OIDC v2.0 y roles. | Identidad | Probá un usuario con rol y otro sin asignación. Conservá un administrador local de emergencia. |
+| GitLab | Para importar proyectos o actualizarlos por programación. API v4 por HTTPS. | Equipo GitLab | Confirmá la rama, el SHA y la descarga de un proyecto privado de prueba. |
+| DefectDojo, PostgreSQL y Valkey | Solo para la integración con DefectDojo. La referencia de laboratorio usa chart 1.9.73, aplicación 3.5.300 y PostgreSQL 17. | AppSec y DBA | Validá la API v2 y una restauración independiente de base y adjuntos. El despliegue corporativo de OMEGA no instala esta integración. |
+| Respaldo, registros y alertas | Antes de admitir datos reales. | Operaciones | Definí retención, tiempo de recuperación y pérdida de datos admisible. Verificá restauración, alertas y acceso a registros. |
+
+**Herramientas de administración y CI.** Usá Git, `kubectl` compatible con el servidor y Kustomize integrado (validación local con kubectl 1.33.5 y Kustomize 5.6.0). Para verificar los manifiestos usá Python 3.12 con PyYAML 6. El constructor de imágenes OCI se necesita en CI. Helm 3 solo es necesario para renderizar el chart opcional de DefectDojo. Los nodos no necesitan una instalación manual de los motores.
+
+### Capacidad y disponibilidad
+
+- Core y Worker solicitan cada uno 500 millicores y 512 MiB, con límites de 2 CPU y 2 GiB. Reservá capacidad adicional para los motores. La [cuota de ejecución](infra/k8s/omega-exec/resource-quota.yaml) permite hasta 16 Pods, 4 CPU y 8 GiB en solicitudes agregadas. Son topes de la plantilla. Medí la carga real antes de fijar la concurrencia.
+- El estado requiere 5 GiB y las entradas 20 GiB. Cada volumen temporal solicita 1 GiB, con una cuota agregada de 16 GiB en `omega-exec`. Dimensioná también el espacio para respaldos y restauraciones fuera del nodo.
+- OMEGA conserva SQLite WAL y una réplica por proceso. Core y Worker comparten el PVC de estado en el mismo nodo por afinidad. Las actualizaciones por reemplazo pueden interrumpir el servicio. Si el SLA exige alta disponibilidad, resolvé esta limitación antes del pase. PostgreSQL corresponde a DefectDojo.
+
+### Preparar el despliegue con Argo CD
+
+1. **Prepará el clúster.** En un destino independiente del laboratorio, creá `omega-system`, `omega-exec` y `omega-bases` con Pod Security `restricted`. La plantilla incluye el namespace `omega-hygiene`. Los nombres de las políticas de admisión son globales. Confirmá que no pertenezcan a otra instalación. El namespace de demostración `omega-dast` queda fuera de esta plantilla.
+2. **Configurá la CI.** Probá el código y construí el [Dockerfile](Dockerfile) con `OMEGA_BUILD_SHA` igual al commit de origen. Publicá la imagen aprobada y copiá su digest en `images` de Kustomize. El digest de ceros impide usar por accidente la imagen del laboratorio. El Worker y la política de admisión exigen la referencia `ghcr.io/anicolas1985/omega-v2-backend@sha256:…`. Si la empresa exige otro nombre de registro, hay que adaptar los contratos y las políticas antes de desplegar. Analizar proyectos GitLab no cambia automáticamente la CI de OMEGA.
+3. **Personalizá la configuración** con la tabla siguiente. Los cambios se revisan en Git. Nunca incluyas contraseñas, tokens o claves privadas en el repositorio.
+4. **Prepará los Secrets** antes de sincronizar. En `omega-system` hacen falta `omega-auth` con la clave `admin-password` para el alta inicial y `omega-tls` para el Ingress. En `omega-system` y `omega-exec`, aprovisioná `omega-ghcr` de solo lectura. Para Entra usá `omega-oidc` con la clave `client-secret`. La emisión de certificados queda a cargo de la PKI corporativa.
+5. **Configurá Argo CD.** El AppProject `omega-corporativo` debe permitir el repositorio, el destino y los cuatro namespaces. Revisá los permisos para Namespace, ValidatingAdmissionPolicy y ValidatingAdmissionPolicyBinding, además de los recursos locales y RBAC. En la Application reemplazá la URL GitOps, el servidor de destino y la revisión por el SHA completo del commit aprobado que contiene la configuración. El servidor predeterminado apunta al clúster donde corre Argo CD. Registrá la Application por separado en el repositorio de plataforma. La sincronización es manual y no habilita borrado automático.
+
+| Dónde | Valor | Efecto |
+| --- | --- | --- |
+| [Kustomize](infra/overlays/corporativo/kustomization.yaml) | `OMEGA_GITLAB_HOST` | Dominio de GitLab sin esquema, puerto ni ruta. Se propaga al Core y a las reglas DNS y HTTPS de Cilium. |
+| Kustomize | `OMEGA_PUBLIC_HOST` | Dominio de OMEGA sin esquema ni ruta. Determina el Ingress y el retorno HTTPS de Entra ID. |
+| Kustomize | `OMEGA_STORAGE_CLASS` | Clase para ambos PVC permanentes y los volúmenes temporales. Elegila antes de crear los PVC. Cambiarla después requiere migración de datos. |
+| Kustomize | `OMEGA_PROFILE=production` | Activa cookies Secure. El Core rechaza `OMEGA_COOKIE_SECURE=0`. |
+| [Acceso](infra/overlays/corporativo/acceso.yaml) | Clase de Ingress, namespace y etiquetas del controlador | Deben coincidir con el controlador interno real. Configurá la redirección a HTTPS y el límite de carga según los ZIP admitidos. |
+
+### Comunicaciones que hay que validar
+
+| Origen | Destino | Protocolo y uso |
+| --- | --- | --- |
+| Navegador corporativo | OMEGA y Microsoft Entra ID | HTTPS 443 para la interfaz y el inicio de sesión |
+| Ingress interno | Core | TCP 8080 para `/` exacto, `/v3` y `/api`. Las rutas `/internal` permanecen fuera del Ingress. |
+| Core | GitLab configurado y `login.microsoftonline.com` | HTTPS 443. Verificá DNS interno, confianza TLS y reglas de proxy o firewall. |
+| Core | GitHub, CISA y FIRST | HTTPS 443 según las [integraciones habilitadas](infra/k8s/omega-system/core-inteligencia-egress.yaml). Revisá las salidas permitidas antes de aprobarlas. |
+| Core, Worker y limpieza | API de Kubernetes | HTTPS del clúster según RBAC. Los Pods que resuelven nombres necesitan DNS TCP/UDP 53. |
+| Transferencia | Core | TCP 8080 dentro del clúster. Los motores aislados conservan la denegación de red. |
+| Preparación de dependencias | Registros de paquetes autorizados | HTTPS 443 según la [política específica](infra/k8s/omega-exec/deps-egress-policy.yaml). |
+| Argo CD y nodos | Git y registros de imágenes | Acceso de lectura a los destinos aprobados. Configurá sus credenciales por separado. |
+
+### Validación previa y puesta en servicio
+
+Desde la raíz del repo, en Bash, verificá primero la estructura sin conectar al clúster.
+
+```bash
+set -o pipefail
+kubectl kustomize infra/overlays/corporativo |
+  python3 ops/omega/validar_corporativo.py --plantilla
+```
+
+Antes de sincronizar, repetí la validación **sin** `--plantilla` con los valores definitivos. Comprobá el contexto de destino. Si la Application se administra en otro repositorio, pasá su archivo con `--application ruta/al/archivo.yaml`. El ensayo contra el servidor requiere los namespaces y las API ya disponibles.
+
+```bash
+kubectl config current-context
+kubectl kustomize infra/overlays/corporativo |
+  python3 ops/omega/validar_corporativo.py
+kubectl kustomize infra/overlays/corporativo |
+  kubectl apply --dry-run=server -f -
+```
+
+- [ ] Revisá el diff en Argo CD. Sincronizá primero en preproducción. Confirmá el estado de los PVC, que ambos Pods estén listos en el mismo nodo y que `/v3` abra por HTTPS.
+- [ ] **GitLab.** En Ajustes → Integraciones, confirmá el dominio antes de ingresar credenciales. Usá la URL HTTPS completa y un token de proyecto de lectura con vencimiento y alcance `read_api`. Para programaciones, guardalo en Tokens de integraciones → Git de las programaciones. El Core escribe `omega-schedule-git`. Verificá el SHA de una ejecución manual y una programada. Consultá la [guía de rotación](docs/INTEGRACIONES_CONFIGURABLES.md#gitlab-corporativo).
+- [ ] **Entra ID.** Registrá `https://omega.empresa.example/api/oidc/callback` con el dominio real. Asigná los roles de aplicación, configurá Tenant ID y Client ID en Ajustes → Identidad (SSO) y seguí la [prueba de aceptación](docs/IDENTIDAD_Y_APROBACIONES.md#sso-con-microsoft-entra-id). El estado habilitado por sí solo no confirma un ingreso real.
+- [ ] **Operación.** Ejecutá una evaluación de demostración y descargá el informe. Probá la restauración en un destino aislado. Configurá alertas de espacio, indisponibilidad del Core, fallas del Worker y vencimiento de secretos. Ante una regresión, pausá nuevas evaluaciones y revisá la compatibilidad de la base antes de volver a la revisión GitOps anterior.
 
 ## Diseño
 
-- `omega-system` ejecuta Core y Worker como Deployments separados. El PVC local `omega-v2-state` guarda la base y los resultados, y `omega-v2-inputs` guarda los ZIP de entrada.
+- `omega-system` ejecuta Core y Worker como Deployments separados. El PVC `omega-v2-state` guarda la base y los resultados, y `omega-v2-inputs` guarda los ZIP de entrada.
 - `omega-exec`: para cada motor se crea un PVC independiente y tres Jobs: preparador confiable, scanner offline y recolector confiable. Los Pods scanner no reciben Secret ni token Kubernetes y quedan bajo `NetworkPolicy` deny-all.
 - `omega-bases`: namespace cerrado con `NetworkPolicy` deny-all. El actualizador de la base Trivy es el workflow `omega-bases.yml` (ver más abajo).
-- `omega-dast`: namespace de la validación dinámica. Su Job de validación se lanza con dos ConfigMaps creados desde el repo (`ops/dast/arnes.py` y el plan).
+- El namespace de demostración `omega-dast` pertenece exclusivamente al laboratorio.
 - `omega-hygiene`: CronJob cada 30 minutos que borra solo los Pods en fase `Failed` con más de 30 minutos. No toca Pods en ejecución, Secrets ni otros recursos.
 - `omega-exec` aplica además una `ValidatingAdmissionPolicy` (`infra/k8s/omega-exec/job-admission.yaml`) que fija imagen, comando, volúmenes y variables de cada Job. Se prueba con `tests/politica_admision.py`.
 - Cilium restringe la comunicación del Worker a Kubernetes y de los Jobs confiables al Core.
-- `local-path` mantiene el estado solamente en Ganimede. No hay HA ni almacenamiento de objetos.
+- En el laboratorio, `local-path` mantiene el estado en Ganimede. En producción se usa la clase de almacenamiento configurada. Ningún perfil proporciona alta disponibilidad de SQLite.
 - El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker mantiene un límite de seguridad de hasta cuatro orquestaciones simultáneas.
 - Cancelación cooperativa, con separación de estado entre solicitud y confirmación. Se conservan resultados ya recibidos.
 
-## Identidad y aprobación de informes
+## Alcance de DAST
 
-Todo dato y toda acción requieren sesión. Hay cuatro roles (lector, analista, revisor SAE y admin) y auditoría de solo agregado. Los informes siguen el circuito borrador → revisión → aprobación → publicación, con control de cuatro ojos, versiones inmutables con huella SHA-256 y salida en HTML y PDF. Detalle y recuperación de acceso: `docs/IDENTIDAD_Y_APROBACIONES.md`.
+**En producción el motor DAST está deshabilitado.** Con `OMEGA_PROFILE=production`, Core y Worker excluyen la imagen experimental. La revisión de origen declarada en `omega/engine_lock.json` todavía no acredita que la imagen corresponda al código actual. Revisá los perfiles y las programaciones heredadas del laboratorio. Si incluyen DAST, OMEGA rechaza la selección y hay que actualizarlos antes de usarlos.
 
-## Acceso inicial
+El alcance experimental se limita a determinados hallazgos de reflexión de Semgrep. No acredita cobertura de todas las rutas, autenticación con Entra ID, permisos entre roles ni lógica de negocio.
+
+En **Validaciones DAST**, elegí una evaluación. El panel y el informe técnico v3 muestran la última carga y su origen. El panel permite consultar los diez resúmenes más recientes. La cobertura se calcula únicamente sobre los registros recibidos.
+
+| Estado | Cómo se cuenta |
+|---|---|
+| Confirmado (`validado`) | Hay evidencia a favor del hallazgo. Cuenta como veredicto. |
+| Descartado (`descartado`) | La prueba no confirmó ese caso. Cuenta como veredicto. |
+| No probado (`no_probado`) | Pendiente por falta de prueba. |
+| Inconcluso (`inconcluso`) | Pendiente por evidencia insuficiente. |
+| Error técnico (`error_tecnico`) | Pendiente por un fallo de ejecución. |
+| No aplicable (`no_aplicable`) | Se excluye de los casos aplicables. |
+
+Por ejemplo, con un confirmado, un descartado, un error técnico y un caso no aplicable, hay **2 de 3 casos aplicables con veredicto** y uno pendiente. Una carga vacía no acredita cobertura.
+
+**Decisión de CI en `/gate`.** Solo se usa el artefacto del motor tras verificar su huella. Una [importación por API](docs/API_CORE.md#resultados-dast) cambia el detalle visible y conserva el historial de resúmenes, sin modificar el artefacto ni la decisión. El informe con DAST experimental queda parcial. Si DAST es bloqueante, un hallazgo confirmado o un artefacto ausente o inválido impide la aprobación. En los demás casos el control queda incompleto. Si es informativo, los controles bloqueantes deciden la aprobación. DAST por sí solo nunca aprueba una evaluación.
+
+El cliente `ops/omega/omega-ci.py` evalúa la cobertura global del informe. Cuando la cobertura es parcial, devuelve código 2 aunque la política de `/gate` permita aprobar otros controles.
+
+## Identidad e informes
+
+Para consultar evaluaciones, iniciá sesión con una cuenta que tenga permiso de lectura. OMEGA admite cinco roles (`lector`, `analista`, `revisor`, `admin` y `auditor`) y conserva un registro de auditoría de solo agregado. La aprobación de informes pasó a DefectDojo. OMEGA conserva las versiones históricas del circuito SAE.
+
+### Consultar o descargar un informe
+
+Con una sesión activa, reemplazá `{id}` por el identificador de la evaluación y abrí la ruta en el navegador. Podés cambiar `tecnico` por `ejecutivo` o `remediacion`.
+
+| Acción | Ruta |
+| --- | --- |
+| Leer el informe en HTML | `/api/evaluations/{id}/reports/tecnico` |
+| Descargar el PDF | `/api/evaluations/{id}/reports/tecnico?format=pdf` |
+| Consultar el JSON | `/api/evaluations/{id}/reports/tecnico?format=json` |
+| Descargar el archivo JSON | `/api/evaluations/{id}/reports/tecnico?format=json&download=1` |
+
+Si el ZIP ya no está disponible y existe una versión guardada del tipo solicitado, el Core verifica la huella SHA-256 de la más reciente. Si la huella no coincide, la API devuelve HTTP 500 sin entregar el contenido. Conservá la referencia del error para buscarla en el registro del Core.
+
+## Acceso al laboratorio de Ganimede
 
 | Interfaz en Ganimede | URL |
 | --- | --- |
@@ -34,13 +156,21 @@ Desde otro equipo con acceso SSH a Ganimede:
 ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8085:127.0.0.1:8085 andy@ganimede
 ```
 
-`http://127.0.0.1:8085/v3` **únicamente en el host Ganimede** después de desplegarse satisfactoriamente. El servicio es accesible por `kubectl port-forward` en loopback, sin Ingress ni puertos públicos. El acceso local usa identidad con roles. La integración con Entra ID requiere configurar el tenant. La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` de Ganimede.
+Una vez abierto el túnel, entrá en [OMEGA](http://127.0.0.1:8085/v3) desde tu navegador. El servicio escucha en la interfaz local de Ganimede, sin Ingress ni puertos públicos. La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` en Ganimede. Para usar Entra ID hay que configurar el tenant.
 
-Admite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 600 MiB comprimidos y 2 GiB descomprimidos; los ZIP se guardan 7 días). La interfaz v3 admite GitHub y GitLab y permite indicar un token de lectura. Resuelve el commit antes de descargar el archivo de esa revisión. Los motores no tienen red ni acceso a credenciales.
+El Core usa `OMEGA_PROFILE=local` por defecto para el acceso HTTP por túnel. Si publicás OMEGA por HTTPS, definí `OMEGA_PROFILE=production`. Este perfil activa el atributo `Secure` de la cookie de sesión y rechaza el arranque con `OMEGA_COOKIE_SECURE=0`. La terminación HTTPS se configura por separado.
 
-## CI/CD y recuperación
+La interfaz permite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 600 MiB comprimidos y 2 GiB descomprimidos; los ZIP se guardan 7 días). La interfaz v3 admite GitHub y GitLab y permite indicar un token de lectura. Resuelve el commit antes de descargar el archivo de esa revisión. Los motores no tienen red ni acceso a credenciales.
 
-El workflow `.github/workflows/omega-ci-cd.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las tres Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
+## Datos de DefectDojo
+
+La instalación opcional de laboratorio fija la imagen de PostgreSQL por digest SHA-256. El chart solicita un volumen persistente de 5 GiB (`defectdojo-django-media`) para los adjuntos.
+
+**Antes de reemplazar el Pod de Django**, respaldá los adjuntos de `/app/media`. El volumen nuevo empieza vacío. Restaurá los archivos y verificá una descarga antes de reabrir el servicio. El respaldo de OMEGA no incluye los datos de DefectDojo. Consultá la [guía de migración y despliegue](ops/defectdojo/README.md).
+
+## CI/CD y recuperación del laboratorio
+
+El workflow `.github/workflows/omega-ci-cd.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
 
 Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
@@ -52,12 +182,12 @@ La prueba restaura en el mismo volumen por defecto y requiere espacio para los d
 
 En una ejecución manual, activá `solo_espacio` para consultar el espacio de los volúmenes locales. Para probar un directorio durante un solo respaldo, usá `directorio_restauracion`.
 
-## Actualización de bases independiente
+## Actualización de bases en el laboratorio
 
 El workflow `.github/workflows/omega-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación.
 
-Hoy se lanza **a mano** desde Actions (`workflow_dispatch`). El disparo diario fue retirado porque fallaba al empujar el lock a `main`, que está protegida (`GH006`). Mientras no haya un camino por PR para ese cambio, la base se actualiza con la corrida manual. El Core local sin autenticación no tiene un token de escritura para GitHub.
+Hoy se lanza **a mano** desde Actions (`workflow_dispatch`). El disparo diario fue retirado porque fallaba al empujar el lock a `main`, que está protegida (`GH006`). Mientras no haya un camino por PR para ese cambio, la base se actualiza con la corrida manual. El Core no necesita un token de escritura para GitHub.
 
 ## Límites pendientes
 
-Actualización automática de bases por PR (hoy manual), Grype, OSV, Checkov, Bearer, Presidio y herramientas restantes, SSO y publicación HTTPS/Let's Encrypt, histórico de hallazgos equivalente a v1, diagnóstico más profundo de cancelaciones y políticas de retención editables. No atribuir a esta PoC capacidades que aún no tiene.
+Quedan pendientes la actualización automática de bases mediante PR, la validación del Ingress con la PKI corporativa, el histórico de hallazgos equivalente al de v1, un diagnóstico más detallado de las cancelaciones y las políticas de retención editables.

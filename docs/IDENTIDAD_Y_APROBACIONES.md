@@ -2,7 +2,7 @@
 
 ## Identidad local
 
-OMEGA exige sesión para todo dato y toda acción. Solo quedan abiertos `/salud`, `/api/version` y los archivos de la interfaz, que muestra la pantalla de ingreso.
+OMEGA exige sesión para todo dato y toda acción. El estado, el inicio y el retorno de OIDC son públicos para permitir el ingreso, al igual que la pantalla de acceso.
 
 - **Contraseñas:** PBKDF2-HMAC-SHA256 con sal aleatoria por usuario. Mínimo 12 caracteres.
 - **Sesiones:** cookie `omega_sesion` con `HttpOnly` y `SameSite=Strict`. En la base solo queda el hash del token. Vencen a las 8 horas o después de 60 minutos sin uso.
@@ -49,8 +49,8 @@ La aprobación editorial es independiente del envío de hallazgos a DefectDojo.
 
 ## Límites actuales
 
-- Identidad local, sin OIDC/SSO ni MFA. El modelo de permisos por rol está pensado para pasar a OIDC sin cambios en la API.
-- Sin TLS: el acceso sigue siendo por port-forward en loopback. Con HTTPS hay que definir `OMEGA_COOKIE_SECURE=1`.
+- OMEGA admite identidad local y [SSO con Microsoft Entra ID](#sso-con-microsoft-entra-id). Configurá MFA en Entra mediante las políticas de la organización.
+- Sin TLS: el acceso sigue siendo por port-forward en loopback. Para publicar por HTTPS definí `OMEGA_PROFILE=production` en el Core. Activa cookies Secure y rechaza `OMEGA_COOKIE_SECURE=0`. El perfil predeterminado `local` queda reservado al túnel HTTP.
 - El PDF es de texto (Helvetica) y no lleva firma digital. La integridad se acredita con la huella SHA-256 registrada.
 
 ## Priorización por explotabilidad
@@ -103,15 +103,44 @@ Flujo OIDC *Authorization Code* con PKCE. El Core es un cliente confidencial.
 
 ### Alta en Entra ID
 
-1. Registrar una aplicación web con la URI de redirección `http://localhost:8082/api/oidc/callback`, o la que muestre **Administración → SSO**.
-2. Crear los cuatro app roles y asignarlos a usuarios o grupos.
-3. Crear un secreto de cliente y cargarlo en Ganimede:
+Antes de activar SSO, probá el ingreso de un administrador local de emergencia y mantené abierta esa sesión. Cuando SSO está listo, las demás cuentas locales dejan de poder iniciar sesión con contraseña.
 
-   ```bash
-   read -rs CS && kubectl --context k3d-security-lab -n omega-system create secret generic omega-oidc --from-literal=client-secret="$CS"; unset CS
-   kubectl --context k3d-security-lab -n omega-system rollout restart deploy/omega-v2-core
-   ```
+1. En Microsoft Entra ID, registrá una aplicación de un solo directorio. Elegí la plataforma **Web**. Copiá el identificador del directorio (Tenant ID) y el identificador de aplicación (Client ID). Ambos son GUID.
+2. Registrá la URI exacta de la tabla según el entorno. Abrí OMEGA desde el mismo origen que usaste para el retorno. Si usás el túnel, entrá por `localhost` desde el inicio, sin alternar con `127.0.0.1`. El navegador debe enviar la cookie de estado en el retorno.
+3. Creá los cuatro roles de aplicación indicados arriba con esos valores exactos, habilitados para usuarios y grupos. En **Aplicaciones empresariales**, asigná una cuenta de prueba a `OMEGA.Lector`. El mapeo predeterminado no incluye `auditor`.
+4. Generá un secreto de cliente con vencimiento. Usá el **valor** del secreto, no su identificador. Guardalo en el gestor de secretos corporativo y registrá la fecha de rotación.
 
-4. En **Administración → SSO**, cargar el tenant ID y el client ID y activarlo.
+| Entorno | URL base en OMEGA | URI de redirección Web en Entra |
+| --- | --- | --- |
+| Túnel local del README | `http://localhost:8085` | `http://localhost:8085/api/oidc/callback` |
+| Producción (ejemplo) | `https://omega.empresa.example` | `https://omega.empresa.example/api/oidc/callback` |
 
-**Red:** la salida del Core a `login.microsoftonline.com` ya está permitida en la política Cilium.
+En producción, usá el dominio real y el perfil `OMEGA_PROFILE=production`. El proxy debe conservar la ruta y los parámetros del retorno. El Core necesita resolver y acceder a `login.microsoftonline.com` por HTTPS. La [política Cilium](../infra/k8s/omega-system/core-inteligencia-egress.yaml) contempla ese destino. Verificá también el cortafuegos corporativo y la hora del servidor.
+
+### Configuración del Core
+
+El [Deployment](../infra/k8s/omega-system/deployment.yaml) monta la clave `client-secret` del Secret `omega-oidc` en `/run/omega-oidc/client-secret`. El montaje es opcional para permitir el acceso local. Si el equipo de plataforma administra el Secret, pedile que lo aprovisione en `omega-system`.
+
+Para el alta inicial en Ganimede, ejecutá este bloque en Bash sin trazas de comandos. El valor se lee sin eco y se pasa por entrada estándar. Si el Secret ya existe, rotalo con el procedimiento de la organización.
+
+```bash
+(
+  set -euo pipefail
+  set +x
+  read -rsp 'Valor del secreto de cliente: ' CS
+  printf '\n'
+  test -n "$CS"
+  printf '%s' "$CS" | kubectl --context k3d-security-lab -n omega-system create secret generic omega-oidc --from-file=client-secret=/dev/stdin
+)
+```
+
+En **Ajustes → Identidad (SSO)**, ingresá los dos GUID y la URL base sin ruta. En producción, el Core fija la URL en `https://` seguido de `OMEGA_PUBLIC_HOST`, incluso si quedó una URL local guardada. Para cambiar el dominio, coordiná la nueva URI con Entra y actualizá el despliegue. Sin dominio configurado, las instalaciones nuevas proponen `http://localhost:8085` para el túnel de laboratorio. Guardá primero con el ingreso desactivado. Recargá los ajustes y compará la URI calculada con la registrada en Entra. Si figura **FALTA SECRETO DEL CLIENTE**, esperá la propagación del volumen y verificá el nombre de la clave y los permisos de lectura del Core. Activá SSO y guardá.
+
+### Prueba de aceptación
+
+1. Consultá `GET /api/oidc/status` en el mismo origen. El campo `enabled` en `true` indica que el Core tiene la configuración mínima. Todavía falta comprobar el intercambio con Microsoft.
+2. En una ventana privada, abrí `/v3`, elegí **Ingresar con Microsoft Entra ID** y usá la cuenta de prueba. Confirmá el retorno a `/v3` y el rol `lector`. Revisá el evento `sesion.sso.inicio` en la auditoría.
+3. Comprobá que una cuenta sin rol asignado no pueda entrar. Conservá la sesión local de emergencia hasta completar ambas comprobaciones. Si falla el ingreso, desactivá SSO desde esa sesión y revisá la URI, la vigencia del secreto y la asignación de roles.
+4. Después de rotar el secreto, repetí el ingreso en una sesión nueva antes de retirar el valor anterior.
+
+Para ejecutar las pruebas locales con respuestas simuladas de Entra desde la raíz del repositorio, usá `python3 -m unittest discover -s tests -p test_sso.py`. La prueba con el directorio real requiere la aplicación registrada y una cuenta asignada.

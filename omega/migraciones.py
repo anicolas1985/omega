@@ -58,6 +58,7 @@ TABLAS = frozenset({
     "catalog_nodes",
     "control_commands",
     "coverage_backlog",
+    "dast_historial",
     "defectdojo_config",
     "defectdojo_scheduled",
     "defectdojo_sends",
@@ -154,6 +155,16 @@ def _6_validaciones_dinamicas(con: sqlite3.Connection) -> None:
                 "ON validaciones_dinamicas(evaluation_id)")
 
 
+def _8_historial_dast(con: sqlite3.Connection) -> None:
+    # La restricción original de estado sigue siendo válida para lectores anteriores.
+    agregar_columna(con, "validaciones_dinamicas", "detalle_estado",
+                    "TEXT CHECK(detalle_estado IN ('inconcluso','no_aplicable','error_tecnico'))")
+    con.execute("""CREATE TABLE IF NOT EXISTS dast_historial(
+        id INTEGER PRIMARY KEY, evaluation_id TEXT NOT NULL, registrado_en TEXT NOT NULL,
+        origen TEXT NOT NULL, actor TEXT, sha256 TEXT NOT NULL, resumen TEXT NOT NULL)""")
+    con.execute("CREATE INDEX IF NOT EXISTS dast_historial_eval ON dast_historial(evaluation_id,id)")
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
@@ -163,6 +174,7 @@ MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("excepciones_hallazgo: excepciones aprobadas con vencimiento", _5_excepciones_hallazgo),
     ("validaciones_dinamicas: resultados DAST por evaluación", _6_validaciones_dinamicas),
     ("validaciones_dinamicas: archivo y línea del hallazgo", _7_validaciones_archivo_linea),
+    ("DAST: estados adicionales e historial de resultados", _8_historial_dast),
 ]
 
 

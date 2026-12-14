@@ -1,10 +1,10 @@
-"""Importación de archivos desde las APIs de GitHub.com y GitLab.com."""
+"""Importación de archivos desde las APIs de GitHub.com y GitLab."""
 import json
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from .. import data
+from .. import config, data
 from . import source
 from ..errores import EntradaInvalida
 
@@ -15,7 +15,10 @@ class ArchiveRedirect(HTTPRedirectHandler):
             raise EntradaInvalida("El proveedor redirigió a un destino no admitido.")
         return Request(newurl, headers={"User-Agent": "OMEGA-v3"})
 
-PROVIDERS = {"github":"github.com", "gitlab":"gitlab.com"}
+PROVIDERS = {"github":"github.com", "gitlab":config.GITLAB_HOST}
+
+def provider_for(host):
+    return next((key for key, domain in PROVIDERS.items() if host == domain), None)
 
 def allowed_providers():
     with data.connect() as con:
@@ -32,6 +35,8 @@ def set_providers(value):
     return {"providers": allowed_providers()}
 
 def normalize_project(provider, project):
+    if provider == "gitlab" and PROVIDERS["gitlab"] != "gitlab.com" and "://" not in project:
+        raise EntradaInvalida("Usá la URL HTTPS completa de GitLab corporativo.")
     if "://" in project:
         u = urlsplit(project)
         if u.scheme != "https" or u.netloc.lower() != PROVIDERS.get(provider) or u.query or u.fragment:
@@ -54,31 +59,22 @@ def inspect_git(obj, desired=None):
         raise EntradaInvalida("Revisá el proveedor, el proyecto (grupo/repositorio) y la rama.")
     headers = {"User-Agent": "OMEGA-v3"}
     if provider == "github":
-        url = "https://api.github.com/repos/"+project+"/zipball"+("/"+quote(branch,safe="") if branch else "")
+        base = "https://api.github.com/repos/" + project
         if token:
-            headers["Authorization"] = "Bearer "+token
+            headers["Authorization"] = "Bearer " + token
     else:
-        url = "https://gitlab.com/api/v4/projects/"+quote(project,safe="")+"/repository/archive.zip"
-        if branch:
-            url += "?"+urlencode({"sha":branch})
+        base = "https://" + PROVIDERS["gitlab"] + "/api/v4/projects/" + quote(project, safe="") + "/repository"
         if token:
             headers["PRIVATE-TOKEN"] = token
     try:
         opener = build_opener(ArchiveRedirect())
-        if provider == "github":
-            resolve = "https://api.github.com/repos/"+project+"/commits/"+quote(branch or "HEAD",safe="")
-        else:
-            resolve = ("https://gitlab.com/api/v4/projects/"+quote(project,safe="")+
-                       "/repository/commits/"+quote(branch or "HEAD",safe=""))
+        resolve = base + "/commits/" + quote(branch or "HEAD", safe="")
         with opener.open(Request(resolve,headers=headers),timeout=30) as response:
             commit = json.load(response)
         revision = commit.get("sha" if provider == "github" else "id")
         if not isinstance(revision,str) or not re.fullmatch("[a-f0-9]{40}",revision):
             raise EntradaInvalida("El proveedor no confirmó el commit")
-        if provider == "github":
-            url = "https://api.github.com/repos/"+project+"/zipball/"+revision
-        else:
-            url = "https://gitlab.com/api/v4/projects/"+quote(project,safe="")+"/repository/archive.zip?sha="+revision
+        url = base + ("/zipball/" if provider == "github" else "/archive.zip?sha=") + revision
         with opener.open(Request(url, headers=headers), timeout=30) as response:
             blob = response.read(data.MAX_ZIP+1)
     except HTTPError as exc:

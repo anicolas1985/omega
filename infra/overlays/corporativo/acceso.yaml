@@ -1,0 +1,48 @@
+# Ajustar la clase, el namespace y las etiquetas al controlador interno de la empresa.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: omega-desde-ingress
+  namespace: omega-system
+spec:
+  podSelector:
+    matchLabels:
+      app: omega-v2-core
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-interno
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: controller
+      ports:
+        - {protocol: TCP, port: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: omega
+  namespace: omega-system
+spec:
+  ingressClassName: interno
+  tls:
+    - hosts: [omega.empresa.example]
+      secretName: omega-tls
+  rules:
+    - host: omega.empresa.example
+      http:
+        paths:
+          - path: /
+            pathType: Exact
+            backend: &core
+              service:
+                name: omega-v2-core
+                port: {number: 8080}
+          - path: /v3
+            pathType: Prefix
+            backend: *core
+          - path: /api
+            pathType: Prefix
+            backend: *core

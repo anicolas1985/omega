@@ -58,3 +58,51 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(pipeline.token_scope("Bearer "+second), repo)
         pipeline.update_token(repo, "revoke", "andy")
         self.assertIsNone(pipeline.token_scope("Bearer "+second))
+
+    def test_dast_experimental_no_aprueba_por_ausencia_de_hallazgos(self):
+        from omega import validaciones_dinamicas as vd
+        eid = variants.launch({"input_id":"demo","selection":{"dast":True}})
+        data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[]}')
+        data.set_state(eid, "succeeded")
+        for estado in (None, "no_probado", "error_tecnico", "no_aplicable", "inconcluso", "descartado", "validado"):
+            filas = [{"hallazgo":"H","estado":estado,"motivo":"sintético"}] if estado else []
+            raw = json.dumps({"version":1,"resultados":filas}).encode()
+            sha = data.store_result(eid,"dast",raw)
+            self.assertEqual(vd.listar(eid)["historial"][0]["sha256"], sha)
+            doc = pipeline.reporting.analyze(eid, enrich=False)
+            self.assertEqual(doc["status"], "parcial")
+            gate = pipeline.result(eid)
+            self.assertEqual(gate["status"], "not_approved" if estado == "validado" else "incomplete")
+            self.assertNotEqual(gate["controls"][0]["status"], "clear")
+        vd.guardar(eid, {"resultados":[]}, actor="usuario")
+        self.assertEqual(pipeline.result(eid)["controls"][0]["findings"], 1)
+        with self.assertRaises(ValueError):
+            data.store_result(eid, "dast", b'{"version":1,"resultados":[{}]}')
+        self.assertEqual(data.artifact_bytes(eid, "dast"), raw)
+
+    def test_dast_solo_informativo_o_sin_artefacto(self):
+        for blocking in [True, False]:
+            eid = variants.launch({"input_id":"demo","selection":{"dast":blocking}})
+            data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[]}')
+            data.set_state(eid, "succeeded")
+            self.assertEqual(pipeline.result(eid)["status"], "not_approved" if blocking else "incomplete")
+            data.store_result(eid, "dast", b'{"version":1,"resultados":[]}')
+            self.assertEqual(pipeline.result(eid)["status"], "incomplete")
+
+    def test_dast_informativo_no_invalida_otro_control(self):
+        eid = variants.launch({"input_id":"demo","selection":{"sast":True,"dast":False}})
+        data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[]}')
+        data.store_result(eid, "dast", b'{"version":1,"resultados":[]}')
+        data.set_state(eid, "succeeded")
+        self.assertEqual(pipeline.result(eid)["status"], "approved")
+
+    def test_produccion_no_ofrece_la_imagen_experimental(self):
+        from omega import config, engines
+        with patch.object(config, "PROFILE", "production"):
+            self.assertNotIn("dast", engines.enabled_names())
+            self.assertNotIn("dast", engines.release_manifest()["engines"])
+            self.assertFalse(any(v["motor"] == "dast" for v in variants.listing()["variants"]))
+            with self.assertRaises(ValueError):
+                variants.save_variant({"template":"dast","name":"Otra"}, "demo")
+            with self.assertRaises(ValueError):
+                variants.launch({"input_id":"demo","selection":{"dast":True}})

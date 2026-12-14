@@ -490,7 +490,8 @@ class Handler(BaseHTTPRequestHandler):
         if data.get(p.m[1]) is None:
             return self.fail(404, "Evaluación inexistente")
         from . import validaciones_dinamicas
-        return self.json(200, validaciones_dinamicas.guardar(p.m[1], self.json_body(2_000_000)))
+        return self.json(200, validaciones_dinamicas.guardar(
+            p.m[1], self.json_body(2_000_000), actor=p.usuario["username"]))
 
     def _dojo_enviar(self, p: Pedido):
         try:
@@ -532,8 +533,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, inteligencia.status())
 
     def _proveedores_ver(self, p: Pedido):
-        from .web.git_source import allowed_providers
-        return self.json(200, {"providers": allowed_providers()})
+        from .web.git_source import PROVIDERS, allowed_providers
+        return self.json(200, {"providers": allowed_providers(), "hosts": PROVIDERS})
 
     def _proveedores_guardar(self, p: Pedido):
         from .web.git_source import set_providers
@@ -833,8 +834,10 @@ class Handler(BaseHTTPRequestHandler):
         if not result:
             return self.fail(404, "Evaluación no encontrada")
         fmt = (p.query.get("format") or ["html"])[0]
+        download = p.query.get("download") == ["1"]
         if fmt == "json":
-            return self.json(200, result)
+            headers = {"Content-Disposition": f'attachment; filename="omega-{eid}-{kind}.json"'} if download else None
+            return self.json(200, result, headers)
         if fmt == "pdf":
             name = f"omega-{eid}-{kind}.pdf"
             return self.reply(200, reporting.as_pdf(result), "application/pdf",
@@ -842,7 +845,7 @@ class Handler(BaseHTTPRequestHandler):
         if fmt == "v3" and kind == "tecnico":
             from .web import report
             headers = {"Content-Security-Policy": report.POLICY}
-            if p.query.get("download") == ["1"]:
+            if download:
                 headers["Content-Disposition"] = f'attachment; filename="informe-omega-{eid}.html"'
             return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
         return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
@@ -911,7 +914,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", PATH_DOJO, "aprobar", H._dojo_enviar, "Enviar los hallazgos de la evaluación a DefectDojo"),
     Ruta("GET", PATH_DOJO_RESUMEN, "leer", H._dojo_resumen, "Vista previa de lo que se enviaría a DefectDojo"),
     Ruta("GET", PATH_DAST, "leer", H._dast_ver, "Resultados de la validación dinámica (DAST) de la evaluación"),
-    Ruta("POST", PATH_DAST, "evaluar", H._dast_guardar, "Reemplazar los resultados DAST de la evaluación con los del arnés"),
+    Ruta("POST", PATH_DAST, "evaluar", H._dast_guardar, "Importar resultados DAST y registrar su procedencia"),
     Ruta("GET", "/api/settings/almacenamiento", "ajustes", H._almacenamiento_ver, "Uso del volumen de fuentes y retención vigente"),
     Ruta("POST", "/api/settings/almacenamiento", "ajustes", H._almacenamiento_guardar, "Cambiar los días de retención de las fuentes"),
     Ruta("POST", "/api/settings/almacenamiento/limpiar", "ajustes", H._almacenamiento_guardar, "Simular (sin ejecutar) o liberar las fuentes vencidas"),

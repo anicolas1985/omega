@@ -19,7 +19,7 @@ from .priorizacion import contar_tipo_por_columna, explicar_nivel, nivel_riesgo
 from .vistas import e, etiqueta, etiqueta_riesgo, fila, metrica, tabla
 
 # Sube cuando cambia lo que trae el informe: la web rearma los que tengan un número menor.
-FORMATO = 3
+FORMATO = 4
 MARCA = f'<meta name="omega-informe" content="{FORMATO}">'
 CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
 PRIMEROS = 25
@@ -60,7 +60,7 @@ details.nodo .hz-cuerpo{grid-template-columns:1fr;padding:0 12px 12px}
 @media print{@page{size:A4 landscape;margin:12mm}.informe{padding:0;max-width:none}.indice,.filtros,.contador,.solo-pantalla{display:none}
 .seccion{break-before:page}.seccion:first-of-type{break-before:auto}.tarjeta,.hz,.ep,.accion{break-inside:avoid}}
 .dast-veredicto{margin:.4rem 0;padding:.35rem .6rem;border-left:4px solid #888;border-radius:4px;font-size:.9rem}
-.dast-validado{border-color:#1f7a3f;background:#eaf7ef}
+.dast-validado{border-color:#b42318;background:#fff1ef}
 .dast-descartado{border-color:#8a6d00;background:#fdf6dc}
 .dast-no_probado{border-color:#6b6b6b;background:#f2f2f2}
 .consolidado{margin:.3rem 0;font-size:.85rem;color:#444}
@@ -128,16 +128,31 @@ def _resumen(hallazgos: list[Hallazgo], incompleta: bool) -> str:
 # ------------------------------------------------------------------------------------------------- hallazgos
 
 
-_FRASE_DAST = {"validado": "validó", "descartado": "descartó", "no_probado": "no probó"}
-_ETIQUETA_DAST = {"validado": "Confirmado por DAST", "descartado": "Descartado por DAST", "no_probado": "No probado por DAST"}
+_ETIQUETA_DAST = {"validado": "Confirmado por DAST", "descartado": "Descartado por DAST",
+                  "no_probado": "No probado por DAST", "inconcluso": "Inconcluso",
+                  "no_aplicable": "No aplicable", "error_tecnico": "Error técnico"}
+
+
+def _origen_dast(validaciones):
+    historial = validaciones.get("historial")
+    if not historial:
+        return "Origen sin registrar"
+    ultimo = historial[0]
+    if ultimo["origen"] == "motor":
+        return "Motor experimental"
+    return "Importación por API · " + (ultimo.get("actor") or "autor sin registrar")
 
 
 def _veredictos(validaciones: dict | None) -> dict:
-    """Veredicto DAST por hallazgo, cruzado por archivo, línea y regla."""
-    if not validaciones:
-        return {}
-    return {(r.get("archivo") or "", r.get("linea") or 0, r.get("regla") or ""): r
-            for r in validaciones.get("resultados", [])}
+    """Solo asociar resultados con ubicación completa y sin ambigüedades."""
+    marcas = {}
+    if validaciones:
+        origen = _origen_dast(validaciones)
+        for r in validaciones.get("resultados", []):
+            clave = (r.get("archivo"), r.get("linea"), r.get("regla"))
+            if all(clave):
+                marcas[clave] = None if clave in marcas else dict(r, origen=origen)
+    return marcas
 
 
 def _marca_dast(h: Hallazgo, veredictos: dict) -> str:
@@ -146,7 +161,7 @@ def _marca_dast(h: Hallazgo, veredictos: dict) -> str:
     r = veredictos.get((h.archivo or "", h.linea or 0, h.regla or ""))
     if r:
         partes.append(f'<div class="dast-veredicto dast-{e(r["estado"])}"><b>{e(_ETIQUETA_DAST[r["estado"]])}</b>'
-                      f' · Prueba hecha en contenedor efímero: {_FRASE_DAST[r["estado"]]} este hallazgo.'
+                      f' · {e(r["origen"])}'
                       + (f' <span>{e(r["motivo"])}</span>' if r.get("motivo") else "") + "</div>")
     if len(h.herramientas) > 1:
         partes.append(f'<div class="consolidado">Consolidado: {len(h.herramientas)} herramientas reportan este mismo hallazgo '
@@ -158,17 +173,22 @@ def _dast_html(validaciones: dict) -> str:
     resultados = validaciones.get("resultados", [])
     resumen = validaciones.get("resumen", {})
     cifras = "".join(f'<div class="metrica"><b>{resumen.get(k, 0)}</b><span>{e(_ETIQUETA_DAST[k])}</span></div>'
-                     for k in ("validado", "descartado", "no_probado"))
+                     for k in _ETIQUETA_DAST)
     filas = "".join(
         f'<tr><td>{e(r.get("archivo") or "—")}{(":" + str(r["linea"])) if r.get("linea") else ""}</td>'
         f'<td>{e(_ETIQUETA_DAST[r["estado"]])}</td><td>{e(r.get("ruta") or "—")}</td>'
         f'<td>{e(r.get("motivo") or "")}</td></tr>' for r in resultados)
-    return (f'<div class="metricas">{cifras}</div>'
-            '<p class="nota">Cada prueba corre en un pod efímero sellado, sin salida a internet. Un hallazgo '
-            'validado quedó confirmado por la respuesta real de la aplicación; uno descartado no se confirmó; '
-            'uno no probado no tuvo un plan fiable.</p>'
+    cobertura = validaciones.get("cobertura")
+    detalle = ""
+    if cobertura:
+        detalle = (f'{cobertura["con_veredicto"]} de {cobertura["aplicables"]} resultados aplicables '
+                   f'con veredicto. Pendientes {cobertura["pendientes"]}. ' if cobertura["aplicables"]
+                   else "Sin resultados aplicables. ")
+    return (f'<p><b>{e(_origen_dast(validaciones))}</b></p><div class="metricas">{cifras}</div>'
+            f'<p class="nota">{detalle}El resumen solo incluye los registros de la última carga. '
+            'Las importaciones no modifican la decisión de CI.</p>'
             '<div class="tabla-scroll"><table><thead><tr><th>Ubicación</th><th>Veredicto</th>'
-            f'<th>Ruta probada</th><th>Motivo</th></tr></thead><tbody>{filas}</tbody></table></div>')
+            f'<th>Ruta declarada</th><th>Motivo</th></tr></thead><tbody>{filas}</tbody></table></div>')
 
 
 def _lista_hallazgos(hallazgos: list[Hallazgo], fichas: list[dict], validaciones: dict | None = None) -> str:
@@ -349,7 +369,8 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
     indice = [("resumen", "Resumen"), ("primeros", "Lo primero"), ("hallazgos", "Hallazgos"), ("diagramas", "Diagramas"),
               ("datos-sensibles", "Datos sensibles"), ("cripto", "Criptografía"), ("practicas", "Buenas prácticas"),
               ("contrato", "Contrato OpenAPI"), ("herramientas", "Herramientas"), ("fuentes", "Fuentes")]
-    if validaciones and validaciones.get("resultados"):
+    mostrar_dast = validaciones and (validaciones.get("resultados") or validaciones.get("historial"))
+    if mostrar_dast:
         indice.insert(3, ("dast", "DAST"))
     nav = ('<nav class="secciones indice" aria-label="En este informe">'
            + "".join(f'<a href="#{i}">{t}</a>' for i, t in indice) + '</nav>')
@@ -377,8 +398,8 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
                  primeros_html),
         _seccion("hallazgos", "Todos los hallazgos", "Ordenados por prioridad. Se pueden filtrar por prioridad, tipo o texto.",
                  actualizar + _lista_hallazgos(hallazgos, fichas, validaciones)),
-        *([_seccion("dast", "Validación dinámica (DAST)", "Los hallazgos de reflexión probados en el pod efímero: confirmados, descartados o no probados.",
-                    _dast_html(validaciones))] if validaciones and validaciones.get("resultados") else []),
+        *([_seccion("dast", "Validación dinámica (DAST)", "Resultados experimentales. No acreditan cobertura de toda la aplicación.",
+                    _dast_html(validaciones))] if mostrar_dast else []),
         _seccion("diagramas", "Diagramas", "Arquitectura de la aplicación, flujo de datos, grafo de dependencias y mapa de endpoints.",
                  armar_diagramas(modelo, repo)),
         _seccion("datos-sensibles", "Datos sensibles", "Qué datos personales o secretos aparecen en el código, dónde y hacia quién viajan.",

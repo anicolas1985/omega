@@ -18,7 +18,7 @@ TITULO = "OMEGA · API del Core"
 # cosas distintas según la ruta, la tabla lo declara como «nombre=clave» y la clave elige la entrada.
 CONSULTA = {
     "format": ("Formato del informe.", {"type": "string", "enum": ["html", "json", "pdf", "v3"], "default": "html"}),
-    "download": ("Con «1» y formato v3, descarga el HTML como archivo.", {"type": "string", "enum": ["1"]}),
+    "download": ("Con «1», descarga el informe JSON (format=json) o HTML técnico (format=v3).", {"type": "string", "enum": ["1"]}),
     "days": ("Período del panel, en días.", {"type": "string", "enum": ["7", "30", "90"], "default": "30"}),
     "scope": ("Alcance: producto, componente o colección.", {"type": "string"}),
     "product": ("Producto del catálogo (identificador) para ver solo sus controles aplicables.", {"type": "string"}),

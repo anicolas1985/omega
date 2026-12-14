@@ -1,0 +1,19 @@
+# Aplicar desde el repositorio de plataforma una vez revisados el proyecto y el destino.
+# El AppProject omega-corporativo debe existir. No reutilizar el bootstrap de Ganimede.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: omega-corporativo
+  namespace: argocd
+spec:
+  project: omega-corporativo
+  source:
+    repoURL: https://gitlab.empresa.example/plataforma/omega.git
+    targetRevision: REEMPLAZAR_POR_SHA_APROBADO
+    path: infra/overlays/corporativo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: omega-system
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true

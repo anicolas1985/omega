@@ -38,6 +38,14 @@ class Config(unittest.TestCase):
             self.assertEqual(config.errores("core"), [])  # avisa, pero no impide arrancar
         self.assertFalse(hasattr(config, "schedule_git_tokens"))
 
+    def test_cookie_de_produccion(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(recargar().COOKIE_SECURE)
+            self.assertTrue(recargar(OMEGA_PROFILE="production").COOKIE_SECURE)
+            c = recargar(OMEGA_PROFILE="production", OMEGA_COOKIE_SECURE="0")
+            self.assertIn("OMEGA_COOKIE_SECURE", " ".join(c.errores("core")))
+            self.assertTrue(recargar(OMEGA_PROFILE="prodution").errores("core"))
+
     def test_datos_debe_ser_ruta_absoluta(self):
         self.assertIn("OMEGA_DATA", " ".join(recargar(OMEGA_DATA="relativa").errores("worker")))
 
