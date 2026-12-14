@@ -7,6 +7,7 @@ se borró.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 from . import data
@@ -38,9 +39,17 @@ def initialize() -> None:
         """)
 
 
+def huella_valida(content: str, sha256: str) -> bool:
+    return hashlib.sha256(content.encode()).hexdigest() == sha256
+
+
 def ultimo_contenido(eid: str, kind: str) -> dict | None:
     """Contenido del informe guardado más reciente, o None si no hay ninguno."""
     with data.connect() as con:
-        row = con.execute("SELECT content FROM report_versions WHERE evaluation_id=? AND kind=? "
+        row = con.execute("SELECT content,sha256 FROM report_versions WHERE evaluation_id=? AND kind=? "
                           "ORDER BY version DESC LIMIT 1", (eid, kind)).fetchone()
-    return json.loads(row["content"]) if row else None
+    if row is None:
+        return None
+    if not huella_valida(row["content"], row["sha256"]):
+        raise RuntimeError("Huella de informe incorrecta")
+    return json.loads(row["content"])

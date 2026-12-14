@@ -1,0 +1,65 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../k8s/omega-system
+  - ../../k8s/omega-exec
+  - ../../k8s/omega-bases
+  - ../../k8s/omega-hygiene
+  - acceso.yaml
+
+# Valores de ejemplo. Reemplazarlos antes de sincronizar. No guardar secretos acá.
+configMapGenerator:
+  - name: omega-entorno
+    namespace: omega-system
+    literals:
+      - OMEGA_GITLAB_HOST=gitlab.empresa.example
+      - OMEGA_PUBLIC_HOST=omega.empresa.example
+      - OMEGA_STORAGE_CLASS=bloque-rwo
+      - OMEGA_PROFILE=production
+
+# Fijar el digest del backend aprobado por CI. Nunca heredar la versión del laboratorio.
+images:
+  - name: ghcr.io/anicolas1985/omega-v2-backend
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  - path: core.yaml
+  - path: worker.yaml
+replacements:
+  - source:
+      kind: ConfigMap
+      name: omega-entorno
+      fieldPath: data.OMEGA_GITLAB_HOST
+    targets:
+      - select:
+          kind: CiliumNetworkPolicy
+          name: omega-v2-core-inteligencia
+        fieldPaths:
+          - spec.egress.0.toPorts.0.rules.dns.[matchName=gitlab.com].matchName
+          - spec.egress.1.toFQDNs.[matchName=gitlab.com].matchName
+  - source:
+      kind: ConfigMap
+      name: omega-entorno
+      fieldPath: data.OMEGA_STORAGE_CLASS
+    targets:
+      - select:
+          kind: PersistentVolumeClaim
+        fieldPaths: [spec.storageClassName]
+  - source:
+      kind: ConfigMap
+      name: omega-entorno
+      fieldPath: data.OMEGA_PUBLIC_HOST
+    targets:
+      - select:
+          kind: Ingress
+          name: omega
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+  - source:
+      kind: Deployment
+      name: omega-v2-core
+      fieldPath: spec.template.spec.containers.[name=core].image
+    targets:
+      - select:
+          kind: Deployment
+          name: omega-v2-worker
+        fieldPaths:
+          - spec.template.spec.containers.[name=worker].env.[name=OMEGA_IMAGE].value

@@ -8,8 +8,9 @@ import time
 import unittest
 import urllib.parse
 from pathlib import Path
+from unittest.mock import patch
 
-from omega import auth, data, oidc
+from omega import auth, config, data, oidc
 
 TENANT = "11111111-2222-3333-4444-555555555555"
 CLIENT = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -165,6 +166,15 @@ class SsoTest(unittest.TestCase):
         auth.update_user("admin", "gabriela@ejemplo.com", {"active": False})
         with self.assertRaises(oidc.OidcError):
             oidc.complete(self.start(), "codigo", fetch=self.entra)
+
+    @patch.object(config, "PUBLIC_HOST", "omega.example.org")
+    def test_retorno_corporativo(self):
+        # La base del despliegue prevalece sobre el valor local de la base de datos.
+        url = urllib.parse.urlsplit(oidc.authorize_url())
+        q = urllib.parse.parse_qs(url.query)
+        self.assertEqual(q["redirect_uri"], ["https://omega.example.org/api/oidc/callback"])
+        with self.assertRaises(ValueError):
+            oidc.save_config("admin", {"redirect_base": "https://otro.example.org"})
 
     def test_configuracion_validada(self):
         with self.assertRaises(ValueError):

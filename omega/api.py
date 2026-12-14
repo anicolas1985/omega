@@ -532,8 +532,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, inteligencia.status())
 
     def _proveedores_ver(self, p: Pedido):
-        from .web.git_source import allowed_providers
-        return self.json(200, {"providers": allowed_providers()})
+        from .web.git_source import PROVIDERS, allowed_providers
+        return self.json(200, {"providers": allowed_providers(), "hosts": PROVIDERS})
 
     def _proveedores_guardar(self, p: Pedido):
         from .web.git_source import set_providers
@@ -833,8 +833,10 @@ class Handler(BaseHTTPRequestHandler):
         if not result:
             return self.fail(404, "Evaluación no encontrada")
         fmt = (p.query.get("format") or ["html"])[0]
+        download = p.query.get("download") == ["1"]
         if fmt == "json":
-            return self.json(200, result)
+            headers = {"Content-Disposition": f'attachment; filename="omega-{eid}-{kind}.json"'} if download else None
+            return self.json(200, result, headers)
         if fmt == "pdf":
             name = f"omega-{eid}-{kind}.pdf"
             return self.reply(200, reporting.as_pdf(result), "application/pdf",
@@ -842,7 +844,7 @@ class Handler(BaseHTTPRequestHandler):
         if fmt == "v3" and kind == "tecnico":
             from .web import report
             headers = {"Content-Security-Policy": report.POLICY}
-            if p.query.get("download") == ["1"]:
+            if download:
                 headers["Content-Disposition"] = f'attachment; filename="informe-omega-{eid}.html"'
             return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
         return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")

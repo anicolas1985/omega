@@ -96,13 +96,13 @@ def validar_repositorio(url: object) -> str:
 
     Si no coincidiera, el token se guardaría con otra clave y la programación no lo encontraría.
     """
-    from .web.git_source import PROVIDERS, normalize_project
-    error = "El repositorio debe ser https://github.com/grupo/repo o https://gitlab.com/grupo/repo"
+    from .web.git_source import PROVIDERS, normalize_project, provider_for
+    error = f"El repositorio debe ser https://github.com/grupo/repo o https://{PROVIDERS['gitlab']}/grupo/repo"
     if not isinstance(url, str) or len(url.strip()) > 400:
         raise EntradaInvalida(error)
     parts = urlsplit(url.strip())
     host = (parts.hostname or "").lower()
-    proveedor = {dominio: nombre for nombre, dominio in PROVIDERS.items()}.get(host)
+    proveedor = provider_for(host)
     if (parts.scheme.lower() != "https" or not proveedor or parts.username or parts.password or parts.port
             or parts.query or parts.fragment):
         raise EntradaInvalida(error)

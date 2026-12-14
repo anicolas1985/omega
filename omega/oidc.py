@@ -18,16 +18,16 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import auth, config, data
+from . import auth, config as settings, data
 from .errores import EntradaInvalida
 
-SECRET_FILE = config.OIDC_SECRET_FILE
+SECRET_FILE = settings.OIDC_SECRET_FILE
 LOGIN = "https://login.microsoftonline.com"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 DEFAULT_ROLES = {"OMEGA.Lector": "lector", "OMEGA.Analista": "analista",
                  "OMEGA.Revisor": "revisor", "OMEGA.Admin": "admin"}
 SKEW = 120
-MIN_RSA_BITS = config.OIDC_MIN_RSA_BITS or 2048
+MIN_RSA_BITS = settings.OIDC_MIN_RSA_BITS or 2048
 # SHA-256 DigestInfo (RFC 8017, 9.2)
 SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
 _jwks_cache: dict = {}
@@ -52,12 +52,14 @@ def initialize() -> None:
 def config() -> dict:
     with data.connect() as con:
         row = con.execute("SELECT * FROM oidc_config WHERE id=1").fetchone()
-    cfg = dict(row) if row else {"tenant": "", "client_id": "", "redirect_base": "http://localhost:8082",
+    cfg = dict(row) if row else {"tenant": "", "client_id": "", "redirect_base": "http://localhost:8085",
                                   "roles": json.dumps(DEFAULT_ROLES), "enabled": 0}
     cfg.pop("id", None)
     cfg["roles"] = json.loads(cfg["roles"])
     cfg["secret_configurado"] = SECRET_FILE.is_file() and bool(SECRET_FILE.read_text().strip())
     cfg["listo"] = bool(cfg["enabled"] and cfg["tenant"] and cfg["client_id"] and cfg["secret_configurado"])
+    if settings.PUBLIC_HOST:
+        cfg["redirect_base"] = "https://" + settings.PUBLIC_HOST
     cfg["redirect_uri"] = cfg["redirect_base"].rstrip("/") + "/api/oidc/callback"
     return cfg
 
@@ -75,6 +77,8 @@ def save_config(actor: str, obj: dict) -> dict:
         raise EntradaInvalida("El tenant debe ser el ID (GUID) del directorio de Entra")
     if client and not UUID.fullmatch(client):
         raise EntradaInvalida("El client ID debe ser el GUID de la aplicación registrada")
+    if settings.PUBLIC_HOST and base != "https://" + settings.PUBLIC_HOST:
+        raise EntradaInvalida("La URL base debe coincidir con el dominio HTTPS configurado en el Core")
     parts = urllib.parse.urlsplit(base)
     if parts.scheme not in ("https", "http") or not parts.hostname or parts.username is not None or parts.password is not None or parts.path or parts.query or parts.fragment:
         raise EntradaInvalida("La URL base debe ser esquema://host[:puerto], sin ruta")

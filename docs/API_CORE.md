@@ -68,7 +68,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/settings/almacenamiento` | ajustes | Uso del volumen de fuentes y retención vigente |
 | POST | `/api/settings/almacenamiento` | ajustes | Cambiar los días de retención de las fuentes |
 | POST | `/api/settings/almacenamiento/limpiar` | ajustes | Simular (sin ejecutar) o liberar las fuentes vencidas |
-| GET | `/api/v3/git-providers` | leer | Proveedores Git habilitados |
+| GET | `/api/v3/git-providers` | leer | Proveedores Git habilitados (`providers`) y dominios del despliegue (`hosts`) |
 | POST | `/api/v3/git-providers` | ajustes | Elegir los proveedores Git habilitados |
 
 ### Catálogo y arquitectura

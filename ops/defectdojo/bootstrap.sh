@@ -14,6 +14,12 @@ command -v kubectl >/dev/null || exit 2
 k get nodes --request-timeout=20s >/dev/null
 k -n argocd rollout status deployment/argocd-repo-server --timeout=120s
 k get storageclass local-path >/dev/null
+k get namespace omega-system >/dev/null
+DIR="$HOME/.local/share/defectdojo-auth"
+openssl verify -purpose sslserver -CAfile "$DIR/ca.crt" -untrusted "$DIR/tls.crt" \
+  -verify_hostname defectdojo-django.defectdojo.svc.cluster.local "$DIR/tls.crt"
+openssl verify -CAfile "$DIR/ca.crt" -untrusted "$DIR/tls.crt" -verify_ip 127.0.0.1 "$DIR/tls.crt"
+openssl verify -CAfile "$DIR/ca.crt" -untrusted "$DIR/tls.crt" -verify_hostname localhost "$DIR/tls.crt"
 
 # Namespaces con las restricciones de Pod Security. La base cumple "restricted"; el chart de
 # DefectDojo se exige en "baseline" y se audita contra "restricted" hasta ver que no hay avisos.
@@ -26,7 +32,10 @@ k kustomize "$ROOT/infra/k8s/defectdojo-db" >/dev/null
 k kustomize "$ROOT/infra/k8s/defectdojo" >/dev/null
 
 # Secretos: se generan una sola vez, quedan en archivos de lectura exclusiva del usuario y no se imprimen.
-DIR="$HOME/.local/share/defectdojo-auth"
+k -n defectdojo create secret tls defectdojo-tls --cert="$DIR/tls.crt" --key="$DIR/tls.key" --dry-run=client -o yaml |
+  k -n defectdojo apply --server-side -f - >/dev/null
+k -n omega-system create configmap omega-dojo-ca --from-file=ca.crt="$DIR/ca.crt" --dry-run=client -o yaml |
+  k -n omega-system apply --server-side -f - >/dev/null
 # Sin salto de línea final: --from-file lo copia al Secret y PostgreSQL (initdb --pwfile) lee solo la
 # primera línea, así que un "\n" sobrante deja a DefectDojo con una contraseña distinta de la de la base.
 ( umask 077

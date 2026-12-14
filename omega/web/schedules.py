@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from .. import auth, data, engines, secretos
 from ..control_commands import configured_command, settings
-from .git_source import inspect_git
+from .git_source import inspect_git, provider_for
 from . import variants
 from ..errores import EntradaInvalida
 
@@ -62,7 +62,9 @@ def latest(input_id, token=""):
     if not info:
         raise EntradaInvalida("Esta fuente solo permite repetir la misma copia.")
     url = urlsplit(info["repository"])
-    provider = {"github.com":"github","gitlab.com":"gitlab"}.get(url.hostname)
+    provider = provider_for(url.hostname)
+    if not provider:
+        raise EntradaInvalida("El servidor de la programación ya no está configurado.")
     # Token opcional por URL exacta: lo carga un admin en Ajustes y queda en el Secret omega-schedule-git.
     if not token:
         token = secretos.token_git(info["repository"])

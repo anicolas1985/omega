@@ -49,6 +49,9 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           volumeMounts:
+            - name: dojo-ca
+              mountPath: /run/omega-dojo-ca
+              readOnly: true
             - name: datos
               mountPath: /datos
             - name: entradas
@@ -83,6 +86,10 @@ spec:
             timeoutSeconds: 5
             periodSeconds: 30
       volumes:
+        - name: dojo-ca
+          configMap:
+            name: omega-dojo-ca
+            optional: true
         - name: datos
           persistentVolumeClaim: {claimName: omega-v2-state}
         - name: entradas

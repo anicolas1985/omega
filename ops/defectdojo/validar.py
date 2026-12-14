@@ -43,6 +43,8 @@ def revisar_repositorio() -> None:
     exigir(destinos == {"defectdojo", "defectdojo-db"}, "El AppProject solo debe llegar a sus dos namespaces")
 
     sts = next(d for d in documentos(RAIZ / "infra/k8s/defectdojo-db/statefulset.yaml") if d["kind"] == "StatefulSet")
+    imagen = sts["spec"]["template"]["spec"]["containers"][0]["image"]
+    exigir("@sha256:" in imagen and len(imagen.split("@sha256:")[-1]) == 64, "PostgreSQL requiere digest")
     retencion = sts["spec"].get("persistentVolumeClaimRetentionPolicy", {})
     exigir(retencion == {"whenDeleted": "Retain", "whenScaled": "Retain"}, "El volumen de la base debe retenerse")
     exigir(sts["spec"].get("volumeClaimTemplates"), "El volumen de la base debe salir de volumeClaimTemplates")
@@ -79,6 +81,12 @@ def revisar_render(ruta: Path) -> None:
     docs = documentos(ruta)
     tipos = [d["kind"] for d in docs]
     exigir("Secret" not in tipos, "El chart no debe renderizar Secrets")
+    django = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "defectdojo-django")
+    volumenes = {v["name"]: v for v in django["spec"]["template"]["spec"]["volumes"]}
+    pvc = volumenes["media"].get("persistentVolumeClaim", {}).get("claimName")
+    exigir(any(d["kind"] == "PersistentVolumeClaim" and d["metadata"]["name"] == pvc for d in docs),
+           "Falta el volumen persistente de adjuntos")
+    exigir(volumenes["dojo-tls"]["secret"]["secretName"] == "defectdojo-tls", "Falta certificado de nginx")
     exigir("Ingress" not in tipos, "El chart no debe renderizar un Ingress")
     exigir("StatefulSet" not in [d["kind"] for d in docs if "postgresql" in d["metadata"]["name"]],
            "El chart no debe levantar su propio PostgreSQL")

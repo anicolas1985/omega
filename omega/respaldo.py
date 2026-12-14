@@ -16,7 +16,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from . import data
+from . import data, informes_guardados
 
 INCLUIR = ("results", "inputs")
 
@@ -76,7 +76,7 @@ def verificar(folder: Path) -> dict:
     informes_alterados = []
     if "report_versions" in tablas:
         for row in con.execute("SELECT id,content,sha256 FROM report_versions"):
-            if hashlib.sha256(row["content"].encode()).hexdigest() != row["sha256"]:
+            if not informes_guardados.huella_valida(row["content"], row["sha256"]):
                 informes_alterados.append(row["id"])
     artefactos_faltantes = []
     if "artifacts" in tablas:

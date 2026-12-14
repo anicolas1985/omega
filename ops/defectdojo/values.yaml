@@ -73,16 +73,27 @@ django:
   ingress:
     enabled: false
     activateTLS: false
+  extraVolumes:
+    - name: dojo-tls
+      secret:
+        secretName: defectdojo-tls
+        items:
+          - {key: tls.crt, path: nginx.crt}
+          - {key: tls.key, path: nginx.key}
   nginx:
-    # HTTPS en el propio nginx con certificado autofirmado: OMEGA exige https:// para hablar con
-    # DefectDojo y el Service queda en el puerto 443. En OMEGA se desactiva la verificación de TLS
-    # para este destino interno, o se carga una CA propia más adelante.
+    extraVolumeMounts:
+      - {name: dojo-tls, mountPath: /etc/nginx/ssl, readOnly: true}
     tls:
       enabled: true
-      generateCertificate: true
+      generateCertificate: false
   mediaPersistentVolume:
     enabled: true
-    type: emptyDir
+    type: pvc
+    persistentVolumeClaim:
+      create: true
+      size: 5Gi
+      storageClassName: local-path
+      accessModes: [ReadWriteOnce]
 
 initializer:
   run: true

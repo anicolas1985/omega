@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+from pathlib import Path
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -63,6 +64,7 @@ def config() -> dict:
         row = con.execute("SELECT * FROM defectdojo_config WHERE id=1").fetchone()
     item = dict(row) if row else {"url": "", "product_type": "", "mode": "desactivado", "verify_tls": 1}
     item.pop("id", None)
+    item["verify_tls"] = 1  # También para preferencias antiguas.
     item["token_configurado"] = TOKEN_FILE.is_file() and bool(TOKEN_FILE.read_text().strip())
     item["listo"] = bool(item["url"]) and item["token_configurado"] and item["mode"] != "desactivado"
     return item
@@ -76,14 +78,15 @@ def save_config(actor: str, obj: dict) -> dict:
     mode = obj.get("mode")
     if mode not in MODES:
         raise EntradaInvalida("Modo inválido")
-    verify = obj.get("verify_tls", True) is not False
+    if obj.get("verify_tls", True) not in (True, 1):
+        raise EntradaInvalida("La verificación TLS es obligatoria")
     product_type = str(obj.get("product_type") or "").strip()[:100]
     with data.connect() as con:
         con.execute("INSERT INTO defectdojo_config VALUES(1,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                     "url=excluded.url,product_type=excluded.product_type,mode=excluded.mode,"
                     "verify_tls=excluded.verify_tls,updated=excluded.updated,updated_by=excluded.updated_by",
-                    (url, product_type, mode, int(verify), data.now(), actor))
-    auth.audit(actor, "ajustes.defectdojo", url or "-", f"modo={mode} tls={verify}")
+                    (url, product_type, mode, 1, data.now(), actor))
+    auth.audit(actor, "ajustes.defectdojo", url or "-", f"modo={mode} tls=True")
     return config()
 
 
@@ -247,9 +250,9 @@ def send(eid: str, actor: str, opener=None) -> dict:
         if opener is None:
             import ssl
             ctxssl = ssl.create_default_context()
-            if not cfg["verify_tls"]:
-                ctxssl.check_hostname = False
-                ctxssl.verify_mode = ssl.CERT_NONE
+            ca = Path("/run/omega-dojo-ca/ca.crt")
+            if ca.is_file():
+                ctxssl.load_verify_locations(cafile=str(ca))
             opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctxssl))
         with opener.open(req, timeout=120) as resp:
             answer = json.loads(resp.read() or b"{}")

@@ -9,6 +9,7 @@ en `kube.py`.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 
@@ -24,7 +25,11 @@ DATA = Path(os.getenv("OMEGA_DATA") or "/datos")
 IMAGE = os.getenv("OMEGA_IMAGE", "")
 PORT = _entero("OMEGA_PORT", 8080)
 RELEASE = os.getenv("OMEGA_RELEASE", "development")
-COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE") == "1"
+GITLAB_HOST = os.getenv("OMEGA_GITLAB_HOST", "gitlab.com").lower()
+PUBLIC_HOST = os.getenv("OMEGA_PUBLIC_HOST", "").lower()
+STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
+PROFILE = os.getenv("OMEGA_PROFILE", "local")
+COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" else "0") == "1"
 INTELIGENCIA_FONDO = os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1"
 DEFAULT_CORE_URL = "http://omega-v2-core.omega-system.svc.cluster.local:8080"
 CORE_URL = os.getenv("OMEGA_CORE_URL", DEFAULT_CORE_URL)
@@ -41,17 +46,37 @@ WORKER_MAX_EVALUACIONES = _entero("OMEGA_WORKER_MAX_EVALUACIONES", 2)
 WORKER_MAX_MOTORES = _entero("OMEGA_WORKER_MAX_MOTORES", 3)
 
 
+def _nombre_dns(host: str) -> bool:
+    return (len(host) <= 253
+            and all(re.fullmatch(r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?", label)
+                    for label in host.split(".")))
+
+
+def _dominio(host: str) -> bool:
+    return _nombre_dns(host) and "." in host and not host.split(".")[-1].isdigit()
+
+
 def errores(rol: str) -> list[str]:
     """Problemas de configuración para el rol `core` o `worker`. Lista vacía si todo está bien."""
     problemas = []
     if not DATA.is_absolute():
         problemas.append("OMEGA_DATA debe ser una ruta absoluta")
     if rol == "core":
+        if not _dominio(GITLAB_HOST) or GITLAB_HOST in {"github.com", "api.github.com", "codeload.github.com"}:
+            problemas.append("OMEGA_GITLAB_HOST debe ser el dominio de GitLab sin esquema, puerto ni ruta")
+        if PUBLIC_HOST and not _dominio(PUBLIC_HOST):
+            problemas.append("OMEGA_PUBLIC_HOST debe ser un dominio sin esquema, puerto ni ruta")
+        if PROFILE not in ("local", "production"):
+            problemas.append("OMEGA_PROFILE debe ser local o production")
+        if PROFILE == "production" and not COOKIE_SECURE:
+            problemas.append("Producción exige OMEGA_COOKIE_SECURE=1")
         if PORT is None or not 1 <= PORT <= 65535:
             problemas.append("OMEGA_PORT debe ser un puerto entre 1 y 65535")
         if OIDC_MIN_RSA_BITS is None or OIDC_MIN_RSA_BITS < 2048:
             problemas.append("OMEGA_OIDC_MIN_RSA_BITS debe ser un entero de al menos 2048")
     if rol == "worker":
+        if not _nombre_dns(STORAGE_CLASS):
+            problemas.append("OMEGA_STORAGE_CLASS debe identificar una clase de almacenamiento válida")
         if not CORE_URL.startswith(("http://", "https://")):
             problemas.append("OMEGA_CORE_URL debe empezar con http:// o https://")
         if WORKER_MAX_EVALUACIONES is None or not 1 <= WORKER_MAX_EVALUACIONES <= 4:

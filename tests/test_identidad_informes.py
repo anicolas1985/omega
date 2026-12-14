@@ -1,5 +1,7 @@
 """Identidad, permisos e informes por evaluación contra el Core HTTP real (en proceso)."""
+import hashlib
 import http.cookiejar
+from unittest.mock import patch
 import json
 import os
 import subprocess
@@ -221,15 +223,34 @@ class IdentityAndReportsTest(unittest.TestCase):
         contenido = json.dumps({"report_type": "tecnico", "id": eid, "marca": "versión guardada"})
         with data.connect() as con:
             con.execute("INSERT INTO report_versions(id,evaluation_id,kind,version,state,partial,content,sha256,"
-                        "created_by,created) VALUES('inf-" + "b" * 20 + "',?,'tecnico',1,'publicado',1,?,'x','ana.lista','2026-11-01')",
-                        (eid, contenido))
+                        "created_by,created) VALUES('inf-" + "b" * 20 + "',?,'tecnico',1,'publicado',1,?,?,'ana.lista','2026-11-01')",
+                        (eid, contenido, hashlib.sha256(contenido.encode()).hexdigest()))
             with self.assertRaises(sqlite3.DatabaseError):
                 con.execute("UPDATE report_versions SET content='{}' WHERE evaluation_id=?", (eid,))
             with self.assertRaises(sqlite3.DatabaseError):
                 con.execute("DELETE FROM report_versions WHERE evaluation_id=?", (eid,))
             with self.assertRaises(sqlite3.DatabaseError):
                 con.execute("DELETE FROM audit_log")
-        self.assertEqual(informes_guardados.ultimo_contenido(eid, "tecnico")["marca"], "versión guardada")
+        url = self.base + f"/api/evaluations/{eid}/reports/tecnico?format=json"
+        with patch.object(data, "open_input", side_effect=FileNotFoundError):
+            with analista.opener.open(url) as resp:
+                self.assertIsNone(resp.headers.get("Content-Disposition"))
+                self.assertEqual(json.load(resp)["marca"], "versión guardada")
+            with analista.opener.open(url + "&download=1") as resp:
+                self.assertEqual(resp.headers.get_filename(), f"omega-{eid}-tecnico.json")
+                self.assertEqual(json.load(resp)["marca"], "versión guardada")
+
+    def test_informe_con_huella_incorrecta_no_se_entrega(self):
+        analista = self.user("ana.lista")
+        eid = self.finished_evaluation(analista)
+        with data.connect() as con:
+            con.execute("INSERT INTO report_versions(id,evaluation_id,kind,version,state,partial,content,sha256,"
+                        "created_by,created) VALUES('inf-test',?,'tecnico',1,'publicado',1,?,'x','ana.lista','2026-11-01')",
+                        (eid, '{"marca":"contenido alterado"}'))
+        with patch.object(data, "open_input", side_effect=FileNotFoundError):
+            status, body = analista.call("GET", f"/api/evaluations/{eid}/reports/tecnico?format=json")
+        self.assertEqual(status, 500)
+        self.assertNotIn("contenido alterado", str(body))
 
     def test_debe_quedar_un_admin(self):
         status, body = self.admin.call("POST", "/api/users/admin", {"role": "lector"})

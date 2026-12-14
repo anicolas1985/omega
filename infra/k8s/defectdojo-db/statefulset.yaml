@@ -35,8 +35,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: postgres
-          # Pendiente: fijar por digest (ver ops/defectdojo/README.md).
-          image: docker.io/library/postgres:17.6-alpine
+          image: docker.io/library/postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
           ports:
             - name: postgres
               containerPort: 5432
