@@ -326,7 +326,7 @@ async function start(user){
 
 }
 
-el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();el("login-code").hidden=true;await start(user);}catch(err){if(err.mfa){el("login-code").hidden=false;el("login-code").querySelector("input").focus();}error(err);}};
+el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(typeof credentials.code==="string"&&!credentials.code.trim())delete credentials.code;if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();el("login-code").hidden=true;await start(user);}catch(err){if(err.mfa){el("login-code").hidden=false;el("login-code").querySelector("input").focus();}error(err);}};
 el("password-form").onsubmit=async e=>{e.preventDefault();try{const user=await post("/api/session/password",{current_password:el("pw-current").value,new_password:el("pw-new").value});e.target.reset();await start(user);}catch(err){error(err,e.target.querySelector("button"));}};
 el("logout").onclick=async()=>{try{await post("/api/session/logout",{});location.reload();}catch(e){error(e);}};
 for(const id of ["reference","from-date","to-date","only-production"])el(id).onchange=()=>overview().catch(error);
