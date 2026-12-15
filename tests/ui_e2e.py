@@ -20,6 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 ADMIN = "clave-admin-e2e-navegador"
+ADMIN_NUEVA = "clave-admin-rotada-e2e-02"
 USERS = {"ana.lista": ("analista", "clave-analista-e2e-01"), "rev.sae": ("revisor", "clave-revisor-e2e-01")}
 
 
@@ -89,12 +90,21 @@ def shot(page, name):
         page.screenshot(path=str(SHOTS / f"{name}.png"), full_page=True)
 
 
-def login(page, base, user, password):
+def login(page, base, user, password, new_password=None):
     page.goto(base + "/v3")
     expect(page.locator("#login")).to_be_visible()
     page.fill("#login [name=username]", user)
     page.fill("#login [name=password]", password)
     page.click("#login button")
+    if new_password:
+        # Cuenta inicial: el Core exige cambiar la contraseña antes de mostrar el espacio de trabajo.
+        form = page.locator("#password-form")
+        expect(form).to_be_visible()
+        expect(page.locator("#workspace")).to_be_hidden()
+        shot(page, "00-cambio-contrasena-obligatorio")
+        page.fill("#pw-current", password)
+        page.fill("#pw-new", new_password)
+        form.get_by_role("button", name="Cambiar contraseña").click()
     expect(page.locator("#workspace")).to_be_visible()
     expect(page.locator("#identity")).to_contain_text(user.title() if user != "admin" else "Administración")
 
@@ -184,7 +194,7 @@ def run(base, eid, datadir):
         doc.close()
         logout(page)
         # Administración: usuarios, auditoría, SSO y KEV/EPSS en Ajustes, solo para admin.
-        login(page, base, "admin", ADMIN)
+        login(page, base, "admin", ADMIN, new_password=ADMIN_NUEVA)
         page.goto(base + "/v3#ajustes")
         nav = page.locator("#settings-sections")
         nav.get_by_role("button", name="Acceso y usuarios").click()
