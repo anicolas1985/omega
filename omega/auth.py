@@ -116,10 +116,25 @@ def initialize() -> None:
     bootstrap_admin()
 
 
+EVENTOS_DE_SEGURIDAD = ("sesion.", "mfa.", "usuario.", "alcance.", "ajustes.sso", "ajustes.token")
+
+
+def evento_seguridad(evento: str, **campos) -> None:
+    """Escribe un evento de seguridad como una línea JSON en stdout, para el recolector de logs.
+
+    Nunca incluye contraseñas, tokens, cookies ni códigos: quien llama pasa solo identificadores y motivos.
+    """
+    linea = {"ts": data.now(), "tipo": "seguridad", "evento": evento}
+    linea.update({k: v for k, v in campos.items() if v is not None})
+    print(json.dumps(linea, ensure_ascii=False, separators=(",", ":")), flush=True)
+
+
 def audit(actor: str, action: str, resource: str, detail: str = "") -> None:
     with data.connect() as con:
         con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
                     (data.now(), actor[:64], action[:64], resource[:160], detail[:500]))
+    if action.startswith(EVENTOS_DE_SEGURIDAD):
+        evento_seguridad(action[:64], actor=actor[:64], recurso=resource[:160], detalle=detail[:200])
 
 
 def primer_actor(recurso: str, accion: str) -> str | None:

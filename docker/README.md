@@ -65,6 +65,8 @@ Para cambiar la configuración, editá `docker/.env` y ejecutá `docker/omega.sh
 | `OMEGA_MOTOR_MEMORIA_MIB` / `OMEGA_MOTOR_CPUS` | `3072` / `2` | Límite de cada contenedor de motor. |
 | `OMEGA_CORE_MEMORIA` | `2g` | Límite del Core. |
 | `OMEGA_GITLAB_HOST` | `gitlab.com` | GitLab para importar proyectos. |
+| `OMEGA_DESTINOS_INTERNOS` | vacío | Nombres, IP o redes CIDR internos a los que el Core puede salir (p. ej. un DefectDojo en la LAN). Sin esto solo sale a direcciones públicas; metadata de nube siempre bloqueada. |
+| `OMEGA_SOCKET_TIMEOUT` | `60` | Segundos sin actividad en el socket antes de cortar (por operación; no limita la duración de una subida). |
 | `OMEGA_DOCKER_SOCKET` | `/var/run/docker.sock` | Socket de Docker. En Docker sin root suele ser `$XDG_RUNTIME_DIR/docker.sock`. |
 
 El peor caso de memoria de los motores es `OMEGA_MAX_EVALUACIONES × OMEGA_MAX_MOTORES × OMEGA_MOTOR_MEMORIA_MIB`. Con los valores por defecto son 6 GiB.
