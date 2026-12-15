@@ -1,6 +1,6 @@
 # Imagen del motor DAST: runtimes para las apps a validar (Node, Python, Java) y el arnés.
 # La base está fijada por digest (la misma que usa cdxgen). Los paquetes de Debian se instalan en el build.
-FROM node:24.20.0-trixie-slim@sha256:50c3b2f6988dfc307b86e5301d69611af31f4789bdf232863b07d3b02fe55ae0
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates python3 python3-pip python3-venv openjdk-21-jdk-headless maven \
     && rm -rf /var/lib/apt/lists/*
