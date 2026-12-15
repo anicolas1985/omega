@@ -1,0 +1,141 @@
+# OMEGA en un Docker local. Se instala con docker/instalar.sh, que genera docker/.env y la
+# contraseña inicial. Guía: docker/README.md.
+#
+# Redes:
+#   frontal         Core ↔ navegador (puerto publicado) y salida a internet para GitLab o DefectDojo.
+#   control         Worker ↔ proxy del socket de Docker. Interna: sin salida.
+#   transferencia   Core ↔ etapas prepare/collect de los motores. Interna: sin salida.
+#   Los motores (etapa scan) corren con --network none.
+name: omega
+
+x-endurecido: &endurecido
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+x-entorno: &entorno
+  OMEGA_EJECUTOR: docker
+  OMEGA_DATA: /datos
+  OMEGA_PROFILE: ${OMEGA_PERFIL:-local}
+  OMEGA_RELEASE: ${OMEGA_VERSION:-local}
+
+services:
+  core:
+    <<: *endurecido
+    image: "${OMEGA_IMAGEN_BACKEND:?Falta OMEGA_IMAGEN_BACKEND, ejecutá docker/instalar.sh}"
+    build:
+      context: ..
+      args: {OMEGA_BUILD_SHA: "${OMEGA_VERSION:-local}"}
+    command: ["omega.api"]
+    user: "10001:100"
+    environment:
+      <<: *entorno
+      OMEGA_COOKIE_SECURE: ${OMEGA_COOKIE_SEGURA:-0}
+      OMEGA_PUBLIC_HOST: ${OMEGA_HOST_PUBLICO:-}
+      OMEGA_GITLAB_HOST: ${OMEGA_GITLAB_HOST:-gitlab.com}
+      OMEGA_BOOTSTRAP_ADMIN_FILE: /run/secrets/omega_admin
+      # Tokens que se cargan desde Ajustes: archivos 0600 dentro del volumen de datos.
+      OMEGA_DEFECTDOJO_TOKEN_FILE: /datos/secretos/defectdojo/token
+      OMEGA_SCHEDULE_GIT_DIR: /datos/secretos/git
+    secrets: [omega_admin]
+    volumes:
+      - omega-datos:/datos
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    ports:
+      # Por defecto solo desde esta máquina. Para la red local usá HTTPS delante (ver README).
+      - "${OMEGA_ESCUCHA:-127.0.0.1}:${OMEGA_PUERTO:-8080}:8080"
+    networks: [frontal, transferencia]
+    mem_limit: ${OMEGA_CORE_MEMORIA:-2g}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/salud',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+  worker:
+    <<: *endurecido
+    image: "${OMEGA_IMAGEN_BACKEND:?Falta OMEGA_IMAGEN_BACKEND, ejecutá docker/instalar.sh}"
+    command: ["omega.worker"]
+    user: "10001:100"
+    environment:
+      <<: *entorno
+      OMEGA_IMAGE: ${OMEGA_IMAGEN_BACKEND}
+      OMEGA_CORE_URL: http://core:8080
+      OMEGA_DOCKER_HOST: tcp://docker-proxy:2375
+      OMEGA_DOCKER_VOLUMEN: omega-exec
+      OMEGA_DOCKER_EXEC_DIR: /exec
+      OMEGA_DOCKER_RED: omega-transferencia
+      OMEGA_DOCKER_MEMORIA_MIB: ${OMEGA_MOTOR_MEMORIA_MIB:-3072}
+      OMEGA_DOCKER_CPUS: ${OMEGA_MOTOR_CPUS:-2}
+      OMEGA_WORKER_MAX_EVALUACIONES: ${OMEGA_MAX_EVALUACIONES:-1}
+      OMEGA_WORKER_MAX_MOTORES: ${OMEGA_MAX_MOTORES:-2}
+    volumes:
+      - omega-datos:/datos
+      - omega-exec:/exec
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    networks: [control]
+    mem_limit: 512m
+    # Al detenerse espera hasta 70 s a que terminen las evaluaciones en curso.
+    stop_grace_period: 90s
+    depends_on:
+      core: {condition: service_healthy}
+      docker-proxy: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,sys,time;sys.exit(time.time()-os.stat('/tmp/omega-worker-latido').st_mtime>600)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Único servicio con el socket de Docker. Solo deja pasar la API de contenedores (crear, iniciar,
+  # inspeccionar, leer logs y borrar), además de ping y versión. Bloquea exec, imágenes, volúmenes,
+  # redes, build y swarm. Igual, quien controla la API de contenedores controla el host: por eso
+  # el Worker valida cada contenedor antes de crearlo (omega/ejecutor_docker.py) y nada más lo usa.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CONTAINERS: 1
+      POST: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      IMAGES: 0
+      VOLUMES: 0
+      NETWORKS: 0
+      EXEC: 0
+      BUILD: 0
+      INFO: 0
+    volumes:
+      - ${OMEGA_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock:ro
+    networks: [control]
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+networks:
+  frontal: {}
+  control:
+    internal: true
+  transferencia:
+    name: omega-transferencia
+    internal: true
+
+volumes:
+  # Base SQLite (WAL), entradas, resultados y tokens. Debe estar en disco local: no NFS ni SMB.
+  omega-datos:
+    name: omega-datos
+  # Espacios de trabajo efímeros de cada motor; el Worker los borra al terminar.
+  omega-exec:
+    name: omega-exec
+
+secrets:
+  omega_admin:
+    file: ./secretos/admin-password

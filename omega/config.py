@@ -44,6 +44,18 @@ SCHEDULE_GIT_DIR = Path(os.getenv("OMEGA_SCHEDULE_GIT_DIR", "/run/omega-schedule
 WORKER_LATIDO = Path(os.getenv("OMEGA_WORKER_LATIDO", "/tmp/omega-worker-latido"))
 WORKER_MAX_EVALUACIONES = _entero("OMEGA_WORKER_MAX_EVALUACIONES", 2)
 WORKER_MAX_MOTORES = _entero("OMEGA_WORKER_MAX_MOTORES", 3)
+# Dónde corren los motores: Jobs de Kubernetes (por defecto) o contenedores de un Docker local
+# (docker-compose.yml). En modo docker los tokens de Ajustes se guardan como archivos en /datos.
+EJECUTOR = os.getenv("OMEGA_EJECUTOR", "kubernetes")
+# API de Docker: el Worker habla con el proxy del socket, nunca con el socket directo (ver omega/ejecutor_docker.py).
+DOCKER_HOST = os.getenv("OMEGA_DOCKER_HOST", "tcp://docker-proxy:2375")
+# Volumen compartido donde el Worker arma cada espacio de trabajo; los motores lo montan por subruta.
+DOCKER_VOLUMEN = os.getenv("OMEGA_DOCKER_VOLUMEN", "omega-exec")
+DOCKER_EXEC_DIR = Path(os.getenv("OMEGA_DOCKER_EXEC_DIR", "/exec"))
+# Red interna (sin salida) por la que las etapas prepare y collect hablan con el Core.
+DOCKER_RED = os.getenv("OMEGA_DOCKER_RED", "omega-transferencia")
+DOCKER_MEMORIA_MIB = _entero("OMEGA_DOCKER_MEMORIA_MIB", 3072)
+DOCKER_CPUS = _entero("OMEGA_DOCKER_CPUS", 2)
 
 
 def _nombre_dns(host: str) -> bool:
@@ -61,6 +73,23 @@ def errores(rol: str) -> list[str]:
     problemas = []
     if not DATA.is_absolute():
         problemas.append("OMEGA_DATA debe ser una ruta absoluta")
+    if EJECUTOR not in ("kubernetes", "docker"):
+        problemas.append("OMEGA_EJECUTOR debe ser kubernetes o docker")
+    if rol == "worker" and EJECUTOR == "docker":
+        if CORE_URL == DEFAULT_CORE_URL:
+            problemas.append("En modo docker OMEGA_CORE_URL debe apuntar al servicio del Core, por ejemplo http://core:8080")
+        if not re.fullmatch(r"(unix:///[^\s]+|tcp://[a-z0-9.-]+:\d{1,5})", DOCKER_HOST):
+            problemas.append("OMEGA_DOCKER_HOST debe ser unix:///ruta o tcp://host:puerto")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}", DOCKER_VOLUMEN):
+            problemas.append("OMEGA_DOCKER_VOLUMEN debe ser un nombre de volumen de Docker")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}", DOCKER_RED) or DOCKER_RED in ("host", "bridge", "none"):
+            problemas.append("OMEGA_DOCKER_RED debe ser una red propia de Docker, no host, bridge ni none")
+        if not DOCKER_EXEC_DIR.is_absolute():
+            problemas.append("OMEGA_DOCKER_EXEC_DIR debe ser una ruta absoluta")
+        if DOCKER_MEMORIA_MIB is None or not 512 <= DOCKER_MEMORIA_MIB <= 16384:
+            problemas.append("OMEGA_DOCKER_MEMORIA_MIB debe ser un entero entre 512 y 16384")
+        if DOCKER_CPUS is None or not 1 <= DOCKER_CPUS <= 16:
+            problemas.append("OMEGA_DOCKER_CPUS debe ser un entero entre 1 y 16")
     if rol == "core":
         if not _dominio(GITLAB_HOST) or GITLAB_HOST in {"github.com", "api.github.com", "codeload.github.com"}:
             problemas.append("OMEGA_GITLAB_HOST debe ser el dominio de GitLab sin esquema, puerto ni ruta")
@@ -88,7 +117,7 @@ def errores(rol: str) -> list[str]:
 
 def resumen(rol: str) -> str:
     """Configuración efectiva para el log, sin secretos."""
-    campos = {"rol": rol, "datos": str(DATA), "version": RELEASE}
+    campos = {"rol": rol, "datos": str(DATA), "version": RELEASE, "ejecutor": EJECUTOR}
     if rol == "core":
         campos.update(puerto=PORT, cookie_segura=COOKIE_SECURE, inteligencia_en_fondo=INTELIGENCIA_FONDO,
                       oidc_rsa_min=OIDC_MIN_RSA_BITS)

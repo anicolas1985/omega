@@ -1,5 +1,6 @@
 FROM python:3.12-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
-RUN useradd --uid 10001 --gid users --no-create-home --home-dir /tmp --shell /usr/sbin/nologin omega
+RUN useradd --uid 10001 --gid users --no-create-home --home-dir /tmp --shell /usr/sbin/nologin omega \
+ && install -d -o 10001 -g 100 -m 0750 /datos /exec
 WORKDIR /opt/omega
 COPY omega/ /opt/omega/omega/
 COPY prueba/repo-demo/ /opt/omega/fixture/

@@ -15,7 +15,24 @@ MOTOR_IMAGES = enabled_images()
 
 IMAGE = config.IMAGE
 DIGEST_IMAGE = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}$")
+# En Docker local la imagen del backend puede ser la construida por el instalador: con etiqueta fija o digest.
+LOCAL_IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,200}(:[A-Za-z0-9._-]{1,128})?(@sha256:[0-9a-f]{64})?$")
 STOP = threading.Event()
+
+
+def ejecutor():
+    """Cliente de ejecución según OMEGA_EJECUTOR: Jobs de Kubernetes o contenedores de Docker."""
+    if config.EJECUTOR == "docker":
+        from .ejecutor_docker import Docker
+        return Docker()
+    return Kubernetes()
+
+
+def imagen_valida(image: str) -> bool:
+    if config.EJECUTOR == "docker":
+        return bool(LOCAL_IMAGE.fullmatch(image)) and (":" in image.rsplit("/", 1)[-1] or "@" in image) \
+            and not image.endswith(":latest")
+    return bool(DIGEST_IMAGE.fullmatch(image))
 
 
 def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
@@ -145,7 +162,7 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
 
 def evaluate(evaluation: dict) -> None:
     eid = evaluation["id"]
-    kube = Kubernetes()
+    kube = ejecutor()
     cred = credential_name(eid)
     created = False
     results = {}
@@ -245,17 +262,24 @@ def latir() -> None:
 
 def main() -> None:
     config.arrancar("worker")
-    if not DIGEST_IMAGE.fullmatch(IMAGE):
-        raise SystemExit("OMEGA_IMAGE debe estar fijada por digest")
+    if not imagen_valida(IMAGE):
+        raise SystemExit("OMEGA_IMAGE debe estar fijada por digest" if config.EJECUTOR == "kubernetes" else
+                         "OMEGA_IMAGE debe tener una etiqueta fija (no latest) o un digest")
+    if config.EJECUTOR == "docker":
+        from .ejecutor_docker import Docker
+        try:
+            print("OMEGA Worker: Docker", Docker(imagenes=()).comprobar(), flush=True)
+        except Exception as exc:
+            raise SystemExit("OMEGA Worker: no se puede usar Docker: " + str(exc)) from None
     latir()
     data.initialize()
     recover_stale()
-    reconcile(Kubernetes())
+    reconcile(ejecutor())
     signal.signal(signal.SIGTERM, lambda *_: STOP.set())
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
     threads: dict[str, threading.Thread] = {}
     print("OMEGA Worker: aceptando evaluaciones", flush=True)
-    kube = Kubernetes()
+    kube = ejecutor()
     last_reconcile = time.monotonic()
     while not STOP.is_set():
         latir()
