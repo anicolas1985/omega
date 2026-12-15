@@ -22,6 +22,7 @@ def origin_control(finding):
         ("trivy-fs", "IaC"): "iac",
         ("semgrep", "SAST"): "sast",
         ("semgrep", "Datos sensibles"): "data-rules",
+        ("semgrep", "Flujo de datos"): "dataflow",
     }
     return capabilities.get((motor, finding.get("capability")), motor)
 

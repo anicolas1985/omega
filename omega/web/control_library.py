@@ -6,8 +6,9 @@ INFO = {
     "sbom":("SBOM","Inventaría componentes y versiones en CycloneDX."),
     "sca":("SCA","Compara el SBOM con la base offline de vulnerabilidades de Trivy. Incluye la generación de SBOM."),
     "cbom":("CBOM","Busca activos criptográficos que cdxgen puede reconocer en la tecnología analizada."),
-    "sast":("SAST","Aplica reglas locales de código para JavaScript, TypeScript, Python, Java y Spring."),
+    "sast":("SAST","Aplica reglas locales de código para JavaScript, TypeScript, Python, Java, Spring y C# (ASP.NET Core)."),
     "data-rules":("Datos sensibles","Ocho reglas de v1.5.6 para PAN, CBU, registros sensibles, tokens, HTTP, debug y CORS."),
+    "dataflow":("Flujo de datos","Reglas de taint de Semgrep para C#: siguen el dato de la solicitud HTTP hasta SQL, comandos, archivos, redirecciones, respuestas, peticiones salientes y logs. El análisis es intra-función: cobertura parcial, no cruza métodos ni archivos."),
     "secrets":("Secretos","Busca credenciales y otros secretos en archivos."),
     "iac":("IaC","Revisa configuraciones de infraestructura compatibles con Trivy."),
     "dast":("Validación dinámica","Control experimental para hallazgos de reflexión de Semgrep. Requiere revisión y está deshabilitado en producción."),
@@ -35,14 +36,14 @@ def technologies(check):
         return [QUE_REVISA[engines.CHECKOV_CHECKS[check]]]
     if check in TECHNOLOGIES:
         return TECHNOLOGIES[check]
-    return sorted(engines.extended.LANGUAGES[engines.CHECKS[check][1]])
+    return sorted(engines.extended.check_languages(check, engines.CHECKS[check][1]))
 
 def applicability(check):
     if check in engines.CHECKOV_CHECKS:
         return QUE_REVISA[engines.CHECKOV_CHECKS[check]]
     motor = engines.CHECKS[check][1]
     if motor in engines.extended.LANGUAGES and check != "data-rules":
-        return ", ".join(sorted(engines.extended.LANGUAGES[motor]))
+        return ", ".join(sorted(engines.extended.check_languages(check, motor)))
     if check == "checkov":
         return ", ".join(value for key, value in QUE_REVISA.items() if key != "secrets")
     return {

@@ -40,7 +40,7 @@ def missing(profile, paths, desired):
                 gaps.append((group, "Lenguaje sin identificar"))
             for language in profile.lenguajes:
                 if not any(engines.CHECKS[k][1] in candidates and language in
-                           engines.extended.LANGUAGES.get(engines.CHECKS[k][1], ()) for k in checks):
+                           engines.extended.check_languages(k, engines.CHECKS[k][1]) for k in checks):
                     gaps.append((group, language))
         elif not any((k == "data-rules" and "semgrep" in enabled) or
                      engines.CHECKS[k][1] in candidates for k in checks):

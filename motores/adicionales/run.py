@@ -8,15 +8,26 @@ import sys
 import tempfile
 
 sys.path.insert(0, "/opt/secops/app")
-from escaner import carriles, deteccion, ejecucion, normalizar
+sys.path.insert(0, "/opt/omega-nuget")
 
 GROUPS = {"grype":"sca","osv":"sca","checkov":"iac","bearer":"flujo","presidio":"datos",
-          "scorecard":"practicas","zizmor":"practicas","guarddog":"malicioso"}
+          "scorecard":"practicas","zizmor":"practicas","guarddog":"malicioso","nuget":"malicioso"}
+
+
+def correr_nuget():
+    """Motor experimental en Python puro: no usa el escáner histórico ni sus carriles."""
+    import nuget
+    hallazgos, truncado = nuget.escanear(Path("/repo"))
+    artifact = {"engine":"nuget","schema":1,"findings":hallazgos,"truncated":truncado}
+    (Path("/salida")/"nuget.json").write_text(json.dumps(artifact,ensure_ascii=False))
 
 
 def main(engine):
     if engine != Path("/opt/omega-engine").read_text().strip() or engine not in GROUPS:
         raise ValueError("La receta no corresponde a la imagen")
+    if engine == "nuget":
+        return correr_nuget()
+    from escaner import carriles, deteccion, ejecucion, normalizar  # Importación diferida: nuget no la necesita.
     repo = Path("/repo")
     profile, _ = deteccion.detectar_repo(repo)
     with tempfile.TemporaryDirectory(dir="/tmp") as temporary:

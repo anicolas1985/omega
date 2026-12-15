@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Dapper" Version="2.1.35" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="MiPaqueteInterno.Core" Version="[1.0,2.0)" />
+  </ItemGroup>
+  <Target Name="Copiar" AfterTargets="Build">
+    <Copy SourceFiles="a.txt" DestinationFolder="out" />
+  </Target>
+</Project>

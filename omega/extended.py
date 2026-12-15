@@ -8,7 +8,8 @@ CATALOG = {
     "checkov": ("Checkov", "IaC"), "bearer": ("Bearer y Dataflow", "Flujo de datos"),
     "presidio": ("Microsoft Presidio", "Datos sensibles"),
     "scorecard": ("OpenSSF Scorecard", "Prácticas"), "zizmor": ("zizmor", "Prácticas"),
-    "guarddog": ("GuardDog", "Paquetes sospechosos")
+    "guarddog": ("GuardDog", "Paquetes sospechosos"),
+    "nuget": ("Paquetes NuGet sospechosos (experimental)", "Paquetes sospechosos"),
 }
 LOCK = Path(__file__).with_name("extended_lock.json")
 
@@ -23,10 +24,19 @@ def images():
     return values
 
 LANGUAGES = {
-    "semgrep": {"python", "javascript", "typescript", "java"},
+    "semgrep": {"python", "javascript", "typescript", "java", "csharp"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
+    "nuget": {"csharp"},
     "bearer": {"python", "golang", "ruby", "typescript", "javascript", "java", "php"},
 }
+
+# Idiomas propios de un control cuando difieren de los de su motor: el taint de Semgrep
+# cuenta como "Flujo de datos" solo en C#, sin cambiar la cobertura de los demás lenguajes.
+CHECK_LANGUAGES = {"dataflow": {"csharp"}}
+
+def check_languages(check, motor):
+    """Lenguajes que cubre un control: los propios si los tiene, si no los de su motor."""
+    return CHECK_LANGUAGES.get(check) or LANGUAGES.get(motor, set())
 
 def applicable(name,profile):
     if name == "checkov":
