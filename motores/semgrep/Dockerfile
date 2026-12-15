@@ -1,4 +1,4 @@
-FROM python:3.12-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
+FROM python:3.15-slim-trixie@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 ARG SEMGREP_VERSION=1.184.0
 RUN pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"
 COPY motores/semgrep/reglas.yml /reglas/omega.yml
