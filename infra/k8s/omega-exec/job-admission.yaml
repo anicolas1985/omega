@@ -62,7 +62,7 @@ spec:
     - expression: >-
         variables.pod.containers.size() == 1 &&
         variables.pod.containers.all(c,
-          (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(backend|cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|dast)@sha256:[a-f0-9]{64}$')) &&
+          (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(backend|cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|dast)@sha256:[a-f0-9]{64}$')) &&
           c.securityContext.allowPrivilegeEscalation == false &&
           c.securityContext.readOnlyRootFilesystem == true &&
           c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -74,7 +74,7 @@ spec:
            c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$'))) ||
         (variables.role == 'scanner' &&
          variables.pod.containers.all(c,
-           (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|dast)@sha256:[a-f0-9]{64}$'))))  ||
+           (c.image == variables.nativeCheckov || c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|dast)@sha256:[a-f0-9]{64}$'))))  ||
         (variables.role == 'dependencias' &&
          variables.pod.containers.all(c,
            c.image.matches('^ghcr[.]io/anicolas1985/omega-v2-dast@sha256:[a-f0-9]{64}$')))
@@ -89,7 +89,7 @@ spec:
         variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
           c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
           c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'dast'])
+          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'dast'])
       message: "La transferencia solo ejecuta omega.transfer para su propia evaluación."
     - expression: >-
         variables.role != 'scanner' ||
@@ -104,10 +104,10 @@ spec:
               c.command == ['timeout', string(c.command[1])] + variables.checkovCmd + [c.command[16]] &&
               c.command[16].matches('^[a-z_]+(,[a-z_]+)*$')))) ||
            (c.image.startsWith('ghcr.io/anicolas1985/omega-v2-dast@') && c.command == ['python3', '/opt/omega-dast/correr.py']) ||
-           (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog'] &&
+           (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget'] &&
             c.image.startsWith('ghcr.io/anicolas1985/omega-v2-' + c.command[1] + '@')) ||
            (c.command.size() == 4 && c.command[0] == 'timeout' && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
-            c.command[2] == '/opt/omega-scan' && c.command[3] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog'] &&
+            c.command[2] == '/opt/omega-scan' && c.command[3] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget'] &&
             c.image.startsWith('ghcr.io/anicolas1985/omega-v2-' + c.command[3] + '@'))))
       message: "Cada scanner ejecuta únicamente el binario de su propia imagen."
     - expression: >-
@@ -126,6 +126,7 @@ spec:
             'omega-' + variables.suffix + '-scorecard',
             'omega-' + variables.suffix + '-zizmor',
             'omega-' + variables.suffix + '-guarddog',
+            'omega-' + variables.suffix + '-nuget',
             'omega-' + variables.suffix + '-dast']) ||
           (variables.role == 'transfer' && has(v.secret) &&
            v.secret.secretName == 'omega-cred-' + variables.suffix))
