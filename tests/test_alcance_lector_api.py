@@ -6,6 +6,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from omega import alcance, api, auth, data, informes_guardados, oidc
+from auth_apoyo import aceptar_clave_inicial
 from test_identidad_informes import ADMIN_PASSWORD, Client
 
 
@@ -22,6 +23,7 @@ class AlcanceLectorApi(unittest.TestCase):
         auth.ITERATIONS = 2_000
         data.initialize()
         auth.initialize()
+        aceptar_clave_inicial()
         informes_guardados.initialize()
         alcance.initialize()
         oidc.initialize()

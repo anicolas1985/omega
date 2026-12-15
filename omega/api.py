@@ -124,6 +124,11 @@ class Handler(BaseHTTPRequestHandler):
     def session_token(self) -> str | None:
         return auth.token_from_cookie(self.headers.get("Cookie"))
 
+    def client_ip(self) -> str:
+        """IP del cliente: la del socket, o la de X-Forwarded-For solo si viene de un proxy configurado."""
+        return auth.ip_del_cliente(self.client_address[0] if self.client_address else "",
+                                   self.headers.get("X-Forwarded-For"), config.PROXIES_CONFIABLES)
+
     def current_user(self) -> dict | None:
         if not hasattr(self, "_user"):
             self._user = auth.resolve(self.session_token())
@@ -134,6 +139,9 @@ class Handler(BaseHTTPRequestHandler):
         user = self.current_user()
         if user is None:
             self.fail(HTTPStatus.UNAUTHORIZED, "Sesión requerida")
+            return None
+        if user.get("must_change_password"):
+            self.fail(HTTPStatus.FORBIDDEN, "Tenés que cambiar tu contraseña antes de continuar")
             return None
         if permission not in user["permissions"]:
             self.fail(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción")
@@ -360,7 +368,9 @@ class Handler(BaseHTTPRequestHandler):
     def _sesion_ingresar(self, p: Pedido):
         obj = self.json_body(2048)
         try:
-            token, user = auth.login(obj.get("username"), obj.get("password"))
+            token, user = auth.login(obj.get("username"), obj.get("password"), self.client_ip(), obj.get("code"))
+        except auth.MfaRequerida as exc:
+            return self.json(401, {"error": str(exc), "mfa_required": True})
         except auth.AuthError as exc:
             return self.fail(401, str(exc))
         return self.json(200, user, {"Set-Cookie": auth.cookie_header(token, config.COOKIE_SECURE)})
@@ -369,6 +379,58 @@ class Handler(BaseHTTPRequestHandler):
         user = self.current_user()
         auth.logout(self.session_token(), user["username"] if user else "-")
         return self.json(200, {"closed": True}, {"Set-Cookie": auth.clear_cookie_header()})
+
+    def _sesion_propia(self) -> dict | None:
+        """Usuario de la sesión para las acciones sobre la propia cuenta, sin permiso de rol ni alcance."""
+        user = self.current_user()
+        if user is None:
+            self.fail(HTTPStatus.UNAUTHORIZED, "Sesión requerida")
+        return user
+
+    def _sin_cambio_pendiente(self, user: dict) -> bool:
+        """Responde 403 y devuelve True si el usuario todavía debe cambiar su contraseña."""
+        if user.get("must_change_password"):
+            self.fail(HTTPStatus.FORBIDDEN, "Tenés que cambiar tu contraseña antes de continuar")
+            return True
+        return False
+
+    def _clave_propia(self, p: Pedido):
+        if not (user := self._sesion_propia()):
+            return
+        obj = self.json_body(4096)
+        try:
+            auth.cambiar_clave(user["username"], obj.get("current_password"), obj.get("new_password"),
+                               self.session_token())
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, auth.resolve(self.session_token()))
+
+    def _mfa_iniciar(self, p: Pedido):
+        if not (user := self._sesion_propia()) or self._sin_cambio_pendiente(user):
+            return
+        try:
+            return self.json(200, auth.iniciar_mfa(user["username"]))
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+
+    def _mfa_activar(self, p: Pedido):
+        if not (user := self._sesion_propia()) or self._sin_cambio_pendiente(user):
+            return
+        try:
+            codigos = auth.confirmar_mfa(user["username"], self.json_body(1024).get("code"))
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, {"enabled": True, "recovery_codes": codigos})
+
+    def _mfa_desactivar(self, p: Pedido):
+        if not (user := self._sesion_propia()) or self._sin_cambio_pendiente(user):
+            return
+        obj = self.json_body(1024)
+        try:
+            auth.desactivar_mfa(user["username"], obj.get("password"), obj.get("code"))
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, {"enabled": False})
 
     def _oidc_estado(self, p: Pedido):
         return self.json(200, oidc.public_status())
@@ -416,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _usuario_cambio(self, p: Pedido):
         obj = self.json_body(4096)
-        changes = {k: obj[k] for k in ("role", "active", "password") if k in obj}
+        changes = {k: obj[k] for k in ("role", "active", "password", "mfa") if k in obj}
         try:
             updated = auth.update_user(p.usuario["username"], p.m[1], changes)
         except auth.AuthError as exc:
@@ -891,6 +953,10 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/session", PUBLICO, H._sesion_actual, "Usuario de la sesión actual"),
     Ruta("POST", "/api/session", PUBLICO, H._sesion_ingresar, "Iniciar sesión con usuario y contraseña locales"),
     Ruta("POST", "/api/session/logout", PUBLICO, H._sesion_salir, "Cerrar la sesión"),
+    Ruta("POST", "/api/session/password", PUBLICO, H._clave_propia, "Cambiar la contraseña propia (obligatorio en el primer ingreso del admin inicial)"),
+    Ruta("POST", "/api/session/mfa/setup", PUBLICO, H._mfa_iniciar, "Iniciar el alta de la verificación en dos pasos (TOTP) propia"),
+    Ruta("POST", "/api/session/mfa/enable", PUBLICO, H._mfa_activar, "Confirmar el código TOTP y recibir los códigos de recuperación"),
+    Ruta("POST", "/api/session/mfa/disable", PUBLICO, H._mfa_desactivar, "Desactivar la verificación en dos pasos propia"),
     Ruta("GET", "/api/oidc/status", PUBLICO, H._oidc_estado, "Estado del ingreso con Entra ID"),
     Ruta("GET", "/api/oidc/login", PUBLICO, H._oidc_ingreso, "Iniciar el ingreso con Entra ID (redirección)"),
     Ruta("GET", "/api/oidc/callback", PUBLICO, H._oidc_regreso, "Regreso desde Entra ID", ("state", "code", "error")),
@@ -899,7 +965,7 @@ RUTAS: tuple[Ruta, ...] = (
     # Usuarios, alcance y auditoría.
     Ruta("GET", "/api/users", "usuarios", H._usuarios_listar, "Usuarios y roles"),
     Ruta("POST", "/api/users", "usuarios", H._usuario_alta, "Crear un usuario local"),
-    Ruta("POST", PATH_USER, "usuarios", H._usuario_cambio, "Cambiar rol, estado o contraseña de un usuario"),
+    Ruta("POST", PATH_USER, "usuarios", H._usuario_cambio, "Cambiar rol, estado o contraseña de un usuario, o desactivar su verificación en dos pasos"),
     Ruta("POST", PATH_USER_SCOPE, "usuarios", H._alcance_asignar, "Asignar productos y colecciones a un lector"),
     Ruta("GET", "/api/audit", "auditoria", H._auditoria_ver, "Registro de auditoría"),
     Ruta("GET", "/api/openapi.json", "ajustes", H._openapi, "Esta especificación OpenAPI"),

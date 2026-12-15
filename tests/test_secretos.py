@@ -14,6 +14,7 @@ from unittest.mock import patch
 import yaml
 
 from omega import api, auth, config, data, defectdojo, secretos
+from auth_apoyo import aceptar_clave_inicial
 from omega.web import schedules
 from test_identidad_informes import ADMIN_PASSWORD, Client
 
@@ -138,6 +139,7 @@ class PermisosApi(unittest.TestCase):
         auth.BOOTSTRAP_FILE = root / "admin-password"
         auth.ITERATIONS = 2_000
         data.initialize(); auth.initialize(); defectdojo.initialize(); schedules.initialize()
+        aceptar_clave_inicial()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = "http://127.0.0.1:%d" % cls.server.server_address[1]

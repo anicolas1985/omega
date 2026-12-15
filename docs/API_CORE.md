@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (97 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (101 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -35,6 +35,10 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/session` | publico | Usuario de la sesión actual |
 | POST | `/api/session` | publico | Iniciar sesión con usuario y contraseña locales |
 | POST | `/api/session/logout` | publico | Cerrar la sesión |
+| POST | `/api/session/password` | publico | Cambiar la contraseña propia (obligatorio en el primer ingreso del admin inicial) |
+| POST | `/api/session/mfa/setup` | publico | Iniciar el alta de la verificación en dos pasos (TOTP) propia |
+| POST | `/api/session/mfa/enable` | publico | Confirmar el código TOTP y recibir los códigos de recuperación |
+| POST | `/api/session/mfa/disable` | publico | Desactivar la verificación en dos pasos propia |
 | GET | `/api/oidc/status` | publico | Estado del ingreso con Entra ID |
 | GET | `/api/oidc/login` | publico | Iniciar el ingreso con Entra ID (redirección) |
 | GET | `/api/oidc/callback` | publico | Regreso desde Entra ID |
@@ -47,7 +51,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 |---|---|---|---|
 | GET | `/api/users` | usuarios | Usuarios y roles |
 | POST | `/api/users` | usuarios | Crear un usuario local |
-| POST | `/api/users/{usuario}` | usuarios | Cambiar rol, estado o contraseña |
+| POST | `/api/users/{usuario}` | usuarios | Cambiar rol, estado o contraseña, o desactivar la verificación en dos pasos |
 | POST | `/api/v3/users/{usuario}/scope` | usuarios | Asignar productos y colecciones a un lector |
 | GET | `/api/audit` | auditoria | Registro de auditoría |
 | GET | `/api/openapi.json` | ajustes | Especificación OpenAPI |

@@ -32,6 +32,15 @@ El instalador hace estos pasos:
 
 Al terminar, OMEGA queda en http://127.0.0.1:8080. Entrás con el usuario `admin` y la contraseña de `docker/secretos/admin-password`.
 
+### Contraseña inicial
+
+La contraseña de `docker/secretos/admin-password` es solo de alta. OMEGA obliga a cambiarla en el primer ingreso del `admin` y, hasta entonces, rechaza cualquier otra operación. Una vez cambiada, ese archivo ya no es la contraseña vigente y no debería quedar en disco: rotalo o borralo.
+
+- Rotar: sobrescribilo con un valor aleatorio nuevo, por ejemplo `LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 > docker/secretos/admin-password`.
+- Borrar: Compose monta el archivo como secreto, así que antes hay que quitar el secreto `admin-password` de `docker/compose.yaml`. Sin archivo, un volumen nuevo arranca sin usuarios y nadie puede ingresar hasta que lo vuelvas a crear.
+
+El Core solo lo lee cuando la base no tiene usuarios.
+
 Opciones: `--puerto N`, `--escucha IP`, `--sin-motores` (no descarga imágenes) y `--no-iniciar`. El instalador se puede volver a ejecutar sin riesgo. Así se actualiza después de un `git pull`.
 
 ## Operación

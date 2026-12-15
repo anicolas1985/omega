@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from omega import alcance, api, auth, data, informes_guardados
+from auth_apoyo import aceptar_clave_inicial
 from omega.web import schedules
 from test_identidad_informes import ADMIN_PASSWORD, Client
 
@@ -24,6 +25,7 @@ class AuditoriaProgramaciones(unittest.TestCase):
         auth.ITERATIONS = 2_000
         data.initialize()
         auth.initialize()
+        aceptar_clave_inicial()
         informes_guardados.initialize()
         alcance.initialize()
         schedules.initialize()
