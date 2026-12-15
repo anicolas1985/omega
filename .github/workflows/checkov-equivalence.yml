@@ -25,7 +25,7 @@ jobs:
       - name: Probar reintentos, evidencia y agrupación
         run: python -m unittest discover -s tests -p test_engine_evidence.py
       - name: Instalar verificador de firmas
-        uses: sigstore/cosign-installer@1fc5bd396d372bee37d608f955b336615edf79c8
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
         with:
           cosign-release: v2.5.3
       - name: Autenticar lectura de la imagen histórica
