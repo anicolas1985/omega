@@ -29,7 +29,7 @@ Este documento fija cómo entra el código a OMEGA, qué se guarda, por cuánto 
 - Los secretos que estuvieron en commits anteriores y ya no están en el código **no se detectan**.
 - Submódulos y archivos LFS no se incluyen.
 - Solo GitHub y GitLab. Bitbucket y Azure DevOps quedan por la carga manual o por CI.
-- Límites: 600 MiB comprimido y 2 GiB descomprimido.
+- Límites: 600 MiB comprimido y 2 GiB descomprimido (hasta 10 000 archivos). La pantalla «Nueva evaluación» muestra el máximo. Un archivo que lo supera se descarta al elegirlo y no se puede continuar hasta elegir uno de 600 MiB o menos; el servidor aplica el mismo límite aunque la interfaz no lo haga. La descarga desde GitHub o GitLab se escribe en disco por bloques y se corta al superarlo, sin acumular el repositorio en memoria.
 
 ### Escaneo de historial (futuro)
 

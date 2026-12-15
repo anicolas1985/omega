@@ -1,8 +1,10 @@
 import json
 import io
 import re
+import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 from urllib.request import Request
 from omega.web import git_source, report, source
@@ -13,6 +15,20 @@ def archive(files):
         for name, value in files.items():
             z.writestr(name, value)
     return buf.getvalue()
+
+class RespuestaPorPartes(io.BytesIO):
+    """Respuesta HTTP simulada: se lee por bloques, como la real, y declara su tamaño."""
+    def __init__(self, contenido):
+        super().__init__(contenido)
+        self.headers = {"Content-Length": str(len(contenido))}
+
+class Abridor:
+    """Reemplaza al opener de urllib: entrega las respuestas en orden y guarda los pedidos."""
+    def __init__(self, *respuestas):
+        self.respuestas, self.pedidos = list(respuestas), []
+    def open(self, pedido, timeout=0):
+        self.pedidos.append(pedido)
+        return self.respuestas.pop(0)
 
 class Recorrido(unittest.TestCase):
     def test_plan_por_fuente(self):
@@ -27,17 +43,18 @@ class Recorrido(unittest.TestCase):
                     self.assertEqual("bearer" in actual, name == "app.py")
 
     def test_importar_url_de_cada_proveedor(self):
-        from unittest.mock import MagicMock
         for provider, project, endpoint in (
             ("github","https://github.com/grupo/repo.git","https://api.github.com/repos/grupo/repo/zipball/release"),
             ("gitlab","https://gitlab.com/grupo/sub/repo","https://gitlab.com/api/v4/projects/grupo%2Fsub%2Frepo/repository/archive.zip?sha=release")
         ):
-            opener = MagicMock()
-            opener.open.return_value.__enter__.return_value.read.side_effect = [json.dumps({"id":"a"*40,"sha":"a"*40}).encode(),archive({"app.py":"print(1)"})]
-            with patch.object(git_source,"build_opener",return_value=opener), patch.object(
-                    git_source,"allowed_providers",return_value=[provider]), patch.object(source.data,"store_input",return_value="src-demo"), patch.object(source.data,"connect"):
+            opener = Abridor(RespuestaPorPartes(json.dumps({"id":"a"*40,"sha":"a"*40}).encode()),
+                             RespuestaPorPartes(archive({"app.py":"print(1)"})))
+            with tempfile.TemporaryDirectory() as tmp, patch.object(source.data,"ROOT",Path(tmp)), \
+                 patch.object(git_source,"build_opener",return_value=opener), \
+                 patch.object(git_source,"allowed_providers",return_value=[provider]):
+                source.data.initialize()
                 result = git_source.inspect_git({"provider":provider,"project":project,"branch":"release","token":"test"})
-                self.assertEqual(opener.open.call_args.args[0].full_url,endpoint.replace("release","a"*40))
+                self.assertEqual(opener.pedidos[-1].full_url,endpoint.replace("release","a"*40))
                 self.assertEqual(result["profile"]["lenguajes"],["python"])
         with self.assertRaises(ValueError):
             git_source.normalize_project("github","https://gitlab.com/grupo/repo")

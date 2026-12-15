@@ -39,6 +39,26 @@ def set_providers(value):
         con.execute("INSERT OR REPLACE INTO v3_git_policy VALUES(1,?)", (" ".join(sorted(set(value))),))
     return {"providers": allowed_providers()}
 
+BLOQUE = 1024 * 1024
+
+def _exceso():
+    """Mensaje cuando el repositorio descargado supera el máximo comprimido que acepta OMEGA."""
+    return EntradaInvalida(f"El repositorio supera el máximo de {data.MAX_ZIP // BLOQUE} MiB comprimidos que soporta OMEGA. "
+                           "Probá con otra rama o cargá un ZIP más liviano.")
+
+def _descargar(response, destino):
+    """Escribe la respuesta en disco por bloques y corta al superar el máximo, sin acumularla en memoria."""
+    declarado = response.headers.get("Content-Length") if getattr(response, "headers", None) is not None else None
+    if isinstance(declarado, str) and declarado.isdigit() and int(declarado) > data.MAX_ZIP:
+        raise _exceso()
+    total = 0
+    with destino.open("xb") as salida:
+        while bloque := response.read(BLOQUE):
+            total += len(bloque)
+            if total > data.MAX_ZIP:
+                raise _exceso()
+            salida.write(bloque)
+
 def normalize_project(provider, project):
     if provider == "gitlab" and PROVIDERS["gitlab"] != "gitlab.com" and "://" not in project:
         raise EntradaInvalida("Usá la URL HTTPS completa de GitLab corporativo.")
@@ -71,25 +91,30 @@ def inspect_git(obj, desired=None):
         base = "https://" + PROVIDERS["gitlab"] + "/api/v4/projects/" + quote(project, safe="") + "/repository"
         if token:
             headers["PRIVATE-TOKEN"] = token
+    # El archivo se baja directo a disco (nunca completo en memoria) y se analiza desde ahí.
+    temporal = data.temp_input()
     try:
-        opener = build_opener(ArchiveRedirect())
-        resolve = base + "/commits/" + quote(branch or "HEAD", safe="")
-        with opener.open(Request(resolve,headers=headers),timeout=30) as response:
-            commit = json.load(response)
-        revision = commit.get("sha" if provider == "github" else "id")
-        if not isinstance(revision,str) or not re.fullmatch("[a-f0-9]{40}",revision):
-            raise EntradaInvalida("El proveedor no confirmó el commit")
-        url = base + ("/zipball/" if provider == "github" else "/archive.zip?sha=") + revision
-        with opener.open(Request(url, headers=headers), timeout=30) as response:
-            blob = response.read(data.MAX_ZIP+1)
-    except HTTPError as exc:
-        raise EntradaInvalida(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
-    except (URLError, TimeoutError, OSError) as exc:
-        motivo = getattr(exc, "reason", exc)
-        if isinstance(motivo, destinos.DestinoProhibido):
-            raise EntradaInvalida("Destino del proveedor no permitido: " + str(motivo)) from None
-        raise EntradaInvalida("No se pudo descargar el repositorio desde el proveedor.") from None
-    result = source.inspect(blob,"application/zip",desired)
+        try:
+            opener = build_opener(ArchiveRedirect())
+            resolve = base + "/commits/" + quote(branch or "HEAD", safe="")
+            with opener.open(Request(resolve,headers=headers),timeout=30) as response:
+                commit = json.load(response)
+            revision = commit.get("sha" if provider == "github" else "id")
+            if not isinstance(revision,str) or not re.fullmatch("[a-f0-9]{40}",revision):
+                raise EntradaInvalida("El proveedor no confirmó el commit")
+            url = base + ("/zipball/" if provider == "github" else "/archive.zip?sha=") + revision
+            with opener.open(Request(url, headers=headers), timeout=30) as response:
+                _descargar(response, temporal)
+        except HTTPError as exc:
+            raise EntradaInvalida(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
+        except (URLError, TimeoutError, OSError) as exc:
+            motivo = getattr(exc, "reason", exc)
+            if isinstance(motivo, destinos.DestinoProhibido):
+                raise EntradaInvalida("Destino del proveedor no permitido: " + str(motivo)) from None
+            raise EntradaInvalida("No se pudo descargar el repositorio desde el proveedor.") from None
+        result = source.inspect_file(temporal,"application/zip",desired)
+    finally:
+        temporal.unlink(missing_ok=True)
     repository = "https://"+PROVIDERS[provider]+"/"+project
     with data.connect() as con:
         con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",(result["input_id"],repository,revision,branch))

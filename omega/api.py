@@ -196,9 +196,16 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "-1"))
         except ValueError:
             raise EntradaInvalida("Content-Length inválido")
-        if not (0 <= size <= limit):
+        if size > limit:
+            raise EntradaInvalida(f"El contenido pesa {self._tamano_legible(size)} y supera el máximo de "
+                                  f"{self._tamano_legible(limit)} que acepta OMEGA en esta operación")
+        if size < 0:
             raise EntradaInvalida("Tamaño de solicitud inválido")
         return size
+
+    @staticmethod
+    def _tamano_legible(n: int) -> str:
+        return f"{n / 1048576:g} MiB" if n >= 1048576 else f"{max(n, 0) / 1024:g} KiB"
 
     def read_body(self, limit: int) -> bytes:
         size = self._body_size(limit)

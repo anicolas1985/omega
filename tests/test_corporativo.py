@@ -1,6 +1,8 @@
 """Integración corporativa sin red, credenciales ni clúster."""
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from omega import config, kube, secretos
@@ -52,10 +54,13 @@ class Corporativo(unittest.TestCase):
         abrir = build.return_value.open
         abrir.side_effect = [io.BytesIO(('{"id":"' + sha + '"}').encode()), io.BytesIO(b"zip")]
         info = {"repository": url, "requested_ref": "release/1"}
-        with patch.object(schedules, "source_info", return_value=info), \
+        # La descarga se escribe en un temporal de ROOT/inputs y se analiza con inspect_file.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(git_source.data, "ROOT", Path(tmp)), \
+             patch.object(schedules, "source_info", return_value=info), \
              patch.object(secretos, "token_git", return_value="prueba") as token, \
-             patch.object(git_source.source, "inspect", return_value={"input_id": "nuevo"}), \
+             patch.object(git_source.source, "inspect_file", return_value={"input_id": "nuevo"}), \
              patch.object(git_source.data, "connect"):
+            (Path(tmp) / "inputs").mkdir()
             self.assertEqual(schedules.latest("anterior"), "nuevo")
         token.assert_called_once_with(url)
         base = "https://git.example.org/api/v4/projects/grupo%2Fsub%2Frepo/repository/"
