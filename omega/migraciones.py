@@ -165,6 +165,14 @@ def _8_historial_dast(con: sqlite3.Connection) -> None:
     con.execute("CREATE INDEX IF NOT EXISTS dast_historial_eval ON dast_historial(evaluation_id,id)")
 
 
+def _9_users_endurecimiento(con: sqlite3.Connection) -> None:
+    agregar_columna(con, "users", "must_change", "INTEGER NOT NULL DEFAULT 0")
+    agregar_columna(con, "users", "totp_secret", "TEXT")
+    agregar_columna(con, "users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0")
+    agregar_columna(con, "users", "totp_last", "INTEGER NOT NULL DEFAULT 0")
+    agregar_columna(con, "users", "recovery", "TEXT NOT NULL DEFAULT '[]'")
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
@@ -175,6 +183,7 @@ MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("validaciones_dinamicas: resultados DAST por evaluación", _6_validaciones_dinamicas),
     ("validaciones_dinamicas: archivo y línea del hallazgo", _7_validaciones_archivo_linea),
     ("DAST: estados adicionales e historial de resultados", _8_historial_dast),
+    ("users: cambio obligatorio de contraseña y verificación en dos pasos (TOTP)", _9_users_endurecimiento),
 ]
 
 

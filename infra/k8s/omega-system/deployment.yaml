@@ -41,6 +41,11 @@ spec:
               value: /datos
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
+            # Único destino interno al que el Core puede salir (anti-SSRF); coincide con core-defectdojo-egress.yaml.
+            - name: OMEGA_DESTINOS_INTERNOS
+              value: defectdojo-django.defectdojo.svc.cluster.local
+            # Con Ingress: declarar acá la IP o red del controlador en OMEGA_PROXIES_CONFIABLES (ver
+            # docs/IDENTIDAD_Y_APROBACIONES.md); sin eso el límite por IP ve a todos los clientes como uno solo.
           resources:
             requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
             limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}

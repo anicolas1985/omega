@@ -3,10 +3,15 @@ import json
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
-from .. import config, data
+from urllib.request import HTTPRedirectHandler, Request
+from .. import config, data, destinos
 from . import source
 from ..errores import EntradaInvalida
+
+def build_opener(*manejadores):
+    # Cada conexión valida tras resolver el DNS que el destino no sea interno (anti-SSRF).
+    return destinos.opener(*manejadores)
+
 
 class ArchiveRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -79,7 +84,10 @@ def inspect_git(obj, desired=None):
             blob = response.read(data.MAX_ZIP+1)
     except HTTPError as exc:
         raise EntradaInvalida(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
-    except (URLError, TimeoutError, OSError):
+    except (URLError, TimeoutError, OSError) as exc:
+        motivo = getattr(exc, "reason", exc)
+        if isinstance(motivo, destinos.DestinoProhibido):
+            raise EntradaInvalida("Destino del proveedor no permitido: " + str(motivo)) from None
         raise EntradaInvalida("No se pudo descargar el repositorio desde el proveedor.") from None
     result = source.inspect(blob,"application/zip",desired)
     repository = "https://"+PROVIDERS[provider]+"/"+project

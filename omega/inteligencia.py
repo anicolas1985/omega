@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-from . import data
+from . import data, destinos
 from .errores import EntradaInvalida
 
 KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -71,7 +71,7 @@ def _record(source: str, ok: bool, detail: str, items: int = 0) -> None:
 
 def _get(url: str, limit: int) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "omega-secops/2", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with destinos.opener().open(req, timeout=20) as resp:
         body = resp.read(limit + 1)
     if len(body) > limit:
         raise EntradaInvalida("respuesta demasiado grande")

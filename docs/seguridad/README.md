@@ -1,0 +1,32 @@
+# Seguridad de OMEGA: mapeo a estándares
+
+Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué estándar se miden y qué evidencia (archivo y prueba) los respalda. Es una autoevaluación del equipo. No es una certificación ni una auditoría independiente.
+
+| Documento | Contenido |
+| --- | --- |
+| [asvs-l2.md](asvs-l2.md) | OWASP ASVS 5.0, nivel 2, por capítulo, con estado y evidencia |
+| [owasp-top-10-2025.md](owasp-top-10-2025.md) | OWASP Top 10:2025, A01 a A10 |
+| [nist-csf-2.0.md](nist-csf-2.0.md) | Perfil NIST CSF 2.0 (GV, ID, PR, DE, RS, RC), separando lo que cubre OMEGA de lo organizacional |
+| [alertas-siem.md](alertas-siem.md) | Eventos de seguridad en JSON y reglas de alerta sugeridas |
+
+La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURITY.md).
+
+## Convenciones de estado
+
+| Estado | Significado |
+| --- | --- |
+| Cubierto | Hay control en el código o la configuración y una prueba o validación automática que lo ejercita. |
+| Parcial | El control existe, pero con un límite documentado o sin prueba automática completa. |
+| Pendiente | No está implementado o depende de una decisión que todavía no se tomó. |
+| Organizacional | Lo debe resolver la organización que opera OMEGA, no el software. |
+
+## Pendientes consolidados
+
+- **P1.** El secreto TOTP se guarda en claro en SQLite, porque se necesita para verificar el código. Evaluar cifrado con una clave externa (KMS o Secret).
+- **P2.** El escaneo de la imagen y de Swagger UI en CI informa y publica el reporte, pero no bloquea el merge por severidad. Definir el umbral con el equipo.
+- **P3.** `docker/compose.yaml` no filtra el egreso del Core por destino (solo hay validación anti-SSRF en la aplicación). En Kubernetes lo cubren las políticas de red.
+- **P4.** No hay envío automático de los eventos a un SIEM. OMEGA los emite por stdout y el recolector del clúster debe reenviarlos. Las reglas de [alertas-siem.md](alertas-siem.md) son sugerencias sin desplegar.
+- **P5.** No hay un `pip` ni un `npm` del producto que Dependabot pueda vigilar. El Swagger UI vendorizado (`omega/web/vendor/swagger-ui`) se actualiza a mano.
+- **P6.** `motores/trivy/Dockerfile.offline` no lo detecta Dependabot por su nombre de archivo. Se actualiza con el workflow `omega-bases.yml`.
+- **P7.** Faltan pruebas de penetración externas y una revisión formal de ASVS por terceros.
+- **P8.** Las dependencias de los motores de terceros se controlan por digest y firma (`ops/omega/verificar_firmas.py`), pero la revisión de sus avisos de seguridad es manual.

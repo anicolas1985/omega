@@ -159,8 +159,10 @@ cat <<EOF
 OMEGA está funcionando en http://$host:$(sed -n 's/^OMEGA_PUERTO=//p' "$ENV_FILE")
 Usuario: admin
 Contraseña: está en docker/secretos/admin-password (cat docker/secretos/admin-password)
-Podés cambiarla desde la administración de usuarios. Operación diaria: docker/omega.sh ayuda
+OMEGA te pide cambiar la contraseña en el primer ingreso. Después, el archivo ya no es la contraseña vigente:
+borralo o rotalo (docker/README.md, sección Contraseña inicial). Operación diaria: docker/omega.sh ayuda
 EOF
+aviso "Después del primer ingreso y de cambiar la contraseña, rotá o borrá docker/secretos/admin-password: ya no debe quedar una contraseña en disco."
 if [ "$ESCUCHA" != 127.0.0.1 ] && [ "$ESCUCHA" != ::1 ]; then
   aviso "OMEGA escucha en $ESCUCHA sin HTTPS: la sesión viaja en claro por la red. Ver docker/README.md, sección Acceso desde la red."
 fi

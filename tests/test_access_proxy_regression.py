@@ -3,6 +3,8 @@ import contextlib
 import http.client
 import importlib.util
 import io
+import json
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -31,12 +33,12 @@ class ProxyTests(unittest.TestCase):
         self.thread.join()
         proxy.TARGETS["omega3"] = self.old
 
-    def request(self, method, path, upstream, body=None):
+    def request(self, method, path, upstream, body=None, headers=None):
         client = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         with patch.object(proxy.http.client, "HTTPConnection", side_effect=upstream) as factory:
             with contextlib.redirect_stderr(io.StringIO()) as logs:
                 try:
-                    client.request(method, path, body=body)
+                    client.request(method, path, body=body, headers=headers or {})
                     response = client.getresponse()
                     result = response.status, response.getheader("X-Request-ID"), response.read()
                 finally:
@@ -73,6 +75,29 @@ class ProxyTests(unittest.TestCase):
         self.assertEqual(result[0], 504)
         self.assertEqual(calls, 1)
         self.assertIn("TimeoutError", logs)
+
+    def login_body(self, payload):
+        good = MagicMock()
+        response = good.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b"{}"
+        response.getheaders.return_value = []
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "omega-password").write_text("secreto-de-prueba\n")
+            with patch.object(proxy, "ROOT", Path(tmp)):
+                self.request("POST", "/api/session", [good], json.dumps(payload).encode(),
+                             {"X-OMEGA-CSRF": "1", "Content-Type": "application/json"})
+        return json.loads(good.request.call_args.kwargs["body"])
+
+    def test_admin_login_with_empty_code_is_replaced(self):
+        for extra in ({}, {"code": ""}, {"code": "  "}):
+            sent = self.login_body({"username": "admin", "password": "admin", **extra})
+            self.assertEqual(sent, {"username": "ssh.local", "password": "secreto-de-prueba"})
+
+    def test_admin_login_with_real_code_or_other_password_is_not_replaced(self):
+        for payload in ({"username": "admin", "password": "admin", "code": "123456"},
+                        {"username": "admin", "password": "otra", "code": ""}):
+            self.assertEqual(self.login_body(payload), payload)
 
 
 if __name__ == "__main__":

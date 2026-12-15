@@ -22,13 +22,26 @@ La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cual
 ### Alta inicial y recuperación
 
 - La primera vez, `ops/omega/bootstrap-cleanbreak.sh` genera una contraseña aleatoria en Ganimede, en `~/.local/share/omega-auth/admin-password` (permisos `0600`), y crea el Secret `omega-auth`. El Core lo monta en solo lectura. El script nunca imprime la contraseña ni la sube a Git.
-- El Core crea el usuario `admin` desde ese Secret solo si la base no tiene usuarios. Después la contraseña se cambia desde **Administración → Usuarios y roles**.
+- El Core crea el usuario `admin` desde ese Secret solo si la base no tiene usuarios. La cuenta nace con cambio obligatorio: en el primer ingreso OMEGA pide una contraseña nueva (`POST /api/session/password`) y no permite otra operación hasta que la cambies.
+- Después del cambio, el archivo `admin-password` (en Ganimede y en `docker/secretos/` del modo Docker) ya no es la contraseña vigente. Borralo o rotalo, y rotá también el Secret `omega-auth` para que no quede una clave inicial guardada.
 - Si se pierde el acceso, desde Ganimede:
 
   ```bash
   read -rs NUEVA && printf '%s\n' "$NUEVA" | kubectl --context k3d-security-lab -n omega-system \
     exec -i deploy/omega-v2-core -- python3 -m omega.auth restablecer admin; unset NUEVA
   ```
+
+### Endurecimiento del ingreso local
+
+- **Mensaje uniforme.** Usuario inexistente, contraseña incorrecta, cuenta bloqueada y IP limitada responden lo mismo (401) y tardan parecido, así no se averigua qué usuarios existen.
+- **Límite por usuario y por IP.** Cinco fallos bloquean al usuario diez minutos. Además, 20 fallos desde una misma IP en diez minutos bloquean los intentos desde esa IP, sin importar el usuario probado.
+- **IP del cliente.** Es la del socket. `X-Forwarded-For` solo se toma si el pedido llega desde un proxy listado en `OMEGA_PROXIES_CONFIABLES` (IP o redes CIDR separadas por comas); se lee de derecha a izquierda hasta la primera dirección no confiable. Sin la variable, la cabecera se ignora. **Detrás de un Ingress o proxy hay que declararla** (K8s: variable de entorno del Core; compose: `OMEGA_PROXIES_CONFIABLES`); si no, todos los clientes comparten la IP del proxy y 20 fallos de cualquiera bloquean el login de todos, incluido el ingreso de emergencia. Decisión: el bloqueo por IP no se exceptúa para admins, porque eso dejaría a un atacante probar contraseñas de admin sin tope por IP. El contador es en memoria por proceso: con más de una réplica del Core el límite se multiplica por las réplicas (hoy hay una).
+- **Rutas de la propia cuenta.** Cambio de contraseña y baja de MFA cuentan los fallos contra el usuario y la IP real, y se rechazan mientras la cuenta o la IP estén bloqueadas, igual que el login.
+- **Proxy de salida.** Las conexiones salientes ignoran `HTTPS_PROXY`/`https_proxy` para que la validación anti-SSRF se haga contra el destino real. Quien necesite salir por un proxy tiene que declarar el destino interno en `OMEGA_DESTINOS_INTERNOS`; NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) y 6to4 (`2002::/16`) se rechazan siempre.
+- **Trivy en CI.** El escaneo de imagen y de Swagger UI solo informa a propósito: el informe se adjunta al job y un umbral bloqueante queda para cuando haya una línea base de vulnerabilidades aceptadas.
+- **Contraseñas.** De 12 a 256 caracteres, sin las más comunes (lista local en `omega/auth.py`). PBKDF2-HMAC-SHA256 con 600.000 vueltas; las cuentas con menos se actualizan solas al ingresar.
+- **Inactividad.** La sesión se cierra a los 30 minutos sin actividad. Se ajusta con `OMEGA_INACTIVIDAD_MINUTOS` (5 a 480; se recomiendan 15 a 30).
+- **Verificación en dos pasos (TOTP, RFC 6238).** Cada usuario local la activa en **Ajustes → Mi cuenta** con una app autenticadora (`/api/session/mfa/setup` y `/enable`) y recibe 8 códigos de recuperación de un solo uso, que se guardan hasheados. Al ingresar se pide el código (`code`). Quien pierda el dispositivo usa un código de recuperación, o un administrador la desactiva con `POST /api/users/{usuario}` y `{"mfa": false}`. Todo queda en la auditoría (`mfa.alta`, `mfa.baja`, `mfa.recuperacion`, `mfa.fallida`). Las cuentas de Entra ID quedan exentas: su segundo factor se gestiona en Entra.
 
 ### Usuarios del smoke de despliegue
 

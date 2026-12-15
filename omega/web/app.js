@@ -26,7 +26,7 @@ async function api(path,options={}){
   if(!(response.headers.get("Content-Type")||"").includes("application/json"))throw Error(httpProblem(response.status));
   const result=await response.json();
   if(response.status===401){el("workspace").hidden=true;el("login").hidden=false;}
-  if(!response.ok)throw Error(result.error||"Falló la consulta");
+  if(!response.ok){const problem=Error(result.error||"Falló la consulta");problem.mfa=!!result.mfa_required;throw problem;}
   return result;
 }
 const post=(url,body)=>api(url,{method:"POST",headers:{"Content-Type":"application/json","X-OMEGA-CSRF":"1"},body:JSON.stringify(body)});
@@ -304,6 +304,12 @@ settingsForm("git-settings",async()=>{
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
 settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-product-type").value.trim(),mode:el("dojo-mode").value}));
 async function start(user){
+  if(user.must_change_password){
+    // Hasta cambiar la contraseña inicial el Core rechaza todo lo demás.
+    el("login").hidden=true;el("workspace").hidden=true;el("password-form").hidden=false;el("error").textContent="";
+    return;
+  }
+  el("password-form").hidden=true;
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
   canApprove=user.permissions.includes("aprobar");setArchitecturePermissions(user.permissions);
@@ -312,6 +318,7 @@ async function start(user){
   showView();
   setProviders(await api("/api/v3/git-providers"));
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
+  renderAccount(user);
   await loadAdministration(user.permissions);
   filterSettings();
   await loadCatalog();
@@ -319,7 +326,8 @@ async function start(user){
 
 }
 
-el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();await start(user);}catch(err){error(err);}};
+el("login").onsubmit=async e=>{e.preventDefault();try{const credentials=Object.fromEntries(new FormData(e.target));if(typeof credentials.code==="string"&&!credentials.code.trim())delete credentials.code;if(document.body.dataset.ssh!=="true" && credentials.username==="admin" && credentials.password==="admin"){el("ssh-help").hidden=false;return;}const user=await post("/api/session",credentials);e.target.reset();el("login-code").hidden=true;await start(user);}catch(err){if(err.mfa){el("login-code").hidden=false;el("login-code").querySelector("input").focus();}error(err);}};
+el("password-form").onsubmit=async e=>{e.preventDefault();try{const user=await post("/api/session/password",{current_password:el("pw-current").value,new_password:el("pw-new").value});e.target.reset();await start(user);}catch(err){error(err,e.target.querySelector("button"));}};
 el("logout").onclick=async()=>{try{await post("/api/session/logout",{});location.reload();}catch(e){error(e);}};
 for(const id of ["reference","from-date","to-date","only-production"])el(id).onchange=()=>overview().catch(error);
 el("copy").onclick=()=>navigator.clipboard.writeText(summary).then(()=>el("copy").textContent="Resumen copiado").catch(error);

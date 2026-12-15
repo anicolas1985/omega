@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 
 from . import config
-from . import analisis, auth, catalog, data
+from . import analisis, auth, catalog, data, destinos
 from .errores import EntradaInvalida
 
 TOKEN_FILE = config.DEFECTDOJO_TOKEN_FILE
@@ -70,11 +70,26 @@ def config() -> dict:
     return item
 
 
+def _validar_destino_literal(parsed) -> None:
+    """Rechaza al guardar una IP interna o de metadata; los nombres se validan al conectar, tras resolverlos."""
+    import ipaddress
+    try:
+        ipaddress.ip_address(parsed.hostname.strip("[]"))
+    except ValueError:
+        return
+    try:
+        destinos.resolver_seguro(parsed.hostname, parsed.port or 443)
+    except destinos.DestinoProhibido as exc:
+        raise EntradaInvalida("La URL de DefectDojo apunta a un destino no permitido: " + str(exc)) from None
+
+
 def save_config(actor: str, obj: dict) -> dict:
     url = str(obj.get("url", "")).strip().rstrip("/")
     parsed = urllib.parse.urlsplit(url)
     if url and (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password):
         raise EntradaInvalida("La URL de DefectDojo debe ser https://host[:puerto][/ruta], sin credenciales")
+    if url:
+        _validar_destino_literal(parsed)
     mode = obj.get("mode")
     if mode not in MODES:
         raise EntradaInvalida("Modo inválido")
@@ -253,7 +268,7 @@ def send(eid: str, actor: str, opener=None) -> dict:
             ca = Path("/run/omega-dojo-ca/ca.crt")
             if ca.is_file():
                 ctxssl.load_verify_locations(cafile=str(ca))
-            opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctxssl))
+            opener = destinos.opener(context=ctxssl)
         with opener.open(req, timeout=120) as resp:
             answer = json.loads(resp.read() or b"{}")
         state, detail, test_id = "enviado", f"{count} hallazgos importados", answer.get("test") or answer.get("test_id")

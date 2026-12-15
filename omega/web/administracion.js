@@ -154,3 +154,79 @@ el("intel-refresh").onclick = async () => {
 };
 
 api("/api/oidc/status").then(s => { el("sso-login").hidden = !s.enabled; }).catch(() => {});
+
+// Mi cuenta: verificación en dos pasos (TOTP). Las cuentas de Entra ID la gestionan en Entra.
+function renderAccount(user) {
+  const state = el("mfa-state");
+  const body = el("mfa-body");
+  body.replaceChildren();
+  if (user.source !== "local") {
+    state.textContent = "Tu cuenta es de Microsoft Entra ID: la verificación en dos pasos se gestiona en Entra.";
+    return;
+  }
+  const message = text => { state.textContent = text; };
+  const field = (labelText, input) => {
+    const label = node("label", labelText);
+    label.append(input);
+    return label;
+  };
+  const input = (type, autocomplete) => {
+    const e = document.createElement("input");
+    e.type = type;
+    e.autocomplete = autocomplete;
+    e.required = true;
+    return e;
+  };
+  const refresh = async () => renderAccount(await api("/api/session"));
+  if (user.mfa) {
+    message("La verificación en dos pasos está activa.");
+    const form = document.createElement("form");
+    form.className = "stack";
+    const password = input("password", "current-password");
+    const code = input("text", "one-time-code");
+    code.maxLength = 20;
+    const submit = node("button", "Desactivar verificación en dos pasos");
+    form.append(field("Contraseña", password), field("Código vigente o de recuperación", code), submit);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      try {
+        await post("/api/session/mfa/disable", { password: password.value, code: code.value.trim() });
+        await refresh();
+      } catch (e) {
+        message(e.message);
+      }
+    };
+    body.append(form);
+    return;
+  }
+  message("La verificación en dos pasos no está activa.");
+  const start = adminButton("Activar verificación en dos pasos", async () => {
+    try {
+      const alta = await post("/api/session/mfa/setup", {});
+      const secret = node("code", alta.secret);
+      const form = document.createElement("form");
+      form.className = "stack";
+      const code = input("text", "one-time-code");
+      code.inputMode = "numeric";
+      code.maxLength = 6;
+      form.append(node("p", "Cargá este secreto en tu app autenticadora (tipo de clave: basada en tiempo, 6 dígitos, 30 s). También podés abrir el enlace otpauth desde el celular."),
+        secret, link("Enlace otpauth", alta.otpauth), field("Código de 6 dígitos", code), node("button", "Confirmar y activar"));
+      form.onsubmit = async event => {
+        event.preventDefault();
+        try {
+          const hecho = await post("/api/session/mfa/enable", { code: code.value.trim() });
+          const lista = document.createElement("ul");
+          for (const c of hecho.recovery_codes) lista.append(node("li", c));
+          message("Verificación activada. Guardá estos códigos de recuperación: se muestran una sola vez y cada uno sirve una vez.");
+          body.replaceChildren(lista);
+        } catch (e) {
+          message(e.message);
+        }
+      };
+      body.replaceChildren(form);
+    } catch (e) {
+      message(e.message);
+    }
+  }, "primary");
+  body.append(start);
+}

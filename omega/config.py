@@ -8,6 +8,7 @@ en `kube.py`.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from pathlib import Path
@@ -31,6 +32,41 @@ STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
 PROFILE = os.getenv("OMEGA_PROFILE", "local")
 COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" else "0") == "1"
 INTELIGENCIA_FONDO = os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1"
+# Minutos sin actividad tras los cuales se cierra la sesión (15 a 30 recomendados; se admite de 5 a 480).
+INACTIVIDAD_MINUTOS = _entero("OMEGA_INACTIVIDAD_MINUTOS", 30)
+
+
+def _proxies_confiables() -> tuple[tuple, list[str]]:
+    """Redes de los proxies cuyo X-Forwarded-For se acepta, más los valores que no son IP ni red."""
+    redes, invalidos = [], []
+    for texto in (os.getenv("OMEGA_PROXIES_CONFIABLES") or "").split(","):
+        texto = texto.strip()
+        if not texto:
+            continue
+        try:
+            redes.append(ipaddress.ip_network(texto, strict=False))
+        except ValueError:
+            invalidos.append(texto)
+    return tuple(redes), invalidos
+
+
+def _es_ip_o_red(texto: str) -> bool:
+    try:
+        ipaddress.ip_network(texto, strict=False)
+        return True
+    except ValueError:
+        return False
+
+
+# Sin configuración explícita no se confía en X-Forwarded-For: la IP del cliente es la del socket.
+PROXIES_CONFIABLES, _PROXIES_INVALIDOS = _proxies_confiables()
+# Segundos sin actividad en el socket (por operación de lectura o escritura, no por pedido completo).
+# Una subida larga que sigue enviando bytes no se corta; un cliente colgado libera el hilo.
+SOCKET_TIMEOUT = _entero("OMEGA_SOCKET_TIMEOUT", 60)
+# Destinos salientes internos permitidos de forma explícita (nombres, IP o redes CIDR separados por comas),
+# p. ej. el DefectDojo del clúster. Sin esta lista, OMEGA solo sale hacia direcciones públicas.
+DESTINOS_INTERNOS = tuple(t.strip().lower() for t in (os.getenv("OMEGA_DESTINOS_INTERNOS") or "").split(",")
+                          if t.strip())
 DEFAULT_CORE_URL = "http://omega-v2-core.omega-system.svc.cluster.local:8080"
 CORE_URL = os.getenv("OMEGA_CORE_URL", DEFAULT_CORE_URL)
 BOOTSTRAP_ADMIN_FILE = Path(os.getenv("OMEGA_BOOTSTRAP_ADMIN_FILE", "/run/omega-auth/admin-password"))
@@ -101,6 +137,14 @@ def errores(rol: str) -> list[str]:
             problemas.append("Producción exige OMEGA_COOKIE_SECURE=1")
         if PORT is None or not 1 <= PORT <= 65535:
             problemas.append("OMEGA_PORT debe ser un puerto entre 1 y 65535")
+        if INACTIVIDAD_MINUTOS is None or not 5 <= INACTIVIDAD_MINUTOS <= 480:
+            problemas.append("OMEGA_INACTIVIDAD_MINUTOS debe ser un entero entre 5 y 480")
+        if SOCKET_TIMEOUT is None or not 5 <= SOCKET_TIMEOUT <= 3600:
+            problemas.append("OMEGA_SOCKET_TIMEOUT debe ser un entero de segundos entre 5 y 3600")
+        if not all(_dominio(d) or _es_ip_o_red(d) for d in DESTINOS_INTERNOS):
+            problemas.append("OMEGA_DESTINOS_INTERNOS debe ser una lista de nombres, IP o redes CIDR separados por comas")
+        if _PROXIES_INVALIDOS:
+            problemas.append("OMEGA_PROXIES_CONFIABLES debe ser una lista de IP o redes CIDR separadas por comas")
         if OIDC_MIN_RSA_BITS is None or OIDC_MIN_RSA_BITS < 2048:
             problemas.append("OMEGA_OIDC_MIN_RSA_BITS debe ser un entero de al menos 2048")
     if rol == "worker":
@@ -120,7 +164,9 @@ def resumen(rol: str) -> str:
     campos = {"rol": rol, "datos": str(DATA), "version": RELEASE, "ejecutor": EJECUTOR}
     if rol == "core":
         campos.update(puerto=PORT, cookie_segura=COOKIE_SECURE, inteligencia_en_fondo=INTELIGENCIA_FONDO,
-                      oidc_rsa_min=OIDC_MIN_RSA_BITS)
+                      oidc_rsa_min=OIDC_MIN_RSA_BITS, inactividad_min=INACTIVIDAD_MINUTOS,
+                      proxies_confiables=len(PROXIES_CONFIABLES), socket_timeout=SOCKET_TIMEOUT,
+                      destinos_internos=len(DESTINOS_INTERNOS))
     else:
         campos.update(latido=str(WORKER_LATIDO), evaluaciones_simultaneas=WORKER_MAX_EVALUACIONES,
                       motores_por_evaluacion=WORKER_MAX_MOTORES)
@@ -129,10 +175,15 @@ def resumen(rol: str) -> str:
 
 def avisos(rol: str) -> list[str]:
     """Configuración que no impide arrancar pero conviene corregir."""
+    lista = []
     if rol == "core" and os.environ.get("OMEGA_SCHEDULE_GIT_TOKENS"):
-        return ["OMEGA_SCHEDULE_GIT_TOKENS ya no se usa y se ignora: los tokens de Git se cargan en Ajustes y "
-                "quedan en el Secret omega-schedule-git. Quitá la variable del Deployment."]
-    return []
+        lista.append("OMEGA_SCHEDULE_GIT_TOKENS ya no se usa y se ignora: los tokens de Git se cargan en Ajustes y "
+                     "quedan en el Secret omega-schedule-git. Quitá la variable del Deployment.")
+    if rol == "core" and PROFILE == "production" and not PROXIES_CONFIABLES:
+        lista.append("OMEGA_PROXIES_CONFIABLES está vacía: detrás de un Ingress o proxy, el límite de login por IP "
+                     "ve a todos los clientes como uno solo y 20 fallos de cualquiera bloquean el login de todos. "
+                     "Declará la red del proxy.")
+    return lista
 
 
 def arrancar(rol: str) -> None:

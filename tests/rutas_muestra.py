@@ -65,6 +65,7 @@ POST = [
     "/api/evaluations", f"/api/evaluations/{EV}/cancel", f"/api/evaluations/{EV}/delete",
     f"/api/v3/users/{USUARIO}/scope",
     "/api/no-existe",
+    "/api/session/password", "/api/session/mfa/setup", "/api/session/mfa/enable", "/api/session/mfa/disable",
     # Último: cierra la sesión de cada identidad.
     "/api/session/logout",
 ]
@@ -126,6 +127,7 @@ def clase(codigo: int, cuerpo: bytes) -> str:
 def sacar_foto() -> dict[str, str]:
     from omega import alcance, api, auth, data, defectdojo, informes_guardados, inteligencia, oidc
     from omega.web import pipeline, schedules
+    from auth_apoyo import aceptar_clave_inicial
 
     temporal = tempfile.TemporaryDirectory()
     raiz = Path(temporal.name)
@@ -140,6 +142,7 @@ def sacar_foto() -> dict[str, str]:
     try:
         for modulo in (data, auth, informes_guardados, alcance, inteligencia, defectdojo, oidc, pipeline, schedules):
             modulo.initialize()
+        aceptar_clave_inicial()
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
         base = "http://127.0.0.1:%d" % servidor.server_address[1]

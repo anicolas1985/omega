@@ -32,6 +32,15 @@ El instalador hace estos pasos:
 
 Al terminar, OMEGA queda en http://127.0.0.1:8080. Entrás con el usuario `admin` y la contraseña de `docker/secretos/admin-password`.
 
+### Contraseña inicial
+
+La contraseña de `docker/secretos/admin-password` es solo de alta. OMEGA obliga a cambiarla en el primer ingreso del `admin` y, hasta entonces, rechaza cualquier otra operación. Una vez cambiada, ese archivo ya no es la contraseña vigente y no debería quedar en disco: rotalo o borralo.
+
+- Rotar: sobrescribilo con un valor aleatorio nuevo, por ejemplo `LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 > docker/secretos/admin-password`.
+- Borrar: Compose monta el archivo como secreto, así que antes hay que quitar el secreto `admin-password` de `docker/compose.yaml`. Sin archivo, un volumen nuevo arranca sin usuarios y nadie puede ingresar hasta que lo vuelvas a crear.
+
+El Core solo lo lee cuando la base no tiene usuarios.
+
 Opciones: `--puerto N`, `--escucha IP`, `--sin-motores` (no descarga imágenes) y `--no-iniciar`. El instalador se puede volver a ejecutar sin riesgo. Así se actualiza después de un `git pull`.
 
 ## Operación
@@ -56,6 +65,8 @@ Para cambiar la configuración, editá `docker/.env` y ejecutá `docker/omega.sh
 | `OMEGA_MOTOR_MEMORIA_MIB` / `OMEGA_MOTOR_CPUS` | `3072` / `2` | Límite de cada contenedor de motor. |
 | `OMEGA_CORE_MEMORIA` | `2g` | Límite del Core. |
 | `OMEGA_GITLAB_HOST` | `gitlab.com` | GitLab para importar proyectos. |
+| `OMEGA_DESTINOS_INTERNOS` | vacío | Nombres, IP o redes CIDR internos a los que el Core puede salir (p. ej. un DefectDojo en la LAN). Sin esto solo sale a direcciones públicas; metadata de nube siempre bloqueada. |
+| `OMEGA_SOCKET_TIMEOUT` | `60` | Segundos sin actividad en el socket antes de cortar (por operación; no limita la duración de una subida). |
 | `OMEGA_DOCKER_SOCKET` | `/var/run/docker.sock` | Socket de Docker. En Docker sin root suele ser `$XDG_RUNTIME_DIR/docker.sock`. |
 
 El peor caso de memoria de los motores es `OMEGA_MAX_EVALUACIONES × OMEGA_MAX_MOTORES × OMEGA_MOTOR_MEMORIA_MIB`. Con los valores por defecto son 6 GiB.
@@ -101,7 +112,12 @@ Por defecto OMEGA solo escucha en `127.0.0.1`. La sesión usa una cookie sin `Se
 
 1. Poné un proxy con TLS delante, por ejemplo Caddy o nginx, apuntando a `127.0.0.1:8080`.
 2. En `docker/.env` definí `OMEGA_PERFIL=production`, `OMEGA_COOKIE_SEGURA=1` y `OMEGA_HOST_PUBLICO=<tu dominio>`.
-3. Ejecutá `docker/omega.sh reiniciar`.
+3. En `docker/.env` declarás también `OMEGA_PROXIES_CONFIABLES=<IP del proxy>` (IP o redes CIDR separadas por comas). Sin eso, el límite de login por IP ve a todos los clientes como uno solo. Con acceso solo desde `127.0.0.1` se puede dejar vacía.
+4. Ejecutá `docker/omega.sh reiniciar`.
+
+## Seguridad y registros
+
+Los eventos de seguridad (ingresos fallidos, bloqueos, MFA, cambios de usuarios, accesos denegados) salen como líneas JSON en el log del Core: `docker/omega.sh logs core`. Los formatos y las alertas sugeridas están en [docs/seguridad/alertas-siem.md](../docs/seguridad/alertas-siem.md). El mapeo a estándares está en [docs/seguridad](../docs/seguridad/README.md).
 
 ## Problemas frecuentes
 

@@ -1,0 +1,43 @@
+# Actualizaciones automáticas de la cadena de suministro.
+# No hay manifiesto pip del producto: OMEGA usa solo la biblioteca estándar de Python (PyYAML solo en pruebas).
+# prueba/repo-demo es una fuente vulnerable a propósito para las pruebas de motores; no se actualiza.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+  - package-ecosystem: docker
+    directory: /motores/adicionales
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+  - package-ecosystem: docker
+    directory: /motores/cdxgen
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+  - package-ecosystem: docker
+    directory: /motores/dast
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+  - package-ecosystem: docker
+    directory: /motores/semgrep
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"

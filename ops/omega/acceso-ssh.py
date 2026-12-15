@@ -102,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.headers.get("X-OMEGA-CSRF")!="1" or length>2048:
                     return self.send_error(403)
                 credentials = json.loads(body or b"{}")
-                if credentials == {"username":"admin","password":"admin"}:
+                if isinstance(credentials, dict) and {k: v for k, v in credentials.items() if not (k == "code" and not str(v).strip())} == {"username":"admin","password":"admin"}:
                     secret=(ROOT/"omega-password").read_text().strip()
                     body=json.dumps({"username":"ssh.local","password":secret}).encode()
             phase = "upstream"

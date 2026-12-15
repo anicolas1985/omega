@@ -72,6 +72,10 @@ SWAGGER = {
 CSP_SWAGGER = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
+# Cabeceras de endurecimiento. Los archivos descargados no se renderizan: CSP sin ningún origen.
+PERMISSIONS_POLICY = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=()"
+CSP_ARCHIVO = "default-src 'none'; frame-ancestors 'none'; sandbox"
+
 # Accesos que no son un permiso de rol.
 PUBLICO = "publico"
 INTERNO = "interno"          # Job de transferencia con la credencial de su evaluación; sin CSRF.
@@ -99,6 +103,9 @@ class Pedido(NamedTuple):
 class Handler(BaseHTTPRequestHandler):
     server_version = "OMEGA"
     sys_version = ""
+    # Tiempo máximo sin actividad por lectura o escritura en el socket (no por pedido completo): un cliente
+    # colgado libera el hilo y una subida de ZIP que sigue enviando bytes no se corta.
+    timeout = config.SOCKET_TIMEOUT or 60
 
     def reply(self, code: int, content: bytes, kind: str = "application/json; charset=utf-8",
               headers: dict | None = None) -> None:
@@ -108,9 +115,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self._cabeceras_seguras()
         if "Content-Security-Policy" not in (headers or {}):
             self.send_header("Content-Security-Policy",
                          f"default-src 'none'; style-src 'self' 'sha256-{reporting.REPORT_STYLE_HASH}'; script-src 'self' 'sha256-{reporting.FILTER_HASH}'; "
@@ -118,11 +123,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
+    def _cabeceras_seguras(self) -> None:
+        """Cabeceras de endurecimiento comunes a toda respuesta, sea en memoria o un archivo."""
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", PERMISSIONS_POLICY)
+        if config.COOKIE_SECURE or config.PROFILE == "production":
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
     def json(self, code: int, obj: dict | list, headers: dict | None = None) -> None:
         self.reply(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), headers=headers)
 
     def session_token(self) -> str | None:
         return auth.token_from_cookie(self.headers.get("Cookie"))
+
+    def client_ip(self) -> str:
+        """IP del cliente: la del socket, o la de X-Forwarded-For solo si viene de un proxy configurado."""
+        return auth.ip_del_cliente(self.client_address[0] if self.client_address else "",
+                                   self.headers.get("X-Forwarded-For"), config.PROXIES_CONFIABLES)
 
     def current_user(self) -> dict | None:
         if not hasattr(self, "_user"):
@@ -133,13 +152,18 @@ class Handler(BaseHTTPRequestHandler):
         """Devuelve el usuario si tiene el permiso; si no, responde 401/403."""
         user = self.current_user()
         if user is None:
-            self.fail(HTTPStatus.UNAUTHORIZED, "Sesión requerida")
+            self.denegar(HTTPStatus.UNAUTHORIZED, "Sesión requerida", "sin_sesion")
+            return None
+        if user.get("must_change_password"):
+            self.denegar(HTTPStatus.FORBIDDEN, "Tenés que cambiar tu contraseña antes de continuar",
+                         "cambio_de_clave_pendiente", user.get("username"))
             return None
         if permission not in user["permissions"]:
-            self.fail(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción")
+            self.denegar(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción", "rol_sin_permiso", user.get("username"))
             return None
         if not alcance.permite(user, self.path):
-            self.fail(HTTPStatus.FORBIDDEN, "Tu alcance de productos y colecciones no incluye este recurso")
+            self.denegar(HTTPStatus.FORBIDDEN, "Tu alcance de productos y colecciones no incluye este recurso",
+                         "fuera_de_alcance", user.get("username"))
             return None
         return user
 
@@ -157,6 +181,12 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(obj, dict):
             raise EntradaInvalida("Formato de solicitud inválido")
         return obj
+
+    def denegar(self, status: int, message: str, motivo: str, usuario: str | None = None) -> None:
+        """Responde 401/403 y deja un evento de seguridad (sin cuerpos, cookies ni tokens)."""
+        auth.evento_seguridad("acceso.denegado", motivo=motivo, estado=int(status), usuario=usuario or "-",
+                              ip=self.client_ip(), metodo=self.command, ruta=urlsplit(self.path).path)
+        self.fail(status, message)
 
     def fail(self, status: int, message: str) -> None:
         self.json(status, {"error": message})
@@ -193,7 +223,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(path.stat().st_size))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
+        self._cabeceras_seguras()
+        self.send_header("Content-Security-Policy", CSP_ARCHIVO)
         self.end_headers()
         with path.open("rb") as f:
             while chunk := f.read(1024 * 1024):
@@ -202,19 +233,19 @@ class Handler(BaseHTTPRequestHandler):
     def authorized(self, eid: str) -> bool:
         auth = self.headers.get("Authorization", "")
         if not auth.startswith("Bearer ") or not data.authenticated(eid, auth[7:]):
-            self.fail(HTTPStatus.FORBIDDEN, "Autorización interna inválida")
+            self.denegar(HTTPStatus.FORBIDDEN, "Autorización interna inválida", "credencial_interna_invalida")
             return False
         return True
 
     def browser_request(self) -> bool:
         # Cabecera no enviable por formularios cross-site; sin CORS.
         if self.headers.get("X-OMEGA-CSRF") != "1":
-            self.fail(HTTPStatus.FORBIDDEN, "Solicitud de navegador no autorizada")
+            self.denegar(HTTPStatus.FORBIDDEN, "Solicitud de navegador no autorizada", "csrf")
             return False
         origin = self.headers.get("Origin")
         host = self.headers.get("Host")
         if origin and host and origin not in ("http://" + host, "https://" + host):
-            self.fail(HTTPStatus.FORBIDDEN, "Origen no autorizado")
+            self.denegar(HTTPStatus.FORBIDDEN, "Origen no autorizado", "origen")
             return False
         return True
 
@@ -242,6 +273,10 @@ class Handler(BaseHTTPRequestHandler):
             self._despachar(metodo)
         except (BrokenPipeError, ConnectionResetError):
             return  # El cliente cortó: no hay a quién responder.
+        except TimeoutError:
+            self.close_connection = True  # Cliente colgado: se libera el hilo sin responder.
+            auth.evento_seguridad("socket.timeout", ip=self.client_ip(), metodo=metodo)
+            return
         except EntradaInvalida as exc:
             self._responder_error(400, str(exc) or "Datos inválidos")
         except (ValueError, TypeError):
@@ -283,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
                 from .web import pipeline
                 alcance_ci = pipeline.token_scope(cabecera)
                 if not alcance_ci:
-                    return self.fail(401, "Token de CI inválido")
+                    return self.denegar(401, "Token de CI inválido", "token_ci_invalido")
             elif not (usuario := self.require("leer")):
                 return
         elif ruta.acceso != PUBLICO:
@@ -360,7 +395,9 @@ class Handler(BaseHTTPRequestHandler):
     def _sesion_ingresar(self, p: Pedido):
         obj = self.json_body(2048)
         try:
-            token, user = auth.login(obj.get("username"), obj.get("password"))
+            token, user = auth.login(obj.get("username"), obj.get("password"), self.client_ip(), obj.get("code"))
+        except auth.MfaRequerida as exc:
+            return self.json(401, {"error": str(exc), "mfa_required": True})
         except auth.AuthError as exc:
             return self.fail(401, str(exc))
         return self.json(200, user, {"Set-Cookie": auth.cookie_header(token, config.COOKIE_SECURE)})
@@ -369,6 +406,59 @@ class Handler(BaseHTTPRequestHandler):
         user = self.current_user()
         auth.logout(self.session_token(), user["username"] if user else "-")
         return self.json(200, {"closed": True}, {"Set-Cookie": auth.clear_cookie_header()})
+
+    def _sesion_propia(self) -> dict | None:
+        """Usuario de la sesión para las acciones sobre la propia cuenta, sin permiso de rol ni alcance."""
+        user = self.current_user()
+        if user is None:
+            self.fail(HTTPStatus.UNAUTHORIZED, "Sesión requerida")
+        return user
+
+    def _sin_cambio_pendiente(self, user: dict) -> bool:
+        """Responde 403 y devuelve True si el usuario todavía debe cambiar su contraseña."""
+        if user.get("must_change_password"):
+            self.fail(HTTPStatus.FORBIDDEN, "Tenés que cambiar tu contraseña antes de continuar")
+            return True
+        return False
+
+    def _clave_propia(self, p: Pedido):
+        if not (user := self._sesion_propia()):
+            return
+        obj = self.json_body(4096)
+        try:
+            auth.cambiar_clave(user["username"], obj.get("current_password"), obj.get("new_password"),
+                               self.session_token(), self.client_ip())
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, auth.resolve(self.session_token()))
+
+    def _mfa_iniciar(self, p: Pedido):
+        if not (user := self._sesion_propia()) or self._sin_cambio_pendiente(user):
+            return
+        try:
+            return self.json(200, auth.iniciar_mfa(user["username"]))
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+
+    def _mfa_activar(self, p: Pedido):
+        if not (user := self._sesion_propia()) or self._sin_cambio_pendiente(user):
+            return
+        try:
+            codigos = auth.confirmar_mfa(user["username"], self.json_body(1024).get("code"))
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, {"enabled": True, "recovery_codes": codigos})
+
+    def _mfa_desactivar(self, p: Pedido):
+        if not (user := self._sesion_propia()) or self._sin_cambio_pendiente(user):
+            return
+        obj = self.json_body(1024)
+        try:
+            auth.desactivar_mfa(user["username"], obj.get("password"), obj.get("code"),
+                              self.client_ip())
+        except auth.AuthError as exc:
+            return self.fail(400, str(exc))
+        return self.json(200, {"enabled": False})
 
     def _oidc_estado(self, p: Pedido):
         return self.json(200, oidc.public_status())
@@ -416,7 +506,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _usuario_cambio(self, p: Pedido):
         obj = self.json_body(4096)
-        changes = {k: obj[k] for k in ("role", "active", "password") if k in obj}
+        changes = {k: obj[k] for k in ("role", "active", "password", "mfa") if k in obj}
         try:
             updated = auth.update_user(p.usuario["username"], p.m[1], changes)
         except auth.AuthError as exc:
@@ -891,6 +981,10 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/session", PUBLICO, H._sesion_actual, "Usuario de la sesión actual"),
     Ruta("POST", "/api/session", PUBLICO, H._sesion_ingresar, "Iniciar sesión con usuario y contraseña locales"),
     Ruta("POST", "/api/session/logout", PUBLICO, H._sesion_salir, "Cerrar la sesión"),
+    Ruta("POST", "/api/session/password", PUBLICO, H._clave_propia, "Cambiar la contraseña propia (obligatorio en el primer ingreso del admin inicial)"),
+    Ruta("POST", "/api/session/mfa/setup", PUBLICO, H._mfa_iniciar, "Iniciar el alta de la verificación en dos pasos (TOTP) propia"),
+    Ruta("POST", "/api/session/mfa/enable", PUBLICO, H._mfa_activar, "Confirmar el código TOTP y recibir los códigos de recuperación"),
+    Ruta("POST", "/api/session/mfa/disable", PUBLICO, H._mfa_desactivar, "Desactivar la verificación en dos pasos propia"),
     Ruta("GET", "/api/oidc/status", PUBLICO, H._oidc_estado, "Estado del ingreso con Entra ID"),
     Ruta("GET", "/api/oidc/login", PUBLICO, H._oidc_ingreso, "Iniciar el ingreso con Entra ID (redirección)"),
     Ruta("GET", "/api/oidc/callback", PUBLICO, H._oidc_regreso, "Regreso desde Entra ID", ("state", "code", "error")),
@@ -899,7 +993,7 @@ RUTAS: tuple[Ruta, ...] = (
     # Usuarios, alcance y auditoría.
     Ruta("GET", "/api/users", "usuarios", H._usuarios_listar, "Usuarios y roles"),
     Ruta("POST", "/api/users", "usuarios", H._usuario_alta, "Crear un usuario local"),
-    Ruta("POST", PATH_USER, "usuarios", H._usuario_cambio, "Cambiar rol, estado o contraseña de un usuario"),
+    Ruta("POST", PATH_USER, "usuarios", H._usuario_cambio, "Cambiar rol, estado o contraseña de un usuario, o desactivar su verificación en dos pasos"),
     Ruta("POST", PATH_USER_SCOPE, "usuarios", H._alcance_asignar, "Asignar productos y colecciones a un lector"),
     Ruta("GET", "/api/audit", "auditoria", H._auditoria_ver, "Registro de auditoría"),
     Ruta("GET", "/api/openapi.json", "ajustes", H._openapi, "Esta especificación OpenAPI"),

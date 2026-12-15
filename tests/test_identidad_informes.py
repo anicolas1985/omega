@@ -17,6 +17,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from omega import api, auth, data, informes_guardados
+from auth_apoyo import aceptar_clave_inicial
 
 ADMIN_PASSWORD = "clave-inicial-de-prueba-2026"
 
@@ -60,6 +61,7 @@ class IdentityAndReportsTest(unittest.TestCase):
         auth.ITERATIONS = 2_000  # costo reducido solo en pruebas
         data.initialize()
         auth.initialize()
+        aceptar_clave_inicial()
         informes_guardados.initialize()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
