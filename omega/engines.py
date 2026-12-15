@@ -86,7 +86,8 @@ def enabled_images() -> dict[str, str]:
             result["trivy-fs"] = image
     dast = manifest().get("dast")
     # El origen declarado de la imagen DAST todavía no acredita el contrato actual.
-    if config.PROFILE != "production" and isinstance(dast, dict):
+    # En Docker local no hay salida filtrada a registros para la etapa deps: DAST queda fuera.
+    if config.PROFILE != "production" and config.EJECUTOR == "kubernetes" and isinstance(dast, dict):
         image = dast.get("image")
         if isinstance(image, str) and DAST_PATTERN.fullmatch(image):
             result["dast"] = image
@@ -109,7 +110,7 @@ def release_manifest() -> dict:
     """Valida y exporta las imágenes y recetas de esta versión antes de desplegar."""
     images = enabled_images()
     missing = CONTRACTS.keys() - extended.CATALOG.keys() - images.keys()
-    if config.PROFILE == "production":
+    if config.PROFILE == "production" or config.EJECUTOR == "docker":
         missing.discard("dast")
     if missing:
         raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))

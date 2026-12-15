@@ -7,3 +7,5 @@ omega-datos/
 .env
 /repos/
 .pytest_cache/
+/docker/secretos/
+/docker/respaldos/

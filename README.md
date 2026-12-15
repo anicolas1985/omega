@@ -4,6 +4,8 @@ OMEGA analiza repositorios de software mediante motores aislados. El flujo de un
 
 El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. El [control DAST experimental](#alcance-de-dast) queda fuera del catálogo de producción. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
 
+**Docker local.** Para correr OMEGA en una sola máquina, sin Kubernetes, usá `docker/instalar.sh`. La guía está en [docker/README.md](docker/README.md).
+
 ## Prerrequisitos de instalación en producción
 
 **Ganimede es el laboratorio.** Para un clúster de trabajo usá la [configuración corporativa de Kustomize](infra/overlays/corporativo/kustomization.yaml) y la [Application de Argo CD](ops/omega/argocd-corporativo.yaml). No ejecutes el bootstrap de k3d ni los scripts de acceso local en producción. La plantilla requiere datos reales de la empresa y una imagen aprobada antes de poder arrancar.
