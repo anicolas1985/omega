@@ -144,6 +144,74 @@ jobs:
           assert misconf, "Trivy fs no reportó IaC sobre el repo de demostración (Dockerfile y Terraform)"
           print("Trivy fs en solo lectura, sin red: %d IaC fallidos y %d secretos" % (len(misconf), len(secrets)))
           PY
+      - name: Escaneo de la imagen omega-v2-backend y de Swagger UI vendorizado (Trivy offline)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          # Misma imagen Trivy fijada por digest y mismas opciones sin red que usan los Jobs del Worker.
+          IMAGE="$(python3 -c 'import json;print((json.load(open("omega/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
+          [[ "$IMAGE" =~ ^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          docker pull --quiet "$IMAGE"
+          docker logout ghcr.io >/dev/null
+          W="$RUNNER_TEMP/trivy-cadena"
+          mkdir -p "$W/in" "$W/out"
+          chmod 777 "$W/out"
+          # La imagen construida arriba (omega-v2-local es la misma que se publica como omega-v2-backend).
+          docker save omega-v2-local --output "$W/in/omega-v2-backend.tar"
+          chmod 0644 "$W/in/omega-v2-backend.tar"
+          # Swagger UI no tiene lockfile: el SBOM se arma desde su package.json.
+          python3 - "$W/in/swagger-ui-dist.cdx.json" <<'PY'
+          import json, sys
+          pkg = json.load(open("omega/web/vendor/swagger-ui/package.json"))
+          assert pkg["name"] == "swagger-ui-dist" and pkg["version"] == "5.36.0", pkg["version"]
+          comps = [{"type": "library", "name": pkg["name"], "version": pkg["version"],
+                    "purl": "pkg:npm/%s@%s" % (pkg["name"], pkg["version"])}]
+          for name, ver in sorted((pkg.get("dependencies") or {}).items()):
+              ver = ver.lstrip("=^~")
+              comps.append({"type": "library", "name": name, "version": ver,
+                            "purl": "pkg:npm/%s@%s" % (name.replace("@", "%40", 1), ver)})
+          json.dump({"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+                     "metadata": {"component": {"type": "application", "name": "swagger-ui-dist-vendor", "version": pkg["version"]}},
+                     "components": comps}, open(sys.argv[1], "w"))
+          PY
+          trivy_ro() {
+            docker run --rm --network none --read-only --user 10001:10001 \
+              --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=2g -e HOME=/tmp -e TMPDIR=/tmp \
+              -v "$W/in:/repo:ro" -v "$W/out:/salida" \
+              --entrypoint trivy "$IMAGE" "$@"
+          }
+          OFFLINE=(--skip-db-update --skip-java-db-update --skip-version-check --disable-telemetry
+                   --cache-dir /opt/trivy-cache --cache-backend memory --offline-scan --format json)
+          trivy_ro image --input /repo/omega-v2-backend.tar --scanners vuln "${OFFLINE[@]}" \
+            --output /salida/imagen-backend.json
+          trivy_ro sbom "${OFFLINE[@]}" --output /salida/swagger-ui-dist.json /repo/swagger-ui-dist.cdx.json
+          python3 - "$W/out" <<'PY'
+          import json, os, sys
+          lineas = ["### Escaneo de cadena de suministro (Trivy offline)"]
+          for nombre, etiqueta in (("imagen-backend.json", "Imagen omega-v2-backend"),
+                                   ("swagger-ui-dist.json", "swagger-ui-dist 5.36.0 (vendor)")):
+              rep = json.load(open(os.path.join(sys.argv[1], nombre)))
+              assert isinstance(rep.get("SchemaVersion"), int), nombre
+              conteo = {}
+              for r in rep.get("Results") or []:
+                  for v in r.get("Vulnerabilities") or []:
+                      conteo[v.get("Severity", "UNKNOWN")] = conteo.get(v.get("Severity", "UNKNOWN"), 0) + 1
+              resumen = ", ".join("%s: %d" % kv for kv in sorted(conteo.items())) or "sin vulnerabilidades conocidas"
+              lineas.append("- %s: %s" % (etiqueta, resumen))
+              print(etiqueta, "->", resumen)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lineas) + "\n")
+          PY
+      - name: Informes de Trivy de la cadena de suministro
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-trivy-cadena-suministro
+          path: ${{ runner.temp }}/trivy-cadena/out
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Resolver versión de Trivy
         id: trivy
         run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"

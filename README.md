@@ -6,6 +6,8 @@ El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy compart
 
 **Docker local.** Para correr OMEGA en una sola máquina, sin Kubernetes, usá `docker/instalar.sh`. La guía está en [docker/README.md](docker/README.md).
 
+**Seguridad.** El mapeo a OWASP ASVS 5.0 nivel 2, OWASP Top 10:2025 y NIST CSF 2.0, con evidencia y pendientes, está en [docs/seguridad](docs/seguridad/README.md). La política de reporte de vulnerabilidades está en [SECURITY.md](SECURITY.md).
+
 ## Prerrequisitos de instalación en producción
 
 **Ganimede es el laboratorio.** Para un clúster de trabajo usá la [configuración corporativa de Kustomize](infra/overlays/corporativo/kustomization.yaml) y la [Application de Argo CD](ops/omega/argocd-corporativo.yaml). No ejecutes el bootstrap de k3d ni los scripts de acceso local en producción. La plantilla requiere datos reales de la empresa y una imagen aprobada antes de poder arrancar.

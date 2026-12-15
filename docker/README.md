@@ -114,6 +114,10 @@ Por defecto OMEGA solo escucha en `127.0.0.1`. La sesión usa una cookie sin `Se
 2. En `docker/.env` definí `OMEGA_PERFIL=production`, `OMEGA_COOKIE_SEGURA=1` y `OMEGA_HOST_PUBLICO=<tu dominio>`.
 3. Ejecutá `docker/omega.sh reiniciar`.
 
+## Seguridad y registros
+
+Los eventos de seguridad (ingresos fallidos, bloqueos, MFA, cambios de usuarios, accesos denegados) salen como líneas JSON en el log del Core: `docker/omega.sh logs core`. Los formatos y las alertas sugeridas están en [docs/seguridad/alertas-siem.md](../docs/seguridad/alertas-siem.md). El mapeo a estándares está en [docs/seguridad](../docs/seguridad/README.md).
+
 ## Problemas frecuentes
 
 | Síntoma | Causa y solución |
