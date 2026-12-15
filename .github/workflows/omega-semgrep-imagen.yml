@@ -31,6 +31,16 @@ jobs:
           ids = {r["check_id"].split(".")[-1] for r in json.load(open(sys.argv[1]))["results"]}
           assert "omega-java-credencial-escrita" in ids, ids
           PY
+          # Y los casos conocidos de C#: SAST, flujo de datos (taint) y vista Razor, sin errores de parseo.
+          docker run --rm -v "$PWD/tests/fixtures_csharp:/src:ro" "$tag" scan --config /reglas/omega.yml --metrics off --json /src > "$RUNNER_TEMP/csharp.json"
+          python3 - "$RUNNER_TEMP/csharp.json" <<'PY'
+          import json, sys
+          datos = json.load(open(sys.argv[1]))
+          assert datos["errors"] == [], datos["errors"]
+          ids = {r["check_id"].split(".")[-1] for r in datos["results"]}
+          for esperado in ("omega-csharp-sql-concatenado", "omega-csharp-flujo-sql", "omega-csharp-razor-html-raw"):
+              assert esperado in ids, (esperado, ids)
+          PY
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           docker push "$tag"

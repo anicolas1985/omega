@@ -128,6 +128,8 @@ def detectado(key, result, paths):
         return ecosistemas or sorted(result.lenguajes)
     if key in ("sast", "data-rules"):
         return sorted(set(result.lenguajes) & extended.LANGUAGES["semgrep"])
+    if key == "dataflow":
+        return sorted(set(result.lenguajes) & extended.CHECK_LANGUAGES["dataflow"])
     if key == "iac":
         return list(result.marcos_iac)
     framework = engines.CHECKOV_CHECKS.get(key)
@@ -150,6 +152,8 @@ def plan(result, paths, desired):
             continue  # Solo para repetir selecciones históricas.
         if key == "iac" and not result.marcos_iac:
             continue  # Sin Dockerfile, Kubernetes ni Terraform detectados, IaC no aplica.
+        if key in extended.CHECK_LANGUAGES and not set(result.lenguajes) & extended.CHECK_LANGUAGES[key]:
+            continue  # Control propio de ciertos lenguajes (Flujo de datos de Semgrep solo en C#).
         if key in engines.CHECKOV_CHECKS:
             framework = engines.CHECKOV_CHECKS[key]
             if motor not in enabled or (framework != "secrets" and framework not in result.marcos_iac):

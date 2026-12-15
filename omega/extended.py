@@ -23,10 +23,18 @@ def images():
     return values
 
 LANGUAGES = {
-    "semgrep": {"python", "javascript", "typescript", "java"},
+    "semgrep": {"python", "javascript", "typescript", "java", "csharp"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
     "bearer": {"python", "golang", "ruby", "typescript", "javascript", "java", "php"},
 }
+
+# Idiomas propios de un control cuando difieren de los de su motor: el taint de Semgrep
+# cuenta como "Flujo de datos" solo en C#, sin cambiar la cobertura de los demás lenguajes.
+CHECK_LANGUAGES = {"dataflow": {"csharp"}}
+
+def check_languages(check, motor):
+    """Lenguajes que cubre un control: los propios si los tiene, si no los de su motor."""
+    return CHECK_LANGUAGES.get(check) or LANGUAGES.get(motor, set())
 
 def applicable(name,profile):
     if name == "checkov":

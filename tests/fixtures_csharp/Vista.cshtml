@@ -1,0 +1,6 @@
+@model Muestra.Pagina
+<h1>@Model.Titulo</h1>
+<div>@Html.Raw(Model.Comentario)</div> @* ESPERA omega-csharp-razor-html-raw *@
+@* --- SEGURO: desde acá no debe haber hallazgos --- *@
+<div>@Html.Raw("<hr/>")</div>
+<p>@Model.Autor</p>

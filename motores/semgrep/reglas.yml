@@ -215,3 +215,787 @@ rules:
     message: "Binding [innerHTML] en plantilla: confirmar que el valor es de confianza o pasa por el sanitizador."
     metadata: {category: security, cwe: "CWE-79"}
     pattern-regex: '\[innerHTML\]\s*='
+
+  # C# y ASP.NET Core (reglas propias, sin descarga: viajan dentro de la imagen)
+  - id: omega-csharp-sql-concatenado
+    languages: [csharp]
+    severity: ERROR
+    message: "Consulta SQL armada con concatenación o interpolación: usar parámetros (SqlParameter, FromSqlInterpolated, Dapper con objeto de parámetros)."
+    metadata: {category: security, cwe: "CWE-89"}
+    pattern-either:
+      - pattern: new SqlCommand($"...", ...)
+      - pattern: new SqlCommand($A + ..., ...)
+      - pattern: new SqlDataAdapter($"...", ...)
+      - pattern: new SqlDataAdapter($A + ..., ...)
+      - pattern: new NpgsqlCommand($"...", ...)
+      - pattern: new NpgsqlCommand($A + ..., ...)
+      - pattern: new MySqlCommand($"...", ...)
+      - pattern: new MySqlCommand($A + ..., ...)
+      - pattern: new SqliteCommand($"...", ...)
+      - pattern: new SqliteCommand($A + ..., ...)
+      - pattern: new OleDbCommand($"...", ...)
+      - pattern: new OleDbCommand($A + ..., ...)
+      - pattern: new OdbcCommand($"...", ...)
+      - pattern: new OdbcCommand($A + ..., ...)
+      - pattern: $C.CommandText = $"..."
+      - pattern: $C.CommandText = $A + ...
+      - pattern: $C.FromSqlRaw($"...", ...)
+      - pattern: $C.FromSqlRaw($A + ..., ...)
+      - pattern: $C.ExecuteSqlRaw($"...", ...)
+      - pattern: $C.ExecuteSqlRaw($A + ..., ...)
+      - pattern: $C.ExecuteSqlRawAsync($"...", ...)
+      - pattern: $C.ExecuteSqlRawAsync($A + ..., ...)
+  - id: omega-csharp-sql-dapper-armado
+    languages: [csharp]
+    severity: ERROR
+    message: "Dapper con consulta armada por concatenación o interpolación: pasar los valores como parámetros."
+    metadata: {category: security, cwe: "CWE-89"}
+    patterns:
+      - pattern-either:
+          - pattern: $C.$M($"...", ...)
+          - pattern: $C.$M($A + ..., ...)
+          - pattern: $C.$M<$T>($"...", ...)
+          - pattern: $C.$M<$T>($A + ..., ...)
+      - metavariable-regex:
+          metavariable: $M
+          regex: '^(Query|QueryAsync|QueryFirst|QueryFirstAsync|QueryFirstOrDefault|QueryFirstOrDefaultAsync|QuerySingle|QuerySingleAsync|QuerySingleOrDefault|QuerySingleOrDefaultAsync|QueryMultiple|QueryMultipleAsync|Execute|ExecuteAsync|ExecuteScalar|ExecuteScalarAsync|ExecuteReader|ExecuteReaderAsync)$'
+      - pattern-inside: |
+          using Dapper;
+          ...
+  - id: omega-csharp-ejecucion-comandos
+    languages: [csharp]
+    severity: ERROR
+    message: "Ejecución de procesos del sistema: confirmar que ni el programa ni los argumentos provienen de entrada externa."
+    metadata: {category: security, cwe: "CWE-78"}
+    patterns:
+      - pattern-either:
+          - pattern: Process.Start(...)
+          - pattern: new ProcessStartInfo(...)
+      - pattern-not: Process.Start("...")
+      - pattern-not: new ProcessStartInfo("...")
+  - id: omega-csharp-deserializacion-insegura
+    languages: [csharp]
+    severity: ERROR
+    message: "Deserialización insegura: BinaryFormatter, NetDataContractSerializer, LosFormatter, ObjectStateFormatter o SoapFormatter pueden ejecutar código con datos no confiables."
+    metadata: {category: security, cwe: "CWE-502"}
+    pattern-either:
+      - pattern: new BinaryFormatter(...)
+      - pattern: new NetDataContractSerializer(...)
+      - pattern: new LosFormatter(...)
+      - pattern: new ObjectStateFormatter(...)
+      - pattern: new SoapFormatter(...)
+      - pattern: new JavaScriptSerializer(new SimpleTypeResolver())
+  - id: omega-csharp-typenamehandling
+    languages: [csharp]
+    severity: ERROR
+    message: "TypeNameHandling distinto de None en Json.NET permite instanciar tipos arbitrarios al deserializar: usar None o un SerializationBinder con lista cerrada."
+    metadata: {category: security, cwe: "CWE-502"}
+    pattern-either:
+      - pattern: TypeNameHandling = TypeNameHandling.All
+      - pattern: TypeNameHandling = TypeNameHandling.Auto
+      - pattern: TypeNameHandling = TypeNameHandling.Objects
+      - pattern: TypeNameHandling = TypeNameHandling.Arrays
+      - pattern: $S.TypeNameHandling = TypeNameHandling.All
+      - pattern: $S.TypeNameHandling = TypeNameHandling.Auto
+      - pattern: $S.TypeNameHandling = TypeNameHandling.Objects
+      - pattern: $S.TypeNameHandling = TypeNameHandling.Arrays
+  - id: omega-csharp-xxe
+    languages: [csharp]
+    severity: ERROR
+    message: "Procesamiento de XML con entidades externas o DTD habilitados (XXE): dejar XmlResolver en null y DtdProcessing.Prohibit."
+    metadata: {category: security, cwe: "CWE-611"}
+    pattern-either:
+      - pattern: $X.XmlResolver = new XmlUrlResolver()
+      - pattern: XmlResolver = new XmlUrlResolver()
+      - pattern: $X.DtdProcessing = DtdProcessing.Parse
+      - pattern: DtdProcessing = DtdProcessing.Parse
+      - pattern: $X.ProhibitDtd = false
+      - pattern: ProhibitDtd = false
+  - id: omega-csharp-hash-debil
+    languages: [csharp]
+    severity: WARNING
+    message: "Algoritmo de hash débil (MD5 o SHA-1): usar SHA-256 o superior, y PBKDF2/Argon2/bcrypt para contraseñas."
+    metadata: {category: security, cwe: "CWE-328"}
+    pattern-either:
+      - pattern: MD5.Create(...)
+      - pattern: SHA1.Create(...)
+      - pattern: new MD5CryptoServiceProvider(...)
+      - pattern: new SHA1CryptoServiceProvider(...)
+      - pattern: new SHA1Managed(...)
+      - pattern: HashAlgorithm.Create("MD5")
+      - pattern: HashAlgorithm.Create("SHA1")
+      - pattern: MD5.HashData(...)
+      - pattern: SHA1.HashData(...)
+  - id: omega-csharp-cifrado-debil
+    languages: [csharp]
+    severity: ERROR
+    message: "Algoritmo de cifrado débil (DES, TripleDES o RC2): usar AES-GCM o AES con clave de 256 bits."
+    metadata: {category: security, cwe: "CWE-327"}
+    pattern-either:
+      - pattern: DES.Create(...)
+      - pattern: TripleDES.Create(...)
+      - pattern: RC2.Create(...)
+      - pattern: new DESCryptoServiceProvider(...)
+      - pattern: new TripleDESCryptoServiceProvider(...)
+      - pattern: new RC2CryptoServiceProvider(...)
+  - id: omega-csharp-modo-ecb
+    languages: [csharp]
+    severity: ERROR
+    message: "Modo de cifrado ECB: no oculta patrones del texto plano. Usar AES-GCM o CBC con IV aleatorio y autenticación."
+    metadata: {category: security, cwe: "CWE-327"}
+    pattern-either:
+      - pattern: CipherMode.ECB
+  - id: omega-csharp-aleatorio-no-seguro
+    languages: [csharp]
+    severity: WARNING
+    message: "System.Random no es criptográficamente seguro: para tokens, claves o contraseñas usar RandomNumberGenerator."
+    metadata: {category: security, cwe: "CWE-338"}
+    patterns:
+      - pattern: new Random(...)
+      - pattern-inside: |
+          $RT $F(...) { ... }
+      - metavariable-regex:
+          metavariable: $F
+          regex: '(?i).*(token|password|contrasena|clave|secret|salt|otp|nonce|apikey|codigo|session).*'
+  - id: omega-csharp-ruta-concatenada
+    languages: [csharp]
+    severity: WARNING
+    message: "Ruta de archivo armada con concatenación o interpolación: validar con Path.GetFileName o comprobar que la ruta final quede dentro del directorio base (path traversal)."
+    metadata: {category: security, cwe: "CWE-22"}
+    patterns:
+      - pattern-either:
+          - pattern: File.$M($"...", ...)
+          - pattern: File.$M($A + ..., ...)
+          - pattern: System.IO.File.$M($"...", ...)
+          - pattern: System.IO.File.$M($A + ..., ...)
+          - pattern: System.IO.Directory.$M($"...", ...)
+          - pattern: System.IO.Directory.$M($A + ..., ...)
+          - pattern: Directory.$M($"...", ...)
+          - pattern: Directory.$M($A + ..., ...)
+          - pattern: new FileStream($"...", ...)
+          - pattern: new FileStream($A + ..., ...)
+          - pattern: PhysicalFile($"...", ...)
+          - pattern: PhysicalFile($A + ..., ...)
+      - pattern-not: File.$M("..." + "...", ...)
+  - id: omega-csharp-redireccion-abierta
+    languages: [csharp]
+    severity: WARNING
+    message: "Redirect con un destino variable y sin Url.IsLocalUrl: usar LocalRedirect o validar el destino (open redirect)."
+    metadata: {category: security, cwe: "CWE-601"}
+    patterns:
+      - pattern-either:
+          - pattern: Redirect($X)
+          - pattern: $R.Redirect($X)
+      - pattern-not: Redirect("...")
+      - pattern-not: $R.Redirect("...")
+      - pattern-not-inside: |
+          if ($U.IsLocalUrl(...)) { ... }
+      - pattern-not-inside: |
+          if (!$U.IsLocalUrl(...)) { ... }
+          ...
+  - id: omega-csharp-csrf-sin-antiforgery
+    languages: [csharp]
+    severity: WARNING
+    message: "Acción [HttpPost] de un controlador MVC sin [ValidateAntiForgeryToken] (CSRF). No aplica a [ApiController] ni a clases con [AutoValidateAntiforgeryToken]."
+    metadata: {category: security, cwe: "CWE-352"}
+    patterns:
+      - pattern: |
+          [HttpPost] public $T $M(...) { ... }
+      - pattern-not: |
+          [ValidateAntiForgeryToken] public $T $M(...) { ... }
+      - pattern-not: |
+          [IgnoreAntiforgeryToken] public $T $M(...) { ... }
+      - pattern-inside: |
+          class $C : $B { ... }
+      - metavariable-regex:
+          metavariable: $B
+          regex: '^(\w+\.)*(?!ControllerBase$)\w*Controller$'
+      - pattern-not-inside: |
+          [ApiController] class $C2 : $B2 { ... }
+      - pattern-not-inside: |
+          [AutoValidateAntiforgeryToken] class $C2 : $B2 { ... }
+  - id: omega-csharp-tls-validacion-desactivada
+    languages: [csharp]
+    severity: ERROR
+    message: "Validación del certificado TLS desactivada: el callback acepta cualquier certificado y habilita ataques de intermediario."
+    metadata: {category: security, cwe: "CWE-295"}
+    pattern-either:
+      - pattern: $H.ServerCertificateCustomValidationCallback = (...) => true
+      - pattern: $H.ServerCertificateCustomValidationCallback = delegate { return true; }
+      - pattern: $H.ServerCertificateCustomValidationCallback = (...) => { return true; }
+      - pattern: ServicePointManager.ServerCertificateValidationCallback = (...) => true
+      - pattern: ServicePointManager.ServerCertificateValidationCallback += (...) => true
+      - pattern: ServicePointManager.ServerCertificateValidationCallback = delegate { return true; }
+      - pattern: ServicePointManager.ServerCertificateValidationCallback += delegate { return true; }
+      - pattern: ServicePointManager.ServerCertificateValidationCallback = (...) => { return true; }
+      - pattern: ServicePointManager.ServerCertificateValidationCallback += (...) => { return true; }
+      - pattern: $H.ServerCertificateValidationCallback = (...) => true
+      - pattern: HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+      - pattern: DangerousAcceptAnyServerCertificateValidator
+  - id: omega-csharp-protocolo-tls-obsoleto
+    languages: [csharp]
+    severity: ERROR
+    message: "Protocolo SSL/TLS obsoleto (SSL3, TLS 1.0 o 1.1): dejar que el sistema elija o exigir TLS 1.2 o superior."
+    metadata: {category: security, cwe: "CWE-327"}
+    pattern-either:
+      - pattern: SecurityProtocolType.Ssl3
+      - pattern: SecurityProtocolType.Tls
+      - pattern: SecurityProtocolType.Tls11
+      - pattern: SslProtocols.Ssl2
+      - pattern: SslProtocols.Ssl3
+      - pattern: SslProtocols.Tls
+      - pattern: SslProtocols.Tls11
+  - id: omega-csharp-cookie-sin-secure
+    languages: [csharp]
+    severity: WARNING
+    message: "Cookie sin el atributo Secure: viaja por HTTP sin cifrar. Usar Secure = true o CookieSecurePolicy.Always."
+    metadata: {category: security, cwe: "CWE-614"}
+    pattern-either:
+      - pattern: Secure = false
+      - pattern: $C.Secure = false
+      - pattern: $C.SecurePolicy = CookieSecurePolicy.None
+      - pattern: SecurePolicy = CookieSecurePolicy.None
+  - id: omega-csharp-cookie-sin-httponly
+    languages: [csharp]
+    severity: WARNING
+    message: "Cookie sin HttpOnly: un script de la página puede leerla. Usar HttpOnly = true."
+    metadata: {category: security, cwe: "CWE-1004"}
+    pattern-either:
+      - pattern: HttpOnly = false
+      - pattern: $C.HttpOnly = false
+      - pattern: HttpOnly = HttpOnlyPolicy.None
+      - pattern: $C.HttpOnly = HttpOnlyPolicy.None
+  - id: omega-csharp-credencial-escrita
+    languages: [csharp]
+    severity: ERROR
+    message: "Credencial escrita en el código: moverla a un gestor de secretos o a variables de entorno."
+    metadata: {category: security, cwe: "CWE-798"}
+    patterns:
+      - pattern-either:
+          - pattern: $T $V = "$VAL";
+          - pattern: $V = "$VAL"
+      - metavariable-regex:
+          metavariable: $V
+          regex: '(?i).*(password|passwd|pwd|secret|apikey|api_key|contrasena|clave).*'
+      - metavariable-regex:
+          metavariable: $VAL
+          regex: '^[^{}\s]{4,}$'
+  - id: omega-csharp-cadena-conexion-con-clave
+    languages: [csharp]
+    severity: ERROR
+    message: "Cadena de conexión con la contraseña escrita en el código: usar un gestor de secretos o autenticación integrada."
+    metadata: {category: security, cwe: "CWE-798"}
+    pattern-regex: '"[^"\n]*(?i:password|pwd)\s*=\s*[^;"{}\s][^;"{}]*[;"]'
+  - id: omega-csharp-cors-abierto-con-credenciales
+    languages: [csharp]
+    severity: ERROR
+    message: "Política CORS que acepta cualquier origen junto con AllowCredentials: cualquier sitio puede hacer pedidos autenticados. Listar los orígenes permitidos."
+    metadata: {category: security, cwe: "CWE-942"}
+    pattern-either:
+      - pattern: <... $B.AllowAnyOrigin(...) ...>.AllowCredentials()
+      - pattern: <... $B.AllowCredentials() ...>.AllowAnyOrigin()
+      - pattern: <... $B.SetIsOriginAllowed($F => true) ...>.AllowCredentials()
+      - pattern: <... $B.AllowCredentials() ...>.SetIsOriginAllowed($F => true)
+  - id: omega-csharp-html-raw
+    languages: [csharp]
+    severity: WARNING
+    message: "Html.Raw o HtmlString con contenido variable evita la codificación de Razor (XSS): codificar el valor o sanitizarlo."
+    metadata: {category: security, cwe: "CWE-79"}
+    patterns:
+      - pattern-either:
+          - pattern: Html.Raw($X)
+          - pattern: new HtmlString($X)
+          - pattern: new HtmlString($A + ...)
+      - pattern-not: Html.Raw("...")
+      - pattern-not: new HtmlString("...")
+  - id: omega-csharp-razor-html-raw
+    languages: [generic]
+    paths:
+      include: ["*.cshtml"]
+    severity: WARNING
+    message: "Html.Raw en una vista Razor evita la codificación (XSS): confirmar que el valor es de confianza o codificarlo."
+    metadata: {category: security, cwe: "CWE-79"}
+    pattern-regex: '@?Html\.Raw\(\s*[^"\s)]'
+  - id: omega-csharp-jwt-validacion-deshabilitada
+    languages: [csharp]
+    severity: ERROR
+    message: "Validación de JWT deshabilitada (emisor, audiencia, vigencia o firma): un token falsificado o vencido sería aceptado."
+    metadata: {category: security, cwe: "CWE-345"}
+    pattern-either:
+      - pattern: ValidateIssuer = false
+      - pattern: ValidateAudience = false
+      - pattern: ValidateLifetime = false
+      - pattern: ValidateIssuerSigningKey = false
+      - pattern: RequireSignedTokens = false
+      - pattern: $P.ValidateIssuer = false
+      - pattern: $P.ValidateAudience = false
+      - pattern: $P.ValidateLifetime = false
+      - pattern: $P.ValidateIssuerSigningKey = false
+      - pattern: $P.RequireSignedTokens = false
+  - id: omega-csharp-https-metadata-deshabilitado
+    languages: [csharp]
+    severity: WARNING
+    message: "RequireHttpsMetadata en false: los metadatos de autenticación se descargan sin TLS. Dejarlo en true fuera de desarrollo local."
+    metadata: {category: security, cwe: "CWE-319"}
+    pattern-either:
+      - pattern: RequireHttpsMetadata = false
+      - pattern: $O.RequireHttpsMetadata = false
+  - id: omega-csharp-validacion-entrada-deshabilitada
+    languages: [csharp]
+    severity: WARNING
+    message: "[ValidateInput(false)] deshabilita la validación de entrada de ASP.NET MVC: expone a XSS."
+    metadata: {category: security, cwe: "CWE-79"}
+    pattern: |
+      [ValidateInput(false)] $T $M(...) { ... }
+  - id: omega-csharp-pagina-errores-desarrollo
+    languages: [csharp]
+    severity: WARNING
+    message: "UseDeveloperExceptionPage fuera de un chequeo de entorno de desarrollo expone trazas y configuración."
+    metadata: {category: security, cwe: "CWE-209"}
+    patterns:
+      - pattern: $APP.UseDeveloperExceptionPage()
+      - pattern-not-inside: |
+          if ($E.IsDevelopment()) { ... }
+      - pattern-not-inside: |
+          if ($E.Environment.IsDevelopment()) { ... }
+  - id: omega-csharp-ldap-concatenado
+    languages: [csharp]
+    severity: ERROR
+    message: "Filtro LDAP armado con concatenación o interpolación: escapar los valores (inyección LDAP)."
+    metadata: {category: security, cwe: "CWE-90"}
+    pattern-either:
+      - pattern: $S.Filter = $"..."
+      - pattern: $S.Filter = $A + ...
+      - pattern: new DirectorySearcher($E, $"...", ...)
+      - pattern: new DirectorySearcher($E, $A + ..., ...)
+  # Flujo de datos (taint) para C#. Las reglas mode: taint de Semgrep abierto siguen el dato
+  # solo dentro de una misma función (análisis intra-procedural): no cruzan llamadas entre
+  # métodos ni archivos. Es una cobertura parcial; lo que sale de la función por un método
+  # auxiliar no se detecta. Los sanitizadores son por efecto lateral o de conversión de tipo.
+  - id: omega-csharp-flujo-sql
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: "Dato de la solicitud llega a una consulta SQL sin parametrizar: usar parámetros (SqlParameter, FromSqlInterpolated, Dapper con objeto de parámetros)."
+    metadata: {category: security, cwe: "CWE-89", cobertura: "intra-funcion"}
+    pattern-sources:
+      # Parametros string de acciones de controladores MVC/API (Controller, ControllerBase y derivados).
+      - patterns:
+          - pattern: $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex: {metavariable: $B, regex: '^(\w+\.)*\w*Controller(Base)?$'}
+          - focus-metavariable: $P
+      # Parametros con atributos de enlace de modelo (cualquier tipo: el taint llega a sus miembros).
+      - patterns:
+          - pattern: $T $M(..., [$ATTR] $TY $P, ...) { ... }
+          - metavariable-regex: {metavariable: $ATTR, regex: '^From(Query|Body|Route|Form|Header)$'}
+          - focus-metavariable: $P
+      # Acceso directo a la solicitud HTTP.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$P[...]
+              - pattern: $X.Request.$P[...]
+          - metavariable-regex: {metavariable: $P, regex: '^(Query|Form|Headers|Cookies|Params|QueryString)$'}
+      - pattern: Request.QueryString
+      - pattern: $X.Request.QueryString
+      # Minimal APIs: parametros string de las lambdas pasadas a MapGet, MapPost, etc.
+      - patterns:
+          - pattern-either:
+              - pattern: (..., string $P, ...) => { ... }
+              - pattern: async (..., string $P, ...) => { ... }
+          - pattern-inside: $APP.$MAP($R, ...)
+          - metavariable-regex: {metavariable: $MAP, regex: '^Map(Get|Post|Put|Delete|Patch)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: int.TryParse($X, ...)
+              - pattern: long.TryParse($X, ...)
+              - pattern: Guid.TryParse($X, ...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: new SqlCommand($X, ...)
+      - pattern: new SqlDataAdapter($X, ...)
+      - pattern: new NpgsqlCommand($X, ...)
+      - pattern: new MySqlCommand($X, ...)
+      - pattern: new SqliteCommand($X, ...)
+      - pattern: new OleDbCommand($X, ...)
+      - pattern: $C.CommandText = $X
+      - pattern: $C.FromSqlRaw($X, ...)
+      - pattern: $C.ExecuteSqlRaw($X, ...)
+      - pattern: $C.ExecuteSqlRawAsync($X, ...)
+
+  - id: omega-csharp-flujo-comandos
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: "Dato de la solicitud llega a la ejecución de un proceso del sistema: validar contra una lista cerrada y no armar comandos con entrada externa."
+    metadata: {category: security, cwe: "CWE-78", cobertura: "intra-funcion"}
+    pattern-sources:
+      # Parametros string de acciones de controladores MVC/API (Controller, ControllerBase y derivados).
+      - patterns:
+          - pattern: $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex: {metavariable: $B, regex: '^(\w+\.)*\w*Controller(Base)?$'}
+          - focus-metavariable: $P
+      # Parametros con atributos de enlace de modelo (cualquier tipo: el taint llega a sus miembros).
+      - patterns:
+          - pattern: $T $M(..., [$ATTR] $TY $P, ...) { ... }
+          - metavariable-regex: {metavariable: $ATTR, regex: '^From(Query|Body|Route|Form|Header)$'}
+          - focus-metavariable: $P
+      # Acceso directo a la solicitud HTTP.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$P[...]
+              - pattern: $X.Request.$P[...]
+          - metavariable-regex: {metavariable: $P, regex: '^(Query|Form|Headers|Cookies|Params|QueryString)$'}
+      - pattern: Request.QueryString
+      - pattern: $X.Request.QueryString
+      # Minimal APIs: parametros string de las lambdas pasadas a MapGet, MapPost, etc.
+      - patterns:
+          - pattern-either:
+              - pattern: (..., string $P, ...) => { ... }
+              - pattern: async (..., string $P, ...) => { ... }
+          - pattern-inside: $APP.$MAP($R, ...)
+          - metavariable-regex: {metavariable: $MAP, regex: '^Map(Get|Post|Put|Delete|Patch)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: int.TryParse($X, ...)
+              - pattern: long.TryParse($X, ...)
+              - pattern: Guid.TryParse($X, ...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: Process.Start($X, ...)
+      - pattern: new ProcessStartInfo($X, ...)
+      - pattern: $P.FileName = $X
+      - pattern: $P.Arguments = $X
+
+  - id: omega-csharp-flujo-archivos
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: "Dato de la solicitud llega a una ruta de archivo: usar Path.GetFileName o validar que la ruta resuelta quede dentro del directorio base."
+    metadata: {category: security, cwe: "CWE-22", cobertura: "intra-funcion"}
+    pattern-sources:
+      # Parametros string de acciones de controladores MVC/API (Controller, ControllerBase y derivados).
+      - patterns:
+          - pattern: $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex: {metavariable: $B, regex: '^(\w+\.)*\w*Controller(Base)?$'}
+          - focus-metavariable: $P
+      # Parametros con atributos de enlace de modelo (cualquier tipo: el taint llega a sus miembros).
+      - patterns:
+          - pattern: $T $M(..., [$ATTR] $TY $P, ...) { ... }
+          - metavariable-regex: {metavariable: $ATTR, regex: '^From(Query|Body|Route|Form|Header)$'}
+          - focus-metavariable: $P
+      # Acceso directo a la solicitud HTTP.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$P[...]
+              - pattern: $X.Request.$P[...]
+          - metavariable-regex: {metavariable: $P, regex: '^(Query|Form|Headers|Cookies|Params|QueryString)$'}
+      - pattern: Request.QueryString
+      - pattern: $X.Request.QueryString
+      # Minimal APIs: parametros string de las lambdas pasadas a MapGet, MapPost, etc.
+      - patterns:
+          - pattern-either:
+              - pattern: (..., string $P, ...) => { ... }
+              - pattern: async (..., string $P, ...) => { ... }
+          - pattern-inside: $APP.$MAP($R, ...)
+          - metavariable-regex: {metavariable: $MAP, regex: '^Map(Get|Post|Put|Delete|Patch)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern: Path.GetFileName(...)
+      - pattern: Path.GetFileNameWithoutExtension(...)
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: int.TryParse($X, ...)
+              - pattern: long.TryParse($X, ...)
+              - pattern: Guid.TryParse($X, ...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: File.$M($X, ...)
+      - pattern: Directory.$M($X, ...)
+      - pattern: System.IO.File.$M($X, ...)
+      - pattern: System.IO.Directory.$M($X, ...)
+      - pattern: new FileStream($X, ...)
+      - pattern: new StreamReader($X, ...)
+      - pattern: new StreamWriter($X, ...)
+      - pattern: PhysicalFile($X, ...)
+      - pattern: $FILEPROV.GetFileInfo($X)
+
+  - id: omega-csharp-flujo-redireccion
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: "Dato de la solicitud llega a una redirección: validar con Url.IsLocalUrl o usar LocalRedirect."
+    metadata: {category: security, cwe: "CWE-601", cobertura: "intra-funcion"}
+    pattern-sources:
+      # Parametros string de acciones de controladores MVC/API (Controller, ControllerBase y derivados).
+      - patterns:
+          - pattern: $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex: {metavariable: $B, regex: '^(\w+\.)*\w*Controller(Base)?$'}
+          - focus-metavariable: $P
+      # Parametros con atributos de enlace de modelo (cualquier tipo: el taint llega a sus miembros).
+      - patterns:
+          - pattern: $T $M(..., [$ATTR] $TY $P, ...) { ... }
+          - metavariable-regex: {metavariable: $ATTR, regex: '^From(Query|Body|Route|Form|Header)$'}
+          - focus-metavariable: $P
+      # Acceso directo a la solicitud HTTP.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$P[...]
+              - pattern: $X.Request.$P[...]
+          - metavariable-regex: {metavariable: $P, regex: '^(Query|Form|Headers|Cookies|Params|QueryString)$'}
+      - pattern: Request.QueryString
+      - pattern: $X.Request.QueryString
+      # Minimal APIs: parametros string de las lambdas pasadas a MapGet, MapPost, etc.
+      - patterns:
+          - pattern-either:
+              - pattern: (..., string $P, ...) => { ... }
+              - pattern: async (..., string $P, ...) => { ... }
+          - pattern-inside: $APP.$MAP($R, ...)
+          - metavariable-regex: {metavariable: $MAP, regex: '^Map(Get|Post|Put|Delete|Patch)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - by-side-effect: true
+        patterns:
+          - pattern: $U.IsLocalUrl($X)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: Redirect($X)
+      - pattern: RedirectPermanent($X)
+      - pattern: $R.Redirect($X, ...)
+      - pattern: new RedirectResult($X, ...)
+      - pattern: Results.Redirect($X, ...)
+
+  - id: omega-csharp-flujo-xss
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: "Dato de la solicitud llega a una respuesta HTML sin codificar: usar HtmlEncoder, WebUtility.HtmlEncode o Razor sin Html.Raw."
+    metadata: {category: security, cwe: "CWE-79", cobertura: "intra-funcion"}
+    pattern-sources:
+      # Parametros string de acciones de controladores MVC/API (Controller, ControllerBase y derivados).
+      - patterns:
+          - pattern: $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex: {metavariable: $B, regex: '^(\w+\.)*\w*Controller(Base)?$'}
+          - focus-metavariable: $P
+      # Parametros con atributos de enlace de modelo (cualquier tipo: el taint llega a sus miembros).
+      - patterns:
+          - pattern: $T $M(..., [$ATTR] $TY $P, ...) { ... }
+          - metavariable-regex: {metavariable: $ATTR, regex: '^From(Query|Body|Route|Form|Header)$'}
+          - focus-metavariable: $P
+      # Acceso directo a la solicitud HTTP.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$P[...]
+              - pattern: $X.Request.$P[...]
+          - metavariable-regex: {metavariable: $P, regex: '^(Query|Form|Headers|Cookies|Params|QueryString)$'}
+      - pattern: Request.QueryString
+      - pattern: $X.Request.QueryString
+      # Minimal APIs: parametros string de las lambdas pasadas a MapGet, MapPost, etc.
+      - patterns:
+          - pattern-either:
+              - pattern: (..., string $P, ...) => { ... }
+              - pattern: async (..., string $P, ...) => { ... }
+          - pattern-inside: $APP.$MAP($R, ...)
+          - metavariable-regex: {metavariable: $MAP, regex: '^Map(Get|Post|Put|Delete|Patch)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern: HtmlEncoder.Default.Encode(...)
+      - pattern: WebUtility.HtmlEncode(...)
+      - pattern: HttpUtility.HtmlEncode(...)
+      - pattern: $E.HtmlEncode(...)
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: int.TryParse($X, ...)
+              - pattern: long.TryParse($X, ...)
+              - pattern: Guid.TryParse($X, ...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: Html.Raw($X)
+      - pattern: new HtmlString($X)
+      - pattern: $R.WriteAsync($X, ...)
+      - pattern: $R.Write($X)
+      - pattern: Content($X, "text/html", ...)
+      - pattern: Results.Content($X, "text/html", ...)
+      - pattern: Results.Text($X, "text/html", ...)
+
+  - id: omega-csharp-flujo-ssrf
+    mode: taint
+    languages: [csharp]
+    severity: ERROR
+    message: "Dato de la solicitud define la URL de una petición saliente (SSRF): validar contra una lista de destinos permitidos."
+    metadata: {category: security, cwe: "CWE-918", cobertura: "intra-funcion"}
+    pattern-sources:
+      # Parametros string de acciones de controladores MVC/API (Controller, ControllerBase y derivados).
+      - patterns:
+          - pattern: $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex: {metavariable: $B, regex: '^(\w+\.)*\w*Controller(Base)?$'}
+          - focus-metavariable: $P
+      # Parametros con atributos de enlace de modelo (cualquier tipo: el taint llega a sus miembros).
+      - patterns:
+          - pattern: $T $M(..., [$ATTR] $TY $P, ...) { ... }
+          - metavariable-regex: {metavariable: $ATTR, regex: '^From(Query|Body|Route|Form|Header)$'}
+          - focus-metavariable: $P
+      # Acceso directo a la solicitud HTTP.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$P[...]
+              - pattern: $X.Request.$P[...]
+          - metavariable-regex: {metavariable: $P, regex: '^(Query|Form|Headers|Cookies|Params|QueryString)$'}
+      - pattern: Request.QueryString
+      - pattern: $X.Request.QueryString
+      # Minimal APIs: parametros string de las lambdas pasadas a MapGet, MapPost, etc.
+      - patterns:
+          - pattern-either:
+              - pattern: (..., string $P, ...) => { ... }
+              - pattern: async (..., string $P, ...) => { ... }
+          - pattern-inside: $APP.$MAP($R, ...)
+          - metavariable-regex: {metavariable: $MAP, regex: '^Map(Get|Post|Put|Delete|Patch)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: int.TryParse($X, ...)
+              - pattern: long.TryParse($X, ...)
+              - pattern: Guid.TryParse($X, ...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: $C.GetAsync($X, ...)
+      - pattern: $C.GetStringAsync($X, ...)
+      - pattern: $C.GetStreamAsync($X)
+      - pattern: $C.GetByteArrayAsync($X)
+      - pattern: $C.PostAsync($X, ...)
+      - pattern: $C.PutAsync($X, ...)
+      - pattern: $C.DeleteAsync($X, ...)
+      - pattern: $C.DownloadString($X)
+      - pattern: $C.DownloadFile($X, ...)
+      - pattern: new Uri($X)
+      - pattern: WebRequest.Create($X)
+      - pattern: new HttpRequestMessage($M, $X)
+
+  - id: omega-csharp-flujo-log
+    mode: taint
+    languages: [csharp]
+    severity: WARNING
+    message: "Dato de la solicitud llega a un registro sin neutralizar saltos de línea (inyección en logs): usar plantillas de mensaje y limpiar \\r y \\n."
+    metadata: {category: security, cwe: "CWE-117", cobertura: "intra-funcion"}
+    pattern-sources:
+      # Parametros string de acciones de controladores MVC/API (Controller, ControllerBase y derivados).
+      - patterns:
+          - pattern: $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              class $C : $B { ... }
+          - metavariable-regex: {metavariable: $B, regex: '^(\w+\.)*\w*Controller(Base)?$'}
+          - focus-metavariable: $P
+      # Parametros con atributos de enlace de modelo (cualquier tipo: el taint llega a sus miembros).
+      - patterns:
+          - pattern: $T $M(..., [$ATTR] $TY $P, ...) { ... }
+          - metavariable-regex: {metavariable: $ATTR, regex: '^From(Query|Body|Route|Form|Header)$'}
+          - focus-metavariable: $P
+      # Acceso directo a la solicitud HTTP.
+      - patterns:
+          - pattern-either:
+              - pattern: Request.$P[...]
+              - pattern: $X.Request.$P[...]
+          - metavariable-regex: {metavariable: $P, regex: '^(Query|Form|Headers|Cookies|Params|QueryString)$'}
+      - pattern: Request.QueryString
+      - pattern: $X.Request.QueryString
+      # Minimal APIs: parametros string de las lambdas pasadas a MapGet, MapPost, etc.
+      - patterns:
+          - pattern-either:
+              - pattern: (..., string $P, ...) => { ... }
+              - pattern: async (..., string $P, ...) => { ... }
+          - pattern-inside: $APP.$MAP($R, ...)
+          - metavariable-regex: {metavariable: $MAP, regex: '^Map(Get|Post|Put|Delete|Patch)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern: $S.Replace(...)
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: decimal.Parse(...)
+          - pattern: double.Parse(...)
+          - pattern: Guid.Parse(...)
+          - pattern: Convert.ToInt32(...)
+          - pattern: Convert.ToInt64(...)
+          - pattern: Convert.ToBoolean(...)
+      - by-side-effect: true
+        patterns:
+          - pattern-either:
+              - pattern: int.TryParse($X, ...)
+              - pattern: long.TryParse($X, ...)
+              - pattern: Guid.TryParse($X, ...)
+          - focus-metavariable: $X
+    pattern-sinks:
+      - pattern: $L.LogInformation($X, ...)
+      - pattern: $L.LogWarning($X, ...)
+      - pattern: $L.LogError($X, ...)
+      - pattern: $L.LogDebug($X, ...)
+      - pattern: $L.LogCritical($X, ...)
+      - pattern: $L.LogTrace($X, ...)
+
+

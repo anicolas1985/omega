@@ -17,6 +17,15 @@ SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
 
 
+def _capacidad_semgrep(rule: str) -> str:
+    """Capacidad de un hallazgo de Semgrep según el id de su regla."""
+    if "banco." in rule:
+        return "Datos sensibles"
+    if "omega-csharp-flujo-" in rule:
+        return "Flujo de datos"
+    return "SAST"
+
+
 def analyze(eid: str, enrich: bool = True) -> dict | None:
     evaluation = data.get(eid)
     if not evaluation:
@@ -74,7 +83,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     if fid in seen:
                         continue
                     seen.add(fid)
-                    findings.append({"id": fid, "engine": motor, "capability": "Datos sensibles" if "banco." in rule else "SAST", "rule": rule,
+                    findings.append({"id": fid, "engine": motor, "capability": _capacidad_semgrep(rule), "rule": rule,
                                      "remediation": rules_help.get(rule, ""),
                                      "severity": SEVERITIES.get(level, "indeterminada"),
                                      "priority": "pendiente_contexto",
@@ -184,6 +193,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     coverage = {}
     for capability, motors in engines.coverage_plan().items():
         if capability == "Datos sensibles" and "data-rules" in (evaluation.get("checks") or []):
+            motors = list(dict.fromkeys([*motors,"semgrep"]))
+        if capability == "Flujo de datos" and "dataflow" in (evaluation.get("checks") or []):
             motors = list(dict.fromkeys([*motors,"semgrep"]))
         if capability == "Secretos" and "checkov" in evaluation.get("motors", []) and "checkov-secrets" in (evaluation.get("checks") or []):
             motors = list(dict.fromkeys([*motors, "checkov"]))

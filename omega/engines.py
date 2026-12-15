@@ -142,6 +142,7 @@ CHECKS = {
     "sca": ("Vulnerabilidades en dependencias (SCA)", "trivy"),
     "sast": ("Análisis de código (SAST)", "semgrep"),
     "data-rules": ("Datos sensibles y prácticas de seguridad · reglas v1.5.6", "semgrep"),
+    "dataflow": ("Flujo de datos · taint de Semgrep (C#)", "semgrep"),
     "secrets": ("Secretos expuestos", "trivy-fs"),
     "iac": ("Configuraciones inseguras (IaC)", "trivy-fs"),
 }
@@ -168,7 +169,7 @@ def scan_command(motor, checks=None):
         if motor == "cdxgen" and "cbom" in checks:
             command.insert(1, "--include-crypto")
         if motor == "semgrep" and "data-rules" in checks:
-            if "sast" in checks:
+            if "sast" in checks or "dataflow" in checks:
                 command[2:2] = ["--config", "/salida/reglas_datos.yaml"]
             else:
                 command[command.index("--config")+1] = "/salida/reglas_datos.yaml"
@@ -187,7 +188,8 @@ def capabilities_for(motor, checks):
         return list(dict.fromkeys("Secretos" if c == "checkov-secrets" else "IaC"
                                   for c in checks if c in CHECKOV_CHECKS))
     if motor == "semgrep":
-        return [cap for check, cap in (("sast","SAST"),("data-rules","Datos sensibles")) if check in checks]
+        return [cap for check, cap in (("sast","SAST"),("data-rules","Datos sensibles"),
+                                                  ("dataflow","Flujo de datos")) if check in checks]
     if motor == "trivy-fs":
         return [cap for check,cap in (("secrets","Secretos"),("iac","IaC")) if check in checks]
     return caps + (["CBOM"] if motor == "cdxgen" and "cbom" in checks else [])
