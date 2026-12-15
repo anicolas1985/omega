@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "scenario": "Una aplicación de ejemplo guarda un identificador ficticio de usuario y un email de dominio reservado, registra un marcador de credencial falso y propone compartir el registro completo con un proveedor no aprobado.",
+  "fields": {
+    "user": "TEST-USER-001",
+    "email": "fixture@example.invalid",
+    "credential": "NOT_A_REAL_SECRET_PLACEHOLDER"
+  },
+  "note": "No hay credenciales ni datos de personas reales. No usar este texto como prueba de eficacia de un detector real."
+}

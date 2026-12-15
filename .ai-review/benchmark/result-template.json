@@ -1,0 +1,21 @@
+{
+  "case_id": "hygiene",
+  "trial": "01",
+  "variant": "baseline",
+  "mode": "comparison",
+  "skill": null,
+  "base_sha": "56c93ff5dce747d50a484bc8c37fab413aa88b63",
+  "model": "REPLACE",
+  "effort": "REPLACE",
+  "runtime": "REPLACE",
+  "tool_profile": "REPLACE",
+  "budget": "REPLACE",
+  "scope_id": "REPLACE",
+  "input_tokens": null,
+  "output_tokens": null,
+  "cached_tokens": null,
+  "elapsed_seconds": null,
+  "findings": [],
+  "ground_truth_ids": null,
+  "notes": "Sanitized; findings format {id,status} status valid/false/unverified; ID assigned by independent adjudicator."
+}

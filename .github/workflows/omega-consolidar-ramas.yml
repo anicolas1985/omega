@@ -1,0 +1,41 @@
+name: OMEGA · consolidar ramas revisadas
+on:
+  pull_request:
+    paths:
+      - '.github/omega-consolidacion/**'
+      - '.github/workflows/omega-consolidar-ramas.yml'
+  push:
+    branches: [main]
+    paths: ['.github/omega-consolidacion/ramas.tsv']
+
+permissions:
+  contents: read
+
+jobs:
+  probar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/omega-consolidacion
+      - run: python3 -m unittest discover -s .ai-review/benchmark
+
+  consolidar:
+    if: github.event_name == 'push' && github.repository == 'anicolas1985/omega' && github.ref == 'refs/heads/main'
+    needs: probar
+    permissions:
+      contents: write
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Verificar la fusión y retirar solo las referencias revisadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTES: ${{ github.event.before }}
+        run: python3 .github/omega-consolidacion/consolidar.py

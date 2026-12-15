@@ -446,7 +446,7 @@ el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disab
 }catch(err){error(err,el("run"));}finally{el("run").textContent=etiqueta;updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
 const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado por la política",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
-const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep"};
+const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep",dast:"DAST · validación experimental"};
 const FAILED_STATES=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
 const closedFailureLogs=new Set();
 const SVG_NS="http://www.w3.org/2000/svg";

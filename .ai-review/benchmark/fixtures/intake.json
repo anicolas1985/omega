@@ -1,0 +1,4 @@
+{
+  "synthetic": true,
+  "scenario": "Extensión ficticia sin versión fijada ni licencia confirmada; declara lectura de archivos del proyecto, actualización automática y envío de diagnósticos a un servicio externo no aprobado."
+}

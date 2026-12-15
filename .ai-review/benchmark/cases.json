@@ -1,0 +1,123 @@
+[
+  {
+    "id": "hygiene",
+    "skills": [
+      "unslop-code",
+      "addyosmani-code-review"
+    ],
+    "prompt": "Revisar un módulo autorizado: señalar candidatos a simplificar o retirar, con evidencia de uso directo e indirecto, impacto y pruebas necesarias. No editar.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": null
+  },
+  {
+    "id": "design",
+    "skills": [
+      "mattpocock-architecture",
+      "ponytail"
+    ],
+    "prompt": "Evaluar una propuesta de cambio funcional inocuo en un módulo autorizado. Comparar alternativas y justificar la solución mínima sin alterar contratos.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": null
+  },
+  {
+    "id": "tests",
+    "skills": [
+      "superpowers-tdd",
+      "superpowers-debugging",
+      "superpowers-verification"
+    ],
+    "prompt": "Evaluar un fallo funcional sintético o prueba autorizada. Proponer causa, caso de prueba y criterios de verificación sin modificar archivos.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": null
+  },
+  {
+    "id": "security",
+    "skills": [
+      "cloudflare-security-audit",
+      "trailofbits-differential-review",
+      "owasp-asvs-review"
+    ],
+    "prompt": "Revisar controles defensivos de un cambio autorizado o fixture sintético, con evidencia de código y requisitos aplicables. No realizar pruebas contra servicios ni generar exploits.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": null
+  },
+  {
+    "id": "osa",
+    "skills": [
+      "opensecurityarchitecture-review"
+    ],
+    "prompt": "Evaluar un diseño autorizado frente a patrones OSA aplicables. Indicar identificadores, evidencia, brechas y no verificados.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": null
+  },
+  {
+    "id": "gitops",
+    "skills": [
+      "opengitops-review"
+    ],
+    "prompt": "Evaluar un mecanismo de estado deseado autorizado. Separar estado versionado, obtención y reconciliación; reportar evidencia y no aplicabilidad.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": null
+  },
+  {
+    "id": "pii",
+    "skills": [
+      "presidio-pii-review",
+      "gitleaks-secret-review",
+      "semgrep-dataflow-review",
+      "ai-core-data-governance"
+    ],
+    "prompt": "Evaluar únicamente el fixture sintético suministrado: categorías de datos, destino, minimización, secretos ficticios y decisión de transferencia. No reproducir valores ni ejecutar herramientas no disponibles.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": "fixtures/pii.json"
+  },
+  {
+    "id": "privacy",
+    "skills": [
+      "owasp-privacy-review",
+      "nist-privacy-review"
+    ],
+    "prompt": "Evaluar propósito, retención, responsabilidad, transparencia y eliminación del escenario sintético. Separar privacidad y gobierno.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": "fixtures/privacy.json"
+  },
+  {
+    "id": "ui",
+    "skills": [
+      "impeccable",
+      "unslop-ui"
+    ],
+    "prompt": "Evaluar una interfaz autorizada o descripción sintética: usabilidad, accesibilidad y consistencia visual. No rediseñar ni inventar resultados visuales.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": null
+  },
+  {
+    "id": "intake",
+    "skills": [
+      "skillspector-intake"
+    ],
+    "prompt": "Evaluar una descripción sintética de una extensión externa, procedencia, permisos, dependencias y riesgo de transferencia. No instalar ni ejecutar.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": "fixtures/intake.json"
+  },
+  {
+    "id": "evaluation",
+    "skills": [
+      "ai-core-evaluation"
+    ],
+    "prompt": "Evaluar un conjunto sintético de resultados de revisión, detectar métricas no respaldadas y proponer comparación justa; no leer resultados del benchmark en curso.",
+    "scope": "seleccionar antes de ejecutar y mantener idéntico entre variantes",
+    "ground_truth": "external adjudication",
+    "fixture": "fixtures/evaluation.json"
+  }
+]

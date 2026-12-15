@@ -174,7 +174,7 @@ El workflow `.github/workflows/omega-ci-cd.yml` prueba el backend, publica una i
 
 Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
-La rama `archive/omega-legacy-pre-v2-20261122` (commit `1e3fad42eac18fc81dce117ae7c7573f47790040`) permite recuperar el código anterior.
+El [archivo de OMEGA 1.5.6](https://github.com/anicolas1985/omega/tree/1e3fad42eac18fc81dce117ae7c7573f47790040) conserva el código anterior, incluidos los módulos de `escaner` que usan los motores adicionales. La referencia histórica `archive/omega-legacy-pre-v2-20261122` apunta a ese mismo commit.
 
 El workflow `omega-respaldo.yml` genera un archivo con la base, los resultados y los ZIP disponibles, lo restaura en un directorio temporal y conserva las últimas cuatro copias verificadas por defecto. Los archivos se guardan en `~/.local/share/omega-backups/v2` en Ganimede con permisos privados y hash SHA-256.
 
