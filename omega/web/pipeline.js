@@ -91,7 +91,7 @@ async function showPipelineResult(){
     outcome.append(node("p",c.engine+" · "+c.variant+" — "+(c.findings?c.findings+" hallazgos":c.status==="running"?"En ejecución":c.status==="incomplete"?"DAST experimental. Requiere revisión.":"Falta evidencia completa. Consultá el diagnóstico en el informe técnico.")));
   controls.replaceChildren(table(["Control","Variante","Política","Resultado","Evidencia"],gate.controls.map(c=>[
     c.engine,c.variant,c.blocking?"Bloqueante":"Informativa",
-    c.findings?c.findings+" hallazgos":({running:"En curso",clear:"0 hallazgos",incomplete:"Requiere revisión",failed:"Falló"})[c.status],
+    c.findings?c.findings+" hallazgos":({running:"En curso",clear:"0 hallazgos",incomplete:"Requiere revisión",failed:c.blocking?"Falló (bloquea)":"Falló (informativa)"})[c.status],
     evidenceLink(c)
   ])));
   if(gate.status==="running"||gate.controls.some(c=>c.status==="running"))
