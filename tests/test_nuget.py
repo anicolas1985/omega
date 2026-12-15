@@ -85,11 +85,14 @@ class CableadoNuget(unittest.TestCase):
         self.assertEqual(extended.CATALOG["nuget"][1], "Paquetes sospechosos")
         self.assertEqual(extended.LANGUAGES["nuget"], {"csharp"})
         self.assertEqual(engines.CONTRACTS["nuget"]["command"], ["/opt/omega-scan", "nuget"])
-        self.assertNotIn("nuget", extended.images())  # Sin digest inventado: queda deshabilitado.
-        self.assertNotIn("nuget", engines.enabled_names())
+        self.assertRegex(extended.images()["nuget"], r"^ghcr\.io/anicolas1985/omega-v2-nuget@sha256:[0-9a-f]{64}$")
+        self.assertIn("nuget", engines.enabled_names())
 
     def test_release_manifest_tolera_el_motor_deshabilitado(self):
-        engines.release_manifest()
+        with mock.patch.object(extended, "LOCK", Path("/inexistente")), \
+                mock.patch.object(extended, "images", return_value={}):
+            self.assertNotIn("nuget", engines.enabled_names())
+            engines.release_manifest()
 
     def test_con_lock_simulado_el_motor_se_habilita(self):
         digest = "ghcr.io/anicolas1985/omega-v2-nuget@sha256:" + "a" * 64
