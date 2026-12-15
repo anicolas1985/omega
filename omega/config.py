@@ -175,10 +175,15 @@ def resumen(rol: str) -> str:
 
 def avisos(rol: str) -> list[str]:
     """Configuración que no impide arrancar pero conviene corregir."""
+    lista = []
     if rol == "core" and os.environ.get("OMEGA_SCHEDULE_GIT_TOKENS"):
-        return ["OMEGA_SCHEDULE_GIT_TOKENS ya no se usa y se ignora: los tokens de Git se cargan en Ajustes y "
-                "quedan en el Secret omega-schedule-git. Quitá la variable del Deployment."]
-    return []
+        lista.append("OMEGA_SCHEDULE_GIT_TOKENS ya no se usa y se ignora: los tokens de Git se cargan en Ajustes y "
+                     "quedan en el Secret omega-schedule-git. Quitá la variable del Deployment.")
+    if rol == "core" and PROFILE == "production" and not PROXIES_CONFIABLES:
+        lista.append("OMEGA_PROXIES_CONFIABLES está vacía: detrás de un Ingress o proxy, el límite de login por IP "
+                     "ve a todos los clientes como uno solo y 20 fallos de cualquiera bloquean el login de todos. "
+                     "Declará la red del proxy.")
+    return lista
 
 
 def arrancar(rol: str) -> None:

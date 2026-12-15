@@ -16,6 +16,9 @@ configMapGenerator:
       - OMEGA_PUBLIC_HOST=omega.empresa.example
       - OMEGA_STORAGE_CLASS=bloque-rwo
       - OMEGA_PROFILE=production
+      # Ejemplo (192.0.2.0/24, red de documentación): reemplazar por la red de pods del controlador de Ingress
+      # (IP o CIDR separados por comas). Sin esto, el límite de login por IP ve a todos los clientes como uno.
+      - OMEGA_PROXIES_CONFIABLES=192.0.2.0/24
 
 # Fijar el digest del backend aprobado por CI. Nunca heredar la versión del laboratorio.
 images:

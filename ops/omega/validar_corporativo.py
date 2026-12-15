@@ -1,5 +1,6 @@
 """Comprueba la salida de kubectl kustomize sin conectarse al clúster."""
 import argparse
+import ipaddress
 import re
 import sys
 from pathlib import Path
@@ -27,6 +28,12 @@ def validar(recursos, plantilla, application):
     exigir(entorno == worker["envFrom"][0]["configMapRef"]["name"], "Entornos distintos")
     cfg = next(d["data"] for d in recursos if d["kind"] == "ConfigMap" and d["metadata"]["name"] == entorno)
     exigir(cfg["OMEGA_PROFILE"] == "production", "Falta perfil de producción")
+    proxies = [p.strip() for p in cfg.get("OMEGA_PROXIES_CONFIABLES", "").split(",") if p.strip()]
+    exigir(proxies, "Falta OMEGA_PROXIES_CONFIABLES (red del controlador de Ingress)")
+    try:
+        redes = [ipaddress.ip_network(p, strict=False) for p in proxies]
+    except ValueError:
+        raise SystemExit("OMEGA_PROXIES_CONFIABLES debe ser una lista de IP o redes CIDR separadas por comas")
     imagen = core["image"]
     exigir(re.fullmatch(r"ghcr\.io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}", imagen),
            "Imagen incompatible con la política de admisión")
@@ -50,6 +57,8 @@ def validar(recursos, plantilla, application):
         exigir(not imagen.endswith("0" * 64), "Falta el digest aprobado del backend")
         for clave in ("OMEGA_GITLAB_HOST", "OMEGA_PUBLIC_HOST"):
             exigir(not cfg[clave].endswith(".example"), f"Reemplazá {clave}")
+        ejemplo = ipaddress.ip_network("192.0.2.0/24")
+        exigir(not any(r.version == 4 and r.overlaps(ejemplo) for r in redes), "Reemplazá OMEGA_PROXIES_CONFIABLES")
         app = yaml.safe_load(application.read_text())["spec"]
         exigir(app["source"]["path"] == "infra/overlays/corporativo", "Ruta GitOps incorrecta")
         exigir(".example/" not in app["source"]["repoURL"], "Falta el repositorio GitOps")

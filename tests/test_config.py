@@ -38,6 +38,16 @@ class Config(unittest.TestCase):
             self.assertEqual(config.errores("core"), [])  # avisa, pero no impide arrancar
         self.assertFalse(hasattr(config, "schedule_git_tokens"))
 
+    def test_aviso_de_proxies_en_produccion(self):
+        with patch.dict(os.environ, {}, clear=True):
+            c = recargar(OMEGA_PROFILE="production")
+            self.assertIn("OMEGA_PROXIES_CONFIABLES", " ".join(c.avisos("core")))
+            self.assertEqual(c.errores("core"), [])  # avisa, pero no impide arrancar
+            self.assertNotIn("OMEGA_PROXIES_CONFIABLES", " ".join(c.avisos("worker")))
+            c = recargar(OMEGA_PROFILE="production", OMEGA_PROXIES_CONFIABLES="10.244.0.0/16")
+            self.assertEqual(c.avisos("core"), [])
+            self.assertEqual(recargar().avisos("core"), [])  # perfil local: sin aviso
+
     def test_cookie_de_produccion(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertFalse(recargar().COOKIE_SECURE)

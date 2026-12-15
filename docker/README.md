@@ -112,7 +112,8 @@ Por defecto OMEGA solo escucha en `127.0.0.1`. La sesión usa una cookie sin `Se
 
 1. Poné un proxy con TLS delante, por ejemplo Caddy o nginx, apuntando a `127.0.0.1:8080`.
 2. En `docker/.env` definí `OMEGA_PERFIL=production`, `OMEGA_COOKIE_SEGURA=1` y `OMEGA_HOST_PUBLICO=<tu dominio>`.
-3. Ejecutá `docker/omega.sh reiniciar`.
+3. En `docker/.env` declarás también `OMEGA_PROXIES_CONFIABLES=<IP del proxy>` (IP o redes CIDR separadas por comas). Sin eso, el límite de login por IP ve a todos los clientes como uno solo. Con acceso solo desde `127.0.0.1` se puede dejar vacía.
+4. Ejecutá `docker/omega.sh reiniciar`.
 
 ## Seguridad y registros
 
