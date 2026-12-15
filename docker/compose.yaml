@@ -41,6 +41,9 @@ services:
       OMEGA_GITLAB_HOST: ${OMEGA_GITLAB_HOST:-gitlab.com}
       # Destinos internos permitidos (DefectDojo en la LAN, por ejemplo). Vacío: solo direcciones públicas.
       OMEGA_DESTINOS_INTERNOS: ${OMEGA_DESTINOS_INTERNOS:-}
+      # Detrás de un proxy inverso: IP o redes de los proxies cuyo X-Forwarded-For se acepta. Sin esto todos los
+      # clientes comparten la IP del proxy y 20 fallos de cualquiera bloquean el login de todos.
+      OMEGA_PROXIES_CONFIABLES: ${OMEGA_PROXIES_CONFIABLES:-}
       OMEGA_BOOTSTRAP_ADMIN_FILE: /run/secrets/omega_admin
       # Tokens que se cargan desde Ajustes: archivos 0600 dentro del volumen de datos.
       OMEGA_DEFECTDOJO_TOKEN_FILE: /datos/secretos/defectdojo/token

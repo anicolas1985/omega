@@ -34,8 +34,15 @@ def _normalizar(ip):
     return mapeada or ip
 
 
+# Traducciones que embeben una IPv4 (NAT64 y 6to4): is_global no las rechaza en todas las versiones de Python.
+TRADUCCION = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"),
+              ipaddress.ip_network("2002::/16"))
+
+
 def direccion_prohibida(ip) -> bool:
     ip = _normalizar(ip)
+    if ip.version == 6 and any(ip in red for red in TRADUCCION):
+        return True
     return ip in METADATA or not ip.is_global
 
 
@@ -122,4 +129,6 @@ class _SoloHTTPS(urllib.request.HTTPHandler):
 
 def opener(*manejadores, context: ssl.SSLContext | None = None):
     """Opener de urllib cuyas conexiones https pasan por la validación de destinos."""
-    return urllib.request.build_opener(ManejadorHTTPSSeguro(context), _SoloHTTPS(), *manejadores)
+    # ProxyHandler({}) ignora HTTPS_PROXY: con un proxy la validación se haría contra el proxy y no contra el destino.
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), ManejadorHTTPSSeguro(context),
+                                       _SoloHTTPS(), *manejadores)

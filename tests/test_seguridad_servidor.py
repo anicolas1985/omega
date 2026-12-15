@@ -99,6 +99,15 @@ class AntiSsrf(unittest.TestCase):
         self.assertIn("OMEGA_DESTINOS_INTERNOS", texto)
         self.assertIn("defectdojo-django.defectdojo.svc.cluster.local", texto)
 
+    def test_traduccion_ipv6_y_proxy_de_entorno(self):
+        import ipaddress
+        for texto in ("64:ff9b::a00:1", "64:ff9b::808:808", "2002:a00:1::1", "2002:808:808::1"):
+            self.assertTrue(destinos.direccion_prohibida(ipaddress.ip_address(texto)), texto)
+        with patch.dict("os.environ", {"HTTPS_PROXY": "http://proxy.interno:3128"}):
+            op = destinos.opener()
+        proxies = [h for h in op.handlers if isinstance(h, urllib.request.ProxyHandler)]
+        self.assertFalse([h for h in proxies if h.proxies])  # sin proxies activos
+
 
 class Servidor(unittest.TestCase):
     @classmethod

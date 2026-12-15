@@ -251,6 +251,35 @@ class MfaTest(Base):
         self.assertEqual(Client(self.base).login("reset.mfa", clave2)[0], 200)
         self.assertIn("mfa.baja", {e["action"] for e in auth.audit_events()})
 
+    def test_baja_de_mfa_con_sesion_robada_se_bloquea_tras_los_fallos(self):
+        clave, secreto, _, cli = self.activar("robada.mfa")
+        for _ in range(auth.MAX_FAILURES):
+            self.assertEqual(cli.call("POST", "/api/session/mfa/disable",
+                                      {"password": clave, "code": "000000"})[0], 400)
+        # Bloqueada la cuenta, ni siquiera el código correcto da de baja el segundo factor.
+        codigo = auth.hotp(secreto, int(time.time()) // 30 + 1)
+        self.assertEqual(cli.call("POST", "/api/session/mfa/disable", {"password": clave, "code": codigo})[0], 400)
+        self.assertTrue(auth.user("robada.mfa")["mfa"])
+        self.assertTrue(auth.user("robada.mfa")["locked"])
+
+    def test_cambiar_clave_respeta_bloqueo_y_cuenta_la_ip_real(self):
+        clave = self.crear("cambia.clave")
+        cli = Client(self.base)
+        self.assertEqual(cli.login("cambia.clave", clave)[0], 200)
+        for _ in range(auth.MAX_FAILURES):
+            self.assertEqual(cli.call("POST", "/api/session/password",
+                                      {"current_password": "mala-mala-mala", "new_password": "otra-clave-larga-1"})[0], 400)
+        self.assertIn("127.0.0.1", auth._FALLOS_IP)
+        self.assertNotIn("local", auth._FALLOS_IP)
+        status, _ = cli.call("POST", "/api/session/password",
+                             {"current_password": clave, "new_password": "otra-clave-larga-1"})
+        self.assertEqual(status, 400)  # bloqueada: la clave correcta tampoco pasa
+        with data.connect() as con:
+            con.execute("UPDATE users SET locked_until=NULL WHERE username='cambia.clave'")
+        auth._FALLOS_IP["127.0.0.1"] = [time.time()] * auth.MAX_IP_FAILURES
+        self.assertEqual(cli.call("POST", "/api/session/password",
+                                  {"current_password": clave, "new_password": "otra-clave-larga-1"})[0], 400)
+
     def test_no_activa_con_codigo_incorrecto_ni_para_cuentas_sso(self):
         clave = self.crear("sin.mfa")
         cli = Client(self.base)

@@ -312,16 +312,26 @@ def confirmar_mfa(username: str, codigo: object) -> list[str]:
     return codigos
 
 
-def desactivar_mfa(username: str, password: object, codigo: object) -> None:
+def _exigir_sin_bloqueo(row, ip: str) -> None:
+    """Las rutas de la propia cuenta respetan el mismo bloqueo por usuario y por IP que el login."""
+    if _ip_bloqueada(ip) or (row["locked_until"] and row["locked_until"] > data.now()):
+        audit(row["username"], "sesion.bloqueada", "cuenta", "ip=" + ip)
+        raise AuthError("Demasiados intentos fallidos. Probá de nuevo en unos minutos")
+
+
+def desactivar_mfa(username: str, password: object, codigo: object, ip: str = "local") -> None:
     row = _usuario_local(username)
     if not row["totp_enabled"]:
         raise AuthError("La verificación en dos pasos no está activa")
+    _exigir_sin_bloqueo(row, ip)
     if not isinstance(password, str) or not hmac.compare_digest(
             _hash(password, bytes.fromhex(row["salt"]), row["iterations"]), row["pw_hash"]):
         audit(username, "mfa.fallida", username, "baja con contraseña incorrecta")
+        _registrar_fallo(row, ip, "baja de MFA con contraseña incorrecta")
         raise AuthError("La contraseña no es correcta")
     if not _segundo_factor_valido(row, codigo):
         audit(username, "mfa.fallida", username, "baja con código incorrecto")
+        _registrar_fallo(row, ip, "baja de MFA con código incorrecto")
         raise AuthError("El código no es válido")
     _borrar_mfa(username)
     audit(username, "mfa.baja", username, "TOTP desactivado por el propio usuario")
@@ -489,12 +499,14 @@ def login(username: object, password: object, ip: str = "local", code: object = 
     return token, session_info(row)
 
 
-def cambiar_clave(username: str, actual: object, nueva: object, token: str | None = None) -> None:
+def cambiar_clave(username: str, actual: object, nueva: object, token: str | None = None,
+                  ip: str = "local") -> None:
     """Cambio de la propia contraseña: exige la actual, quita el cambio obligatorio y cierra las demás sesiones."""
     row = _usuario_local(username)
+    _exigir_sin_bloqueo(row, ip)
     if not isinstance(actual, str) or not hmac.compare_digest(
             _hash(actual, bytes.fromhex(row["salt"]), row["iterations"]), row["pw_hash"]):
-        _registrar_fallo(row, "local", "cambio de contraseña con la actual incorrecta")
+        _registrar_fallo(row, ip, "cambio de contraseña con la actual incorrecta")
         raise AuthError("La contraseña actual no es correcta")
     nueva = _check_password(nueva)
     if nueva == actual:

@@ -427,7 +427,7 @@ class Handler(BaseHTTPRequestHandler):
         obj = self.json_body(4096)
         try:
             auth.cambiar_clave(user["username"], obj.get("current_password"), obj.get("new_password"),
-                               self.session_token())
+                               self.session_token(), self.client_ip())
         except auth.AuthError as exc:
             return self.fail(400, str(exc))
         return self.json(200, auth.resolve(self.session_token()))
@@ -454,7 +454,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         obj = self.json_body(1024)
         try:
-            auth.desactivar_mfa(user["username"], obj.get("password"), obj.get("code"))
+            auth.desactivar_mfa(user["username"], obj.get("password"), obj.get("code"),
+                              self.client_ip())
         except auth.AuthError as exc:
             return self.fail(400, str(exc))
         return self.json(200, {"enabled": False})
