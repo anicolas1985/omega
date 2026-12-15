@@ -95,7 +95,10 @@ IMAGEN="$(sed -n 's/^OMEGA_IMAGEN_BACKEND=//p' "$ENV_FILE")"
 paso "Contraseña inicial del administrador"
 mkdir -p "$SECRETOS"; chmod 700 "$SECRETOS"
 if [ ! -s "$SECRETOS/admin-password" ]; then
-  ( umask 077; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 > "$SECRETOS/admin-password" )
+  # Sin pipefail solo en esta tubería: cuando head corta tras 24 caracteres, tr recibe SIGPIPE y termina con 141,
+  # y con «set -o pipefail» ese código hacía salir al instalador sin ningún mensaje.
+  ( set +o pipefail; umask 077; LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24 > "$SECRETOS/admin-password" )
+  [ "$(wc -c < "$SECRETOS/admin-password")" -ge 12 ] || falla "No se pudo generar la contraseña inicial del administrador."
   echo "Generada en docker/secretos/admin-password"
 else
   echo "Se conserva docker/secretos/admin-password"
