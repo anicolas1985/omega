@@ -21,7 +21,7 @@ def _capacidad_semgrep(rule: str) -> str:
     """Capacidad de un hallazgo de Semgrep según el id de su regla."""
     if "banco." in rule:
         return "Datos sensibles"
-    if "omega-csharp-flujo-" in rule:
+    if "omega-csharp-flujo-" in rule or "omega-flujo-" in rule:
         return "Flujo de datos"
     return "SAST"
 
