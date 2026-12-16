@@ -998,4 +998,677 @@ rules:
       - pattern: $L.LogCritical($X, ...)
       - pattern: $L.LogTrace($X, ...)
 
-
+  # Lógica de negocio (heurística). Reglas propias y originales para Spring, ASP.NET Core y
+  # Express/NestJS: autorización ausente, IDOR/BOLA, mass assignment, precios o cantidades del
+  # cliente, carreras, saltos de estado y JWT. Detectan patrones sintácticos y no entienden el
+  # negocio: se esperan falsos positivos y negativos (ver docs/seguridad/reglas-logica-negocio.md).
+  - id: omega-negocio-java-authz-ausente
+    languages: [java]
+    severity: WARNING
+    message: "Acción que modifica o borra datos sin control de autorización visible (falta anotación, guard, atributo o middleware): confirmar que el control se aplica en otra capa."
+    metadata: {category: security, cwe: "CWE-862", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @DeleteMapping(...)
+              $T $M(...) {...}
+          - pattern: |
+              @PutMapping(...)
+              $T $M(...) {...}
+          - pattern: |
+              @PatchMapping(...)
+              $T $M(...) {...}
+      - pattern-not: |
+          @PreAuthorize(...)
+          $T $M(...) {...}
+      - pattern-not: |
+          @Secured(...)
+          $T $M(...) {...}
+      - pattern-not: |
+          @RolesAllowed(...)
+          $T $M(...) {...}
+      - pattern-not-inside: |
+          @PreAuthorize(...)
+          class $C {...}
+      - pattern-not-inside: |
+          @Secured(...)
+          class $C {...}
+  - id: omega-negocio-java-permitall-sensible
+    languages: [java]
+    severity: WARNING
+    message: "Acción con permitAll() explícito: confirmar que no expone operaciones sensibles sin autenticar."
+    metadata: {category: security, cwe: "CWE-862", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    pattern: |
+      @PreAuthorize("permitAll()")
+      $T $M(...) {...}
+  - id: omega-negocio-java-idor
+    languages: [java]
+    severity: WARNING
+    message: "El identificador viene del cliente y va directo al repositorio sin comparar el dueño ni el tenant (posible IDOR/BOLA): filtrar por el usuario autenticado."
+    metadata: {category: security, cwe: "CWE-639", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-inside: |
+          $T $M(..., @PathVariable $TY $ID, ...) {...}
+      - pattern-either:
+          - pattern: $R.findById($ID)
+          - pattern: $R.getById($ID)
+          - pattern: $R.getReferenceById($ID)
+          - pattern: $R.deleteById($ID)
+      - pattern-not-inside: |
+          $T $M(..., Principal $P, ...) {...}
+      - pattern-not-inside: |
+          $T $M(..., Authentication $P, ...) {...}
+      - pattern-not-inside: |
+          $T $M(..., @AuthenticationPrincipal $TY $P, ...) {...}
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            SecurityContextHolder.getContext();
+            ...
+          }
+  - id: omega-negocio-java-mass-assignment
+    languages: [java]
+    severity: WARNING
+    message: "Entidad enlazada desde la petición sin lista permitida (posible mass assignment): usar un DTO con los campos permitidos o una lista explícita."
+    metadata: {category: security, cwe: "CWE-915", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: $T $M(..., @RequestBody $E $P, ...) {...}
+          - pattern: $T $M(..., @ModelAttribute $E $P, ...) {...}
+      - metavariable-regex:
+          metavariable: $E
+          regex: '^[\w.]*(Entity|Usuario|User|Cuenta|Account|Rol|Role)$'
+      - focus-metavariable: $E
+  - id: omega-negocio-java-precio-cliente
+    languages: [java]
+    severity: WARNING
+    message: "Precio, monto o cantidad tomados de la petición del cliente: recalcular en el servidor a partir del catálogo y validar rangos."
+    metadata: {category: security, cwe: "CWE-472", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: $T $M(..., @RequestParam $TY $N, ...) {...}
+          - pattern: $T $M(..., @PathVariable $TY $N, ...) {...}
+      - metavariable-regex:
+          metavariable: $N
+          regex: '(?i)^(price|precio|amount|monto|total|importe|discount|descuento|unitPrice|precioUnitario)$'
+      - focus-metavariable: $N
+  - id: omega-negocio-java-precio-cliente-cuerpo
+    languages: [java]
+    severity: WARNING
+    message: "Precio, monto o cantidad tomados de la petición del cliente: recalcular en el servidor a partir del catálogo y validar rangos."
+    metadata: {category: security, cwe: "CWE-472", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-inside: |
+          $T $M(..., @RequestBody $DT $D, ...) {...}
+      - pattern: $O.$SET($D.$GET());
+      - metavariable-regex:
+          metavariable: $SET
+          regex: '(?i)^set(price|precio|amount|monto|total|importe|discount|descuento|unitPrice|precioUnitario)$'
+  - id: omega-negocio-java-carrera
+    languages: [java]
+    severity: WARNING
+    message: "Se verifica un saldo o stock y después se guarda sin transacción ni bloqueo (condición de carrera): usar transacción con bloqueo o una actualización atómica."
+    metadata: {category: security, cwe: "CWE-362", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              if ($O.$G().compareTo(...) >= 0) {...}
+          - pattern: |
+              if ($O.$G().compareTo(...) > 0) {...}
+          - pattern: |
+              if ($O.$G().compareTo(...) < 0) {...}
+          - pattern: |
+              if ($O.$G() >= ...) {...}
+          - pattern: |
+              if ($O.$G() > ...) {...}
+          - pattern: |
+              if ($O.$G() < ...) {...}
+          - pattern: |
+              if ($O.$G() <= ...) {...}
+      - metavariable-regex:
+          metavariable: $G
+          regex: '(?i)^get(saldo|stock|balance|cantidad|disponible|cupo|inventario)$'
+      - pattern-inside: |
+          $T $M(...) {
+            ...
+            $R.save(...);
+            ...
+          }
+      - pattern-not-inside: |
+          @Transactional
+          $T $M(...) {...}
+      - pattern-not-inside: |
+          @Transactional(...)
+          $T $M(...) {...}
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            $R.findByIdForUpdate(...);
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            $R.findByIdWithLock(...);
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            synchronized (...) {...}
+            ...
+          }
+  - id: omega-negocio-java-salto-estado
+    languages: [java]
+    severity: WARNING
+    message: "El estado se asigna con un valor del cliente sin validar el estado previo (salto de estado): validar la transición permitida antes de asignar."
+    metadata: {category: security, cwe: "CWE-841", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-inside: |
+          @$A(...)
+          $T $M(..., @RequestBody $DT $D, ...) {...}
+      - pattern: $O.$SET($D.$GET());
+      - metavariable-regex:
+          metavariable: $SET
+          regex: '(?i)^set(status|estado|state|etapa|fase)$'
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            if (<... $X.getEstado() ...>) {...}
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            if (<... $X.getStatus() ...>) {...}
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            if (<... $X.getState() ...>) {...}
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            $X.puedePasarA(...);
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            $X.canTransitionTo(...);
+            ...
+          }
+  - id: omega-negocio-java-jwt-alg-none
+    languages: [java]
+    severity: ERROR
+    message: "JWT con algoritmo none: el token no queda firmado y cualquiera puede falsificarlo."
+    metadata: {category: security, cwe: "CWE-347", owasp: "A02:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: Algorithm.none()
+      - pattern: SignatureAlgorithm.NONE
+      - pattern: Jwts.parser().unsecured()
+  - id: omega-negocio-java-jwt-secreto-fijo
+    languages: [java]
+    severity: ERROR
+    message: "Secreto de firma de JWT escrito en el código: moverlo a un gestor de secretos o variable de entorno y rotarlo."
+    metadata: {category: security, cwe: "CWE-798", owasp: "A02:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: Keys.hmacShaKeyFor("...".getBytes(...))
+      - pattern: $P.setSigningKey("...")
+      - pattern: Algorithm.HMAC256("...")
+      - pattern: Algorithm.HMAC384("...")
+      - pattern: Algorithm.HMAC512("...")
+      - pattern: $B.signWith(SignatureAlgorithm.$A, "...")
+  - id: omega-negocio-csharp-authz-ausente
+    languages: [csharp]
+    severity: WARNING
+    message: "Acción que modifica o borra datos sin control de autorización visible (falta anotación, guard, atributo o middleware): confirmar que el control se aplica en otra capa."
+    metadata: {category: security, cwe: "CWE-862", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              [HttpDelete(...)]
+              $T $M(...) {...}
+          - pattern: |
+              [HttpPut(...)]
+              $T $M(...) {...}
+          - pattern: |
+              [HttpPatch(...)]
+              $T $M(...) {...}
+          - pattern: $A.MapDelete(...)
+          - pattern: $A.MapPut(...)
+          - pattern: $A.MapPatch(...)
+      - pattern-not: |
+          [Authorize]
+          $T $M(...) {...}
+      - pattern-not: |
+          [Authorize(...)]
+          $T $M(...) {...}
+      - pattern-not-inside: |
+          [Authorize]
+          class $C {...}
+      - pattern-not-inside: |
+          [Authorize(...)]
+          class $C {...}
+      - pattern-not-inside: $A.$MAP(...).RequireAuthorization(...)
+      - pattern-not-inside: $A.$MAP(...).$X(...).RequireAuthorization(...)
+  - id: omega-negocio-csharp-anonimo-sensible
+    languages: [csharp]
+    severity: WARNING
+    message: "[AllowAnonymous] en una acción de escritura con ruta sensible (admin, borrado, reinicio, roles): exige autenticación salvo que sea intencional."
+    metadata: {category: security, cwe: "CWE-862", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              [AllowAnonymous]
+              [$H("$ROUTE")]
+              $T $M(...) {...}
+          - pattern: |
+              [$H("$ROUTE")]
+              [AllowAnonymous]
+              $T $M(...) {...}
+      - metavariable-regex:
+          metavariable: $H
+          regex: '^Http(Post|Put|Delete|Patch)$'
+      - metavariable-regex:
+          metavariable: $ROUTE
+          regex: '(?i)(admin|borrar|eliminar|delete|reiniciar|reset|rol|permiso|config|usuarios)'
+  - id: omega-negocio-csharp-idor
+    languages: [csharp]
+    severity: WARNING
+    message: "El identificador viene del cliente y va directo al repositorio sin comparar el dueño ni el tenant (posible IDOR/BOLA): filtrar por el usuario autenticado."
+    metadata: {category: security, cwe: "CWE-639", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-inside: |
+          $T $M(..., $TY $ID, ...) {...}
+      - pattern-either:
+          - pattern: await $R.$S.FindAsync($ID)
+          - pattern: $R.$S.Find($ID)
+          - pattern: await $R.$S.FirstOrDefaultAsync($X => $X.Id == $ID)
+          - pattern: $R.$S.FirstOrDefault($X => $X.Id == $ID)
+          - pattern: await $R.$S.SingleOrDefaultAsync($X => $X.Id == $ID)
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            User.$F(...);
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            $V = User.$F(...);
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            var $V = User.$F(...);
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            $X.User.$F(...);
+            ...
+          }
+      - pattern-inside: |
+          [$H(...)]
+          $T $M(...) {...}
+  - id: omega-negocio-csharp-mass-assignment
+    languages: [csharp]
+    severity: WARNING
+    message: "Entidad enlazada desde la petición sin lista permitida (posible mass assignment): usar un DTO con los campos permitidos o una lista explícita."
+    metadata: {category: security, cwe: "CWE-915", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: TryUpdateModelAsync($M)
+      - pattern: TryUpdateModelAsync($M, $P)
+      - pattern: UpdateModelAsync($M)
+      - pattern: TryUpdateModel($M)
+      - patterns:
+          - pattern: |
+              $T $F(..., [FromBody] $E $P, ...) {...}
+          - metavariable-regex:
+              metavariable: $E
+              regex: '^[\w.]*(Entity|Usuario|User|Cuenta|Account|Rol|Role)$'
+          - focus-metavariable: $E
+  - id: omega-negocio-csharp-precio-cliente
+    languages: [csharp]
+    severity: WARNING
+    message: "Precio, monto o cantidad tomados de la petición del cliente: recalcular en el servidor a partir del catálogo y validar rangos."
+    metadata: {category: security, cwe: "CWE-472", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              $T $M(..., [FromBody] $DT $D, ...) {...}
+          - pattern-either:
+              - pattern: $O.$P = $D.$Q;
+              - pattern: new $C { ..., $P = $D.$Q, ... }
+          - metavariable-regex:
+              metavariable: $P
+              regex: '(?i)^(price|precio|amount|monto|total|importe|discount|descuento|unitprice|preciounitario)$'
+      - patterns:
+          - pattern: |
+              $T $M(..., [FromQuery] $TY $N, ...) {...}
+          - metavariable-regex:
+              metavariable: $N
+              regex: '(?i)^(price|precio|amount|monto|total|importe|discount|descuento|unitprice|preciounitario)$'
+          - focus-metavariable: $N
+  - id: omega-negocio-csharp-carrera
+    languages: [csharp]
+    severity: WARNING
+    message: "Se verifica un saldo o stock y después se guarda sin transacción ni bloqueo (condición de carrera): usar transacción con bloqueo o una actualización atómica."
+    metadata: {category: security, cwe: "CWE-362", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: if ($O.$P >= ...) {...}
+          - pattern: if ($O.$P > ...) {...}
+          - pattern: if ($O.$P < ...) {...}
+          - pattern: if ($O.$P <= ...) {...}
+      - metavariable-regex:
+          metavariable: $P
+          regex: '(?i)^(saldo|stock|balance|cantidad|disponible|cupo|inventario)$'
+      - pattern-either:
+          - pattern-inside: |
+              $T $M(...) {
+                ...
+                $X.SaveChanges();
+                ...
+              }
+          - pattern-inside: |
+              $T $M(...) {
+                ...
+                await $X.SaveChangesAsync(...);
+                ...
+              }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            <... $DB.BeginTransaction(...) ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            <... $DB.BeginTransactionAsync(...) ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            lock (...) {...}
+            ...
+          }
+  - id: omega-negocio-csharp-salto-estado
+    languages: [csharp]
+    severity: WARNING
+    message: "El estado se asigna con un valor del cliente sin validar el estado previo (salto de estado): validar la transición permitida antes de asignar."
+    metadata: {category: security, cwe: "CWE-841", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-inside: |
+          $T $M(..., [FromBody] $DT $D, ...) {...}
+      - pattern: $O.$P = $D.$Q;
+      - metavariable-regex:
+          metavariable: $P
+          regex: '(?i)^(status|estado|state|etapa|fase)$'
+      - pattern-not-inside: |
+          $T $M(...) {
+            ...
+            if (<... $X.$P2 ...>) {...}
+            ...
+          }
+  - id: omega-negocio-csharp-jwt-alg-none
+    languages: [csharp]
+    severity: ERROR
+    message: "JWT con SecurityAlgorithms.None: el token no queda firmado y cualquiera puede falsificarlo."
+    metadata: {category: security, cwe: "CWE-347", owasp: "A02:2021", cobertura: heuristica, confidence: LOW}
+    pattern: SecurityAlgorithms.None
+  - id: omega-negocio-csharp-jwt-secreto-fijo
+    languages: [csharp]
+    severity: ERROR
+    message: "Secreto de firma de JWT escrito en el código: moverlo a un gestor de secretos o variable de entorno y rotarlo."
+    metadata: {category: security, cwe: "CWE-798", owasp: "A02:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: new SymmetricSecurityKey(Encoding.$E.GetBytes("..."))
+      - pattern: new SymmetricSecurityKey(Convert.FromBase64String("..."))
+  - id: omega-negocio-js-authz-ausente
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Acción que modifica o borra datos sin control de autorización visible (falta anotación, guard, atributo o middleware): confirmar que el control se aplica en otra capa."
+    metadata: {category: security, cwe: "CWE-862", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: $APP.delete($PATH, $H)
+          - pattern: $APP.put($PATH, $H)
+          - pattern: $APP.patch($PATH, $H)
+      - metavariable-regex:
+          metavariable: $APP
+          regex: '^(app|router|server|api)$'
+      - pattern-not: $APP.$M($PATH, $A, $B, ...)
+  - id: omega-negocio-ts-authz-ausente
+    languages: [typescript]
+    severity: WARNING
+    message: "Acción que modifica o borra datos sin control de autorización visible (falta anotación, guard, atributo o middleware): confirmar que el control se aplica en otra capa."
+    metadata: {category: security, cwe: "CWE-862", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @Delete(...)
+              $M(...) {...}
+          - pattern: |
+              @Put(...)
+              $M(...) {...}
+          - pattern: |
+              @Patch(...)
+              $M(...) {...}
+      - pattern-not: |
+          @UseGuards(...)
+          $M(...) {...}
+      - pattern-not-inside: |
+          @UseGuards(...)
+          class $C {...}
+  - id: omega-negocio-js-idor
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "El identificador viene del cliente y va directo al repositorio sin comparar el dueño ni el tenant (posible IDOR/BOLA): filtrar por el usuario autenticado."
+    metadata: {category: security, cwe: "CWE-639", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: $R.findById(req.params.$X)
+          - pattern: $R.findByPk(req.params.$X)
+          - pattern: $R.findByIdAndDelete(req.params.$X)
+          - pattern: $R.findByIdAndUpdate(req.params.$X, ...)
+          - pattern: |
+              $R.findOne({ $K: req.params.$X })
+          - pattern: |
+              $R.findOne({ where: { $K: req.params.$X } })
+      - pattern-not-inside: |
+          (req, ...) => {
+            ...
+            <... req.user ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          async (req, ...) => {
+            ...
+            <... req.user ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          function (req, ...) {
+            ...
+            <... req.user ...>;
+            ...
+          }
+      - pattern-not-inside: |
+          async function (req, ...) {
+            ...
+            <... req.user ...>;
+            ...
+          }
+  - id: omega-negocio-js-mass-assignment
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Entidad enlazada desde la petición sin lista permitida (posible mass assignment): usar un DTO con los campos permitidos o una lista explícita."
+    metadata: {category: security, cwe: "CWE-915", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: Object.assign($M, req.body)
+          - pattern: $M.create(req.body)
+          - pattern: $M.update(req.body)
+          - pattern: $M.update(req.body, ...)
+          - pattern: $M.findByIdAndUpdate($I, req.body, ...)
+          - pattern: $M.findOneAndUpdate($F, req.body, ...)
+          - pattern: $M.updateOne($F, req.body, ...)
+          - pattern: new $M(req.body)
+      - pattern-not: Object.create(...)
+  - id: omega-negocio-js-precio-cliente
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Precio, monto o cantidad tomados de la petición del cliente: recalcular en el servidor a partir del catálogo y validar rangos."
+    metadata: {category: security, cwe: "CWE-472", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              { ..., $K: req.body.$P, ... }
+          - pattern: |
+              const { ..., $P, ... } = req.body;
+          - pattern: const $V = req.body.$P;
+      - metavariable-regex:
+          metavariable: $P
+          regex: '(?i)^(price|precio|amount|monto|total|importe|discount|descuento|unitPrice|precioUnitario|quantity|cantidad|qty)$'
+  - id: omega-negocio-js-carrera
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Se verifica un saldo o stock y después se guarda sin transacción ni bloqueo (condición de carrera): usar transacción con bloqueo o una actualización atómica."
+    metadata: {category: security, cwe: "CWE-362", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              if ($O.$P >= ...) { ... await $X.save(...); ... }
+          - pattern: |
+              if ($O.$P > ...) { ... await $X.save(...); ... }
+          - pattern: |
+              if ($O.$P < ...) { ... await $X.save(...); ... }
+          - pattern: |
+              if ($O.$P <= ...) { ... await $X.save(...); ... }
+      - metavariable-regex:
+          metavariable: $P
+          regex: '(?i)^(saldo|stock|balance|cantidad|disponible|cupo|inventario)$'
+      - pattern-not-inside: $S.transaction(...)
+      - pattern-not-inside: $S.withTransaction(...)
+      - pattern-not-inside: $S.$T(async ($TX) => {...})
+  - id: omega-negocio-js-salto-estado
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "El estado se asigna con un valor del cliente sin validar el estado previo (salto de estado): validar la transición permitida antes de asignar."
+    metadata: {category: security, cwe: "CWE-841", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern: $O.$P = req.body.$Q;
+      - metavariable-regex:
+          metavariable: $P
+          regex: '(?i)^(status|estado|state|etapa|fase)$'
+      - pattern-not-inside: |
+          (req, ...) => {
+            ...
+            if (<... $O.$P ...>) {...}
+            ...
+          }
+      - pattern-not-inside: |
+          async (req, ...) => {
+            ...
+            if (<... $O.$P ...>) {...}
+            ...
+          }
+      - pattern-not-inside: |
+          function (req, ...) {
+            ...
+            if (<... $O.$P ...>) {...}
+            ...
+          }
+      - pattern-not-inside: |
+          async function (req, ...) {
+            ...
+            if (<... $O.$P ...>) {...}
+            ...
+          }
+  - id: omega-negocio-js-jwt-alg-none
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "JWT con algoritmo none: el token no queda firmado y cualquiera puede falsificarlo."
+    metadata: {category: security, cwe: "CWE-347", owasp: "A02:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: |
+          { ..., algorithm: "none", ... }
+      - pattern: |
+          { ..., algorithms: [..., "none", ...], ... }
+  - id: omega-negocio-js-jwt-secreto-fijo
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Secreto de firma de JWT escrito en el código: moverlo a un gestor de secretos o variable de entorno y rotarlo."
+    metadata: {category: security, cwe: "CWE-798", owasp: "A02:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: jwt.sign($P, "...", ...)
+      - pattern: jwt.verify($T, "...", ...)
+      - pattern: jsonwebtoken.sign($P, "...", ...)
+      - pattern: jsonwebtoken.verify($T, "...", ...)
+  - id: omega-negocio-ts-idor
+    languages: [typescript]
+    severity: WARNING
+    message: "El identificador viene del cliente y va directo al repositorio sin comparar el dueño ni el tenant (posible IDOR/BOLA): filtrar por el usuario autenticado."
+    metadata: {category: security, cwe: "CWE-639", owasp: "A01:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-inside: |
+          $M(..., @Param(...) $ID: $TY, ...) {...}
+      - pattern-either:
+          - pattern: $R.findOne($ID)
+          - pattern: |
+              $R.findOneBy({ id: $ID })
+          - pattern: $R.findOneById($ID)
+          - pattern: $R.delete($ID)
+          - pattern: $R.remove($ID)
+      - pattern-not-inside: |
+          $M(..., @Req() $RQ: $TY, ...) {...}
+      - pattern-not-inside: |
+          $M(..., @CurrentUser() $U: $TY, ...) {...}
+      - pattern-not-inside: |
+          $M(..., @User() $U: $TY, ...) {...}
+  - id: omega-negocio-ts-mass-assignment
+    languages: [typescript]
+    severity: WARNING
+    message: "Entidad enlazada desde la petición sin lista permitida (posible mass assignment): usar un DTO con los campos permitidos o una lista explícita."
+    metadata: {category: security, cwe: "CWE-915", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern: |
+          $M(..., @Body() $P: $E, ...) {...}
+      - metavariable-regex:
+          metavariable: $E
+          regex: '^(\w+Entity|Usuario|User|Cuenta|Account|Rol|Role)$'
+      - focus-metavariable: $E
+  - id: omega-negocio-ts-precio-cliente
+    languages: [typescript]
+    severity: WARNING
+    message: "Precio, monto o cantidad tomados de la petición del cliente: recalcular en el servidor a partir del catálogo y validar rangos."
+    metadata: {category: security, cwe: "CWE-472", owasp: "A04:2021", cobertura: heuristica, confidence: LOW}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $M(..., @Body($K) $P: $TY, ...) {...}
+          - pattern: |
+              $M(..., @Query($K) $P: $TY, ...) {...}
+      - metavariable-regex:
+          metavariable: $K
+          regex: '(?i)^.(price|precio|amount|monto|total|importe|discount|descuento|unitPrice|precioUnitario|quantity|cantidad|qty).$'
+      - focus-metavariable: $K
+  - id: omega-negocio-ts-jwt-secreto-fijo
+    languages: [typescript]
+    severity: ERROR
+    message: "Secreto de firma de JWT escrito en el código: moverlo a un gestor de secretos o variable de entorno y rotarlo."
+    metadata: {category: security, cwe: "CWE-798", owasp: "A02:2021", cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: |
+          JwtModule.register({..., secret: "...", ...})
+      - pattern: |
+          new JwtService({..., secret: "...", ...})
