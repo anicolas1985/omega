@@ -1,0 +1,24 @@
+{
+  "rules": [
+    {
+      "id": "org.sql-envoltorio-propio",
+      "mode": "taint",
+      "languages": ["java"],
+      "severity": "ERROR",
+      "message": "Dato leído con el envoltorio Entrada llega a Db.ejecutar sin pasar por Limpiar.sql.",
+      "metadata": {"category": "security", "cwe": "CWE-89", "confidence": "MEDIUM"},
+      "pattern-sources": [
+        {"pattern": "Entrada.leer(...)"}
+      ],
+      "pattern-sanitizers": [
+        {"pattern": "Limpiar.sql(...)"}
+      ],
+      "pattern-sinks": [
+        {"patterns": [
+          {"pattern": "Db.ejecutar($X, ...)"},
+          {"focus-metavariable": "$X"}
+        ]}
+      ]
+    }
+  ]
+}
