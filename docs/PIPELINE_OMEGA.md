@@ -39,3 +39,11 @@ Desde otro repositorio con acceso de lectura a OMEGA, invocar la acción compues
 ```
 
 El output `steps.omega.outputs.evaluation-id` permite recuperar la corrida aunque se interrumpa la espera.
+
+## Espejo de Docker Hub en la CI hospedada
+
+Los runners `ubuntu-24.04` de GitHub comparten IP y Docker Hub puede responder `401` o `429` en `auth.docker.io`, lo que rompe los `FROM` de `docker.io` aunque el código esté bien. La acción local `.github/actions/espejo-docker-hub` configura `https://mirror.gcr.io` (espejo anónimo de Google) en `registry-mirrors` del daemon, fusionando el `daemon.json` existente. Se usa en `omega-ci-cd.yml` (`probar` y `publicar`), `omega-bases.yml`, `omega-dast-imagen.yml` y `omega-semgrep-imagen.yml`. Si el espejo no se puede configurar, emite un aviso y el build sigue sin él.
+
+- La integridad la da el digest: las imágenes base están fijadas con `@sha256:...`, así que el espejo solo transporta bytes que el daemon verifica.
+- La construcción local del Core reintenta hasta 3 veces (esperas de 20 y 40 s).
+- Alternativa autenticada: el dueño del repo crea el secreto `DOCKERHUB_TOKEN` y el job ejecuta `docker login -u <usuario> --password-stdin` antes de construir. La acción no maneja credenciales.

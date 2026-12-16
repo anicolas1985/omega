@@ -54,6 +54,9 @@ class DocsSeguridad(unittest.TestCase):
         self.assertTrue(any("omega-v2-backend" in p.get("name", "") and "Swagger" in p.get("name", "") for p in pasos))
         self.assertIn("permissions", cfg["jobs"]["probar"])
         for usa in re.findall(r"uses:\s*(\S+)", texto):
+            if usa.startswith("./"):
+                self.assertTrue((RAIZ / usa / "action.yml").exists(), usa)
+                continue
             self.assertRegex(usa, r"@[0-9a-f]{40}$", usa)
 
 
