@@ -31,6 +31,10 @@ PUBLIC_HOST = os.getenv("OMEGA_PUBLIC_HOST", "").lower()
 STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
 PROFILE = os.getenv("OMEGA_PROFILE", "local")
 COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" else "0") == "1"
+# Perfil de reglas de la organización (ver docs/seguridad/perfil-organizacion.md). Vacío: sin perfil.
+REGLAS_ORG = Path(os.environ["OMEGA_REGLAS_ORG"]) if os.getenv("OMEGA_REGLAS_ORG") else None
+# Modo ruidoso de taint con parámetros de métodos públicos como fuentes. Apagado salvo "1".
+TAINT_RUIDOSO = os.getenv("OMEGA_TAINT_RUIDOSO", "0") == "1"
 INTELIGENCIA_FONDO = os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1"
 # Minutos sin actividad tras los cuales se cierra la sesión (15 a 30 recomendados; se admite de 5 a 480).
 INACTIVIDAD_MINUTOS = _entero("OMEGA_INACTIVIDAD_MINUTOS", 30)

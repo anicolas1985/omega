@@ -7,7 +7,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import config
+from . import config, perfil_org
 from .data import MOTORS, MAX_RESULT, MAX_ZIP, validate_zip
 
 CORE = config.CORE_URL
@@ -47,6 +47,8 @@ def prepare(eid: str, motor: str) -> None:
     (WORK / "out").mkdir(parents=True, exist_ok=False)
     if motor == "semgrep":
         (WORK / "out" / "reglas_datos.yaml").write_bytes(Path(__file__).with_name("reglas_datos.yaml").read_bytes())
+        # Siempre existe: con el perfil validado, o sin reglas si falta o es inválido.
+        (WORK / "out" / "reglas_org.yml").write_bytes(perfil_org.preparar(config.REGLAS_ORG))
     with zipfile.ZipFile(archive) as z:
         for member in z.infolist():
             path = repo / member.filename.replace("\\", "/")
