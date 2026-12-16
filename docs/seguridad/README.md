@@ -9,6 +9,7 @@ Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué está
 | [nist-csf-2.0.md](nist-csf-2.0.md) | Perfil NIST CSF 2.0 (GV, ID, PR, DE, RS, RC), separando lo que cubre OMEGA de lo organizacional |
 | [alertas-siem.md](alertas-siem.md) | Eventos de seguridad en JSON y reglas de alerta sugeridas |
 | [reglas-logica-negocio.md](reglas-logica-negocio.md) | Reglas heurísticas de Semgrep para lógica de negocio (Spring, ASP.NET Core, Express y NestJS) |
+| [perfil-organizacion.md](perfil-organizacion.md) | Perfil `reglas_org.yml` con envoltorios, fuentes y sanitizadores propios, y modo de taint ruidoso |
 
 La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURITY.md).
 

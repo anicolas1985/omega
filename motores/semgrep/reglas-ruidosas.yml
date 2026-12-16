@@ -1,0 +1,84 @@
+# Reglas de taint de modo ruidoso (opcionales, apagadas por defecto).
+# Tratan como fuente los parámetros string de los métodos públicos de controladores y servicios
+# (Spring, ASP.NET Core, Express/NestJS), no solo lo que llega por la solicitud HTTP. Detectan más
+# flujos reales entre capas y también muchos falsos positivos: un servicio recibe datos ya
+# validados por quien lo llama. Se activan con OMEGA_TAINT_RUIDOSO=1 (ver docs/seguridad/perfil-organizacion.md).
+# Análisis intra-función: no cruza métodos ni archivos. Todas llevan confidence: LOW.
+rules:
+  - id: omega-ruidoso-java-parametro-publico-sql
+    mode: taint
+    languages: [java]
+    severity: WARNING
+    message: "Parámetro de un método público de controlador o servicio llega a una consulta SQL sin parametrizar. Modo ruidoso, confirmar que el valor viene del usuario."
+    metadata: {category: security, cwe: "CWE-89", confidence: LOW, cobertura: "intra-funcion", modo: ruidoso}
+    pattern-sources:
+      - patterns:
+          - pattern: public $T $M(..., String $P, ...) { ... }
+          - pattern-inside: |
+              @$A
+              class $C { ... }
+          - metavariable-regex: {metavariable: $A, regex: '^(RestController|Controller|Service|Component)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: Integer.parseInt(...)
+          - pattern: Long.parseLong(...)
+          - pattern: UUID.fromString(...)
+    pattern-sinks:
+      - pattern: $S.createStatement(...).executeQuery($X)
+      - pattern: $S.executeQuery($X)
+      - pattern: $S.executeUpdate($X)
+      - pattern: $S.execute($X)
+      - pattern: $J.queryForList($X, ...)
+      - pattern: $J.queryForObject($X, ...)
+      - pattern: $J.query($X, ...)
+      - pattern: $J.update($X, ...)
+      - pattern: $E.createNativeQuery($X, ...)
+
+  - id: omega-ruidoso-csharp-parametro-publico-sql
+    mode: taint
+    languages: [csharp]
+    severity: WARNING
+    message: "Parámetro de un método público de controlador o servicio llega a una consulta SQL sin parametrizar. Modo ruidoso, confirmar que el valor viene del usuario."
+    metadata: {category: security, cwe: "CWE-89", confidence: LOW, cobertura: "intra-funcion", modo: ruidoso}
+    pattern-sources:
+      - patterns:
+          - pattern: public $T $M(..., string $P, ...) { ... }
+          - pattern-inside: |
+              public class $C { ... }
+          - metavariable-regex: {metavariable: $C, regex: '^\w*(Controller|Service|Servicio|Repository|Repositorio)$'}
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: int.Parse(...)
+          - pattern: long.Parse(...)
+          - pattern: Guid.Parse(...)
+    pattern-sinks:
+      - pattern: new SqlCommand($X, ...)
+      - pattern: new NpgsqlCommand($X, ...)
+      - pattern: $C.FromSqlRaw($X, ...)
+      - pattern: $C.ExecuteSqlRaw($X, ...)
+
+  - id: omega-ruidoso-js-parametro-publico-comando
+    mode: taint
+    languages: [js, ts]
+    severity: WARNING
+    message: "Parámetro de un método público de clase o controlador llega a un comando del sistema o a una consulta SQL sin parametrizar. Modo ruidoso, confirmar que el valor viene del usuario."
+    metadata: {category: security, cwe: "CWE-78", confidence: LOW, cobertura: "intra-funcion", modo: ruidoso}
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: 'async $M(..., $P: string, ...) { ... }'
+              - pattern: '$M(..., $P: string, ...) { ... }'
+          - pattern-inside: |
+              class $C { ... }
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: parseInt(...)
+          - pattern: Number(...)
+    pattern-sinks:
+      - pattern: exec($X, ...)
+      - pattern: child_process.exec($X, ...)
+      - pattern: execSync($X, ...)
+      - pattern: $DB.query($X, ...)

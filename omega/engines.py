@@ -173,6 +173,12 @@ def scan_command(motor, checks=None):
                 command[2:2] = ["--config", "/salida/reglas_datos.yaml"]
             else:
                 command[command.index("--config")+1] = "/salida/reglas_datos.yaml"
+        if motor == "semgrep" and "sast" in checks:
+            # Opcionales: el perfil de la organización y el taint ruidoso se agregan solo si están activados.
+            if config.REGLAS_ORG:
+                command[2:2] = ["--config", "/salida/reglas_org.yml"]
+            if config.TAINT_RUIDOSO:
+                command[2:2] = ["--config", "/reglas/omega-ruidoso.yml"]
         if motor == "trivy-fs":
             selected = [scanner for check, scanner in (("secrets","secret"),("iac","misconfig")) if check in checks]
             if not selected:
