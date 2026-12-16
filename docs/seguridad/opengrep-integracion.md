@@ -34,6 +34,6 @@ No hay Docker en el sandbox: la imagen no se construyó y el `ADD --checksum` y 
 ## Pasos posteriores al merge
 
 1. El merge a `main` dispara `omega-semgrep-imagen.yml`; si construye y pasa las pruebas, publica `ghcr.io/anicolas1985/omega-v2-semgrep:<sha12>` y muestra el digest en el resumen del job.
-2. En un PR aparte, fijar ese digest en `BASE_IMAGES["semgrep"]` de `omega/engines.py` (no inventarlo antes) y en los manifiestos que lo repitan.
-3. Hasta ese PR el despliegue sigue corriendo la imagen vieja con el mismo comando, sin cambios de comportamiento.
+2. Hecho: el digest `sha256:869b9c498a89d8199d1af11c7af0f24e7e56caceb6fd8b0915748a7507e07d50` (imagen `ghcr.io/anicolas1985/omega-v2-semgrep:6e84dd7b228d`) está fijado en `BASE_IMAGES["semgrep"]` de `omega/engines.py`. No hay otros manifiestos que lo repitan.
+3. Desde ese cambio el despliegue corre la imagen nueva con el envoltorio de dos pasadas.
 4. Pendiente: investigar los 4 hallazgos que interfile pierde en Juice Shop, y evaluar si Opengrep llega a parsear las 6 reglas JS/TS (hoy genera un aviso por regla en stderr).
