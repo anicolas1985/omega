@@ -1,0 +1,69 @@
+# Reglas taint originales de OMEGA solo para la evaluacion de Opengrep (docs/seguridad/evaluacion-opengrep.md).
+# No se despliegan: no estan en motores/semgrep/reglas.yml. Fuente: parametro HTTP; sumidero: consulta SQL armada
+# por concatenacion. La opcion taint_interfile solo la usa Opengrep con --enable-interfile.
+rules:
+  - id: flujo-java-sqli
+    languages: [java]
+    severity: ERROR
+    message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    mode: taint
+    options: {taint_intrafile: true, taint_interfile: true}
+    pattern-sources:
+      - patterns:
+          - pattern: |
+              $RET $M(..., @RequestParam $T $X, ...) {...}
+          - focus-metavariable: $X
+    pattern-sanitizers:
+      - pattern: Long.parseLong(...)
+      - pattern: Integer.parseInt(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $S.executeQuery($Q)
+          - focus-metavariable: $Q
+  - id: flujo-csharp-sqli
+    languages: [csharp]
+    severity: ERROR
+    message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    mode: taint
+    options: {taint_intrafile: true, taint_interfile: true}
+    pattern-sources:
+      - patterns:
+          - pattern: |
+              $RET $M(..., [FromQuery] $T $X, ...) {...}
+          - focus-metavariable: $X
+    pattern-sanitizers:
+      - pattern: long.Parse(...)
+      - pattern: int.Parse(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $CMD.CommandText = $Q
+          - focus-metavariable: $Q
+  - id: flujo-js-sqli
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    mode: taint
+    options: {taint_intrafile: true, taint_interfile: true}
+    pattern-sources:
+      - pattern: req.query.$X
+    pattern-sanitizers:
+      - pattern: parseInt(...)
+      - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $DB.query($Q)
+          - focus-metavariable: $Q
+  - id: flujo-python-sqli
+    languages: [python]
+    severity: ERROR
+    message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    mode: taint
+    options: {taint_intrafile: true, taint_interfile: true}
+    pattern-sources:
+      - pattern: request.args.get(...)
+    pattern-sanitizers:
+      - pattern: int(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $C.execute($Q, ...)
+          - focus-metavariable: $Q
