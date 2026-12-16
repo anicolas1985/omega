@@ -358,16 +358,34 @@ function changeOrigin(){
   el("source-fields").hidden=!provider;el("project").value="";el("file").value="";
   el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
   el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://"+el("gitlab-host").textContent+"/grupo/subgrupo/repositorio";
-  el("archive-field").hidden=!archive;el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("project").required=Boolean(provider)&&!archive;
+  el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
   el("token").value="";
 };
 for(const box of origins)box.onchange=changeOrigin;
 for(const id of ["project","branch","token"])el(id).addEventListener("input",resetPlan);
-el("file").onchange=()=>{input=null;el("plan").hidden=true;if(el("file").files.length)el("prepare").requestSubmit(el("prepare").querySelector("button"));};
+// Mismo máximo que data.MAX_ZIP en el servidor, que es quien lo exige en última instancia.
+const MAX_ARCHIVO=600*1024*1024;
+const mib=bytes=>(bytes/1048576).toLocaleString("es-AR",{maximumFractionDigits:1})+" MiB";
+function archivoDemasiadoPesado(file){
+  return "«"+file.name+"» pesa "+mib(file.size)+" y supera el máximo de "+mib(MAX_ARCHIVO)+". Elegí un archivo de hasta "+mib(MAX_ARCHIVO)+" para continuar.";
+}
+el("file").onchange=()=>{
+  input=null;el("plan").hidden=true;el("file-error").textContent="";
+  const file=el("file").files[0];
+  if(!file)return;
+  if(file.size>MAX_ARCHIVO){
+    // Se descarta la selección: con el campo vacío y obligatorio el formulario no avanza hasta elegir otro archivo.
+    el("file-error").textContent=archivoDemasiadoPesado(file);
+    el("file").value="";
+    return;
+  }
+  el("prepare").requestSubmit(el("prepare").querySelector("button"));
+};
 el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=providerValue(),file=el("file").files[0],button=e.submitter;
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
-  try{if(provider==="archivo" && file.size>600*1024*1024)throw Error("El máximo es 600 MiB.");
+  try{if(provider==="archivo" && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
+    if(provider==="archivo" && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
     const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
