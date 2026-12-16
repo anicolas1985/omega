@@ -71,6 +71,46 @@ class AlcanceLectorApi(unittest.TestCase):
         self.assertEqual(lector.call("GET", "/api/session")[0], 200)
         self.assertEqual(self.admin.call("POST", "/api/v3/users/ana.uno/scope", {"nodes": ["prod"]})[0], 400)
 
+    def test_lector_no_evade_el_alcance_con_un_identificador_en_la_consulta(self):
+        # Regresión: un «/ev-…» escrito en la consulta o en otro tramo no habilita listados ni vistas agregadas.
+        propia, ajena = "ev-" + "a" * 20, "ev-" + "b" * 20
+        with data.connect() as con:
+            for fila in (("inst-2", "institution", None, "I2"), ("prod-2", "product", "inst-2", "P2"),
+                         ("comp-2", "component", "prod-2", "C2"), ("repo-b", "repository", "comp-2", "B"),
+                         ("prod-3", "product", "inst-2", "P3"), ("comp-3", "component", "prod-3", "C3"),
+                         ("repo-c", "repository", "comp-3", "C")):
+                con.execute("INSERT INTO catalog_nodes(id,kind,parent_id,name,created) VALUES(?,?,?,?,?)", (*fila, "2026-01-01"))
+            for eid, repo in ((propia, "repo-b"), (ajena, "repo-c")):
+                con.execute("INSERT INTO evaluations(id,input_id,priority,state,token,created,updated) VALUES(?,?,?,?,?,?,?)",
+                            (eid, "demo", "normal", "succeeded", "t-" + eid, "2026-01-01", "2026-01-01"))
+                con.execute("INSERT INTO evaluation_context(evaluation_id,repository_id) VALUES(?,?)", (eid, repo))
+        status, cuerpo = self.admin.call("POST", "/api/users", {"username": "lec.dos", "display": "lec.dos", "role": "lector",
+                                                               "password": "clave-de-lec.dos-segura"})
+        self.assertEqual(status, 201, cuerpo)
+        self.assertEqual(self.admin.call("POST", "/api/v3/users/lec.dos/scope", {"nodes": ["prod-2"]})[0], 200)
+        lector = self.como("lec.dos")
+        # Lo que sí está en su alcance sigue accesible; lo ajeno, no.
+        self.assertNotEqual(lector.call("GET", "/api/evaluations/" + propia)[0], 403)
+        self.assertNotEqual(lector.call("GET", "/api/evaluations/" + propia + "/normalized")[0], 403)
+        self.assertEqual(lector.call("GET", "/api/evaluations/" + ajena)[0], 403)
+        # El identificador permitido en la consulta o en un tramo ajeno no abre vistas globales.
+        for ruta in ("/api/v3/findings-search?q=password&x=/" + propia, "/api/catalog?x=/" + propia,
+                     "/api/v3/evaluations?x=/" + propia, "/api/v3/overview?days=30&x=/" + propia,
+                     "/api/evaluations?x=/" + propia, "/api/catalog/" + propia,
+                     "/api/v3/repositories/cat-" + "c" * 20 + "/architecture?evaluation=" + propia + "&x=/" + propia):
+            self.assertEqual(lector.call("GET", ruta)[0], 403, ruta)
+        # Los demás roles no se acotan.
+        self.assertEqual(self.admin.call("GET", "/api/catalog?x=/" + propia)[0], 200)
+
+    def test_permite_solo_mira_el_camino_de_la_evaluacion(self):
+        lector = {"role": "lector", "username": "lec.dos"}
+        propia = "ev-" + "a" * 20
+        self.assertTrue(alcance.permite({"role": "analista", "username": "x"}, "/api/catalog"))
+        self.assertTrue(alcance.permite({"role": "lector", "username": "x"}, "/api/session?x=1"))
+        for ruta in ("/api/catalog?x=/" + propia, "/api/v3/findings-search?run=/" + propia, "/otra/" + propia,
+                     "/api/v3/x/" + propia + "/y", "//api/evaluations/" + propia):
+            self.assertFalse(alcance.permite(lector, ruta), ruta)
+
     def test_lector_sin_alcance_no_ve_datos(self):
         status, cuerpo = self.admin.call("POST", "/api/users", {"username": "lec.vacio", "display": "lec.vacio",
                                                                "role": "lector", "password": "clave-de-lec.vacio-segura"})

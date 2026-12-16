@@ -7,10 +7,13 @@ del ingreso con SSO, hasta que un administrador le asigne un alcance. Los demás
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 
 from . import auth, catalog, data
 
-EVALUACION = re.compile(r"/(ev-[a-f0-9]{20})(?:[/?]|$)")
+# Se aplica solo al camino de la URL (sin consulta) y anclado al recurso «evaluación»: un identificador
+# escrito en la consulta o en otro tramo no puede hacer pasar por permitido un listado o una vista agregada.
+EVALUACION = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})(?:/|$)")
 LIBRES = ("/api/session", "/api/oidc/status")
 
 
@@ -69,13 +72,15 @@ def repositorios(username: str) -> set[str]:
 def permite(user: dict, ruta: str) -> bool:
     if user.get("role") != "lector":
         return True
-    if ruta.split("?")[0] in LIBRES:
+    # Mismo análisis de la URL que usa el despacho de api.py, para que ambos vean el mismo camino.
+    camino = urlsplit(ruta).path
+    if camino in LIBRES:
         return True
     visibles = repositorios(user["username"])
     if not visibles:
         return False
     with data.connect() as con:
-        if m := EVALUACION.search(ruta):
+        if m := EVALUACION.match(camino):
             fila = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?", (m[1],)).fetchone()
         else:
             return False  # Vistas agregadas y listados: denegados hasta tener versiones filtradas.
