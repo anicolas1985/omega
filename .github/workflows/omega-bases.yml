@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: true
+      - name: Espejo de Docker Hub
+        uses: ./.github/actions/espejo-docker-hub
       - name: Validar receta de proveedor antes del download
         env:
           SOURCE: docker.io/aquasec/trivy:0.76.2

@@ -76,9 +76,24 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/cel"
           "$RUNNER_TEMP/cel/bin/pip" install --quiet 'cel-python==0.5.0' 'PyYAML==6.0.2'
           "$RUNNER_TEMP/cel/bin/python" tests/politica_admision.py
+      - name: Espejo de Docker Hub
+        uses: ./.github/actions/espejo-docker-hub
       - name: Construcción local del Core
         run: |
-          docker build --file Dockerfile --tag omega-v2-local .
+          set -Eeuo pipefail
+          # Reintento acotado: Docker Hub limita por IP compartida (401/429 transitorios).
+          for intento in 1 2 3; do
+            if docker build --file Dockerfile --tag omega-v2-local .; then
+              exit 0
+            fi
+            if [[ "$intento" == 3 ]]; then
+              echo "docker build falló tras 3 intentos" >&2
+              exit 1
+            fi
+            espera=$((intento * 20))
+            echo "Intento $intento fallido; reintentando en ${espera}s" >&2
+            sleep "$espera"
+          done
       - name: Inventario del Core de OMEGA
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
@@ -314,6 +329,8 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+      - name: Espejo de Docker Hub
+        uses: ./.github/actions/espejo-docker-hub
       - name: Verificar digest aprobado o preparar candidato por PR
         id: promocion
         env:
