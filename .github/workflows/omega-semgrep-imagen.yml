@@ -25,6 +25,19 @@ jobs:
         run: |
           set -Eeuo pipefail
           tag="ghcr.io/anicolas1985/omega-v2-semgrep:${GITHUB_SHA::12}"
+          # Opengrep: firma Cosign y SHA-256 del Dockerfile deben coincidir antes de construir. Cosign se fija por hash.
+          ogv="$(sed -n 's/^ARG OPENGREP_VERSION=//p' motores/semgrep/Dockerfile)"
+          ogsha="$(sed -n 's/^ARG OPENGREP_SHA256=//p' motores/semgrep/Dockerfile)"
+          base="https://github.com/opengrep/opengrep/releases/download/v${ogv}"
+          mkdir -p "$RUNNER_TEMP/og"
+          curl -fsSL -o "$RUNNER_TEMP/og/cosign" https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  $RUNNER_TEMP/og/cosign" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/og/cosign"
+          for f in opengrep_linux_x86 opengrep_linux_x86.sig opengrep_linux_x86.cert; do curl -fsSL -o "$RUNNER_TEMP/og/$f" "$base/$f"; done
+          "$RUNNER_TEMP/og/cosign" verify-blob --certificate "$RUNNER_TEMP/og/opengrep_linux_x86.cert" --signature "$RUNNER_TEMP/og/opengrep_linux_x86.sig" \
+            --certificate-identity-regexp '^https://github.com/opengrep/opengrep/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$RUNNER_TEMP/og/opengrep_linux_x86"
+          echo "${ogsha}  $RUNNER_TEMP/og/opengrep_linux_x86" | sha256sum -c -
           docker build -f motores/semgrep/Dockerfile -t "$tag" .
           # La imagen debe detectar el caso conocido de Java antes de publicarse.
           docker run --rm -v "$PWD/tests/fixtures_java:/src:ro" "$tag" scan --config /reglas/omega.yml --metrics off --json /src > "$RUNNER_TEMP/java.json"
@@ -42,6 +55,15 @@ jobs:
           ids = {r["check_id"].split(".")[-1] for r in datos["results"]}
           for esperado in ("omega-csharp-sql-concatenado", "omega-csharp-flujo-sql", "omega-csharp-razor-html-raw"):
               assert esperado in ids, (esperado, ids)
+          PY
+          # Flujo entre archivos y envoltorio: el comando real del contrato debe unir Semgrep y Opengrep.
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/tests/fixtures_flujos/java:/repo:ro" -v "$RUNNER_TEMP:/salida" "$tag" \
+            scan --config /reglas/omega.yml --sarif --output /salida/flujos.sarif --metrics off --disable-version-check --quiet /repo
+          python3 - "$RUNNER_TEMP/flujos.sarif" <<'PY'
+          import json, sys
+          resultados = json.load(open(sys.argv[1]))["runs"][0]["results"]
+          ids = {r["ruleId"].split(".")[-1] for r in resultados}
+          assert "omega-flujo-java-sqli" in ids, ids
           PY
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT

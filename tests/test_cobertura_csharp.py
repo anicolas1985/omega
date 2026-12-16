@@ -60,6 +60,9 @@ class CableadoCsharp(unittest.TestCase):
 
     def test_clasifica_hallazgos_de_flujo(self):
         self.assertEqual(analisis._capacidad_semgrep("reglas.omega-csharp-flujo-sql"), "Flujo de datos")
+        for regla in ("reglas.omega-flujo-java-sqli", "omega-flujo-csharp-sqli", "reglas.omega-flujo-js-sqli", "omega-flujo-python-sqli"):
+            self.assertEqual(analisis._capacidad_semgrep(regla), "Flujo de datos")
+        self.assertEqual(analisis._capacidad_semgrep("reglas.omega-java-flujo-falso"), "SAST")
         self.assertEqual(analisis._capacidad_semgrep("omega-csharp-sql-concatenado"), "SAST")
         self.assertEqual(analisis._capacidad_semgrep("banco.pan"), "Datos sensibles")
 
