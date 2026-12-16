@@ -8,6 +8,7 @@ Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué está
 | [owasp-top-10-2025.md](owasp-top-10-2025.md) | OWASP Top 10:2025, A01 a A10 |
 | [nist-csf-2.0.md](nist-csf-2.0.md) | Perfil NIST CSF 2.0 (GV, ID, PR, DE, RS, RC), separando lo que cubre OMEGA de lo organizacional |
 | [alertas-siem.md](alertas-siem.md) | Eventos de seguridad en JSON y reglas de alerta sugeridas |
+| [reglas-logica-negocio.md](reglas-logica-negocio.md) | Reglas heurísticas de Semgrep para lógica de negocio (Spring, ASP.NET Core, Express y NestJS) |
 
 La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURITY.md).
 
