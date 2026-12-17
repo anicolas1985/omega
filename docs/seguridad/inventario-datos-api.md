@@ -1,0 +1,1983 @@
+# Inventario de datos de la API
+
+Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
+
+84 operaciones, 1143 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+
+## Resumen por clasificación
+
+| Clasificación | Campos | Significado |
+|---|---|---|
+| credencial | 19 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| personal | 27 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| hallazgo | 151 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| operativo | 670 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 133 | Ajustes de la instalación, de integraciones y de políticas. |
+| publico | 11 | Información que el Core publica sin sesión. |
+
+### Datos personales: endpoints donde viajan
+
+- `GET /api/audit`: salida
+- `GET /api/evaluations/{evaluacion}`: salida
+- `GET /api/evaluations/{evaluacion}/dast`: salida
+- `GET /api/evaluations/{evaluacion}/defectdojo`: salida
+- `GET /api/session`: salida
+- `GET /api/settings/defectdojo`: salida
+- `GET /api/settings/sso`: salida
+- `GET /api/users`: salida
+- `GET /api/v3/schedules`: salida
+- `GET /api/v3/variants`: salida
+- `POST /api/session`: entrada, salida
+- `POST /api/session/password`: salida
+- `POST /api/settings/defectdojo`: salida
+- `POST /api/settings/sso`: salida
+- `POST /api/users`: entrada, salida
+- `POST /api/users/{usuario}`: salida
+
+### Credenciales: endpoints donde viajan
+
+- `GET /api/oidc/callback`: entrada
+- `POST /api/session`: entrada
+- `POST /api/session/mfa/disable`: entrada
+- `POST /api/session/mfa/enable`: entrada, salida
+- `POST /api/session/mfa/setup`: salida
+- `POST /api/session/password`: entrada
+- `POST /api/settings/defectdojo/token`: entrada
+- `POST /api/settings/git-tokens`: entrada
+- `POST /api/users`: entrada
+- `POST /api/users/{usuario}`: entrada
+- `POST /api/v3/inspect-git`: entrada
+- `POST /api/v3/pipeline-token`: salida
+- `POST /api/v3/repeat`: entrada
+
+## Rutas exentas
+
+Rutas de la API sin cuerpo JSON que describir, con el motivo:
+
+- `GET /api/oidc/callback`: Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; no devuelve JSON.
+- `GET /api/oidc/login`: Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.
+- `GET /internal/input/{evaluacion}`: Entrega el ZIP de la fuente (application/zip) al Job; no hay cuerpo JSON que describir. Los errores usan el esquema genérico.
+
+## Inconsistencias conocidas
+
+Particularidades que el esquema modela como campos opcionales o nulables, sin cambiar los handlers:
+
+- `GET /api/settings/sso` y `POST`: `enabled` es entero 0/1 (`GET /api/oidc/status` lo devuelve booleano); `updated` y `updated_by` solo existen si alguien guardó la configuración.
+- `GET /api/evaluations/{id}/normalized` e informes: `context` es null sin repositorio del catálogo; `dast_motor` es null o un objeto según haya DAST.
+- `GET /api/evaluations/{id}/reports/{informe}?format=json`: los informes ejecutivo y de remediación no traen `findings` (sí el técnico y `/normalized`); `summary`, `fragmentos`, `source_inventory` y `actions` dependen del tipo.
+- Hallazgos normalizados: campos distintos por motor (`cve`, `package` y `fixed` solo en SCA; `framework` solo en checkov; `remediation` a veces ausente), `line` null en SCA, `epss` y `kev_fecha` null sin inteligencia. El esquema declara los conocidos y admite propiedades extra.
+- Evaluaciones: `repository_id`, `repository`, `component` y `product` son null en evaluaciones sin repositorio del catálogo.
+- `POST /api/v3/repeat`: responde 200 con la política `missing` y 201 con `branch` o `snapshot` (misma acción, distinto código).
+- `POST /api/v3/schedule-pause` responde `{"paused": true}`; `schedule-resume` y `schedule-delete` responden `{"ok": true}` (claves distintas para acciones hermanas).
+- `GET /api/architectures/{id}`: en la revisión 0, `sha256` y `created` son null y falta `resumen`.
+- `GET /api/v3/repositories/{id}/diagrams` responde HTML (no JSON) con 200; solo `architecture` responde JSON. `cambios_detectados` y `rama_productiva` pueden ser null.
+- Programaciones: el `payload` suma `profile_id`, `selection`, `pinned_variants`, `commands` e `images` solo con perfil o controles fijados.
+- `GET`/`POST /api/settings/defectdojo`: `updated` y `updated_by` solo existen tras guardar; `verify_tls` es entero 1 en la salida y booleano en la entrada.
+- `GET /api/settings/inteligencia`: `kev` y `epss` son null hasta el primer intento de actualización.
+- `POST /api/evaluations/{id}/dast`: el cuerpo admite `actor` y `origen`, pero el servidor los ignora. `GET` devuelve `actor` null si los trajo el motor.
+- `GET /api/v3/variants`: `options` es una lista heterogénea `[parámetro, valores]` (string y array).
+- `GET /api/v3/controls`: `recipes[motor].details` expone la especificación del Job (imagen, uid/gid, cuenta de servicio, namespace, montajes): datos de configuración de la instalación para cualquier rol con permiso «leer».
+
+## Siguiente paso (no hecho)
+
+Inventariar las tablas y columnas de SQLite (`omega/data.py`) con el mismo criterio de clasificación, para cruzar qué datos se guardan con los que circulan por la API.
+
+## Detalle por endpoint
+
+### `GET /api/architectures/{repositorio}`
+
+Arquitectura validada de un repositorio.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `repository_id` | string | operativo | sí |
+| salida 200 | `revision` | integer | operativo | sí |
+| salida 200 | `sha256` | string? | operativo | sí |
+| salida 200 | `nodes[].id` | string | operativo | sí |
+| salida 200 | `nodes[].estado` | string | operativo | sí |
+| salida 200 | `nodes[].origin` | string | operativo | sí |
+| salida 200 | `nodes[].zone` | string | operativo | sí |
+| salida 200 | `nodes[].evidence[]` | string | hallazgo | sí |
+| salida 200 | `nodes[].note` | string | operativo | sí |
+| salida 200 | `nodes[].vigente` | boolean | operativo | sí |
+| salida 200 | `nodes[].name` | string | codigo-fuente | sí |
+| salida 200 | `nodes[].kind` | string | operativo | sí |
+| salida 200 | `nodes[].x` | number | operativo | sí |
+| salida 200 | `nodes[].y` | number | operativo | sí |
+| salida 200 | `edges[].id` | string | operativo | sí |
+| salida 200 | `edges[].estado` | string | operativo | sí |
+| salida 200 | `edges[].origin` | string | operativo | sí |
+| salida 200 | `edges[].zone` | string | operativo | sí |
+| salida 200 | `edges[].evidence[]` | string | hallazgo | sí |
+| salida 200 | `edges[].note` | string | operativo | sí |
+| salida 200 | `edges[].vigente` | boolean | operativo | sí |
+| salida 200 | `edges[].source` | string | operativo | sí |
+| salida 200 | `edges[].target` | string | operativo | sí |
+| salida 200 | `edges[].kind` | string | operativo | sí |
+| salida 200 | `created` | string? | operativo | sí |
+| salida 200 | `resumen.*` | integer | operativo | no |
+
+### `POST /api/architectures/{repositorio}`
+
+Guardar una revisión de la arquitectura.
+
+Acceso: Sesión con el permiso «arquitectura» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `repository_id` | string | operativo | no |
+| entrada (cuerpo) | `revision` | integer | operativo | sí |
+| entrada (cuerpo) | `sha256` | string? | operativo | no |
+| entrada (cuerpo) | `nodes[].id` | string | operativo | sí |
+| entrada (cuerpo) | `nodes[].estado` | string | operativo | no |
+| entrada (cuerpo) | `nodes[].origin` | string | operativo | no |
+| entrada (cuerpo) | `nodes[].zone` | string | operativo | no |
+| entrada (cuerpo) | `nodes[].evidence[]` | string | hallazgo | no |
+| entrada (cuerpo) | `nodes[].note` | string | operativo | no |
+| entrada (cuerpo) | `nodes[].vigente` | boolean | operativo | no |
+| entrada (cuerpo) | `nodes[].name` | string | codigo-fuente | sí |
+| entrada (cuerpo) | `nodes[].kind` | string | operativo | sí |
+| entrada (cuerpo) | `nodes[].x` | number | operativo | sí |
+| entrada (cuerpo) | `nodes[].y` | number | operativo | sí |
+| entrada (cuerpo) | `edges[].id` | string | operativo | sí |
+| entrada (cuerpo) | `edges[].estado` | string | operativo | no |
+| entrada (cuerpo) | `edges[].origin` | string | operativo | no |
+| entrada (cuerpo) | `edges[].zone` | string | operativo | no |
+| entrada (cuerpo) | `edges[].evidence[]` | string | hallazgo | no |
+| entrada (cuerpo) | `edges[].note` | string | operativo | no |
+| entrada (cuerpo) | `edges[].vigente` | boolean | operativo | no |
+| entrada (cuerpo) | `edges[].source` | string | operativo | sí |
+| entrada (cuerpo) | `edges[].target` | string | operativo | sí |
+| entrada (cuerpo) | `edges[].kind` | string | operativo | sí |
+| entrada (cuerpo) | `created` | string? | operativo | no |
+| entrada (cuerpo) | `resumen.*` | integer | operativo | no |
+| salida 200 | `repository_id` | string | operativo | sí |
+| salida 200 | `revision` | integer | operativo | sí |
+| salida 200 | `sha256` | string? | operativo | sí |
+| salida 200 | `nodes[].id` | string | operativo | sí |
+| salida 200 | `nodes[].estado` | string | operativo | sí |
+| salida 200 | `nodes[].origin` | string | operativo | sí |
+| salida 200 | `nodes[].zone` | string | operativo | sí |
+| salida 200 | `nodes[].evidence[]` | string | hallazgo | sí |
+| salida 200 | `nodes[].note` | string | operativo | sí |
+| salida 200 | `nodes[].vigente` | boolean | operativo | sí |
+| salida 200 | `nodes[].name` | string | codigo-fuente | sí |
+| salida 200 | `nodes[].kind` | string | operativo | sí |
+| salida 200 | `nodes[].x` | number | operativo | sí |
+| salida 200 | `nodes[].y` | number | operativo | sí |
+| salida 200 | `edges[].id` | string | operativo | sí |
+| salida 200 | `edges[].estado` | string | operativo | sí |
+| salida 200 | `edges[].origin` | string | operativo | sí |
+| salida 200 | `edges[].zone` | string | operativo | sí |
+| salida 200 | `edges[].evidence[]` | string | hallazgo | sí |
+| salida 200 | `edges[].note` | string | operativo | sí |
+| salida 200 | `edges[].vigente` | boolean | operativo | sí |
+| salida 200 | `edges[].source` | string | operativo | sí |
+| salida 200 | `edges[].target` | string | operativo | sí |
+| salida 200 | `edges[].kind` | string | operativo | sí |
+| salida 200 | `created` | string? | operativo | sí |
+| salida 200 | `resumen.*` | integer | operativo | no |
+| salida 409 | `error` | string | operativo | sí |
+
+### `POST /api/architectures/{repositorio}/reconcile`
+
+Conciliar la arquitectura con una evaluación.
+
+Acceso: Sesión con el permiso «arquitectura» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `evaluation_id` | string | operativo | sí |
+| entrada (cuerpo) | `preview` | boolean | operativo | no |
+| entrada (cuerpo) | `revision` | integer? | operativo | no |
+| salida 200 | `revision` | integer | operativo | sí |
+| salida 200 | `agregados` | integer | operativo | sí |
+| salida 200 | `actualizados` | integer | operativo | sí |
+| salida 200 | `no_redetectados` | integer | operativo | sí |
+| salida 200 | `detectados` | integer | operativo | sí |
+| salida 200 | `nombres.agregados[]` | string | codigo-fuente | sí |
+| salida 200 | `nombres.actualizados[]` | string | codigo-fuente | sí |
+| salida 200 | `nombres.no_redetectados[]` | string | codigo-fuente | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `GET /api/audit`
+
+Registro de auditoría.
+
+Acceso: Sesión con el permiso «auditoria» (roles: admin, auditor).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `events[].id` | integer | operativo | sí |
+| salida 200 | `events[].at` | string | operativo | sí |
+| salida 200 | `events[].actor` | string | personal | sí |
+| salida 200 | `events[].action` | string | operativo | sí |
+| salida 200 | `events[].resource` | string | personal | sí |
+| salida 200 | `events[].detail` | string | personal | sí |
+
+### `GET /api/catalog`
+
+Catálogo: instituciones, productos, componentes y repositorios.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `nodes[].id` | string | operativo | sí |
+| salida 200 | `nodes[].kind` | string | operativo | sí |
+| salida 200 | `nodes[].parent_id` | string? | operativo | sí |
+| salida 200 | `nodes[].name` | string | codigo-fuente | sí |
+| salida 200 | `nodes[].created` | string | operativo | sí |
+| salida 200 | `collections[].id` | string | operativo | sí |
+| salida 200 | `collections[].name` | string | operativo | sí |
+| salida 200 | `collections[].repositories[]` | string | operativo | sí |
+| salida 200 | `production_branches.*` | string | codigo-fuente | no |
+
+### `POST /api/catalog`
+
+Agregar un nodo al catálogo.
+
+Acceso: Sesión con el permiso «catalogo» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `kind` | string | operativo | sí |
+| entrada (cuerpo) | `name` | string | codigo-fuente | sí |
+| entrada (cuerpo) | `parent_id` | string? | operativo | no |
+| salida 201 | `node.id` | string | operativo | sí |
+| salida 201 | `node.kind` | string | operativo | sí |
+| salida 201 | `node.parent_id` | string? | operativo | sí |
+| salida 201 | `node.name` | string | codigo-fuente | sí |
+| salida 201 | `node.created` | string | operativo | sí |
+
+### `POST /api/catalog/collections`
+
+Importar una colección de repositorios.
+
+Acceso: Sesión con el permiso «catalogo» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `name` | string | operativo | sí |
+| entrada (cuerpo) | `component` | string | operativo | sí |
+| entrada (cuerpo) | `repositories[]` | string | codigo-fuente | sí |
+| salida 200 | `id` | string | operativo | sí |
+
+### `GET /api/evaluations`
+
+Evaluaciones.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `repository` | string | operativo | no |
+| salida 200 | `evaluations[].id` | string | operativo | sí |
+| salida 200 | `evaluations[].input_id` | string | operativo | sí |
+| salida 200 | `evaluations[].priority` | string | operativo | sí |
+| salida 200 | `evaluations[].state` | string | operativo | sí |
+| salida 200 | `evaluations[].note` | string | operativo | sí |
+| salida 200 | `evaluations[].created` | string | operativo | sí |
+| salida 200 | `evaluations[].updated` | string | operativo | sí |
+| salida 200 | `evaluations[].repository_id` | string? | operativo | sí |
+| salida 200 | `evaluations[].repository` | string? | codigo-fuente | sí |
+| salida 200 | `evaluations[].component` | string? | operativo | sí |
+| salida 200 | `evaluations[].product` | string? | operativo | sí |
+| salida 200 | `evaluations[].source_name` | string | codigo-fuente | sí |
+| salida 200 | `evaluations[].branch` | string | codigo-fuente | sí |
+
+### `POST /api/evaluations`
+
+Crear una evaluación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `input_id` | string | operativo | sí |
+| entrada (cuerpo) | `priority` | string | operativo | sí |
+| entrada (cuerpo) | `repository_id` | string? | operativo | no |
+| entrada (cuerpo) | `source_name` | string | codigo-fuente | no |
+| entrada (cuerpo) | `branch` | string | codigo-fuente | no |
+| entrada (cuerpo) | `motors[]` | string | operativo | no |
+| entrada (cuerpo) | `checks[]` | string | operativo | no |
+| salida 201 | `id` | string | operativo | sí |
+| salida 201 | `state` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}`
+
+Detalle de una evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `id` | string | operativo | sí |
+| salida 200 | `input_id` | string | operativo | sí |
+| salida 200 | `priority` | string | operativo | sí |
+| salida 200 | `state` | string | operativo | sí |
+| salida 200 | `note` | string | operativo | sí |
+| salida 200 | `created` | string | operativo | sí |
+| salida 200 | `updated` | string | operativo | sí |
+| salida 200 | `repository_id` | string? | operativo | sí |
+| salida 200 | `repository` | string? | codigo-fuente | sí |
+| salida 200 | `component` | string? | operativo | sí |
+| salida 200 | `product` | string? | operativo | sí |
+| salida 200 | `source_name` | string | codigo-fuente | sí |
+| salida 200 | `branch` | string | codigo-fuente | sí |
+| salida 200 | `artifacts[].motor` | string | operativo | sí |
+| salida 200 | `artifacts[].sha256` | string | operativo | sí |
+| salida 200 | `artifacts[].created` | string | operativo | sí |
+| salida 200 | `motors[]` | string | operativo | sí |
+| salida 200 | `checks[]` | string | operativo | sí |
+| salida 200 | `dependencies.*[]` | string | operativo | no |
+| salida 200 | `functions.*[]` | string | operativo | no |
+| salida 200 | `tasks[].motor` | string | operativo | sí |
+| salida 200 | `tasks[].stage` | string | operativo | sí |
+| salida 200 | `tasks[].state` | string | operativo | sí |
+| salida 200 | `tasks[].started` | string? | operativo | sí |
+| salida 200 | `tasks[].finished` | string? | operativo | sí |
+| salida 200 | `tasks[].detail` | string? | operativo | sí |
+| salida 200 | `tasks[].exit_code` | integer? | operativo | sí |
+| salida 200 | `tasks[].heartbeat` | string? | operativo | sí |
+| salida 200 | `tasks[].job` | string? | operativo | sí |
+| salida 200 | `tasks[].execution_details` | object? | operativo | sí |
+| salida 200 | `tasks[].duration_s` | number? | operativo | sí |
+| salida 200 | `revision.repository` | string | codigo-fuente | sí |
+| salida 200 | `revision.revision` | string | codigo-fuente | sí |
+| salida 200 | `revision.requested_ref` | string | codigo-fuente | sí |
+| salida 200 | `requested_by` | string? | personal | sí |
+
+### `GET /api/evaluations/{evaluacion}/artifacts/{motor}`
+
+Evidencia cruda de un motor.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `(cuerpo)` | object | hallazgo | sí |
+
+### `POST /api/evaluations/{evaluacion}/cancel`
+
+Cancelar una evaluación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `requested` | boolean | operativo | sí |
+| salida 200 | `state` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/dast`
+
+Resultados de la validación dinámica (DAST) de la evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `evaluation_id` | string | operativo | sí |
+| salida 200 | `resultados[].hallazgo` | string | hallazgo | sí |
+| salida 200 | `resultados[].estado` | string | hallazgo | sí |
+| salida 200 | `resultados[].motivo` | string | hallazgo | sí |
+| salida 200 | `resultados[].metodo` | string | operativo | sí |
+| salida 200 | `resultados[].ruta` | string | codigo-fuente | sí |
+| salida 200 | `resultados[].estado_http` | integer? | hallazgo | sí |
+| salida 200 | `resultados[].fragmento` | string | hallazgo | sí |
+| salida 200 | `resultados[].imagen` | string | configuracion | sí |
+| salida 200 | `resultados[].commit_sha` | string | codigo-fuente | sí |
+| salida 200 | `resultados[].registrado_en` | string | operativo | sí |
+| salida 200 | `resultados[].archivo` | string | codigo-fuente | sí |
+| salida 200 | `resultados[].linea` | integer? | codigo-fuente | sí |
+| salida 200 | `resultados[].regla` | string | hallazgo | sí |
+| salida 200 | `total` | integer | hallazgo | sí |
+| salida 200 | `resumen.*` | integer | hallazgo | no |
+| salida 200 | `cobertura.con_veredicto` | integer | hallazgo | sí |
+| salida 200 | `cobertura.aplicables` | integer | hallazgo | sí |
+| salida 200 | `cobertura.pendientes` | integer | hallazgo | sí |
+| salida 200 | `historial[].registrado_en` | string | operativo | sí |
+| salida 200 | `historial[].origen` | string | operativo | sí |
+| salida 200 | `historial[].actor` | string? | personal | sí |
+| salida 200 | `historial[].sha256` | string | operativo | sí |
+| salida 200 | `historial[].resumen.*` | integer | hallazgo | no |
+| salida 200 | `historial[].total` | integer | hallazgo | sí |
+| salida 200 | `historial[].cobertura.con_veredicto` | integer | hallazgo | sí |
+| salida 200 | `historial[].cobertura.aplicables` | integer | hallazgo | sí |
+| salida 200 | `historial[].cobertura.pendientes` | integer | hallazgo | sí |
+
+### `POST /api/evaluations/{evaluacion}/dast`
+
+Importar resultados DAST y registrar su procedencia.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `resultados[].hallazgo` | string | hallazgo | sí |
+| entrada (cuerpo) | `resultados[].estado` | string | hallazgo | sí |
+| entrada (cuerpo) | `resultados[].motivo` | string | hallazgo | no |
+| entrada (cuerpo) | `resultados[].peticion.metodo` | string | operativo | no |
+| entrada (cuerpo) | `resultados[].peticion.ruta` | string | codigo-fuente | no |
+| entrada (cuerpo) | `resultados[].evidencia.estado_http` | integer | hallazgo | no |
+| entrada (cuerpo) | `resultados[].evidencia.fragmento` | string | hallazgo | no |
+| entrada (cuerpo) | `resultados[].imagen` | string | configuracion | no |
+| entrada (cuerpo) | `resultados[].commit` | string | codigo-fuente | no |
+| entrada (cuerpo) | `resultados[].archivo` | string | codigo-fuente | no |
+| entrada (cuerpo) | `resultados[].linea` | integer | codigo-fuente | no |
+| entrada (cuerpo) | `imagen` | string | configuracion | no |
+| entrada (cuerpo) | `commit` | string | codigo-fuente | no |
+| salida 200 | `evaluation_id` | string | operativo | sí |
+| salida 200 | `total` | integer | hallazgo | sí |
+| salida 200 | `resumen.*` | integer | hallazgo | no |
+| salida 200 | `cobertura.con_veredicto` | integer | hallazgo | sí |
+| salida 200 | `cobertura.aplicables` | integer | hallazgo | sí |
+| salida 200 | `cobertura.pendientes` | integer | hallazgo | sí |
+
+### `GET /api/evaluations/{evaluacion}/defectdojo`
+
+Envíos a DefectDojo de la evaluación y datos que faltan.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `sends[].id` | integer | operativo | sí |
+| salida 200 | `sends[].evaluation_id` | string | operativo | sí |
+| salida 200 | `sends[].state` | string | operativo | sí |
+| salida 200 | `sends[].findings` | integer | hallazgo | sí |
+| salida 200 | `sends[].detail` | string | operativo | sí |
+| salida 200 | `sends[].requested_by` | string | personal | sí |
+| salida 200 | `sends[].created` | string | operativo | sí |
+| salida 200 | `sends[].test_id` | integer? | operativo | sí |
+| salida 200 | `faltantes[]` | string | operativo | sí |
+
+### `POST /api/evaluations/{evaluacion}/defectdojo`
+
+Enviar los hallazgos de la evaluación a DefectDojo.
+
+Acceso: Sesión con el permiso «aprobar» (roles: revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `state` | string | operativo | sí |
+| salida 200 | `findings` | integer | hallazgo | sí |
+| salida 200 | `detail` | string | operativo | sí |
+| salida 200 | `test_id` | integer? | operativo | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/defectdojo/resumen`
+
+Vista previa de lo que se enviaría a DefectDojo.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `destino` | string | configuracion | sí |
+| salida 200 | `modo` | string | configuracion | sí |
+| salida 200 | `tipo_producto` | string | configuracion | sí |
+| salida 200 | `producto` | string | operativo | sí |
+| salida 200 | `engagement` | string | operativo | sí |
+| salida 200 | `test` | string | operativo | sí |
+| salida 200 | `rama` | string | codigo-fuente | sí |
+| salida 200 | `commit` | string | codigo-fuente | sí |
+| salida 200 | `url_repositorio` | string | codigo-fuente | sí |
+| salida 200 | `version` | string | codigo-fuente | sí |
+| salida 200 | `build_id` | string | operativo | sí |
+| salida 200 | `fecha_escaneo` | string | operativo | sí |
+| salida 200 | `ambiente` | string | configuracion | sí |
+| salida 200 | `detectado_por` | string | operativo | sí |
+| salida 200 | `hallazgos` | integer | hallazgo | sí |
+| salida 200 | `severidad_minima` | string | configuracion | sí |
+| salida 200 | `cerrar_anteriores` | boolean | configuracion | sí |
+| salida 200 | `faltantes[]` | string | operativo | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `POST /api/evaluations/{evaluacion}/delete`
+
+Eliminar una evaluación finalizada.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `confirm` | boolean | operativo | sí |
+| salida 200 | `deleted` | boolean | operativo | sí |
+| salida 200 | `cleanup_pending` | boolean | operativo | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/gate`
+
+Resultado de la compuerta para el pipeline.
+
+Acceso: Token de CI del repositorio, o sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `evaluation_id` | string | operativo | sí |
+| salida 200 | `status` | string | operativo | sí |
+| salida 200 | `controls[].evaluation_id` | string | operativo | sí |
+| salida 200 | `controls[].engine` | string | operativo | sí |
+| salida 200 | `controls[].variant` | string | operativo | sí |
+| salida 200 | `controls[].blocking` | boolean | configuracion | sí |
+| salida 200 | `controls[].status` | string | operativo | sí |
+| salida 200 | `controls[].complete` | boolean | operativo | sí |
+| salida 200 | `controls[].findings` | integer | hallazgo | sí |
+| salida 200 | `controls[].first_finding` | string? | hallazgo | sí |
+| salida 200 | `blocking_failures[].evaluation_id` | string | operativo | sí |
+| salida 200 | `blocking_failures[].engine` | string | operativo | sí |
+| salida 200 | `blocking_failures[].variant` | string | operativo | sí |
+| salida 200 | `blocking_failures[].blocking` | boolean | configuracion | sí |
+| salida 200 | `blocking_failures[].status` | string | operativo | sí |
+| salida 200 | `blocking_failures[].complete` | boolean | operativo | sí |
+| salida 200 | `blocking_failures[].findings` | integer | hallazgo | sí |
+| salida 200 | `blocking_failures[].first_finding` | string? | hallazgo | sí |
+| salida 200 | `incomplete_controls[].evaluation_id` | string | operativo | sí |
+| salida 200 | `incomplete_controls[].engine` | string | operativo | sí |
+| salida 200 | `incomplete_controls[].variant` | string | operativo | sí |
+| salida 200 | `incomplete_controls[].blocking` | boolean | configuracion | sí |
+| salida 200 | `incomplete_controls[].status` | string | operativo | sí |
+| salida 200 | `incomplete_controls[].complete` | boolean | operativo | sí |
+| salida 200 | `incomplete_controls[].findings` | integer | hallazgo | sí |
+| salida 200 | `incomplete_controls[].first_finding` | string? | hallazgo | sí |
+| salida 200 | `report_url` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/normalized`
+
+Hallazgos normalizados y priorizados.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `id` | string | operativo | sí |
+| salida 200 | `created` | string | operativo | sí |
+| salida 200 | `state` | string | operativo | sí |
+| salida 200 | `artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `dast_motor` | object? | hallazgo | sí |
+| salida 200 | `status` | string | operativo | sí |
+| salida 200 | `context` | object? | operativo | sí |
+| salida 200 | `branch` | string | codigo-fuente | sí |
+| salida 200 | `source_name` | string | codigo-fuente | sí |
+| salida 200 | `engines[]` | string | operativo | sí |
+| salida 200 | `not_evaluated[]` | string | operativo | sí |
+| salida 200 | `artifacts[].motor` | string | operativo | sí |
+| salida 200 | `artifacts[].sha256` | string | operativo | sí |
+| salida 200 | `artifacts[].created` | string | operativo | sí |
+| salida 200 | `coverage.*.motores[]` | string | operativo | sí |
+| salida 200 | `coverage.*.estado` | string | operativo | sí |
+| salida 200 | `findings[].id` | string | hallazgo | sí |
+| salida 200 | `findings[].engine` | string | operativo | sí |
+| salida 200 | `findings[].capability` | string | operativo | sí |
+| salida 200 | `findings[].rule` | string | hallazgo | sí |
+| salida 200 | `findings[].message` | string | hallazgo | sí |
+| salida 200 | `findings[].severity` | string | hallazgo | sí |
+| salida 200 | `findings[].priority` | string | hallazgo | sí |
+| salida 200 | `findings[].path` | string | codigo-fuente | sí |
+| salida 200 | `findings[].line` | integer? | codigo-fuente | sí |
+| salida 200 | `findings[].framework` | string | operativo | no |
+| salida 200 | `findings[].remediation` | string | hallazgo | no |
+| salida 200 | `findings[].cve` | string | hallazgo | no |
+| salida 200 | `findings[].package` | string | codigo-fuente | no |
+| salida 200 | `findings[].installed` | string | codigo-fuente | no |
+| salida 200 | `findings[].fixed` | string | codigo-fuente | no |
+| salida 200 | `findings[].description` | string | hallazgo | no |
+| salida 200 | `findings[].references[]` | string | hallazgo | no |
+| salida 200 | `findings[].excepcion` | object? | hallazgo | no |
+| salida 200 | `findings[].en_kev` | boolean | hallazgo | no |
+| salida 200 | `findings[].kev_fecha` | string? | hallazgo | no |
+| salida 200 | `findings[].ransomware` | boolean | hallazgo | no |
+| salida 200 | `findings[].epss` | number? | hallazgo | no |
+| salida 200 | `findings[].epss_percentil` | number? | hallazgo | no |
+| salida 200 | `findings[].nuevo` | boolean | operativo | no |
+| salida 200 | `priority_counts.*` | integer | hallazgo | no |
+| salida 200 | `risk_level` | string | hallazgo | sí |
+| salida 200 | `risk_reason` | string | hallazgo | sí |
+| salida 200 | `intelligence.enabled` | boolean | configuracion | sí |
+| salida 200 | `intelligence.kev` | object? | configuracion | sí |
+| salida 200 | `intelligence.epss` | object? | configuracion | sí |
+| salida 200 | `intelligence.umbral_epss` | number | configuracion | no |
+| salida 200 | `intelligence.fuentes.*` | string | configuracion | no |
+| salida 200 | `previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `tools[].motor` | string | operativo | sí |
+| salida 200 | `tools[].label` | string | operativo | sí |
+| salida 200 | `tools[].capabilities[]` | string | operativo | sí |
+| salida 200 | `tools[].image` | string | configuracion | sí |
+| salida 200 | `tools[].estado` | string | operativo | sí |
+| salida 200 | `tools[].bases` | string | configuracion | sí |
+| salida 200 | `new_findings` | integer | hallazgo | sí |
+| salida 200 | `findings_count` | integer | hallazgo | sí |
+| salida 200 | `components_count` | integer | operativo | sí |
+| salida 200 | `limitations[]` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/reports/{informe}`
+
+Informe de la evaluación en HTML, PDF o JSON.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `format` | string | operativo | no |
+| entrada (consulta) | `download` | string | operativo | no |
+| salida 200 | `id` | string | operativo | sí |
+| salida 200 | `created` | string | operativo | sí |
+| salida 200 | `state` | string | operativo | sí |
+| salida 200 | `artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `dast_motor` | object? | hallazgo | sí |
+| salida 200 | `status` | string | operativo | sí |
+| salida 200 | `context` | object? | operativo | sí |
+| salida 200 | `branch` | string | codigo-fuente | sí |
+| salida 200 | `source_name` | string | codigo-fuente | sí |
+| salida 200 | `engines[]` | string | operativo | sí |
+| salida 200 | `not_evaluated[]` | string | operativo | sí |
+| salida 200 | `artifacts[].motor` | string | operativo | sí |
+| salida 200 | `artifacts[].sha256` | string | operativo | sí |
+| salida 200 | `artifacts[].created` | string | operativo | sí |
+| salida 200 | `coverage.*.motores[]` | string | operativo | sí |
+| salida 200 | `coverage.*.estado` | string | operativo | sí |
+| salida 200 | `findings[].id` | string | hallazgo | sí |
+| salida 200 | `findings[].engine` | string | operativo | sí |
+| salida 200 | `findings[].capability` | string | operativo | sí |
+| salida 200 | `findings[].rule` | string | hallazgo | sí |
+| salida 200 | `findings[].message` | string | hallazgo | sí |
+| salida 200 | `findings[].severity` | string | hallazgo | sí |
+| salida 200 | `findings[].priority` | string | hallazgo | sí |
+| salida 200 | `findings[].path` | string | codigo-fuente | sí |
+| salida 200 | `findings[].line` | integer? | codigo-fuente | sí |
+| salida 200 | `findings[].framework` | string | operativo | no |
+| salida 200 | `findings[].remediation` | string | hallazgo | no |
+| salida 200 | `findings[].cve` | string | hallazgo | no |
+| salida 200 | `findings[].package` | string | codigo-fuente | no |
+| salida 200 | `findings[].installed` | string | codigo-fuente | no |
+| salida 200 | `findings[].fixed` | string | codigo-fuente | no |
+| salida 200 | `findings[].description` | string | hallazgo | no |
+| salida 200 | `findings[].references[]` | string | hallazgo | no |
+| salida 200 | `findings[].excepcion` | object? | hallazgo | no |
+| salida 200 | `findings[].en_kev` | boolean | hallazgo | no |
+| salida 200 | `findings[].kev_fecha` | string? | hallazgo | no |
+| salida 200 | `findings[].ransomware` | boolean | hallazgo | no |
+| salida 200 | `findings[].epss` | number? | hallazgo | no |
+| salida 200 | `findings[].epss_percentil` | number? | hallazgo | no |
+| salida 200 | `findings[].nuevo` | boolean | operativo | no |
+| salida 200 | `priority_counts.*` | integer | hallazgo | no |
+| salida 200 | `risk_level` | string | hallazgo | sí |
+| salida 200 | `risk_reason` | string | hallazgo | sí |
+| salida 200 | `intelligence.enabled` | boolean | configuracion | sí |
+| salida 200 | `intelligence.kev` | object? | configuracion | sí |
+| salida 200 | `intelligence.epss` | object? | configuracion | sí |
+| salida 200 | `intelligence.umbral_epss` | number | configuracion | no |
+| salida 200 | `intelligence.fuentes.*` | string | configuracion | no |
+| salida 200 | `previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `tools[].motor` | string | operativo | sí |
+| salida 200 | `tools[].label` | string | operativo | sí |
+| salida 200 | `tools[].capabilities[]` | string | operativo | sí |
+| salida 200 | `tools[].image` | string | configuracion | sí |
+| salida 200 | `tools[].estado` | string | operativo | sí |
+| salida 200 | `tools[].bases` | string | configuracion | sí |
+| salida 200 | `new_findings` | integer | hallazgo | sí |
+| salida 200 | `findings_count` | integer | hallazgo | sí |
+| salida 200 | `components_count` | integer | operativo | sí |
+| salida 200 | `limitations[]` | string | operativo | sí |
+| salida 200 | `report_type` | string | operativo | sí |
+| salida 200 | `generated_at` | string | operativo | sí |
+| salida 200 | `summary.evaluaciones` | integer | operativo | sí |
+| salida 200 | `summary.hallazgos_observados` | integer | hallazgo | sí |
+| salida 200 | `summary.componentes_inventariados` | integer | operativo | sí |
+| salida 200 | `summary.motores_con_evidencia` | integer | operativo | sí |
+| salida 200 | `summary.motores_no_evaluados[]` | string | operativo | sí |
+| salida 200 | `summary.mensaje` | string | operativo | sí |
+| salida 200 | `fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
+| salida 200 | `fragmentos.*.marcada` | integer | codigo-fuente | sí |
+| salida 200 | `fragmentos.*.archivo` | string | codigo-fuente | sí |
+| salida 200 | `source_inventory.parts[].id` | string | operativo | sí |
+| salida 200 | `source_inventory.parts[].carpeta` | string | codigo-fuente | sí |
+| salida 200 | `source_inventory.parts[].lenguaje` | string | operativo | sí |
+| salida 200 | `source_inventory.parts[].tipo` | string | operativo | sí |
+| salida 200 | `source_inventory.parts[].nombre` | string | codigo-fuente | sí |
+| salida 200 | `source_inventory.parts[].produccion` | boolean | operativo | sí |
+| salida 200 | `source_inventory.endpoints[]` | object | codigo-fuente | no |
+| salida 200 | `source_inventory.skipped` | integer | operativo | no |
+| salida 200 | `source_inventory.hygiene[][]` | string | codigo-fuente | no |
+| salida 200 | `source_inventory.destinations[]` | object | codigo-fuente | no |
+| salida 200 | `source_inventory.crypto_files[]` | object | codigo-fuente | no |
+| salida 200 | `actions[].finding_id` | string | hallazgo | sí |
+| salida 200 | `actions[].rule` | string | hallazgo | sí |
+| salida 200 | `actions[].location` | string | codigo-fuente | sí |
+| salida 200 | `actions[].line` | integer? | codigo-fuente | sí |
+| salida 200 | `actions[].severity` | string | hallazgo | sí |
+| salida 200 | `actions[].treatment` | string | hallazgo | sí |
+
+### `GET /api/evaluations/{evaluacion}/runtime-contract`
+
+Contrato de ejecución y procedencia de la evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `schema` | string | operativo | sí |
+| salida 200 | `evaluation` | string | operativo | sí |
+| salida 200 | `product` | string? | operativo | sí |
+| salida 200 | `component` | string? | operativo | sí |
+| salida 200 | `branch` | string | codigo-fuente | sí |
+| salida 200 | `repository` | string? | codigo-fuente | sí |
+| salida 200 | `commit` | string? | codigo-fuente | sí |
+| salida 200 | `state` | string | operativo | sí |
+| salida 200 | `artifacts[].motor` | string | operativo | sí |
+| salida 200 | `artifacts[].sha256` | string | operativo | sí |
+| salida 200 | `artifacts[].created` | string | operativo | sí |
+
+### `GET /api/oidc/callback`
+
+Regreso desde Entra ID.
+
+Acceso: Pública.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `state` | string | credencial | no |
+| entrada (consulta) | `code` | string | credencial | no |
+| entrada (consulta) | `error` | string | operativo | no |
+
+### `GET /api/oidc/login`
+
+Iniciar el ingreso con Entra ID (redirección).
+
+Acceso: Pública.
+
+Sin campos de entrada ni de salida declarados.
+
+### `GET /api/oidc/status`
+
+Estado del ingreso con Entra ID.
+
+Acceso: Pública.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `enabled` | boolean | publico | sí |
+| salida 200 | `proveedor` | string | publico | sí |
+
+### `GET /api/openapi.json`
+
+Esta especificación OpenAPI.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `openapi` | string | operativo | sí |
+| salida 200 | `info` | object | operativo | sí |
+| salida 200 | `servers[]` | object | operativo | sí |
+| salida 200 | `tags[]` | object | operativo | sí |
+| salida 200 | `paths` | object | operativo | sí |
+| salida 200 | `components` | object | operativo | sí |
+
+### `GET /api/session`
+
+Usuario de la sesión actual.
+
+Acceso: Pública.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `username` | string | personal | sí |
+| salida 200 | `display` | string | personal | sí |
+| salida 200 | `role` | string | operativo | sí |
+| salida 200 | `source` | string | operativo | sí |
+| salida 200 | `permissions[]` | string | operativo | sí |
+| salida 200 | `must_change_password` | boolean | operativo | sí |
+| salida 200 | `mfa` | boolean | operativo | sí |
+
+### `POST /api/session`
+
+Iniciar sesión con usuario y contraseña locales.
+
+Acceso: Pública. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `username` | string | personal | sí |
+| entrada (cuerpo) | `password` | string | credencial | sí |
+| entrada (cuerpo) | `code` | string | credencial | no |
+| salida 200 | `username` | string | personal | sí |
+| salida 200 | `display` | string | personal | sí |
+| salida 200 | `role` | string | operativo | sí |
+| salida 200 | `source` | string | operativo | sí |
+| salida 200 | `permissions[]` | string | operativo | sí |
+| salida 200 | `must_change_password` | boolean | operativo | sí |
+| salida 200 | `mfa` | boolean | operativo | sí |
+| salida 401 | `error` | string | operativo | sí |
+| salida 401 | `mfa_required` | boolean | operativo | no |
+
+### `POST /api/session/logout`
+
+Cerrar la sesión.
+
+Acceso: Pública. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `closed` | boolean | operativo | sí |
+
+### `POST /api/session/mfa/disable`
+
+Desactivar la verificación en dos pasos propia.
+
+Acceso: Pública. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `password` | string | credencial | sí |
+| entrada (cuerpo) | `code` | string | credencial | sí |
+| salida 200 | `enabled` | boolean | operativo | sí |
+
+### `POST /api/session/mfa/enable`
+
+Confirmar el código TOTP y recibir los códigos de recuperación.
+
+Acceso: Pública. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `code` | string | credencial | sí |
+| salida 200 | `enabled` | boolean | operativo | sí |
+| salida 200 | `recovery_codes[]` | string | credencial | sí |
+
+### `POST /api/session/mfa/setup`
+
+Iniciar el alta de la verificación en dos pasos (TOTP) propia.
+
+Acceso: Pública. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `secret` | string | credencial | sí |
+| salida 200 | `otpauth` | string | credencial | sí |
+
+### `POST /api/session/password`
+
+Cambiar la contraseña propia (obligatorio en el primer ingreso del admin inicial).
+
+Acceso: Pública. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `current_password` | string | credencial | sí |
+| entrada (cuerpo) | `new_password` | string | credencial | sí |
+| salida 200 | `username` | string | personal | sí |
+| salida 200 | `display` | string | personal | sí |
+| salida 200 | `role` | string | operativo | sí |
+| salida 200 | `source` | string | operativo | sí |
+| salida 200 | `permissions[]` | string | operativo | sí |
+| salida 200 | `must_change_password` | boolean | operativo | sí |
+| salida 200 | `mfa` | boolean | operativo | sí |
+
+### `GET /api/settings/almacenamiento`
+
+Uso del volumen de fuentes y retención vigente.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `dias_retencion` | integer | configuracion | sí |
+| salida 200 | `archivos` | integer | operativo | sí |
+| salida 200 | `bytes` | integer | operativo | sí |
+| salida 200 | `vencidas_archivos` | integer | operativo | sí |
+| salida 200 | `vencidas_bytes` | integer | operativo | sí |
+| salida 200 | `en_uso` | integer | operativo | sí |
+
+### `POST /api/settings/almacenamiento`
+
+Cambiar los días de retención de las fuentes.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `dias` | integer | configuracion | sí |
+| salida 200 | `dias_retencion` | integer | configuracion | sí |
+| salida 200 | `archivos` | integer | operativo | sí |
+| salida 200 | `bytes` | integer | operativo | sí |
+| salida 200 | `vencidas_archivos` | integer | operativo | sí |
+| salida 200 | `vencidas_bytes` | integer | operativo | sí |
+| salida 200 | `en_uso` | integer | operativo | sí |
+
+### `POST /api/settings/almacenamiento/limpiar`
+
+Simular (sin ejecutar) o liberar las fuentes vencidas.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `ejecutar` | boolean | operativo | no |
+| salida 200 | `ejecutado` | boolean | operativo | sí |
+| salida 200 | `borrados` | integer | operativo | sí |
+| salida 200 | `reporte.dias_retencion` | integer | configuracion | sí |
+| salida 200 | `reporte.archivos` | integer | operativo | sí |
+| salida 200 | `reporte.bytes` | integer | operativo | sí |
+| salida 200 | `reporte.vencidas_archivos` | integer | operativo | sí |
+| salida 200 | `reporte.vencidas_bytes` | integer | operativo | sí |
+| salida 200 | `reporte.en_uso` | integer | operativo | sí |
+
+### `GET /api/settings/defectdojo`
+
+Configuración del envío a DefectDojo (sin el token).
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `url` | string | configuracion | sí |
+| salida 200 | `product_type` | string | configuracion | sí |
+| salida 200 | `mode` | string | configuracion | sí |
+| salida 200 | `verify_tls` | integer | configuracion | sí |
+| salida 200 | `updated` | string | operativo | no |
+| salida 200 | `updated_by` | string | personal | no |
+| salida 200 | `token_configurado` | boolean | configuracion | sí |
+| salida 200 | `listo` | boolean | operativo | sí |
+
+### `POST /api/settings/defectdojo`
+
+Guardar la configuración de DefectDojo.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `mode` | string | configuracion | sí |
+| entrada (cuerpo) | `url` | string | configuracion | no |
+| entrada (cuerpo) | `product_type` | string | configuracion | no |
+| entrada (cuerpo) | `verify_tls` | boolean | configuracion | no |
+| salida 200 | `url` | string | configuracion | sí |
+| salida 200 | `product_type` | string | configuracion | sí |
+| salida 200 | `mode` | string | configuracion | sí |
+| salida 200 | `verify_tls` | integer | configuracion | sí |
+| salida 200 | `updated` | string | operativo | no |
+| salida 200 | `updated_by` | string | personal | no |
+| salida 200 | `token_configurado` | boolean | configuracion | sí |
+| salida 200 | `listo` | boolean | operativo | sí |
+
+### `POST /api/settings/defectdojo/token`
+
+Cargar o quitar el token de DefectDojo (va a un Secret).
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `token` | string | credencial | no |
+| entrada (cuerpo) | `quitar` | boolean | operativo | no |
+| salida 200 | `guardado` | boolean | operativo | sí |
+| salida 200 | `aviso` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `GET /api/settings/git-tokens`
+
+Repositorios programados y si tienen token (nunca el valor).
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `repositorios[].repositorio` | string | codigo-fuente | sí |
+| salida 200 | `repositorios[].configurado` | boolean | configuracion | sí |
+
+### `POST /api/settings/git-tokens`
+
+Cargar o quitar el token de lectura de un repositorio (va a un Secret).
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `repositorio` | string | codigo-fuente | sí |
+| entrada (cuerpo) | `token` | string | credencial | no |
+| entrada (cuerpo) | `quitar` | boolean | operativo | no |
+| salida 200 | `guardado` | boolean | operativo | sí |
+| salida 200 | `aviso` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `GET /api/settings/inteligencia`
+
+Estado de las bases KEV y EPSS.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `enabled` | boolean | configuracion | sí |
+| salida 200 | `kev.source` | string | operativo | sí |
+| salida 200 | `kev.fetched` | string? | operativo | sí |
+| salida 200 | `kev.ok` | integer | operativo | sí |
+| salida 200 | `kev.detail` | string | operativo | sí |
+| salida 200 | `kev.items` | integer | operativo | sí |
+| salida 200 | `epss.source` | string | operativo | sí |
+| salida 200 | `epss.fetched` | string? | operativo | sí |
+| salida 200 | `epss.ok` | integer | operativo | sí |
+| salida 200 | `epss.detail` | string | operativo | sí |
+| salida 200 | `epss.items` | integer | operativo | sí |
+| salida 200 | `umbral_epss` | number | configuracion | sí |
+| salida 200 | `fuentes.kev` | string | configuracion | sí |
+| salida 200 | `fuentes.epss` | string | configuracion | sí |
+
+### `POST /api/settings/inteligencia`
+
+Activar o desactivar la inteligencia de explotación.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `enabled` | boolean | configuracion | sí |
+| salida 200 | `enabled` | boolean | configuracion | sí |
+| salida 200 | `kev.source` | string | operativo | sí |
+| salida 200 | `kev.fetched` | string? | operativo | sí |
+| salida 200 | `kev.ok` | integer | operativo | sí |
+| salida 200 | `kev.detail` | string | operativo | sí |
+| salida 200 | `kev.items` | integer | operativo | sí |
+| salida 200 | `epss.source` | string | operativo | sí |
+| salida 200 | `epss.fetched` | string? | operativo | sí |
+| salida 200 | `epss.ok` | integer | operativo | sí |
+| salida 200 | `epss.detail` | string | operativo | sí |
+| salida 200 | `epss.items` | integer | operativo | sí |
+| salida 200 | `umbral_epss` | number | configuracion | sí |
+| salida 200 | `fuentes.kev` | string | configuracion | sí |
+| salida 200 | `fuentes.epss` | string | configuracion | sí |
+
+### `POST /api/settings/inteligencia/refresh`
+
+Actualizar ahora las bases KEV y EPSS.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `enabled` | boolean | configuracion | sí |
+| salida 200 | `kev.source` | string | operativo | sí |
+| salida 200 | `kev.fetched` | string? | operativo | sí |
+| salida 200 | `kev.ok` | integer | operativo | sí |
+| salida 200 | `kev.detail` | string | operativo | sí |
+| salida 200 | `kev.items` | integer | operativo | sí |
+| salida 200 | `epss.source` | string | operativo | sí |
+| salida 200 | `epss.fetched` | string? | operativo | sí |
+| salida 200 | `epss.ok` | integer | operativo | sí |
+| salida 200 | `epss.detail` | string | operativo | sí |
+| salida 200 | `epss.items` | integer | operativo | sí |
+| salida 200 | `umbral_epss` | number | configuracion | sí |
+| salida 200 | `fuentes.kev` | string | configuracion | sí |
+| salida 200 | `fuentes.epss` | string | configuracion | sí |
+
+### `GET /api/settings/sso`
+
+Configuración de SSO.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `tenant` | string | configuracion | sí |
+| salida 200 | `client_id` | string | configuracion | sí |
+| salida 200 | `redirect_base` | string | configuracion | sí |
+| salida 200 | `roles.*` | string | configuracion | no |
+| salida 200 | `enabled` | integer | configuracion | sí |
+| salida 200 | `updated` | string | operativo | no |
+| salida 200 | `updated_by` | string | personal | no |
+| salida 200 | `secret_configurado` | boolean | configuracion | sí |
+| salida 200 | `listo` | boolean | operativo | sí |
+| salida 200 | `redirect_uri` | string | configuracion | sí |
+
+### `POST /api/settings/sso`
+
+Guardar la configuración de SSO.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `enabled` | boolean | configuracion | no |
+| entrada (cuerpo) | `tenant` | string | configuracion | no |
+| entrada (cuerpo) | `client_id` | string | configuracion | no |
+| entrada (cuerpo) | `redirect_base` | string | configuracion | no |
+| entrada (cuerpo) | `roles.*` | string | configuracion | no |
+| salida 200 | `tenant` | string | configuracion | sí |
+| salida 200 | `client_id` | string | configuracion | sí |
+| salida 200 | `redirect_base` | string | configuracion | sí |
+| salida 200 | `roles.*` | string | configuracion | no |
+| salida 200 | `enabled` | integer | configuracion | sí |
+| salida 200 | `updated` | string | operativo | no |
+| salida 200 | `updated_by` | string | personal | no |
+| salida 200 | `secret_configurado` | boolean | configuracion | sí |
+| salida 200 | `listo` | boolean | operativo | sí |
+| salida 200 | `redirect_uri` | string | configuracion | sí |
+
+### `GET /api/users`
+
+Usuarios y roles.
+
+Acceso: Sesión con el permiso «usuarios» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `users[].username` | string | personal | sí |
+| salida 200 | `users[].display` | string | personal | sí |
+| salida 200 | `users[].role` | string | operativo | sí |
+| salida 200 | `users[].source` | string | operativo | sí |
+| salida 200 | `users[].active` | boolean | operativo | sí |
+| salida 200 | `users[].created` | string | operativo | sí |
+| salida 200 | `users[].updated` | string | operativo | sí |
+| salida 200 | `users[].locked` | boolean | operativo | sí |
+| salida 200 | `users[].mfa` | boolean | operativo | sí |
+| salida 200 | `roles[]` | string | operativo | sí |
+
+### `POST /api/users`
+
+Crear un usuario local.
+
+Acceso: Sesión con el permiso «usuarios» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `username` | string | personal | sí |
+| entrada (cuerpo) | `display` | string | personal | sí |
+| entrada (cuerpo) | `role` | string | operativo | sí |
+| entrada (cuerpo) | `password` | string | credencial | sí |
+| salida 201 | `username` | string | personal | sí |
+| salida 201 | `display` | string | personal | sí |
+| salida 201 | `role` | string | operativo | sí |
+| salida 201 | `source` | string | operativo | sí |
+| salida 201 | `active` | boolean | operativo | sí |
+| salida 201 | `created` | string | operativo | sí |
+| salida 201 | `updated` | string | operativo | sí |
+| salida 201 | `locked` | boolean | operativo | sí |
+| salida 201 | `mfa` | boolean | operativo | sí |
+
+### `POST /api/users/{usuario}`
+
+Cambiar rol, estado o contraseña de un usuario, o desactivar su verificación en dos pasos.
+
+Acceso: Sesión con el permiso «usuarios» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `role` | string | operativo | no |
+| entrada (cuerpo) | `active` | boolean | operativo | no |
+| entrada (cuerpo) | `password` | string | credencial | no |
+| entrada (cuerpo) | `mfa` | boolean | operativo | no |
+| salida 200 | `username` | string | personal | sí |
+| salida 200 | `display` | string | personal | sí |
+| salida 200 | `role` | string | operativo | sí |
+| salida 200 | `source` | string | operativo | sí |
+| salida 200 | `active` | boolean | operativo | sí |
+| salida 200 | `created` | string | operativo | sí |
+| salida 200 | `updated` | string | operativo | sí |
+| salida 200 | `locked` | boolean | operativo | sí |
+| salida 200 | `mfa` | boolean | operativo | sí |
+
+### `GET /api/v3/backlog`
+
+Backlog de cobertura (funciones sin herramienta).
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `items[].capability` | string | operativo | sí |
+| salida 200 | `items[].technology` | string | operativo | sí |
+| salida 200 | `items[].evaluation_id` | string | operativo | sí |
+| salida 200 | `items[].created` | string | operativo | sí |
+| salida 200 | `items[].repository` | string? | codigo-fuente | sí |
+| salida 200 | `items[].branch` | string | codigo-fuente | sí |
+| salida 200 | `items[].source_name` | string | codigo-fuente | sí |
+
+### `GET /api/v3/controls`
+
+Biblioteca de controles.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `product` | string | operativo | no |
+| salida 200 | `controls[].technologies[]` | string | operativo | sí |
+| salida 200 | `controls[].kind` | string | operativo | sí |
+| salida 200 | `controls[].id` | string | operativo | sí |
+| salida 200 | `controls[].label` | string | operativo | sí |
+| salida 200 | `controls[].motor` | string | operativo | sí |
+| salida 200 | `controls[].group` | string | operativo | sí |
+| salida 200 | `controls[].applicability` | string | operativo | sí |
+| salida 200 | `controls[].description` | string | operativo | sí |
+| salida 200 | `controls[].default` | boolean | configuracion | sí |
+| salida 200 | `controls[].command` | string | configuracion | sí |
+| salida 200 | `controls[].base` | string | configuracion | sí |
+| salida 200 | `controls[].hint` | string | operativo | sí |
+| salida 200 | `recipes.*.checks[]` | string | operativo | sí |
+| salida 200 | `recipes.*.variants.*` | string | configuracion | no |
+| salida 200 | `recipes.*.frameworks.*` | string | operativo | no |
+| salida 200 | `recipes.*.details.command` | string | configuracion | sí |
+| salida 200 | `recipes.*.details.image` | string | configuracion | sí |
+| salida 200 | `recipes.*.details.uid` | integer | configuracion | sí |
+| salida 200 | `recipes.*.details.gid` | integer | configuracion | sí |
+| salida 200 | `recipes.*.details.service_account` | string | configuracion | sí |
+| salida 200 | `recipes.*.details.service_account_token` | boolean | configuracion | sí |
+| salida 200 | `recipes.*.details.namespace` | string | configuracion | sí |
+| salida 200 | `recipes.*.details.resources` | object | configuracion | sí |
+| salida 200 | `recipes.*.details.job_deadline_seconds` | integer | configuracion | sí |
+| salida 200 | `recipes.*.details.mounts[].path` | string | codigo-fuente | sí |
+| salida 200 | `recipes.*.details.mounts[].read_only` | boolean | configuracion | sí |
+| salida 200 | `recipes.*.output` | string | operativo | sí |
+| salida 200 | `recipes.*.inner[]` | string | configuracion | sí |
+| salida 200 | `pending_images[]` | string | operativo | sí |
+
+### `POST /api/v3/controls`
+
+Guardar los controles por defecto.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `defaults[]` | string | operativo | sí |
+| entrada (cuerpo) | `product` | string? | operativo | no |
+| salida 200 | `controls[].technologies[]` | string | operativo | sí |
+| salida 200 | `controls[].kind` | string | operativo | sí |
+| salida 200 | `controls[].id` | string | operativo | sí |
+| salida 200 | `controls[].label` | string | operativo | sí |
+| salida 200 | `controls[].motor` | string | operativo | sí |
+| salida 200 | `controls[].group` | string | operativo | sí |
+| salida 200 | `controls[].applicability` | string | operativo | sí |
+| salida 200 | `controls[].description` | string | operativo | sí |
+| salida 200 | `controls[].default` | boolean | configuracion | sí |
+| salida 200 | `controls[].command` | string | configuracion | sí |
+| salida 200 | `controls[].base` | string | configuracion | sí |
+| salida 200 | `controls[].hint` | string | operativo | sí |
+
+### `POST /api/v3/controls/{control}/command`
+
+Guardar el comando editado de un control.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `command` | string | configuracion | sí |
+| entrada (cuerpo) | `previous` | string | configuracion | sí |
+| salida 200 | `command` | string | configuracion | sí |
+| salida 200 | `base` | string | configuracion | sí |
+| salida 200 | `hint` | string | operativo | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `POST /api/v3/controls/{control}/test`
+
+Probar el comando editado de un control.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `command` | string | configuracion | sí |
+| salida 201 | `id` | string | operativo | sí |
+
+### `POST /api/v3/dashboard`
+
+Datos del tablero para una selección.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `scope` | string | operativo | no |
+| entrada (cuerpo) | `from` | string | operativo | no |
+| entrada (cuerpo) | `to` | string | operativo | no |
+| entrada (cuerpo) | `production` | boolean | operativo | no |
+| entrada (cuerpo) | `ids[]` | string | operativo | no |
+| salida 200 | `repos` | integer | operativo | sí |
+| salida 200 | `kev` | integer | hallazgo | sí |
+| salida 200 | `incomplete` | integer | operativo | sí |
+| salida 200 | `runs` | integer | operativo | sí |
+| salida 200 | `with_evidence` | integer | operativo | sí |
+| salida 200 | `counts.*` | integer | hallazgo | no |
+| salida 200 | `latest.id` | string | operativo | sí |
+| salida 200 | `latest.input_id` | string | operativo | sí |
+| salida 200 | `latest.priority` | string | operativo | sí |
+| salida 200 | `latest.state` | string | operativo | sí |
+| salida 200 | `latest.note` | string | operativo | sí |
+| salida 200 | `latest.created` | string | operativo | sí |
+| salida 200 | `latest.updated` | string | operativo | sí |
+| salida 200 | `latest.repository_id` | string? | operativo | sí |
+| salida 200 | `latest.repository` | string? | codigo-fuente | sí |
+| salida 200 | `latest.component` | string? | operativo | sí |
+| salida 200 | `latest.product` | string? | operativo | sí |
+| salida 200 | `latest.source_name` | string | codigo-fuente | sí |
+| salida 200 | `latest.branch` | string | codigo-fuente | sí |
+| salida 200 | `total` | integer | hallazgo | sí |
+| salida 200 | `top[].id` | string | hallazgo | sí |
+| salida 200 | `top[].engine` | string | operativo | sí |
+| salida 200 | `top[].capability` | string | operativo | sí |
+| salida 200 | `top[].rule` | string | hallazgo | sí |
+| salida 200 | `top[].message` | string | hallazgo | sí |
+| salida 200 | `top[].severity` | string | hallazgo | sí |
+| salida 200 | `top[].priority` | string | hallazgo | sí |
+| salida 200 | `top[].path` | string | codigo-fuente | sí |
+| salida 200 | `top[].line` | integer? | codigo-fuente | sí |
+| salida 200 | `top[].framework` | string | operativo | no |
+| salida 200 | `top[].remediation` | string | hallazgo | no |
+| salida 200 | `top[].cve` | string | hallazgo | no |
+| salida 200 | `top[].package` | string | codigo-fuente | no |
+| salida 200 | `top[].installed` | string | codigo-fuente | no |
+| salida 200 | `top[].fixed` | string | codigo-fuente | no |
+| salida 200 | `top[].description` | string | hallazgo | no |
+| salida 200 | `top[].references[]` | string | hallazgo | no |
+| salida 200 | `top[].excepcion` | object? | hallazgo | no |
+| salida 200 | `top[].en_kev` | boolean | hallazgo | no |
+| salida 200 | `top[].kev_fecha` | string? | hallazgo | no |
+| salida 200 | `top[].ransomware` | boolean | hallazgo | no |
+| salida 200 | `top[].epss` | number? | hallazgo | no |
+| salida 200 | `top[].epss_percentil` | number? | hallazgo | no |
+| salida 200 | `top[].nuevo` | boolean | operativo | no |
+| salida 200 | `top[].run` | string | operativo | no |
+| salida 200 | `top[].source` | string | codigo-fuente | no |
+| salida 200 | `top[].product` | string? | operativo | no |
+| salida 200 | `top[].branch` | string | codigo-fuente | no |
+| salida 200 | `top[].date` | string? | operativo | no |
+| salida 200 | `series[].date` | string | operativo | sí |
+| salida 200 | `series[].counts.*` | integer | hallazgo | no |
+| salida 200 | `series[].lanes` | integer | operativo | sí |
+| salida 200 | `recent[].id` | string | operativo | sí |
+| salida 200 | `recent[].input_id` | string | operativo | sí |
+| salida 200 | `recent[].priority` | string | operativo | sí |
+| salida 200 | `recent[].state` | string | operativo | sí |
+| salida 200 | `recent[].note` | string | operativo | sí |
+| salida 200 | `recent[].created` | string | operativo | sí |
+| salida 200 | `recent[].updated` | string | operativo | sí |
+| salida 200 | `recent[].repository_id` | string? | operativo | sí |
+| salida 200 | `recent[].repository` | string? | codigo-fuente | sí |
+| salida 200 | `recent[].component` | string? | operativo | sí |
+| salida 200 | `recent[].product` | string? | operativo | sí |
+| salida 200 | `recent[].source_name` | string | codigo-fuente | sí |
+| salida 200 | `recent[].branch` | string | codigo-fuente | sí |
+
+### `GET /api/v3/evaluations`
+
+Evaluaciones para las pantallas de v3.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `evaluations[].id` | string | operativo | sí |
+| salida 200 | `evaluations[].input_id` | string | operativo | sí |
+| salida 200 | `evaluations[].priority` | string | operativo | sí |
+| salida 200 | `evaluations[].state` | string | operativo | sí |
+| salida 200 | `evaluations[].note` | string | operativo | sí |
+| salida 200 | `evaluations[].created` | string | operativo | sí |
+| salida 200 | `evaluations[].updated` | string | operativo | sí |
+| salida 200 | `evaluations[].repository_id` | string? | operativo | sí |
+| salida 200 | `evaluations[].repository` | string? | codigo-fuente | sí |
+| salida 200 | `evaluations[].component` | string? | operativo | sí |
+| salida 200 | `evaluations[].product` | string? | operativo | sí |
+| salida 200 | `evaluations[].source_name` | string | codigo-fuente | sí |
+| salida 200 | `evaluations[].branch` | string | codigo-fuente | sí |
+
+### `GET /api/v3/findings-search`
+
+Buscar hallazgos.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `q` | string | hallazgo | no |
+| entrada (consulta) | `run` | string | operativo | no |
+| entrada (consulta) | `finding` | string | hallazgo | no |
+| entrada (consulta) | `offset` | integer | operativo | no |
+| entrada (consulta) | `current` | string | operativo | no |
+| entrada (consulta) | `scope` | string | operativo | no |
+| entrada (consulta) | `from` | string | operativo | no |
+| entrada (consulta) | `to` | string | operativo | no |
+| entrada (consulta) | `production` | string | operativo | no |
+| entrada (consulta) | `ids` | array | operativo | no |
+| entrada (consulta) | `severity` | string | hallazgo | no |
+| entrada (consulta) | `priority` | string | hallazgo | no |
+| entrada (consulta) | `product` | string | operativo | no |
+| entrada (consulta) | `repo` | string | codigo-fuente | no |
+| entrada (consulta) | `engine` | string | operativo | no |
+| entrada (consulta) | `kev` | string | hallazgo | no |
+| entrada (consulta) | `group` | string | operativo | no |
+| salida 200 | `items[].id` | string | hallazgo | sí |
+| salida 200 | `items[].engine` | string | operativo | sí |
+| salida 200 | `items[].capability` | string | operativo | sí |
+| salida 200 | `items[].rule` | string | hallazgo | sí |
+| salida 200 | `items[].message` | string | hallazgo | sí |
+| salida 200 | `items[].severity` | string | hallazgo | sí |
+| salida 200 | `items[].priority` | string | hallazgo | sí |
+| salida 200 | `items[].path` | string | codigo-fuente | sí |
+| salida 200 | `items[].line` | integer? | codigo-fuente | sí |
+| salida 200 | `items[].framework` | string | operativo | no |
+| salida 200 | `items[].remediation` | string | hallazgo | no |
+| salida 200 | `items[].cve` | string | hallazgo | no |
+| salida 200 | `items[].package` | string | codigo-fuente | no |
+| salida 200 | `items[].installed` | string | codigo-fuente | no |
+| salida 200 | `items[].fixed` | string | codigo-fuente | no |
+| salida 200 | `items[].description` | string | hallazgo | no |
+| salida 200 | `items[].references[]` | string | hallazgo | no |
+| salida 200 | `items[].excepcion` | object? | hallazgo | no |
+| salida 200 | `items[].en_kev` | boolean | hallazgo | no |
+| salida 200 | `items[].kev_fecha` | string? | hallazgo | no |
+| salida 200 | `items[].ransomware` | boolean | hallazgo | no |
+| salida 200 | `items[].epss` | number? | hallazgo | no |
+| salida 200 | `items[].epss_percentil` | number? | hallazgo | no |
+| salida 200 | `items[].nuevo` | boolean | operativo | no |
+| salida 200 | `items[].control` | string | operativo | no |
+| salida 200 | `items[].run` | string | operativo | no |
+| salida 200 | `items[].product` | string? | operativo | no |
+| salida 200 | `items[].branch` | string | codigo-fuente | no |
+| salida 200 | `items[].repository` | string | codigo-fuente | no |
+| salida 200 | `items[].repository_id` | string? | operativo | no |
+| salida 200 | `items[].sources[]` | object | hallazgo | no |
+| salida 200 | `total` | integer | operativo | sí |
+
+### `GET /api/v3/git-providers`
+
+Proveedores Git habilitados.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `providers[]` | string | configuracion | sí |
+| salida 200 | `hosts.*` | string | configuracion | no |
+
+### `POST /api/v3/git-providers`
+
+Elegir los proveedores Git habilitados.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `providers[]` | string | configuracion | sí |
+| salida 200 | `providers[]` | string | configuracion | sí |
+
+### `POST /api/v3/inspect`
+
+Preparar una fuente desde un ZIP o tar.gz.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 201 | `coverage_gaps[][]` | string | operativo | sí |
+| salida 201 | `checks[].id` | string | operativo | sí |
+| salida 201 | `checks[].label` | string | operativo | sí |
+| salida 201 | `checks[].motor` | string | operativo | sí |
+| salida 201 | `checks[].reason` | string | operativo | sí |
+| salida 201 | `checks[].detectado[]` | string | codigo-fuente | sí |
+| salida 201 | `profile.lenguajes[]` | string | operativo | sí |
+| salida 201 | `profile.tecnologias[]` | string | operativo | sí |
+| salida 201 | `profile.openapi[]` | string | codigo-fuente | sí |
+| salida 201 | `profile.node_sin_lock[]` | string | codigo-fuente | sí |
+| salida 201 | `profile.movil` | boolean | operativo | sí |
+| salida 201 | `profile.archivos` | integer | operativo | sí |
+| salida 201 | `profile.truncado` | boolean | operativo | sí |
+| salida 201 | `profile.marcos_iac[]` | string | operativo | sí |
+| salida 201 | `dependencies.*[]` | string | operativo | no |
+| salida 201 | `scans[].motor` | string | operativo | sí |
+| salida 201 | `scans[].label` | string | operativo | sí |
+| salida 201 | `scans[].reason` | string | operativo | sí |
+| salida 201 | `opciones.lenguajes[]` | string | operativo | sí |
+| salida 201 | `opciones.tecnologias[]` | string | operativo | sí |
+| salida 201 | `opciones.marcos_iac[]` | string | operativo | sí |
+| salida 201 | `input_id` | string | operativo | no |
+
+### `POST /api/v3/inspect-git`
+
+Preparar una fuente desde un repositorio Git.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `provider` | string | configuracion | sí |
+| entrada (cuerpo) | `project` | string | codigo-fuente | sí |
+| entrada (cuerpo) | `branch` | string | codigo-fuente | no |
+| entrada (cuerpo) | `token` | string | credencial | no |
+| salida 201 | `coverage_gaps[][]` | string | operativo | sí |
+| salida 201 | `checks[].id` | string | operativo | sí |
+| salida 201 | `checks[].label` | string | operativo | sí |
+| salida 201 | `checks[].motor` | string | operativo | sí |
+| salida 201 | `checks[].reason` | string | operativo | sí |
+| salida 201 | `checks[].detectado[]` | string | codigo-fuente | sí |
+| salida 201 | `profile.lenguajes[]` | string | operativo | sí |
+| salida 201 | `profile.tecnologias[]` | string | operativo | sí |
+| salida 201 | `profile.openapi[]` | string | codigo-fuente | sí |
+| salida 201 | `profile.node_sin_lock[]` | string | codigo-fuente | sí |
+| salida 201 | `profile.movil` | boolean | operativo | sí |
+| salida 201 | `profile.archivos` | integer | operativo | sí |
+| salida 201 | `profile.truncado` | boolean | operativo | sí |
+| salida 201 | `profile.marcos_iac[]` | string | operativo | sí |
+| salida 201 | `dependencies.*[]` | string | operativo | no |
+| salida 201 | `scans[].motor` | string | operativo | sí |
+| salida 201 | `scans[].label` | string | operativo | sí |
+| salida 201 | `scans[].reason` | string | operativo | sí |
+| salida 201 | `opciones.lenguajes[]` | string | operativo | sí |
+| salida 201 | `opciones.tecnologias[]` | string | operativo | sí |
+| salida 201 | `opciones.marcos_iac[]` | string | operativo | sí |
+| salida 201 | `input_id` | string | operativo | no |
+| salida 201 | `repository` | string | codigo-fuente | no |
+| salida 201 | `commit` | string | codigo-fuente | no |
+
+### `POST /api/v3/launch`
+
+Lanzar una evaluación desde el plan de análisis.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `input_id` | string | operativo | sí |
+| entrada (cuerpo) | `selection.*` | boolean? | configuracion | no |
+| entrada (cuerpo) | `profile_id` | string | operativo | no |
+| entrada (cuerpo) | `repository_id` | string? | operativo | no |
+| entrada (cuerpo) | `source_name` | string | codigo-fuente | no |
+| entrada (cuerpo) | `branch` | string | codigo-fuente | no |
+| entrada (cuerpo) | `priority` | string | operativo | no |
+| entrada (cuerpo) | `defectdojo` | boolean | configuracion | no |
+| salida 201 | `id` | string | operativo | sí |
+
+### `GET /api/v3/overview`
+
+Panel general.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `days` | string | operativo | no |
+| entrada (consulta) | `scope` | string | operativo | no |
+| salida 200 | `series[].date` | string | operativo | sí |
+| salida 200 | `series[].counts.*` | integer | hallazgo | no |
+| salida 200 | `series[].lanes` | integer | operativo | sí |
+| salida 200 | `components_total` | integer | operativo | sí |
+| salida 200 | `repositories[].id` | string | operativo | sí |
+| salida 200 | `repositories[].name` | string | codigo-fuente | sí |
+| salida 200 | `repositories[].product` | string | operativo | sí |
+| salida 200 | `repositories[].component` | string | operativo | sí |
+| salida 200 | `repositories[].component_id` | string | operativo | sí |
+| salida 200 | `repositories[].branch` | string | codigo-fuente | sí |
+| salida 200 | `repositories[].evidence.*.date` | string | operativo | sí |
+| salida 200 | `repositories[].evidence.*.run` | string | operativo | sí |
+| salida 200 | `findings_count` | integer | hallazgo | sí |
+| salida 200 | `critical` | integer | hallazgo | sí |
+| salida 200 | `high` | integer | hallazgo | sí |
+| salida 200 | `top[].id` | string | hallazgo | sí |
+| salida 200 | `top[].engine` | string | operativo | sí |
+| salida 200 | `top[].capability` | string | operativo | sí |
+| salida 200 | `top[].rule` | string | hallazgo | sí |
+| salida 200 | `top[].message` | string | hallazgo | sí |
+| salida 200 | `top[].severity` | string | hallazgo | sí |
+| salida 200 | `top[].priority` | string | hallazgo | sí |
+| salida 200 | `top[].path` | string | codigo-fuente | sí |
+| salida 200 | `top[].line` | integer? | codigo-fuente | sí |
+| salida 200 | `top[].framework` | string | operativo | no |
+| salida 200 | `top[].remediation` | string | hallazgo | no |
+| salida 200 | `top[].cve` | string | hallazgo | no |
+| salida 200 | `top[].package` | string | codigo-fuente | no |
+| salida 200 | `top[].installed` | string | codigo-fuente | no |
+| salida 200 | `top[].fixed` | string | codigo-fuente | no |
+| salida 200 | `top[].description` | string | hallazgo | no |
+| salida 200 | `top[].references[]` | string | hallazgo | no |
+| salida 200 | `top[].excepcion` | object? | hallazgo | no |
+| salida 200 | `top[].en_kev` | boolean | hallazgo | no |
+| salida 200 | `top[].kev_fecha` | string? | hallazgo | no |
+| salida 200 | `top[].ransomware` | boolean | hallazgo | no |
+| salida 200 | `top[].epss` | number? | hallazgo | no |
+| salida 200 | `top[].epss_percentil` | number? | hallazgo | no |
+| salida 200 | `top[].nuevo` | boolean | operativo | no |
+| salida 200 | `top[].repo` | string | codigo-fuente | no |
+| salida 200 | `top[].run` | string | operativo | no |
+| salida 200 | `top[].date` | string? | operativo | no |
+
+### `GET /api/v3/pipeline`
+
+Historial de evaluaciones del pipeline.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `evaluations[].id` | string | operativo | sí |
+| salida 200 | `evaluations[].repository_id` | string? | operativo | sí |
+| salida 200 | `evaluations[].repository` | string? | codigo-fuente | sí |
+| salida 200 | `evaluations[].source_name` | string | codigo-fuente | sí |
+| salida 200 | `evaluations[].branch` | string | codigo-fuente | sí |
+| salida 200 | `evaluations[].created` | string | operativo | sí |
+| salida 200 | `evaluations[].revision` | string? | codigo-fuente | sí |
+| salida 200 | `evaluations[].profile` | string? | operativo | sí |
+
+### `POST /api/v3/pipeline-token`
+
+Emitir o revocar el token de CI de un repositorio.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `repository` | string | operativo | sí |
+| entrada (cuerpo) | `action` | string | operativo | sí |
+| salida 200 | `token` | string? | credencial | sí |
+
+### `POST /api/v3/production-branch`
+
+Fijar la rama productiva de un repositorio.
+
+Acceso: Sesión con el permiso «catalogo» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `repo` | string | operativo | sí |
+| entrada (cuerpo) | `branch` | string | codigo-fuente | sí |
+| salida 200 | `saved` | boolean | operativo | sí |
+
+### `POST /api/v3/profiles`
+
+Guardar un perfil de escaneo.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `id` | string | operativo | no |
+| entrada (cuerpo) | `name` | string | operativo | no |
+| entrada (cuerpo) | `description` | string | operativo | no |
+| entrada (cuerpo) | `selection.*` | boolean? | configuracion | no |
+| entrada (cuerpo) | `delete` | boolean | operativo | no |
+| salida 201 | `id` | string | operativo | sí |
+
+### `POST /api/v3/repeat`
+
+Repetir una evaluación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `id` | string | operativo | sí |
+| entrada (cuerpo) | `policy` | string | configuracion | sí |
+| entrada (cuerpo) | `token` | string | credencial | no |
+| salida 200 | `id` | string | operativo | sí |
+| salida 201 | `id` | string | operativo | sí |
+
+### `GET /api/v3/repositories/{repositorio}/{vista}`
+
+Arquitectura o diagramas de un repositorio.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `evaluation` | string | operativo | no |
+| salida 200 | `repositorio` | object | operativo | sí |
+| salida 200 | `rama_productiva` | string? | codigo-fuente | sí |
+| salida 200 | `evaluacion.id` | string | operativo | sí |
+| salida 200 | `evaluacion.created` | string | operativo | sí |
+| salida 200 | `evaluacion.branch` | string | codigo-fuente | sí |
+| salida 200 | `evaluacion.state` | string | operativo | sí |
+| salida 200 | `evaluacion.motores[]` | string | operativo | sí |
+| salida 200 | `evaluaciones[].id` | string | operativo | sí |
+| salida 200 | `evaluaciones[].created` | string | operativo | sí |
+| salida 200 | `evaluaciones[].branch` | string | codigo-fuente | sí |
+| salida 200 | `evaluaciones[].state` | string | operativo | sí |
+| salida 200 | `evaluaciones[].motores[]` | string | operativo | sí |
+| salida 200 | `arquitectura.repository_id` | string | operativo | sí |
+| salida 200 | `arquitectura.revision` | integer | operativo | sí |
+| salida 200 | `arquitectura.sha256` | string? | operativo | sí |
+| salida 200 | `arquitectura.nodes[].id` | string | operativo | sí |
+| salida 200 | `arquitectura.nodes[].estado` | string | operativo | sí |
+| salida 200 | `arquitectura.nodes[].origin` | string | operativo | sí |
+| salida 200 | `arquitectura.nodes[].zone` | string | operativo | sí |
+| salida 200 | `arquitectura.nodes[].evidence[]` | string | hallazgo | sí |
+| salida 200 | `arquitectura.nodes[].note` | string | operativo | sí |
+| salida 200 | `arquitectura.nodes[].vigente` | boolean | operativo | sí |
+| salida 200 | `arquitectura.nodes[].name` | string | codigo-fuente | sí |
+| salida 200 | `arquitectura.nodes[].kind` | string | operativo | sí |
+| salida 200 | `arquitectura.nodes[].x` | number | operativo | sí |
+| salida 200 | `arquitectura.nodes[].y` | number | operativo | sí |
+| salida 200 | `arquitectura.edges[].id` | string | operativo | sí |
+| salida 200 | `arquitectura.edges[].estado` | string | operativo | sí |
+| salida 200 | `arquitectura.edges[].origin` | string | operativo | sí |
+| salida 200 | `arquitectura.edges[].zone` | string | operativo | sí |
+| salida 200 | `arquitectura.edges[].evidence[]` | string | hallazgo | sí |
+| salida 200 | `arquitectura.edges[].note` | string | operativo | sí |
+| salida 200 | `arquitectura.edges[].vigente` | boolean | operativo | sí |
+| salida 200 | `arquitectura.edges[].source` | string | operativo | sí |
+| salida 200 | `arquitectura.edges[].target` | string | operativo | sí |
+| salida 200 | `arquitectura.edges[].kind` | string | operativo | sí |
+| salida 200 | `arquitectura.created` | string? | operativo | sí |
+| salida 200 | `arquitectura.resumen.*` | integer | operativo | no |
+| salida 200 | `cambios_detectados.revision` | integer | operativo | sí |
+| salida 200 | `cambios_detectados.agregados` | integer | operativo | sí |
+| salida 200 | `cambios_detectados.actualizados` | integer | operativo | sí |
+| salida 200 | `cambios_detectados.no_redetectados` | integer | operativo | sí |
+| salida 200 | `cambios_detectados.detectados` | integer | operativo | sí |
+| salida 200 | `cambios_detectados.nombres.agregados[]` | string | codigo-fuente | sí |
+| salida 200 | `cambios_detectados.nombres.actualizados[]` | string | codigo-fuente | sí |
+| salida 200 | `cambios_detectados.nombres.no_redetectados[]` | string | codigo-fuente | sí |
+
+### `POST /api/v3/revise-technologies`
+
+Corregir las tecnologías detectadas.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `input_id` | string | operativo | sí |
+| entrada (cuerpo) | `lenguajes[]` | string | operativo | no |
+| entrada (cuerpo) | `tecnologias[]` | string | operativo | no |
+| entrada (cuerpo) | `marcos_iac[]` | string | operativo | no |
+| salida 200 | `coverage_gaps[][]` | string | operativo | sí |
+| salida 200 | `checks[].id` | string | operativo | sí |
+| salida 200 | `checks[].label` | string | operativo | sí |
+| salida 200 | `checks[].motor` | string | operativo | sí |
+| salida 200 | `checks[].reason` | string | operativo | sí |
+| salida 200 | `checks[].detectado[]` | string | codigo-fuente | sí |
+| salida 200 | `profile.lenguajes[]` | string | operativo | sí |
+| salida 200 | `profile.tecnologias[]` | string | operativo | sí |
+| salida 200 | `profile.openapi[]` | string | codigo-fuente | sí |
+| salida 200 | `profile.node_sin_lock[]` | string | codigo-fuente | sí |
+| salida 200 | `profile.movil` | boolean | operativo | sí |
+| salida 200 | `profile.archivos` | integer | operativo | sí |
+| salida 200 | `profile.truncado` | boolean | operativo | sí |
+| salida 200 | `profile.marcos_iac[]` | string | operativo | sí |
+| salida 200 | `dependencies.*[]` | string | operativo | no |
+| salida 200 | `scans[].motor` | string | operativo | sí |
+| salida 200 | `scans[].label` | string | operativo | sí |
+| salida 200 | `scans[].reason` | string | operativo | sí |
+| salida 200 | `opciones.lenguajes[]` | string | operativo | sí |
+| salida 200 | `opciones.tecnologias[]` | string | operativo | sí |
+| salida 200 | `opciones.marcos_iac[]` | string | operativo | sí |
+
+### `POST /api/v3/schedule-delete`
+
+Borrar una programación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `id` | string | operativo | sí |
+| entrada (cuerpo) | `version` | integer | operativo | sí |
+| salida 200 | `ok` | boolean | operativo | sí |
+
+### `POST /api/v3/schedule-pause`
+
+Pausar una programación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `id` | string | operativo | sí |
+| entrada (cuerpo) | `version` | integer | operativo | sí |
+| salida 200 | `paused` | boolean | operativo | sí |
+
+### `POST /api/v3/schedule-resume`
+
+Reanudar una programación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `id` | string | operativo | sí |
+| entrada (cuerpo) | `version` | integer | operativo | sí |
+| salida 200 | `ok` | boolean | operativo | sí |
+
+### `GET /api/v3/schedules`
+
+Programaciones del usuario.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `items[].id` | string | operativo | sí |
+| salida 200 | `items[].owner` | string | personal | sí |
+| salida 200 | `items[].payload.input_id` | string | operativo | sí |
+| salida 200 | `items[].payload.source_name` | string | codigo-fuente | sí |
+| salida 200 | `items[].payload.branch` | string | codigo-fuente | sí |
+| salida 200 | `items[].payload.repository_id` | string? | operativo | sí |
+| salida 200 | `items[].payload.source_policy` | string | configuracion | sí |
+| salida 200 | `items[].payload.control_policy` | string | configuracion | sí |
+| salida 200 | `items[].payload.month_day` | integer | operativo | sí |
+| salida 200 | `items[].payload.priority` | string | operativo | sí |
+| salida 200 | `items[].payload.defectdojo` | boolean | configuracion | sí |
+| salida 200 | `items[].payload.checks[]` | string | operativo | sí |
+| salida 200 | `items[].payload.profile_id` | string | operativo | no |
+| salida 200 | `items[].payload.selection.*` | boolean? | configuracion | no |
+| salida 200 | `items[].payload.pinned_variants[]` | object | configuracion | no |
+| salida 200 | `items[].payload.commands.*` | string | configuracion | no |
+| salida 200 | `items[].payload.images.*` | string | configuracion | no |
+| salida 200 | `items[].cadence` | string | operativo | sí |
+| salida 200 | `items[].anchor` | string | operativo | sí |
+| salida 200 | `items[].due` | string | operativo | sí |
+| salida 200 | `items[].state` | string | operativo | sí |
+| salida 200 | `items[].version` | integer | operativo | sí |
+| salida 200 | `items[].last_run` | string? | operativo | sí |
+| salida 200 | `items[].note` | string | operativo | sí |
+
+### `POST /api/v3/schedules`
+
+Crear o modificar una programación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `due` | string | operativo | sí |
+| entrada (cuerpo) | `cadence` | string | operativo | sí |
+| entrada (cuerpo) | `priority` | string | operativo | no |
+| entrada (cuerpo) | `defectdojo` | boolean | configuracion | no |
+| entrada (cuerpo) | `id` | string | operativo | no |
+| entrada (cuerpo) | `version` | integer | operativo | no |
+| entrada (cuerpo) | `scope` | string | operativo | no |
+| entrada (cuerpo) | `input_id` | string | operativo | no |
+| entrada (cuerpo) | `checks[]` | string | operativo | no |
+| entrada (cuerpo) | `source_policy` | string | configuracion | no |
+| entrada (cuerpo) | `control_policy` | string | configuracion | no |
+| entrada (cuerpo) | `source_name` | string | codigo-fuente | no |
+| entrada (cuerpo) | `branch` | string | codigo-fuente | no |
+| entrada (cuerpo) | `repository_id` | string? | operativo | no |
+| entrada (cuerpo) | `selection.*` | boolean? | configuracion | no |
+| entrada (cuerpo) | `profile_id` | string | operativo | no |
+| salida 200 | `id` | string | operativo | sí |
+
+### `POST /api/v3/users/{usuario}/scope`
+
+Asignar productos y colecciones a un lector.
+
+Acceso: Sesión con el permiso «usuarios» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `nodes[]` | string | operativo | sí |
+| salida 200 | `scope[]` | string | operativo | sí |
+
+### `POST /api/v3/variant-preview`
+
+Vista previa del comando de una variante.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403. Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `template` | string | operativo | sí |
+| entrada (cuerpo) | `parameter` | string | configuracion | no |
+| salida 200 | `command` | string | configuracion | sí |
+
+### `GET /api/v3/variants`
+
+Variantes y perfiles de escaneo.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `variants[].id` | string | operativo | sí |
+| salida 200 | `variants[].template` | string | operativo | sí |
+| salida 200 | `variants[].name` | string | operativo | sí |
+| salida 200 | `variants[].motor` | string | operativo | sí |
+| salida 200 | `variants[].parameter` | string | configuracion | sí |
+| salida 200 | `variants[].included` | boolean | configuracion | sí |
+| salida 200 | `variants[].blocking` | boolean | configuracion | sí |
+| salida 200 | `variants[].active` | boolean | configuracion | sí |
+| salida 200 | `variants[].predefined` | boolean | operativo | sí |
+| salida 200 | `variants[].creator` | string? | personal | sí |
+| salida 200 | `variants[].created` | string? | operativo | sí |
+| salida 200 | `variants[].command` | string | configuracion | sí |
+| salida 200 | `variants[].options[]` | cualquiera | configuracion | sí |
+| salida 200 | `profiles[].id` | string | operativo | sí |
+| salida 200 | `profiles[].name` | string | operativo | sí |
+| salida 200 | `profiles[].description` | string | operativo | sí |
+| salida 200 | `profiles[].selection.*` | boolean? | configuracion | no |
+
+### `POST /api/v3/variants`
+
+Guardar una variante de escaneo.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `id` | string | operativo | no |
+| entrada (cuerpo) | `template` | string | operativo | sí |
+| entrada (cuerpo) | `name` | string | operativo | no |
+| entrada (cuerpo) | `parameter` | string | configuracion | no |
+| entrada (cuerpo) | `included` | boolean | configuracion | no |
+| entrada (cuerpo) | `blocking` | boolean | configuracion | no |
+| entrada (cuerpo) | `active` | boolean | configuracion | no |
+| salida 201 | `id` | string | operativo | sí |
+
+### `GET /api/version`
+
+Versión de OMEGA y motores habilitados.
+
+Acceso: Pública.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `product` | string | publico | sí |
+| salida 200 | `major` | integer | publico | sí |
+| salida 200 | `release` | string | publico | sí |
+| salida 200 | `ui` | string | publico | sí |
+| salida 200 | `engines[]` | string | publico | sí |
+| salida 200 | `trivy_snapshot` | string? | publico | sí |
+
+### `GET /internal/artifact/{evaluacion}/{motor}`
+
+SBOM o SARIF de la evaluación, para los motores que dependen de ellos.
+
+Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `(cuerpo)` | object | hallazgo | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `GET /internal/input/{evaluacion}`
+
+Fuente a analizar (ZIP) para el Job de la evaluación.
+
+Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.
+
+Sin campos de entrada ni de salida declarados.
+
+### `POST /internal/result/{evaluacion}/{motor}`
+
+Resultado de un motor.
+
+Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `sha256` | string | operativo | sí |
+
+### `GET /salud`
+
+Estado del Core.
+
+Acceso: Pública.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `status` | string | publico | sí |
+| salida 200 | `component` | string | publico | sí |
+| salida 200 | `release` | string | publico | sí |

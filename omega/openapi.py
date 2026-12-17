@@ -6,10 +6,18 @@ autentica cada pedido. Los campos de los cuerpos y de las respuestas salen de es
 migrada los publica en `components.schemas` y los referencia con `$ref`, y cada propiedad lleva
 `x-omega-datos` con la clase de dato que maneja. Las rutas exentas (redirecciones y descargas binarias) llevan la respuesta genérica.
 Solo incluye la API (`/api/`, `/internal/` y `/salud`), no los archivos de la interfaz.
+
+Como programa (`python3 -m omega.openapi`) genera lo que se versiona:
+    especificacion  escribe docs/api/openapi.json
+    inventario      escribe docs/seguridad/inventario-datos-api.md (qué datos entran y salen de cada endpoint)
+Sin argumentos imprime la especificación. tests/test_inventario_datos_api.py falla si lo versionado se desvía.
 """
 from __future__ import annotations
 
+import json
+import pathlib
 import re
+import sys
 from functools import lru_cache
 
 from . import analisis, auth, config, data, esquemas_api
@@ -230,6 +238,10 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
             for parametro in parametros:
                 if parametro["name"] == nombre and parametro["in"] == "query":
                     parametro["schema"] = {**parametro["schema"], esquemas_api.CLAVE: clase}
+    for nombre, clase in esquemas_api.CONSULTA_EXENTAS.get((ruta.metodo, camino), {}).items():
+        for parametro in parametros:
+            if parametro["name"] == nombre and parametro["in"] == "query":
+                parametro["schema"] = {**parametro["schema"], esquemas_api.CLAVE: clase}
     operacion = {
         "operationId": operacion_id,
         "summary": ruta.resumen,
@@ -286,3 +298,186 @@ def especificacion() -> dict:
                 "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         },
     }
+
+
+# --------------------------------------------------------------------------- inventario de datos
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+ARCHIVO_ESPECIFICACION = RAIZ / "docs" / "api" / "openapi.json"
+ARCHIVO_INVENTARIO = RAIZ / "docs" / "seguridad" / "inventario-datos-api.md"
+COMANDO_ESPECIFICACION = "python3 -m omega.openapi especificacion"
+COMANDO_INVENTARIO = "python3 -m omega.openapi inventario"
+SIN_CLASIFICAR = "sin clasificar"
+PROFUNDIDAD_MAXIMA = 12
+
+# Particularidades de los esquemas ya conocidas: el esquema las modela como opcionales o nulables, sin
+# cambiar los handlers. Se listan acá (y no se leen de las notas de trabajo) para que el inventario sea reproducible.
+INCONSISTENCIAS = (
+    "`GET /api/settings/sso` y `POST`: `enabled` es entero 0/1 (`GET /api/oidc/status` lo devuelve booleano); `updated` y `updated_by` solo existen si alguien guardó la configuración.",
+    "`GET /api/evaluations/{id}/normalized` e informes: `context` es null sin repositorio del catálogo; `dast_motor` es null o un objeto según haya DAST.",
+    "`GET /api/evaluations/{id}/reports/{informe}?format=json`: los informes ejecutivo y de remediación no traen `findings` (sí el técnico y `/normalized`); `summary`, `fragmentos`, `source_inventory` y `actions` dependen del tipo.",
+    "Hallazgos normalizados: campos distintos por motor (`cve`, `package` y `fixed` solo en SCA; `framework` solo en checkov; `remediation` a veces ausente), `line` null en SCA, `epss` y `kev_fecha` null sin inteligencia. El esquema declara los conocidos y admite propiedades extra.",
+    "Evaluaciones: `repository_id`, `repository`, `component` y `product` son null en evaluaciones sin repositorio del catálogo.",
+    "`POST /api/v3/repeat`: responde 200 con la política `missing` y 201 con `branch` o `snapshot` (misma acción, distinto código).",
+    "`POST /api/v3/schedule-pause` responde `{\"paused\": true}`; `schedule-resume` y `schedule-delete` responden `{\"ok\": true}` (claves distintas para acciones hermanas).",
+    "`GET /api/architectures/{id}`: en la revisión 0, `sha256` y `created` son null y falta `resumen`.",
+    "`GET /api/v3/repositories/{id}/diagrams` responde HTML (no JSON) con 200; solo `architecture` responde JSON. `cambios_detectados` y `rama_productiva` pueden ser null.",
+    "Programaciones: el `payload` suma `profile_id`, `selection`, `pinned_variants`, `commands` e `images` solo con perfil o controles fijados.",
+    "`GET`/`POST /api/settings/defectdojo`: `updated` y `updated_by` solo existen tras guardar; `verify_tls` es entero 1 en la salida y booleano en la entrada.",
+    "`GET /api/settings/inteligencia`: `kev` y `epss` son null hasta el primer intento de actualización.",
+    "`POST /api/evaluations/{id}/dast`: el cuerpo admite `actor` y `origen`, pero el servidor los ignora. `GET` devuelve `actor` null si los trajo el motor.",
+    "`GET /api/v3/variants`: `options` es una lista heterogénea `[parámetro, valores]` (string y array).",
+    "`GET /api/v3/controls`: `recipes[motor].details` expone la especificación del Job (imagen, uid/gid, cuenta de servicio, namespace, montajes): datos de configuración de la instalación para cualquier rol con permiso «leer».",
+)
+
+ORDEN_METODOS = ("get", "post")
+
+
+def serializar(spec: dict) -> str:
+    return json.dumps(spec, ensure_ascii=False, indent=2) + "\n"
+
+
+def _resolver(esquema, spec: dict) -> dict:
+    if not isinstance(esquema, dict):
+        return {}  # `true`: cualquier valor, sin clasificar.
+    ref = esquema.get("$ref")
+    if not ref:
+        return esquema
+    nodo = spec
+    for parte in ref.removeprefix("#/").split("/"):
+        nodo = nodo[parte]
+    return nodo
+
+
+def _tipo(esquema: dict) -> str:
+    tipo = esquema.get("type", "cualquiera")
+    return tipo + "?" if esquema.get("nullable") else tipo
+
+
+def campos(esquema: dict, spec: dict, nombre: str = "", obligatorio: bool = True, nivel: int = 0) -> list[tuple]:
+    """Aplana un esquema en filas (campo, tipo, clasificación, obligatorio); una por propiedad hoja."""
+    esquema = _resolver(esquema, spec)
+    nombre_raiz = nombre or "(cuerpo)"
+    if nivel >= PROFUNDIDAD_MAXIMA:
+        return [(nombre_raiz, _tipo(esquema), esquema.get(esquemas_api.CLAVE, SIN_CLASIFICAR), obligatorio)]
+    if esquema.get("type") == "array":
+        return campos(esquema.get("items", {}), spec, nombre_raiz + "[]", obligatorio, nivel + 1)
+    propiedades = esquema.get("properties")
+    if propiedades:
+        requeridas = set(esquema.get("required", ()))
+        filas = []
+        for clave, hija in propiedades.items():
+            ruta = f"{nombre}.{clave}" if nombre else clave
+            filas += campos(hija, spec, ruta, clave in requeridas, nivel + 1)
+        return filas
+    adicional = esquema.get("additionalProperties")
+    if isinstance(adicional, dict):
+        return campos(adicional, spec, nombre_raiz + ".*", False, nivel + 1)
+    return [(nombre_raiz, _tipo(esquema), esquema.get(esquemas_api.CLAVE, SIN_CLASIFICAR), obligatorio)]
+
+
+def filas_de_operacion(operacion: dict, spec: dict) -> list[tuple]:
+    """Filas (dirección, campo, tipo, clasificación, obligatorio) de lo que entra y lo que sale."""
+    filas = []
+    cuerpo = operacion.get("requestBody", {}).get("content", {}).get("application/json")
+    if cuerpo:
+        filas += [("entrada (cuerpo)", *f) for f in campos(cuerpo["schema"], spec)]
+    for parametro in operacion.get("parameters", ()):
+        if parametro["in"] == "query":
+            esquema = _resolver(parametro["schema"], spec)
+            filas.append(("entrada (consulta)", parametro["name"], _tipo(esquema),
+                          esquema.get(esquemas_api.CLAVE, SIN_CLASIFICAR), bool(parametro.get("required"))))
+    for codigo, respuesta in sorted(operacion["responses"].items()):
+        esquema = respuesta.get("content", {}).get("application/json", {}).get("schema")
+        if esquema is None or esquema == ERROR:
+            continue
+        if esquema.get("$ref") == "#/components/schemas/Error":
+            continue
+        filas += [(f"salida {codigo}", *f) for f in campos(esquema, spec)]
+    return filas
+
+
+def _celda(texto) -> str:
+    return str(texto).replace("|", "\\|").replace("\n", " ")
+
+
+def inventario(spec: dict | None = None) -> str:
+    spec = spec or especificacion()
+    operaciones = []
+    for camino, metodos in spec["paths"].items():
+        for metodo in sorted(metodos, key=lambda m: ORDEN_METODOS.index(m) if m in ORDEN_METODOS else 99):
+            operaciones.append((metodo.upper(), camino, metodos[metodo]))
+    total_filas, por_clase, donde = 0, {}, {}
+    secciones = []
+    for metodo, camino, operacion in operaciones:
+        filas = filas_de_operacion(operacion, spec)
+        total_filas += len(filas)
+        for direccion, campo, _, clase, _ in filas:
+            por_clase[clase] = por_clase.get(clase, 0) + 1
+            donde.setdefault(clase, {}).setdefault((metodo, camino), set()).add(direccion.split(" ")[0])
+        acceso = operacion["description"].removeprefix("Acceso: ")
+        bloque = [f"### `{metodo} {camino}`", "", operacion["summary"] + ".", "", f"Acceso: {acceso}", ""]
+        if filas:
+            bloque += ["| Dirección | Campo | Tipo | Clasificación | Obligatorio |", "|---|---|---|---|---|"]
+            bloque += [f"| {_celda(d)} | `{_celda(c)}` | {_celda(t)} | {_celda(k)} | {'sí' if o else 'no'} |"
+                       for d, c, t, k, o in filas]
+        else:
+            bloque.append("Sin campos de entrada ni de salida declarados.")
+        secciones.append("\n".join(bloque))
+
+    salida = [
+        "# Inventario de datos de la API",
+        "",
+        f"Generado con `{COMANDO_INVENTARIO}` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: "
+        f"`tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa "
+        f"está en `docs/api/openapi.json` (se regenera con `{COMANDO_ESPECIFICACION}`).",
+        "",
+        f"{len(operaciones)} operaciones, {total_filas} campos inventariados. La clasificación sale de "
+        "`x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.",
+        "",
+        "## Resumen por clasificación",
+        "",
+        "| Clasificación | Campos | Significado |",
+        "|---|---|---|",
+    ]
+    for clase in [*esquemas_api.DATOS, SIN_CLASIFICAR]:
+        if clase in por_clase:
+            salida.append(f"| {clase} | {por_clase[clase]} | {_celda(esquemas_api.DATOS.get(clase, 'Campo sin `x-omega-datos`.'))} |")
+    for clase, titulo in (("personal", "Datos personales"), ("credencial", "Credenciales")):
+        salida += ["", f"### {titulo}: endpoints donde viajan", ""]
+        for (metodo, camino), direcciones in sorted(donde.get(clase, {}).items()):
+            salida.append(f"- `{metodo} {camino}`: {', '.join(sorted(direcciones))}")
+        if clase not in donde:
+            salida.append("Ninguno.")
+    salida += ["", "## Rutas exentas", "",
+               "Rutas de la API sin cuerpo JSON que describir, con el motivo:", ""]
+    for (metodo, camino), motivo in sorted(esquemas_api.EXENTAS.items(), key=lambda e: (e[0][1], e[0][0])):
+        salida.append(f"- `{metodo} {camino}`: {motivo}")
+    salida += ["", "## Inconsistencias conocidas", "",
+               "Particularidades que el esquema modela como campos opcionales o nulables, sin cambiar los handlers:", ""]
+    salida += [f"- {texto}" for texto in INCONSISTENCIAS]
+    salida += ["", "## Siguiente paso (no hecho)", "",
+               "Inventariar las tablas y columnas de SQLite (`omega/data.py`) con el mismo criterio de clasificación, "
+               "para cruzar qué datos se guardan con los que circulan por la API.",
+               "", "## Detalle por endpoint", ""]
+    salida.append("\n\n".join(secciones))
+    return "\n".join(salida) + "\n"
+
+
+def main(argumentos: list[str]) -> int:
+    orden = argumentos[0] if argumentos else ""
+    if orden == "inventario":
+        ARCHIVO_INVENTARIO.write_text(inventario(), encoding="utf-8")
+    elif orden == "especificacion":
+        ARCHIVO_ESPECIFICACION.parent.mkdir(parents=True, exist_ok=True)
+        ARCHIVO_ESPECIFICACION.write_text(serializar(especificacion()), encoding="utf-8")
+    elif orden == "":
+        sys.stdout.write(serializar(especificacion()))
+    else:
+        print("Uso: python3 -m omega.openapi [inventario|especificacion]", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

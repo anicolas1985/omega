@@ -4,6 +4,8 @@
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
+**Inventario de datos:** `python3 -m omega.openapi inventario` genera `docs/seguridad/inventario-datos-api.md` (campos de entrada y salida de cada endpoint, con su clasificación) y `python3 -m omega.openapi especificacion` genera `docs/api/openapi.json`. Ambos se versionan; `tests/test_inventario_datos_api.py` falla si se editan los esquemas y no se regeneran.
+
 ## Cómo se autoriza cada ruta
 
 El despacho aplica, en este orden, antes de llamar al handler: sesión, permiso, alcance del lector y CSRF. Todo POST exige la cabecera CSRF, salvo los internos. Ninguna protección depende de la posición de una ruta.
