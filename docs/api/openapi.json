@@ -1378,7 +1378,8 @@
             "required": false,
             "description": "Estado devuelto por Entra ID.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "x-omega-datos": "credencial"
             }
           },
           {
@@ -1387,7 +1388,8 @@
             "required": false,
             "description": "Código de autorización devuelto por Entra ID.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "x-omega-datos": "credencial"
             }
           },
           {
@@ -1396,7 +1398,8 @@
             "required": false,
             "description": "Error devuelto por Entra ID.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "x-omega-datos": "operativo"
             }
           }
         ]
@@ -4629,7 +4632,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -4884,7 +4887,8 @@
                 },
                 "actor": {
                   "type": "string",
-                  "x-omega-datos": "personal"
+                  "x-omega-datos": "personal",
+                  "description": "Quien actuó. En inicios de sesión fallidos es lo que se tipeó en el campo de usuario (hasta 32 caracteres) y puede contener una contraseña."
                 },
                 "action": {
                   "type": "string",
@@ -4892,12 +4896,13 @@
                 },
                 "resource": {
                   "type": "string",
-                  "x-omega-datos": "operativo",
-                  "description": "Recurso afectado: usuario, evaluación, repositorio, etc."
+                  "x-omega-datos": "personal",
+                  "description": "Recurso afectado: nombre de usuario en las acciones de usuarios, MFA y alcance; evaluación o repositorio en el resto (campo mixto)."
                 },
                 "detail": {
                   "type": "string",
-                  "x-omega-datos": "operativo"
+                  "x-omega-datos": "personal",
+                  "description": "Texto libre; en eventos de sesión incluye `ip=<dirección>` (campo mixto)."
                 }
               },
               "additionalProperties": false,
@@ -5814,7 +5819,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -9458,7 +9463,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -9941,7 +9946,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -10044,7 +10049,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -10497,7 +10502,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -10542,7 +10547,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -11077,7 +11082,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -11133,7 +11138,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]
@@ -11856,7 +11861,7 @@
             "x-omega-datos": "operativo"
           }
         },
-        "additionalProperties": true,
+        "additionalProperties": false,
         "required": [
           "error"
         ]

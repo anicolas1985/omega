@@ -8,14 +8,13 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 
 | Clasificación | Campos | Significado |
 |---|---|---|
-| credencial | 17 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 25 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| credencial | 19 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| personal | 27 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 151 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 671 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| operativo | 670 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 133 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
-| sin clasificar | 3 | Campo sin `x-omega-datos`. |
 
 ### Datos personales: endpoints donde viajan
 
@@ -38,6 +37,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 
 ### Credenciales: endpoints donde viajan
 
+- `GET /api/oidc/callback`: entrada
 - `POST /api/session`: entrada
 - `POST /api/session/mfa/disable`: entrada
 - `POST /api/session/mfa/enable`: entrada, salida
@@ -215,8 +215,8 @@ Acceso: Sesión con el permiso «auditoria» (roles: admin, auditor).
 | salida 200 | `events[].at` | string | operativo | sí |
 | salida 200 | `events[].actor` | string | personal | sí |
 | salida 200 | `events[].action` | string | operativo | sí |
-| salida 200 | `events[].resource` | string | operativo | sí |
-| salida 200 | `events[].detail` | string | operativo | sí |
+| salida 200 | `events[].resource` | string | personal | sí |
+| salida 200 | `events[].detail` | string | personal | sí |
 
 ### `GET /api/catalog`
 
@@ -740,9 +740,9 @@ Acceso: Pública.
 
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
-| entrada (consulta) | `state` | string | sin clasificar | no |
-| entrada (consulta) | `code` | string | sin clasificar | no |
-| entrada (consulta) | `error` | string | sin clasificar | no |
+| entrada (consulta) | `state` | string | credencial | no |
+| entrada (consulta) | `code` | string | credencial | no |
+| entrada (consulta) | `error` | string | operativo | no |
 
 ### `GET /api/oidc/login`
 

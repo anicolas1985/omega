@@ -112,6 +112,30 @@ class Clasificacion(unittest.TestCase):
         for clave, parte, esquema in esquemas_declarados():
             self.assertEqual(hojas_sin_clasificar(esquema), [], (clave, parte))
 
+    def test_la_clase_de_los_campos_sensibles_conocidos_esta_fijada(self):
+        esquemas = esquemas_api.ESQUEMAS
+        entrada = lambda clave: esquemas[clave]["entrada"]["cuerpo"]["properties"]
+        self.assertEqual(entrada(("POST", "/api/session"))["password"][esquemas_api.CLAVE], "credencial")
+        self.assertEqual(entrada(("POST", "/api/session"))["code"][esquemas_api.CLAVE], "credencial")
+        self.assertEqual(entrada(("POST", "/api/session"))["username"][esquemas_api.CLAVE], "personal")
+        evento = esquemas[("GET", "/api/audit")]["salida"]["200"]["properties"]["events"]["items"]["properties"]
+        for campo in ("actor", "resource", "detail"):
+            self.assertEqual(evento[campo][esquemas_api.CLAVE], "personal", campo)
+        callback = esquemas_api.CONSULTA_EXENTAS[("GET", "/api/oidc/callback")]
+        self.assertEqual(callback["code"], "credencial")
+        self.assertEqual(callback["state"], "credencial")
+
+    def test_los_parametros_de_consulta_de_rutas_exentas_estan_clasificados(self):
+        spec = openapi.especificacion()
+        for (metodo, camino) in esquemas_api.EXENTAS:
+            operacion = spec["paths"][camino][metodo.lower()]
+            for parametro in operacion.get("parameters", []):
+                if parametro["in"] == "query":
+                    self.assertIn(parametro["schema"].get(esquemas_api.CLAVE), esquemas_api.DATOS, (camino, parametro["name"]))
+
+    def test_el_error_generico_no_admite_campos_extra(self):
+        self.assertIs(esquemas_api.ERROR["additionalProperties"], False)
+
     def test_el_detector_encuentra_una_propiedad_sin_clasificar(self):
         malo = {"type": "object", "properties": {"a": {"type": "string"}, "b": esquemas_api.cadena("operativo")}}
         self.assertEqual(hojas_sin_clasificar(malo), ["$.a"])

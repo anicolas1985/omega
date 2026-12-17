@@ -104,7 +104,7 @@ def _sesion_actual() -> dict:
     })
 
 
-ERROR = objeto({"error": cadena("operativo")}, additionalProperties=True)  # Algunos errores suman campos.
+ERROR = objeto({"error": cadena("operativo")})  # Cerrado: el único error con campo extra (`mfa_required`) tiene su propio esquema.
 
 
 def _usuario_publico() -> dict:
@@ -222,10 +222,12 @@ def _sesion_y_acceso(sesion: dict) -> dict:
             "salida": {"200": objeto({"events": lista(objeto({
                 "id": entero("operativo"),
                 "at": cadena("operativo", format="date-time"),
-                "actor": cadena("personal"),
+                "actor": cadena("personal", description="Quien actuó. En inicios de sesión fallidos es lo que se tipeó "
+                                                        "en el campo de usuario (hasta 32 caracteres) y puede contener una contraseña."),
                 "action": cadena("operativo"),
-                "resource": cadena("operativo", description="Recurso afectado: usuario, evaluación, repositorio, etc."),
-                "detail": cadena("operativo"),
+                "resource": cadena("personal", description="Recurso afectado: nombre de usuario en las acciones de "
+                                                           "usuarios, MFA y alcance; evaluación o repositorio en el resto (campo mixto)."),
+                "detail": cadena("personal", description="Texto libre; en eventos de sesión incluye `ip=<dirección>` (campo mixto)."),
             }), description="Los últimos 300 eventos, del más nuevo al más viejo.")})},
         },
         ("POST", "/api/v3/pipeline-token"): {
@@ -1373,6 +1375,11 @@ EXENTAS: dict[tuple[str, str], str] = {
     ("GET", "/api/oidc/login"): "Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.",
     ("GET", "/api/oidc/callback"): "Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; "
                                    "no devuelve JSON.",
+}
+
+# Clase de datos de los parámetros de consulta de las rutas exentas (no tienen esquema que los declare).
+CONSULTA_EXENTAS: dict[tuple[str, str], dict[str, str]] = {
+    ("GET", "/api/oidc/callback"): {"state": "credencial", "code": "credencial", "error": "operativo"},
 }
 
 # Rutas de la API que todavía no se migraron. El test de cobertura exige que cada una esté acá o tenga

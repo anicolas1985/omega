@@ -238,6 +238,10 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
             for parametro in parametros:
                 if parametro["name"] == nombre and parametro["in"] == "query":
                     parametro["schema"] = {**parametro["schema"], esquemas_api.CLAVE: clase}
+    for nombre, clase in esquemas_api.CONSULTA_EXENTAS.get((ruta.metodo, camino), {}).items():
+        for parametro in parametros:
+            if parametro["name"] == nombre and parametro["in"] == "query":
+                parametro["schema"] = {**parametro["schema"], esquemas_api.CLAVE: clase}
     operacion = {
         "operationId": operacion_id,
         "summary": ruta.resumen,
