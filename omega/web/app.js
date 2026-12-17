@@ -908,15 +908,15 @@ function drawTrend(points,hoverIdx=-1){
   const max=Math.max(1,...points.flatMap(p=>severities.map(([s])=>p.counts[s]||0)));
   const x=i=>points.length===1?(left+right)/2:left+(right-left)*i/(points.length-1),y=v=>bottom-v*(bottom-top)/max;
   for(const v of new Set([0,Math.round(max/2),max])){
-    ctx.strokeStyle="#303d53";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(right,y(v));ctx.stroke();
-    ctx.fillStyle="#a4b3ca";ctx.fillText(String(v),2,y(v)+5);
+    ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue("--stroke").trim();ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(right,y(v));ctx.stroke();
+    ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--muted").trim();ctx.fillText(String(v),2,y(v)+5);
   }
   trendCoords=points.map((p,i)=>({x:x(i),p}));
   if(hoverIdx>=0&&trendCoords[hoverIdx]){
     ctx.save();ctx.strokeStyle="#64b7ff66";ctx.setLineDash([4,4]);ctx.beginPath();
     ctx.moveTo(trendCoords[hoverIdx].x,top);ctx.lineTo(trendCoords[hoverIdx].x,bottom);ctx.stroke();ctx.restore();
   }
-  ctx.textAlign="center";points.forEach((p,i)=>{ctx.fillStyle="#a4b3ca";ctx.fillText(dateLabel(p.date),x(i),h-4);});ctx.textAlign="left";
+  ctx.textAlign="center";points.forEach((p,i)=>{ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--muted").trim();ctx.fillText(dateLabel(p.date),x(i),h-4);});ctx.textAlign="left";
   for(const [key,,color] of severities){
     ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2.5;let prior=null;
     points.forEach((p,i)=>{if(!p.lanes){prior=null;return;}const pt=[x(i),y(p.counts[key]||0)];

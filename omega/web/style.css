@@ -1,5 +1,6 @@
 /* Portada y navegación OMEGA 3 */
-:root{color-scheme:dark;--bg:#090e19;--surface:#111a29;--stroke:#2a3850;--fg:#edf1ff;--muted:#a2b1c8;--accent:#e0556f;--brand:#8c0a26}
+:root{color-scheme:light;--bg:#f5f7fa;--surface:#ffffff;--stroke:#e2e6ee;--fg:#1c1f26;--muted:#5b6270;--accent:#8c0a26;--brand:#8c0a26}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#090e19;--surface:#111a29;--stroke:#2a3850;--fg:#edf1ff;--muted:#a2b1c8;--accent:#e0556f;--brand:#8c0a26}
 body { margin: 0; }
 main, .contenido, .stack { min-width: 0; }
 .contenido { margin: 0 auto; display: grid; }
@@ -274,3 +275,57 @@ form, fieldset { min-width: 0; }
 .metro-log{border:1px solid #7a2a35;border-radius:10px;padding:10px 12px;background:#14080c}
 .metro-log>summary{cursor:pointer;color:#ff9aa5;font-weight:600}
 .metro-log-text{white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}
+
+/* Modo claro (predeterminado): reemplaza los colores fijos del tema oscuro. El oscuro sigue con data-theme="dark". */
+:root:not([data-theme="dark"]) #omega-v3 main{background:var(--bg)}
+:root:not([data-theme="dark"]) #omega-v3 .omega-bar{background:var(--surface);border-bottom-color:var(--stroke)}
+:root:not([data-theme="dark"]) #omega-v3 .omega-brand{color:var(--fg)}
+:root:not([data-theme="dark"]) #omega-v3 .lateral{background:var(--surface);border-right-color:var(--stroke)}
+:root:not([data-theme="dark"]) #omega-v3 .lateral .nav{color:#3d4454}
+:root:not([data-theme="dark"]) #omega-v3 .lateral .nav:hover{background:#eef2f8}
+:root:not([data-theme="dark"]) #omega-v3 .lateral .nav[aria-current=page]{background:var(--brand);color:#fff}
+:root:not([data-theme="dark"]) #omega-v3 a{color:var(--brand)}
+:root:not([data-theme="dark"]) #omega-v3 button,:root:not([data-theme="dark"]) #omega-v3 .action,:root:not([data-theme="dark"]) #omega-v3 input,:root:not([data-theme="dark"]) #omega-v3 select,:root:not([data-theme="dark"]) #omega-v3 textarea{background:#ffffff}
+:root:not([data-theme="dark"]) #omega-v3 button:hover,:root:not([data-theme="dark"]) #omega-v3 .action:hover{border-color:var(--brand)}
+:root:not([data-theme="dark"]) #omega-v3 .primary{background:var(--brand);border-color:var(--brand);color:#fff}
+:root:not([data-theme="dark"]) #omega-v3 .tarjeta,:root:not([data-theme="dark"]) #omega-v3 .panel{background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.08)}
+:root:not([data-theme="dark"]) #omega-v3 #priority-panel{background:var(--surface);border-color:#e6d3d9}
+:root:not([data-theme="dark"]) #omega-v3 .metrics .tarjeta span{color:var(--muted)}
+:root:not([data-theme="dark"]) #omega-v3 table{color:var(--fg)}
+:root:not([data-theme="dark"]) #omega-v3 th{background:#f1f3f7;color:var(--muted)}
+:root:not([data-theme="dark"]) #omega-v3 .arch-row b,:root:not([data-theme="dark"]) #omega-v3 .arch-row ul{border-color:var(--stroke)}
+:root:not([data-theme="dark"]) #omega-v3 .arch-row li{color:#3d4454}
+:root:not([data-theme="dark"]) #omega-v3 .arch-row{border-left-color:var(--brand)}
+:root:not([data-theme="dark"]) #omega-v3 .trend-tip{background:#ffffff;border-color:#c9d1de}
+:root:not([data-theme="dark"]) #omega-v3 .severity{background:#eef1f6}
+:root:not([data-theme="dark"]) #omega-v3 .workflow{background:#f0f3f8;border-color:var(--stroke);box-shadow:none}
+:root:not([data-theme="dark"]) #omega-v3 .workflow-lane{background:var(--surface);border-color:var(--stroke);box-shadow:0 8px 24px rgba(0,0,0,.06)}
+:root:not([data-theme="dark"]) #omega-v3 .step{background:var(--surface);border-color:var(--stroke)}
+:root:not([data-theme="dark"]) #omega-v3 .step.running{background:#eaf4ff}
+:root:not([data-theme="dark"]) #omega-v3 .progress-box{background:var(--surface)}
+:root:not([data-theme="dark"]) #omega-v3 .more-actions .menu,:root:not([data-theme="dark"]) #results{background:var(--surface)}
+:root:not([data-theme="dark"]) #global-search kbd{background:#e6eaf2;color:#3d4454}
+:root:not([data-theme="dark"]) #omega-v3 .evaluation-card{background:var(--surface)}
+:root:not([data-theme="dark"]) #alerts .priority-alert{background:var(--surface);border-color:var(--stroke)}
+:root:not([data-theme="dark"]) #omega-v3 .risk-band{color:var(--fg)}
+:root:not([data-theme="dark"]) dialog{background:var(--surface);color:var(--fg);border-color:#c9d1de}
+:root:not([data-theme="dark"]) dialog::backdrop{background:#1c1f2680}
+:root:not([data-theme="dark"]) #omega-v3 .execution-card pre{background:#f1f3f7;color:var(--fg)}
+:root:not([data-theme="dark"]) #omega-v3 .origenes label{border-color:var(--stroke)}
+:root:not([data-theme="dark"]) #omega-v3 .origenes label:has(:checked){background:#f6e7ea;color:var(--fg)}
+:root:not([data-theme="dark"]) #nuevo .origenes label:has(:checked){background:#f6e7ea;border-color:var(--brand)}
+:root:not([data-theme="dark"]) #omega-v3 #error{color:#b42318}
+:root:not([data-theme="dark"]) .run-badge{background:#eef1f6;color:var(--fg)}
+:root:not([data-theme="dark"]) .run-badge[data-state=succeeded]{background:#e3f6ef;color:#0f6b4b}
+:root:not([data-theme="dark"]) .run-badge:is([data-state=failed],[data-state=partial],[data-state=timed_out]){background:#fbe9ea;color:#8c1d2a}
+:root:not([data-theme="dark"]) .metro text{fill:var(--muted)}
+:root:not([data-theme="dark"]) .metro .station circle{fill:#ffffff;stroke:#b9c4d6}
+:root:not([data-theme="dark"]) .metro .metro-line-name{fill:var(--fg)}
+:root:not([data-theme="dark"]) .metro .metro-dur{fill:var(--muted)}
+:root:not([data-theme="dark"]) .metro-log{background:#fff5f6;border-color:#e5a3ab}
+:root:not([data-theme="dark"]) .metro-log>summary{color:var(--brand)}
+:root:not([data-theme="dark"]) .arch-canvas svg{background:#f7f9fc}
+:root:not([data-theme="dark"]) .nodo-arq rect{fill:#ffffff;stroke:#8a97ad}
+:root:not([data-theme="dark"]) .nodo-arq text{fill:var(--fg)}
+:root:not([data-theme="dark"]) .nodo-arq .nodo-tipo,:root:not([data-theme="dark"]) .arista-texto{fill:var(--muted)}
+:root:not([data-theme="dark"]) .arista,:root:not([data-theme="dark"]) .flecha{stroke:#8a97ad;fill:#8a97ad}
