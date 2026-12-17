@@ -84,13 +84,24 @@ def resolver_seguro(host: str, puerto: int, permitidos: tuple | None = None) -> 
     return aceptadas
 
 
-def validar_url(url: str) -> None:
-    """Valida una URL https antes de pedirla (para errores tempranos; la conexión vuelve a validar)."""
+def validar_url(url: str, http_permitido=frozenset()) -> None:
+    """Valida una URL https antes de pedirla (para errores tempranos; la conexión vuelve a validar).
+
+    Acepta http solo si el host está en http_permitido (vacío por defecto: solo https)."""
     from urllib.parse import urlsplit
     partes = urlsplit(url)
-    if partes.scheme != "https" or not partes.hostname:
+    if not partes.hostname:
+        raise DestinoProhibido("Solo se admiten destinos https")
+    if partes.scheme == "http" and partes.hostname.lower() in _hosts(http_permitido):
+        resolver_seguro(partes.hostname, partes.port or 80)
+        return
+    if partes.scheme != "https":
         raise DestinoProhibido("Solo se admiten destinos https")
     resolver_seguro(partes.hostname, partes.port or 443)
+
+
+def _hosts(permitidos) -> frozenset:
+    return frozenset(h.lower().rstrip(".") for h in permitidos or ())
 
 
 def _conectar(direccion, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
@@ -120,6 +131,29 @@ class ManejadorHTTPSSeguro(urllib.request.HTTPSHandler):
         return self.do_open(ConexionSegura, req, context=self._context)
 
 
+class ConexionSeguraHTTP(http.client.HTTPConnection):
+    """HTTPConnection que valida la resolución y conecta contra la IP ya validada (solo hosts declarados)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _conectar
+
+
+class ManejadorHTTPSeguro(urllib.request.HTTPHandler):
+    """http plano solo hacia los hosts declarados; el resto (también por redirección) se rechaza."""
+
+    def __init__(self, permitidos):
+        super().__init__()
+        self._permitidos = _hosts(permitidos)
+
+    def http_open(self, req):
+        from urllib.parse import urlsplit
+        host = (urlsplit(req.full_url).hostname or "").lower().rstrip(".")
+        if host not in self._permitidos:
+            raise urllib.error.URLError(DestinoProhibido("Destino http no declarado"))
+        return self.do_open(ConexionSeguraHTTP, req)
+
+
 class _SoloHTTPS(urllib.request.HTTPHandler):
     """Rechaza http plano, incluso si llega por una redirección."""
 
@@ -127,8 +161,11 @@ class _SoloHTTPS(urllib.request.HTTPHandler):
         raise urllib.error.URLError(DestinoProhibido("Solo se admiten destinos https"))
 
 
-def opener(*manejadores, context: ssl.SSLContext | None = None):
-    """Opener de urllib cuyas conexiones https pasan por la validación de destinos."""
+def opener(*manejadores, context: ssl.SSLContext | None = None, http_permitido=frozenset()):
+    """Opener de urllib cuyas conexiones https pasan por la validación de destinos.
+
+    http_permitido (vacío por defecto) declara hosts a los que se admite http sin cifrar."""
     # ProxyHandler({}) ignora HTTPS_PROXY: con un proxy la validación se haría contra el proxy y no contra el destino.
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), ManejadorHTTPSSeguro(context),
-                                       _SoloHTTPS(), *manejadores)
+                                       ManejadorHTTPSeguro(http_permitido) if http_permitido else _SoloHTTPS(),
+                                       *manejadores)
