@@ -182,6 +182,10 @@ def _componente(componentes: dict, nombre: str, esquema: dict) -> dict:
     return {"$ref": "#/components/schemas/" + nombre}
 
 
+# Rutas con cuerpo que no es JSON (el ZIP o el resultado crudo de un motor): se describen en `_cuerpo`.
+CUERPOS_BINARIOS = ("/api/v3/inspect", "/internal/result/{evaluacion}/{motor}")
+
+
 def _cuerpo(ruta_api: str, declarado: dict | None = None) -> dict:
     if declarado is not None:
         return {"required": True, "content": {"application/json": {"schema": declarado}}}
@@ -217,7 +221,7 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
         for codigo, esquema in esquemas["salida"].items():
             ref = _componente(componentes, esquemas_api.nombre_componente(operacion_id, "Salida" + codigo), esquema)
             contenido = {"application/json": {"schema": ref}}
-            if codigo == "200":
+            if codigo.startswith("2"):
                 respuestas.pop("2XX", None)
                 respuestas[codigo] = {"description": "Respuesta correcta.", "content": contenido}
             else:
@@ -241,7 +245,7 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
         declarado = esquemas["entrada"]["cuerpo"] if esquemas else None
         if declarado is not None:
             declarado = _componente(componentes, esquemas_api.nombre_componente(operacion_id, "Entrada"), declarado)
-        if esquemas and declarado is None:
+        if esquemas and declarado is None and camino not in CUERPOS_BINARIOS:
             pass  # Migrada y sin cuerpo: no hay requestBody.
         else:
             operacion["requestBody"] = _cuerpo(camino, declarado)
