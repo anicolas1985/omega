@@ -6,6 +6,10 @@ on:
     paths:
       - 'motores/semgrep/**'
       - '.github/workflows/omega-semgrep-imagen.yml'
+# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+env:
+  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
 permissions:
   contents: read
   packages: write
@@ -24,7 +28,8 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          tag="ghcr.io/anicolas1985/omega-v2-semgrep:${GITHUB_SHA::12}"
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          tag="$OMEGA_REGISTRY/omega-v2-semgrep:${GITHUB_SHA::12}"
           # Opengrep: firma Cosign y SHA-256 del Dockerfile deben coincidir antes de construir. Cosign se fija por hash.
           ogv="$(sed -n 's/^ARG OPENGREP_VERSION=//p' motores/semgrep/Dockerfile)"
           ogsha="$(sed -n 's/^ARG OPENGREP_SHA256=//p' motores/semgrep/Dockerfile)"
@@ -65,8 +70,8 @@ jobs:
           ids = {r["ruleId"].split(".")[-1] for r in resultados}
           assert "omega-flujo-java-sqli" in ids, ids
           PY
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           echo "Imagen publicada: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"

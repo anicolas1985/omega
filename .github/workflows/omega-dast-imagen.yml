@@ -10,6 +10,10 @@ on:
       - 'omega/dast_rutas.py'
       - 'omega/dependencias.py'
       - '.github/workflows/omega-dast-imagen.yml'
+# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+env:
+  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
 permissions:
   contents: read
   packages: write
@@ -28,7 +32,8 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          tag="ghcr.io/anicolas1985/omega-v2-dast:${GITHUB_SHA::12}"
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          tag="$OMEGA_REGISTRY/omega-v2-dast:${GITHUB_SHA::12}"
           docker build -f motores/dast/Dockerfile -t "$tag" .
           # Los runtimes que necesitan las apps a validar deben estar presentes antes de publicar.
           docker run --rm --entrypoint sh "$tag" -c 'node --version && python3 --version && java -version && mvn -v >/dev/null'
@@ -38,8 +43,8 @@ jobs:
           codigo=$?
           set -e
           [ "$codigo" -eq 2 ] || { echo "el arnés no rechazó un plan ausente: $codigo"; exit 1; }
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           echo "Imagen publicada: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"

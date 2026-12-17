@@ -8,6 +8,11 @@ on:
       - 'ops/omega/base-update-request.txt'
       - '.github/workflows/omega-bases.yml'
 
+# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+env:
+  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
+
 permissions:
   contents: read
 
@@ -42,10 +47,13 @@ jobs:
       - name: Construir snapshot de bases fuera del escaneo
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OUTPUT: ghcr.io/anicolas1985/omega-v2-trivy-offline:bases-${{ github.run_id }}-${{ github.run_attempt }}
+          TAG: bases-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -Eeuo pipefail
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          OUTPUT="$OMEGA_REGISTRY/omega-v2-trivy-offline:$TAG"
+          echo "OMEGA_REGISTRY=$OMEGA_REGISTRY" >> "$GITHUB_ENV"
+          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
           docker build --pull=false --file motores/trivy/Dockerfile.offline \
             --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" .
           docker run --rm "$OUTPUT" --version
@@ -75,15 +83,16 @@ jobs:
           docker push "$OUTPUT"
           digest="$(docker buildx imagetools inspect "$OUTPUT" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
-          echo "OFFLINE_IMAGE=ghcr.io/anicolas1985/omega-v2-trivy-offline@$digest" >> "$GITHUB_ENV"
-          docker logout ghcr.io
+          echo "OFFLINE_IMAGE=$OMEGA_REGISTRY/omega-v2-trivy-offline@$digest" >> "$GITHUB_ENV"
+          docker logout "${OMEGA_REGISTRY%%/*}"
       - name: Fijar digest y procedencia del snapshot
         env:
           SOURCE: ${{ env.TRIVY_SOURCE }}
           IMAGE: ${{ env.OFFLINE_IMAGE }}
+          REGISTRY: ${{ env.OMEGA_REGISTRY }}
         run: |
           set -Eeuo pipefail
-          [[ "$IMAGE" =~ ^ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
+          [[ "$IMAGE" == "$REGISTRY"/omega-v2-trivy-offline@sha256:* && "${IMAGE##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || exit 2
           git config user.name "omega-v2-bases"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main

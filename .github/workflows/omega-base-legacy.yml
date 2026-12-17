@@ -1,0 +1,85 @@
+name: OMEGA | reconstruir la base histórica omega:1.5.6
+# Solo manual. Reconstruye la distribución OMEGA 1.5.6 (base TOOLS_IMAGE de los motores adicionales) desde el
+# commit fijo del archivo y la publica en el registro configurado. Sirve para tener la base en un registro
+# propio sin copiar la imagen original. No es idéntica bit a bit a la original: apt, pip y npm resuelven
+# dependencias al construir, así que el digest resultante es nuevo y hay que registrarlo (ver docs/MIGRAR_REGISTRO.md).
+# Alternativa que conserva el digest original: ops/omega/migrar_registro.py con la base 1.5.6 como origen.
+on:
+  workflow_dispatch:
+    inputs:
+      reemplazar:
+        description: "Publicar aunque ya exista la etiqueta omega:1.5.6 en el registro (cambia su digest)"
+        type: boolean
+        default: false
+
+# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+env:
+  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
+  # Commit del archivo omega-legacy-pre-v2-20261122 que contiene OMEGA 1.5.6. Fijo a propósito: no es una entrada.
+  OMEGA_LEGADO_SHA: 1e3fad42eac18fc81dce117ae7c7573f47790040
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: omega-base-legacy
+  cancel-in-progress: false
+
+jobs:
+  construir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Código de OMEGA 1.5.6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.OMEGA_LEGADO_SHA }}
+          path: legado
+          persist-credentials: false
+      - name: Comprobar el origen del código
+        run: |
+          set -Eeuo pipefail
+          [[ "$(git -C legado rev-parse HEAD)" == "$OMEGA_LEGADO_SHA" ]] || exit 2
+          [[ "$(tr -d '[:space:]' < legado/VERSION)" == 1.5.6 ]] || exit 2
+          # Sin CA corporativa la imagen usa solo las CA públicas: docker/instalar_ca.sh no hace nada sin .crt.
+          mkdir -p legado/certs
+          ls legado/certs
+      - name: Construir, verificar y publicar
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REEMPLAZAR: ${{ inputs.reemplazar }}
+        run: |
+          set -Eeuo pipefail
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          tag="$OMEGA_REGISTRY/omega:1.5.6"
+          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
+          if docker manifest inspect "$tag" >/dev/null 2>&1 && [[ "$REEMPLAZAR" != true ]]; then
+            echo "Ya existe $tag. Para reemplazarla ejecutá el workflow con «reemplazar»." >&2
+            exit 2
+          fi
+          args=(--build-arg SECOPS_UID=10001 --build-arg SECOPS_GID=10001 --build-arg OMEGA_VERSION=1.5.6)
+          while IFS='=' read -r clave valor; do
+            case "$clave" in ''|\#*) continue ;; esac
+            args+=(--build-arg "$clave=$valor")
+          done < legado/versiones.env
+          # El token solo sube el límite de consultas a api.github.com del build; no queda en la imagen.
+          GITHUB_TOKEN="$TOKEN" docker build --secret id=github_token,env=GITHUB_TOKEN "${args[@]}" -t "$tag" legado
+          # Mismas opciones que construir.sh del archivo: solo lectura, sin privilegios y sin root.
+          docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=1g --cap-drop ALL \
+            --security-opt no-new-privileges --user 10001:10001 "$tag" verificar
+          [[ "$(docker run --rm --entrypoint id "$tag" -u)" == 10001 ]] || { echo "La imagen corre como root" >&2; exit 2; }
+          docker push "$tag"
+          digest="$(docker buildx imagetools inspect "$tag" | awk '$1=="Digest:" {print $2;exit}')"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          {
+            echo "### Base omega:1.5.6 publicada"
+            echo "- Imagen: \`$OMEGA_REGISTRY/omega@$digest\`"
+            echo "- Se usa como \`--base\` de motores/adicionales/publicar.py (omega-motores-adicionales.yml)."
+            echo "- Contiene Trivy, Grype, OSV-Scanner, Bearer y Scorecard y los módulos de la distribución histórica."
+          } >> "$GITHUB_STEP_SUMMARY"

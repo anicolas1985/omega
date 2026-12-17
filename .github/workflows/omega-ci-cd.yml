@@ -17,6 +17,14 @@ on:
       - '.github/workflows/omega-ci-cd.yml'
   workflow_dispatch:
 
+# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+env:
+  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
+  # Origen esperado en la etiqueta de la imagen vigente (propietario/repositorio) mientras no se promueva una imagen
+  # construida tras transferir el repositorio. Vacío: el repositorio actual (docs/MIGRAR_REGISTRO.md).
+  OMEGA_ORIGEN_REPO: ${{ vars.OMEGA_ORIGEN_REPO }}
+
 permissions:
   contents: read
 
@@ -42,14 +50,16 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           set -Eeuo pipefail
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          export OMEGA_REGISTRY
           FILE=infra/k8s/omega-system/deployment.yaml
           BASE="${BASE_SHA:-$(git rev-parse origin/main)}"
           git cat-file -e "$BASE^{commit}"
-          OLD="$(git show "$BASE:$FILE" | grep -oE 'ghcr\.io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}' | sort -u)"
+          OLD="$(git show "$BASE:$FILE" | grep -oE '[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[a-f0-9]{64}' | sort -u)"
           NEW="$(bash ops/omega/validar-digest-gitops.sh imagen)"
           if [[ "$OLD" != "$NEW" ]]; then
-            printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
-            trap 'docker logout ghcr.io >/dev/null' EXIT
+            printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+            trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
             bash ops/omega/validar-digest-gitops.sh verificar
           fi
       - name: Probar contratos Python
@@ -108,10 +118,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           IMAGE="$(python3 -c 'import json;print((json.load(open("omega/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
-          [[ "$IMAGE" =~ ^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          printf '%s' "$TOKEN" | docker login "${IMAGE%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           docker pull --quiet "$IMAGE"
-          docker logout ghcr.io >/dev/null
+          docker logout "${IMAGE%%/*}" >/dev/null
           W="$RUNNER_TEMP/trivy-ro"
           mkdir -p "$W/repo" "$W/out"
           chmod 777 "$W/out"
@@ -122,8 +132,8 @@ jobs:
                           "purl":"pkg:npm/lodash@4.17.20"}]}
           JSON
           # Mismos argumentos que el Job de Kubernetes: se generan desde omega.kube.
-          mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega.kube import job_spec
-          spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],"ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"0"*64)
+          mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
+          spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
           pod=spec["spec"]["template"]["spec"]
           assert "initContainers" not in pod
           print("\n".join(pod["containers"][0]["command"]))' "$IMAGE")
@@ -142,8 +152,8 @@ jobs:
           print("Trivy en solo lectura, sin red: %d vulnerabilidades sobre el SBOM sintético" % len(vulns))
           PY
           # Secretos e IaC sobre el repo de demostración, con los argumentos exactos de kube.py.
-          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega.kube import job_spec
-          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],"ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"0"*64)
+          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
+          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
           print("\n".join(spec["spec"]["template"]["spec"]["containers"][0]["command"]))' "$IMAGE")
           docker run --rm --network none --read-only --user 10001:10001 \
             --cap-drop ALL --security-opt no-new-privileges \
@@ -166,10 +176,10 @@ jobs:
           set -Eeuo pipefail
           # Misma imagen Trivy fijada por digest y mismas opciones sin red que usan los Jobs del Worker.
           IMAGE="$(python3 -c 'import json;print((json.load(open("omega/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
-          [[ "$IMAGE" =~ ^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[a-f0-9]{64}$ ]] || exit 2
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          printf '%s' "$TOKEN" | docker login "${IMAGE%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
           docker pull --quiet "$IMAGE"
-          docker logout ghcr.io >/dev/null
+          docker logout "${IMAGE%%/*}" >/dev/null
           W="$RUNNER_TEMP/trivy-cadena"
           mkdir -p "$W/in" "$W/out"
           chmod 777 "$W/out"
@@ -337,8 +347,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
-          trap 'docker logout ghcr.io >/dev/null' EXIT
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          export OMEGA_REGISTRY
+          printf '%s' "$GH_TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
           rc=0
           bash ops/omega/validar-digest-gitops.sh verificar || rc=$?
           if [[ "$rc" == 0 ]]; then
@@ -350,8 +362,9 @@ jobs:
           fi
           # Solo un cambio real del arbol de construccion requiere un nuevo candidato.
           [[ "$rc" == 3 ]] || exit "$rc"
-          IMAGE="ghcr.io/anicolas1985/omega-v2-backend:candidate-$GITHUB_SHA"
-          docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" --file Dockerfile --tag "$IMAGE" .
+          IMAGE="$OMEGA_REGISTRY/omega-v2-backend:candidate-$GITHUB_SHA"
+          docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
+            --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
           docker push "$IMAGE"
           digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
@@ -362,8 +375,9 @@ jobs:
           [[ "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]] || {
             echo "main avanzo; ejecutar el flujo desde la revision vigente" >&2; exit 2; }
           FILE=infra/k8s/omega-system/deployment.yaml
-          sed -i -E "s#ghcr.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}#ghcr.io/anicolas1985/omega-v2-backend@$digest#g" "$FILE"
-          [[ "$(bash ops/omega/validar-digest-gitops.sh imagen)" == "ghcr.io/anicolas1985/omega-v2-backend@$digest" ]] || exit 2
+          # Reemplaza el prefijo vigente y el digest; validar-digest-gitops comprueba después el prefijo contra OMEGA_REGISTRY.
+          sed -i -E "s#[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[0-9a-f]{64}#$OMEGA_REGISTRY/omega-v2-backend@$digest#g" "$FILE"
+          [[ "$(bash ops/omega/validar-digest-gitops.sh imagen)" == "$OMEGA_REGISTRY/omega-v2-backend@$digest" ]] || exit 2
           git config user.name "omega-v2-gitops"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add "$FILE"
