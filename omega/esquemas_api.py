@@ -705,12 +705,243 @@ def _paneles() -> dict:
     }
 
 
+# --------------------------------------------------------------------------- programaciones, catálogo y arquitectura
+
+FRECUENCIAS = ["once", "daily", "weekly", "biweekly", "monthly"]
+
+
+def _programaciones() -> dict:
+    payload = objeto({
+        "input_id": cadena("operativo"),
+        "source_name": cadena("codigo-fuente"),
+        "branch": cadena("codigo-fuente"),
+        "repository_id": anulable(cadena("operativo")),
+        "source_policy": cadena("configuracion", enum=["snapshot", "branch"]),
+        "control_policy": cadena("configuracion", enum=["current", "pinned"]),
+        "month_day": entero("operativo"),
+        "priority": cadena("operativo", enum=PRIORIDADES),
+        "defectdojo": booleano("configuracion"),
+        "checks": lista(cadena("operativo")),
+        "profile_id": cadena("operativo"),
+        "selection": mapa(anulable(booleano("configuracion"))),
+        "pinned_variants": lista(libre("configuracion")),
+        "commands": mapa(cadena("configuracion"), description="Comando fijado por motor, con «pinned»."),
+        "images": mapa(cadena("configuracion"), description="Imagen fijada por motor, con «pinned»."),
+    }, requeridas=("input_id", "source_name", "branch", "repository_id", "source_policy", "control_policy",
+                   "month_day", "priority", "defectdojo", "checks"))
+    identificacion = {
+        "id": cadena("operativo", pattern="^ag-[a-f0-9]{20}$"),
+        "version": entero("operativo", description="Versión que el cliente vio; evita pisar un cambio ajeno."),
+    }
+    return {
+        ("GET", "/api/v3/schedules"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"items": lista(objeto({
+                "id": cadena("operativo"),
+                "owner": cadena("personal"),
+                "payload": payload,
+                "cadence": cadena("operativo", enum=FRECUENCIAS),
+                "anchor": cadena("operativo", format="date-time"),
+                "due": cadena("operativo", format="date-time"),
+                "state": cadena("operativo", enum=["active", "paused", "done"]),
+                "version": entero("operativo"),
+                "last_run": anulable(cadena("operativo")),
+                "note": cadena("operativo"),
+            }), description="Solo las programaciones del usuario de la sesión.")})},
+        },
+        ("POST", "/api/v3/schedules"): {
+            "entrada": entrada(objeto({
+                "due": cadena("operativo", format="date-time", description="Fecha futura con zona horaria."),
+                "cadence": cadena("operativo", enum=FRECUENCIAS),
+                "priority": cadena("operativo", enum=PRIORIDADES),
+                "defectdojo": booleano("configuracion"),
+                "id": identificacion["id"],
+                "version": identificacion["version"],
+                "scope": cadena("operativo", enum=["next", "series"], description="Con «id»: cambiar solo la próxima o la serie."),
+                "input_id": cadena("operativo", pattern=ID_ENTRADA),
+                "checks": lista(cadena("operativo")),
+                "source_policy": cadena("configuracion", enum=["snapshot", "branch"]),
+                "control_policy": cadena("configuracion", enum=["current", "pinned"]),
+                "source_name": cadena("codigo-fuente", maxLength=160),
+                "branch": cadena("codigo-fuente", maxLength=160),
+                "repository_id": anulable(cadena("operativo", pattern=ID_CATALOGO)),
+                "selection": mapa(anulable(booleano("configuracion"))),
+                "profile_id": cadena("operativo"),
+            }, requeridas=("due", "cadence"))),
+            "salida": {"200": objeto({"id": cadena("operativo")})},
+        },
+        ("POST", "/api/v3/schedule-pause"): {
+            "entrada": entrada(objeto(identificacion)),
+            "salida": {"200": objeto({"paused": booleano("operativo")})},
+        },
+        ("POST", "/api/v3/schedule-resume"): {
+            "entrada": entrada(objeto(identificacion)),
+            "salida": {"200": objeto({"ok": booleano("operativo")})},
+        },
+        ("POST", "/api/v3/schedule-delete"): {
+            "entrada": entrada(objeto(identificacion)),
+            "salida": {"200": objeto({"ok": booleano("operativo")})},
+        },
+        ("POST", "/api/v3/repeat"): {
+            "entrada": entrada(objeto({
+                "id": cadena("operativo", pattern=ID_EVALUACION),
+                "policy": cadena("configuracion", enum=["missing", "branch", "snapshot"]),
+                "token": cadena("credencial", format="password", description="Token de lectura Git opcional, con «branch»."),
+            }, requeridas=("id", "policy"))),
+            "salida": {"200": objeto({"id": cadena("operativo")}, description="Con la política «missing»."),
+                       "201": objeto({"id": cadena("operativo")}, description="Con «branch» o «snapshot».")},
+        },
+    }
+
+
+def _nodo_catalogo() -> dict:
+    return objeto({
+        "id": cadena("operativo", pattern=ID_CATALOGO),
+        "kind": cadena("operativo", enum=["institution", "product", "component", "repository"]),
+        "parent_id": anulable(cadena("operativo")),
+        "name": cadena("codigo-fuente", description="Nombre de la institución, producto, componente o repositorio."),
+        "created": cadena("operativo", format="date-time"),
+    })
+
+
+def _elemento_arquitectura(requeridas=None, **extra) -> dict:
+    return objeto({
+        "id": cadena("operativo"),
+        "estado": cadena("operativo", enum=["detectado", "inferido", "validado", "no_determinado"]),
+        "origin": cadena("operativo", enum=["sae", "motor"]),
+        "zone": cadena("operativo", maxLength=60, description="Zona de confianza."),
+        "evidence": lista(cadena("hallazgo"), maxItems=20, description="Identificadores de evaluaciones o hallazgos."),
+        "note": cadena("operativo", maxLength=300),
+        "vigente": booleano("operativo"),
+        **extra,
+    }, requeridas=requeridas)
+
+
+def _arquitectura(como_entrada: bool = False, **extra) -> dict:
+    """Diagrama de arquitectura. Como entrada solo exigen lo básico: el servidor completa estado, origen y zona."""
+    req_nodo = ("id", "name", "kind", "x", "y") if como_entrada else None
+    req_relacion = ("id", "source", "target", "kind") if como_entrada else None
+    nodo = _elemento_arquitectura(
+        req_nodo,
+        name=cadena("codigo-fuente", minLength=2, maxLength=120),
+        kind=cadena("operativo", enum=["service", "api", "database", "external", "network", "control", "identity",
+                                       "data", "boundary"]),
+        x=numero("operativo", minimum=0, maximum=960),
+        y=numero("operativo", minimum=0, maximum=560))
+    relacion = _elemento_arquitectura(
+        req_relacion,
+        source=cadena("operativo"), target=cadena("operativo"),
+        kind=cadena("operativo", enum=["consume", "expone", "almacena", "protege", "conecta"]))
+    return objeto({
+        "repository_id": cadena("operativo"),
+        "revision": entero("operativo", description="0 si todavía no se guardó ninguna."),
+        "sha256": anulable(cadena("operativo")),
+        "nodes": lista(nodo, maxItems=100),
+        "edges": lista(relacion, maxItems=200),
+        "created": anulable(cadena("operativo", format="date-time")),
+        "resumen": mapa(entero("operativo"), description="Cantidad de nodos por estado. Falta en la revisión 0."),
+        **extra,
+    }, requeridas=("revision", "nodes", "edges") if como_entrada else
+        ("repository_id", "revision", "sha256", "nodes", "edges", "created"))
+
+
+def _cambios_de_conciliacion() -> dict:
+    return objeto({
+        "revision": entero("operativo"),
+        "agregados": entero("operativo"),
+        "actualizados": entero("operativo"),
+        "no_redetectados": entero("operativo"),
+        "detectados": entero("operativo"),
+        "nombres": objeto({
+            "agregados": lista(cadena("codigo-fuente")),
+            "actualizados": lista(cadena("codigo-fuente")),
+            "no_redetectados": lista(cadena("codigo-fuente")),
+        }),
+    }, requeridas=("revision", "agregados", "actualizados", "no_redetectados", "detectados"))
+
+
+def _catalogo() -> dict:
+    nodo = _nodo_catalogo()
+    arquitectura = _arquitectura()
+    evaluacion_resumida = objeto({
+        "id": cadena("operativo"),
+        "created": cadena("operativo", format="date-time"),
+        "branch": cadena("codigo-fuente"),
+        "state": cadena("operativo", enum=ESTADOS),
+        "motores": lista(cadena("operativo")),
+    })
+    return {
+        ("GET", "/api/catalog"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "nodes": lista(nodo),
+                "collections": lista(objeto({
+                    "id": cadena("operativo"),
+                    "name": cadena("operativo"),
+                    "repositories": lista(cadena("operativo"), description="Identificadores de repositorios."),
+                })),
+                "production_branches": mapa(cadena("codigo-fuente"), description="Repositorio y su rama productiva."),
+            })},
+        },
+        ("POST", "/api/catalog"): {
+            "entrada": entrada(objeto({
+                "kind": cadena("operativo", enum=["institution", "product", "component", "repository"]),
+                "name": cadena("codigo-fuente", minLength=2, maxLength=120),
+                "parent_id": anulable(cadena("operativo", maxLength=64), description="Obligatorio salvo en la institución."),
+            }, requeridas=("kind", "name"))),
+            "salida": {"201": objeto({"node": nodo})},
+        },
+        ("POST", "/api/catalog/collections"): {
+            "entrada": entrada(objeto({
+                "name": cadena("operativo", minLength=2, maxLength=120),
+                "component": cadena("operativo", description="Componente del catálogo donde se crean los repositorios."),
+                "repositories": lista(cadena("codigo-fuente", minLength=2, maxLength=120), minItems=1, maxItems=250,
+                                      description="Nombres de repositorios; se crean si no existen."),
+            })),
+            "salida": {"200": objeto({"id": cadena("operativo")})},
+        },
+        ("POST", "/api/v3/production-branch"): {
+            "entrada": entrada(objeto({
+                "repo": cadena("operativo", pattern=ID_CATALOGO),
+                "branch": cadena("codigo-fuente", maxLength=160),
+            })),
+            "salida": {"200": objeto({"saved": booleano("operativo")})},
+        },
+        ("GET", "/api/v3/repositories/{repositorio}/{vista}"): {
+            "entrada": entrada(consulta={"evaluation": "operativo"}),
+            "salida": {"200": objeto({
+                "repositorio": libre("operativo", description="Linaje del repositorio en el catálogo."),
+                "rama_productiva": anulable(cadena("codigo-fuente")),
+                "evaluacion": anulable(evaluacion_resumida),
+                "evaluaciones": lista(evaluacion_resumida),
+                "arquitectura": arquitectura,
+                "cambios_detectados": anulable(_cambios_de_conciliacion()),
+            }, description="Con la vista «architecture». La vista «diagrams» responde un fragmento HTML.")},
+        },
+        ("GET", "/api/architectures/{repositorio}"): {"entrada": entrada(), "salida": {"200": arquitectura}},
+        ("POST", "/api/architectures/{repositorio}"): {
+            "entrada": entrada(_arquitectura(como_entrada=True, additionalProperties=True)),
+            "salida": {"200": arquitectura, "409": ERROR},
+        },
+        ("POST", "/api/architectures/{repositorio}/reconcile"): {
+            "entrada": entrada(objeto({
+                "evaluation_id": cadena("operativo", pattern=ID_EVALUACION),
+                "preview": booleano("operativo", description="true: solo muestra los cambios, sin guardar."),
+                "revision": anulable(entero("operativo"), description="Revisión esperada, para no pisar otro cambio."),
+            }, requeridas=("evaluation_id",))),
+            "salida": {"200": _cambios_de_conciliacion(), "409": ERROR},
+        },
+    }
+
+
 def _tabla() -> dict:
     sesion = _sesion_actual()
     return {
         **_sesion_y_acceso(sesion),
         **_evaluaciones(),
         **_paneles(),
+        **_programaciones(),
+        **_catalogo(),
         ("GET", "/salud"): {
             "entrada": entrada(),
             "salida": {"200": objeto({"status": cadena("publico"), "component": cadena("publico"),
@@ -781,27 +1012,13 @@ PENDIENTES = (
     ("GET", "/api/v3/git-providers"),
     ("POST", "/api/v3/git-providers"),
     ("GET", "/api/v3/variants"),
-    ("GET", "/api/v3/schedules"),
     ("GET", "/api/v3/controls"),
     ("POST", "/api/v3/controls"),
     ("POST", "/api/v3/controls/{control}/test"),
     ("POST", "/api/v3/controls/{control}/command"),
-    ("POST", "/api/v3/schedules"),
-    ("POST", "/api/v3/schedule-pause"),
-    ("POST", "/api/v3/schedule-resume"),
-    ("POST", "/api/v3/schedule-delete"),
-    ("POST", "/api/v3/repeat"),
     ("POST", "/api/v3/variant-preview"),
     ("POST", "/api/v3/variants"),
     ("POST", "/api/v3/profiles"),
-    ("GET", "/api/catalog"),
-    ("POST", "/api/catalog"),
-    ("POST", "/api/catalog/collections"),
-    ("POST", "/api/v3/production-branch"),
-    ("GET", "/api/v3/repositories/{repositorio}/{vista}"),
-    ("GET", "/api/architectures/{repositorio}"),
-    ("POST", "/api/architectures/{repositorio}"),
-    ("POST", "/api/architectures/{repositorio}/reconcile"),
 )
 
 

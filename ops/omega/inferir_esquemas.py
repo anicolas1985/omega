@@ -384,10 +384,18 @@ def recorrer(base: str, registrar) -> None:
         {"evaluation_id": eid})
     arq = uno(admin, "GET", "/api/architectures/{repositorio}", "/api/architectures/" + repo["id"])
     if arq.codigo == 200:
+        nodo_a, nodo_b = "n-" + "a" * 16, "n-" + "b" * 16
+        nuevos = [{"id": nodo_a, "name": "Servicio A", "kind": "service", "x": 10, "y": 10, "estado": "inferido",
+                   "evidence": [eid], "zone": "interna", "note": "nota"},
+                  {"id": nodo_b, "name": "Base B", "kind": "database", "x": 200, "y": 40}]
+        relacion = {"id": "e-" + "1" * 16, "source": nodo_a, "target": nodo_b, "kind": "almacena"}
         uno(admin, "POST", "/api/architectures/{repositorio}", "/api/architectures/" + repo["id"],
-            {**arq.json, "revision": arq.json.get("revision")})
+            {**arq.json, "nodes": arq.json["nodes"] + nuevos, "edges": [relacion]})
+        uno(admin, "GET", "/api/architectures/{repositorio}", "/api/architectures/" + repo["id"])
         uno(admin, "POST", "/api/architectures/{repositorio}", "/api/architectures/" + repo["id"],
             {**arq.json, "revision": 999})
+        uno(admin, "POST", "/api/architectures/{repositorio}/reconcile", "/api/architectures/" + repo["id"] + "/reconcile",
+            {"evaluation_id": eid, "revision": 0})
     for vista in ("architecture", "diagrams"):
         uno(admin, "GET", "/api/v3/repositories/{repositorio}/{vista}", f"/api/v3/repositories/{repo['id']}/{vista}")
     uno(admin, "GET", "/api/v3/repositories/{repositorio}/{vista}", f"/api/v3/repositories/{repo['id']}/architecture",
