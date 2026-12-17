@@ -71,8 +71,8 @@ def objeto(propiedades: dict, requeridas: tuple[str, ...] | None = None, **extra
     return esquema
 
 
-def anulable(esquema: dict) -> dict:
-    return {**esquema, "nullable": True}
+def anulable(esquema: dict, **extra) -> dict:
+    return {**esquema, "nullable": True, **extra}
 
 
 def entrada(cuerpo: dict | None = None, consulta: dict | None = None) -> dict:
@@ -250,10 +250,320 @@ def _guardar_token(repositorio: bool = False) -> dict:
     }
 
 
+# --------------------------------------------------------------------------- evaluaciones, fuentes y pipeline
+
+ESTADOS = ["queued", "running", "cancelling", "cancelled", "succeeded", "partial", "failed", "blocked",
+           "timed_out", "interrupted"]
+PRIORIDADES = ["critica", "alta", "normal", "baja"]
+ID_ENTRADA = "^(src-[a-f0-9]{20}|demo)$"
+ID_EVALUACION = "^ev-[a-f0-9]{20}$"
+ID_CATALOGO = "^cat-[a-f0-9]{20}$"
+
+
+def _evaluacion_publica(**extra) -> dict:
+    """Campos de `data.public`. Los vínculos con el catálogo son null en las evaluaciones sin repositorio."""
+    return objeto({
+        "id": cadena("operativo"),
+        "input_id": cadena("operativo", description="Fuente analizada: «src-…» o «demo»."),
+        "priority": cadena("operativo", enum=PRIORIDADES),
+        "state": cadena("operativo", enum=ESTADOS),
+        "note": cadena("operativo"),
+        "created": cadena("operativo", format="date-time"),
+        "updated": cadena("operativo", format="date-time"),
+        "repository_id": anulable(cadena("operativo")),
+        "repository": anulable(cadena("codigo-fuente")),
+        "component": anulable(cadena("operativo")),
+        "product": anulable(cadena("operativo")),
+        "source_name": cadena("codigo-fuente"),
+        "branch": cadena("codigo-fuente"),
+        **extra,
+    })
+
+
+def _artefactos() -> dict:
+    return lista(objeto({
+        "motor": cadena("operativo"),
+        "sha256": cadena("operativo"),
+        "created": cadena("operativo", format="date-time"),
+    }))
+
+
+def _evaluacion_detalle() -> dict:
+    tarea = objeto({
+        "motor": cadena("operativo"),
+        "stage": cadena("operativo"),
+        "state": cadena("operativo"),
+        "started": anulable(cadena("operativo", format="date-time")),
+        "finished": anulable(cadena("operativo", format="date-time")),
+        "detail": anulable(cadena("operativo")),
+        "exit_code": anulable(entero("operativo")),
+        "heartbeat": anulable(cadena("operativo", format="date-time")),
+        "job": anulable(cadena("operativo")),
+        "execution_details": anulable(libre("operativo")),
+        "duration_s": anulable(numero("operativo")),
+    })
+    campos = _evaluacion_publica(
+        artifacts=_artefactos(),
+        motors=lista(cadena("operativo")),
+        checks=anulable(lista(cadena("operativo"), description="Controles elegidos; null si la evaluación no los fijó.")),
+        dependencies=mapa(lista(cadena("operativo")), description="Motor y motores de los que depende."),
+        functions=mapa(lista(cadena("operativo")), description="Motor y la función que cumple en esta evaluación."),
+        tasks=lista(tarea),
+        revision=anulable(objeto({
+            "repository": cadena("codigo-fuente"),
+            "revision": cadena("codigo-fuente"),
+            "requested_ref": cadena("codigo-fuente"),
+        }, description="Origen Git de la fuente; null si se cargó un ZIP.")),
+        requested_by=anulable(cadena("personal", description="Quien creó la evaluación; null si no hay registro.")),
+    )
+    return campos
+
+
+def _plan_de_analisis(**extra) -> dict:
+    lista_de_texto = lista(cadena("operativo"))
+    return objeto({
+        "coverage_gaps": lista(lista(cadena("operativo")), description="Pares [grupo, detalle] de funciones sin herramienta."),
+        "checks": lista(objeto({
+            "id": cadena("operativo"),
+            "label": cadena("operativo"),
+            "motor": cadena("operativo"),
+            "reason": cadena("operativo"),
+            "detectado": lista(cadena("codigo-fuente"), description="Archivos o tecnologías que justifican el control."),
+        })),
+        "profile": objeto({
+            "lenguajes": lista_de_texto,
+            "tecnologias": lista_de_texto,
+            "openapi": lista(cadena("codigo-fuente")),
+            "node_sin_lock": lista(cadena("codigo-fuente")),
+            "movil": booleano("operativo"),
+            "archivos": entero("operativo"),
+            "truncado": booleano("operativo"),
+            "marcos_iac": lista_de_texto,
+        }),
+        "dependencies": mapa(lista_de_texto, description="Motor y motores de los que depende."),
+        "scans": lista(objeto({"motor": cadena("operativo"), "label": cadena("operativo"), "reason": cadena("operativo")})),
+        "opciones": objeto({
+            "lenguajes": lista_de_texto,
+            "tecnologias": lista_de_texto,
+            "marcos_iac": lista_de_texto,
+        }),
+        **extra,
+    }, requeridas=("coverage_gaps", "checks", "profile", "dependencies", "scans", "opciones"))
+
+
+def _hallazgo() -> dict:
+    """Hallazgo normalizado. Cada motor suma campos propios, por eso el objeto admite propiedades extra."""
+    return objeto({
+        "id": cadena("hallazgo"),
+        "engine": cadena("operativo"),
+        "capability": cadena("operativo"),
+        "rule": cadena("hallazgo"),
+        "message": cadena("hallazgo"),
+        "severity": cadena("hallazgo", enum=["critica", "alta", "media", "baja", "informativa", "indeterminada"]),
+        "priority": cadena("hallazgo", description="P0 a P4, o «pendiente_contexto» antes de priorizar."),
+        "path": cadena("codigo-fuente"),
+        "line": anulable(entero("codigo-fuente")),
+        "framework": cadena("operativo"),
+        "remediation": cadena("hallazgo"),
+        "cve": cadena("hallazgo"),
+        "package": cadena("codigo-fuente"),
+        "installed": cadena("codigo-fuente"),
+        "fixed": cadena("codigo-fuente"),
+        "description": cadena("hallazgo"),
+        "references": lista(cadena("hallazgo")),
+        "excepcion": anulable(libre("hallazgo")),
+        "en_kev": booleano("hallazgo"),
+        "kev_fecha": anulable(cadena("hallazgo")),
+        "ransomware": booleano("hallazgo"),
+        "epss": anulable(numero("hallazgo")),
+        "epss_percentil": anulable(numero("hallazgo")),
+        "nuevo": booleano("operativo", description="No estaba en la evaluación anterior del repositorio."),
+    }, requeridas=("id", "engine", "capability", "rule", "message", "severity", "priority", "path", "line"),
+        additionalProperties=True)
+
+
+def _analisis_normalizado() -> dict:
+    cobertura = objeto({
+        "motores": lista(cadena("operativo")),
+        "estado": cadena("operativo", enum=["sin_cobertura", "cubierta", "sin_evidencia", "experimental"]),
+    })
+    return objeto({
+        "id": cadena("operativo"),
+        "created": cadena("operativo", format="date-time"),
+        "state": cadena("operativo", enum=ESTADOS),
+        "artefactos_completos": booleano("operativo"),
+        "dast_motor": anulable(libre("hallazgo")),
+        "status": cadena("operativo", enum=["completa", "parcial"]),
+        "context": anulable(libre("operativo"), description="Linaje del repositorio en el catálogo; null sin repositorio."),
+        "branch": cadena("codigo-fuente"),
+        "source_name": cadena("codigo-fuente"),
+        "engines": lista(cadena("operativo")),
+        "not_evaluated": lista(cadena("operativo")),
+        "artifacts": _artefactos(),
+        "coverage": mapa(cobertura, description="Capacidad (SBOM, SCA, SAST, ...) y su cobertura."),
+        "findings": lista(_hallazgo()),
+        "priority_counts": mapa(entero("hallazgo"), description="Cantidad de hallazgos activos por prioridad P0 a P4."),
+        "risk_level": cadena("hallazgo"),
+        "risk_reason": cadena("hallazgo"),
+        "intelligence": objeto({
+            "enabled": booleano("configuracion"),
+            "kev": anulable(libre("configuracion")),
+            "epss": anulable(libre("configuracion")),
+            "umbral_epss": numero("configuracion"),
+            "fuentes": mapa(cadena("configuracion")),
+        }, requeridas=("enabled", "kev", "epss")),
+        "previous_evaluation": booleano("operativo"),
+        "tools": lista(objeto({
+            "motor": cadena("operativo"),
+            "label": cadena("operativo"),
+            "capabilities": lista(cadena("operativo")),
+            "image": cadena("configuracion"),
+            "estado": cadena("operativo"),
+            "bases": cadena("configuracion"),
+        })),
+        "new_findings": entero("hallazgo"),
+        "findings_count": entero("hallazgo"),
+        "components_count": entero("operativo"),
+        "limitations": lista(cadena("operativo")),
+    })
+
+
+def _compuerta() -> dict:
+    control = objeto({
+        "evaluation_id": cadena("operativo"),
+        "engine": cadena("operativo"),
+        "variant": cadena("operativo"),
+        "blocking": booleano("configuracion"),
+        "status": cadena("operativo", enum=["running", "findings", "clear", "failed", "incomplete"]),
+        "complete": booleano("operativo"),
+        "findings": entero("hallazgo"),
+        "first_finding": anulable(cadena("hallazgo")),
+    })
+    return objeto({
+        "evaluation_id": cadena("operativo"),
+        "status": cadena("operativo", enum=["approved", "not_approved", "running", "incomplete"]),
+        "controls": lista(control),
+        "blocking_failures": lista(control),
+        "incomplete_controls": lista(control),
+        "report_url": cadena("operativo"),
+    })
+
+
+def _evaluaciones() -> dict:
+    publica = _evaluacion_publica()
+    plan = _plan_de_analisis()
+    listado = objeto({"evaluations": lista(publica)})
+    return {
+        ("GET", "/api/evaluations"): {
+            "entrada": entrada(consulta={"repository": "operativo"}),
+            "salida": {"200": listado},
+        },
+        ("GET", "/api/v3/evaluations"): {"entrada": entrada(), "salida": {"200": listado}},
+        ("POST", "/api/evaluations"): {
+            "entrada": entrada(objeto({
+                "input_id": cadena("operativo", pattern=ID_ENTRADA),
+                "priority": cadena("operativo", enum=PRIORIDADES),
+                "repository_id": anulable(cadena("operativo", pattern=ID_CATALOGO)),
+                "source_name": cadena("codigo-fuente"),
+                "branch": cadena("codigo-fuente"),
+                "motors": anulable(lista(cadena("operativo"))),
+                "checks": anulable(lista(cadena("operativo"))),
+            }, requeridas=("input_id", "priority"))),
+            "salida": {"201": objeto({"id": cadena("operativo"), "state": cadena("operativo", enum=ESTADOS)})},
+        },
+        ("GET", "/api/evaluations/{evaluacion}"): {"entrada": entrada(), "salida": {"200": _evaluacion_detalle()}},
+        ("POST", "/api/evaluations/{evaluacion}/cancel"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"requested": booleano("operativo"), "state": cadena("operativo", enum=ESTADOS)})},
+        },
+        ("POST", "/api/evaluations/{evaluacion}/delete"): {
+            "entrada": entrada(objeto({"confirm": booleano("operativo", description="Tiene que ser true.")})),
+            "salida": {
+                "200": objeto({"deleted": booleano("operativo"), "cleanup_pending": booleano("operativo")}),
+                "409": ERROR,
+            },
+        },
+        ("GET", "/api/evaluations/{evaluacion}/runtime-contract"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "schema": cadena("operativo", enum=["omega.runtime.v1"]),
+                "evaluation": cadena("operativo"),
+                "product": anulable(cadena("operativo")),
+                "component": anulable(cadena("operativo")),
+                "branch": cadena("codigo-fuente"),
+                "repository": anulable(cadena("codigo-fuente")),
+                "commit": anulable(cadena("codigo-fuente")),
+                "state": cadena("operativo", enum=ESTADOS),
+                "artifacts": _artefactos(),
+            })},
+        },
+        ("GET", "/api/evaluations/{evaluacion}/normalized"): {
+            "entrada": entrada(),
+            "salida": {"200": _analisis_normalizado()},
+        },
+        ("GET", "/api/evaluations/{evaluacion}/gate"): {"entrada": entrada(), "salida": {"200": _compuerta()}},
+        ("GET", "/api/evaluations/{evaluacion}/artifacts/{motor}"): {
+            "entrada": entrada(),
+            "salida": {"200": libre("hallazgo", description="Evidencia cruda del motor (SARIF, SBOM u otro JSON propio).")},
+        },
+        ("GET", "/api/v3/pipeline"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"evaluations": lista(objeto({
+                "id": cadena("operativo"),
+                "repository_id": anulable(cadena("operativo")),
+                "repository": anulable(cadena("codigo-fuente")),
+                "source_name": cadena("codigo-fuente"),
+                "branch": cadena("codigo-fuente"),
+                "created": cadena("operativo", format="date-time"),
+                "revision": anulable(cadena("codigo-fuente")),
+                "profile": anulable(cadena("operativo")),
+            }), description="Las últimas 100 evaluaciones lanzadas desde el plan de análisis.")})},
+        },
+        ("POST", "/api/v3/inspect"): {"entrada": entrada(), "salida": {"201": _plan_de_analisis(
+            input_id=cadena("operativo"))}},
+        ("POST", "/api/v3/inspect-git"): {
+            "entrada": entrada(objeto({
+                "provider": cadena("configuracion", enum=["github", "gitlab"]),
+                "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
+                "branch": cadena("codigo-fuente", maxLength=160),
+                "token": cadena("credencial", format="password", description="Token de lectura opcional; no se guarda."),
+            }, requeridas=("provider", "project"))),
+            "salida": {"201": _plan_de_analisis(
+                input_id=cadena("operativo"),
+                repository=cadena("codigo-fuente"),
+                commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"))},
+        },
+        ("POST", "/api/v3/revise-technologies"): {
+            "entrada": entrada(objeto({
+                "input_id": cadena("operativo", pattern="^src-[a-f0-9]{20}$"),
+                "lenguajes": lista(cadena("operativo"), maxItems=100),
+                "tecnologias": lista(cadena("operativo"), maxItems=100),
+                "marcos_iac": lista(cadena("operativo"), maxItems=100),
+            }, requeridas=("input_id",))),
+            "salida": {"200": plan},
+        },
+        ("POST", "/api/v3/launch"): {
+            "entrada": entrada(objeto({
+                "input_id": cadena("operativo", pattern=ID_ENTRADA),
+                "selection": mapa(anulable(booleano("configuracion")), minProperties=1, maxProperties=128,
+                                  description="Control y, si se da, si bloquea (true) o no (false); null usa el valor del control."),
+                "profile_id": cadena("operativo"),
+                "repository_id": anulable(cadena("operativo", pattern=ID_CATALOGO)),
+                "source_name": cadena("codigo-fuente"),
+                "branch": cadena("codigo-fuente"),
+                "priority": cadena("operativo", enum=PRIORIDADES),
+                "defectdojo": booleano("configuracion", description="Enviar el resultado a DefectDojo al terminar."),
+            }, requeridas=("input_id",))),
+            "salida": {"201": objeto({"id": cadena("operativo")})},
+        },
+    }
+
+
 def _tabla() -> dict:
     sesion = _sesion_actual()
     return {
         **_sesion_y_acceso(sesion),
+        **_evaluaciones(),
         ("GET", "/salud"): {
             "entrada": entrada(),
             "salida": {"200": objeto({"status": cadena("publico"), "component": cadena("publico"),
@@ -323,8 +633,6 @@ PENDIENTES = (
     ("POST", "/api/settings/inteligencia/refresh"),
     ("GET", "/api/v3/git-providers"),
     ("POST", "/api/v3/git-providers"),
-    ("GET", "/api/evaluations/{evaluacion}/gate"),
-    ("GET", "/api/v3/pipeline"),
     ("GET", "/api/v3/variants"),
     ("GET", "/api/v3/schedules"),
     ("GET", "/api/v3/backlog"),
@@ -333,7 +641,6 @@ PENDIENTES = (
     ("POST", "/api/v3/controls"),
     ("POST", "/api/v3/controls/{control}/test"),
     ("POST", "/api/v3/controls/{control}/command"),
-    ("GET", "/api/v3/evaluations"),
     ("GET", "/api/v3/overview"),
     ("POST", "/api/v3/dashboard"),
     ("POST", "/api/v3/schedules"),
@@ -341,13 +648,9 @@ PENDIENTES = (
     ("POST", "/api/v3/schedule-resume"),
     ("POST", "/api/v3/schedule-delete"),
     ("POST", "/api/v3/repeat"),
-    ("POST", "/api/v3/inspect-git"),
-    ("POST", "/api/v3/inspect"),
-    ("POST", "/api/v3/revise-technologies"),
     ("POST", "/api/v3/variant-preview"),
     ("POST", "/api/v3/variants"),
     ("POST", "/api/v3/profiles"),
-    ("POST", "/api/v3/launch"),
     ("GET", "/api/catalog"),
     ("POST", "/api/catalog"),
     ("POST", "/api/catalog/collections"),
@@ -356,15 +659,7 @@ PENDIENTES = (
     ("GET", "/api/architectures/{repositorio}"),
     ("POST", "/api/architectures/{repositorio}"),
     ("POST", "/api/architectures/{repositorio}/reconcile"),
-    ("GET", "/api/evaluations"),
-    ("POST", "/api/evaluations"),
-    ("POST", "/api/evaluations/{evaluacion}/cancel"),
-    ("POST", "/api/evaluations/{evaluacion}/delete"),
-    ("GET", "/api/evaluations/{evaluacion}/runtime-contract"),
-    ("GET", "/api/evaluations/{evaluacion}/normalized"),
     ("GET", "/api/evaluations/{evaluacion}/reports/{informe}"),
-    ("GET", "/api/evaluations/{evaluacion}"),
-    ("GET", "/api/evaluations/{evaluacion}/artifacts/{motor}"),
 )
 
 

@@ -229,7 +229,7 @@ def recorrer(base: str, registrar) -> None:
     cargada = uno(admin, "POST", "/api/v3/inspect", crudo=zip_de_prueba(), tipo="application/zip")
     uno(admin, "POST", "/api/v3/inspect", crudo=b"no es un zip", tipo="application/zip")
     entrada_id = cargada.json["input_id"] if cargada.codigo == 201 else "demo"
-    uno(admin, "POST", "/api/v3/revise-technologies", cuerpo={"input_id": entrada_id, "corrections": {}})
+    uno(admin, "POST", "/api/v3/revise-technologies", cuerpo={"input_id": entrada_id, "lenguajes": ["python"], "tecnologias": ["docker"], "marcos_iac": ["dockerfile"]})
     with patch("omega.web.git_source.build_opener", return_value=ProveedorFalso()):
         uno(admin, "POST", "/api/v3/inspect-git", cuerpo={"provider": "github", "project": "grupo/repo", "branch": "main"})
     uno(admin, "POST", "/api/v3/inspect-git", cuerpo={"provider": "otro"})
@@ -391,7 +391,7 @@ def recorrer(base: str, registrar) -> None:
     # Rutas internas de los Jobs.
     with data.connect() as con:
         credencial = con.execute("SELECT token FROM evaluations WHERE id=?", (eid,)).fetchone()[0]
-    inter = alta2 = uno(admin, "POST", "/api/evaluations", cuerpo={"input_id": entrada_id, "priority": "normal"})
+    alta2 = uno(admin, "POST", "/api/evaluations", cuerpo={"input_id": entrada_id, "priority": "normal"})
     eid2 = alta2.json["id"]
     data.store_result(eid2, "cdxgen", json.dumps({"bomFormat": "CycloneDX", "components": []}).encode())
     data.set_state(eid2, "running", "")
@@ -409,14 +409,22 @@ def recorrer(base: str, registrar) -> None:
         crudo=b"[]", tipo="application/octet-stream", autorizacion=autor, csrf=False)
     data.set_state(eid2, "succeeded", "")
 
+    uno(admin, "GET", "/api/evaluations")
+    uno(admin, "GET", "/api/evaluations/{evaluacion}", f"/api/evaluations/{eid2}")
+    uno(admin, "GET", "/api/evaluations/{evaluacion}/normalized", f"/api/evaluations/{eid2}/normalized")
+    uno(admin, "GET", "/api/evaluations/{evaluacion}/runtime-contract", f"/api/evaluations/{eid2}/runtime-contract")
+    uno(admin, "GET", "/api/evaluations/{evaluacion}/gate", f"/api/evaluations/{eid2}/gate")
+
     # Cancelar y borrar.
+    eid3 = uno(admin, "POST", "/api/evaluations", cuerpo={"input_id": "demo", "priority": "baja"}).json["id"]
+    uno(admin, "POST", "/api/evaluations/{evaluacion}/delete", f"/api/evaluations/{eid3}/delete", {"confirm": True})
+    uno(admin, "POST", "/api/evaluations/{evaluacion}/cancel", f"/api/evaluations/{eid3}/cancel", {})
     uno(admin, "POST", "/api/evaluations/{evaluacion}/cancel", f"/api/evaluations/{eid2}/cancel", {})
     uno(admin, "POST", "/api/evaluations/{evaluacion}/cancel", "/api/evaluations/ev-" + "0" * 20 + "/cancel", {})
     uno(admin, "POST", "/api/evaluations/{evaluacion}/delete", f"/api/evaluations/{eid2}/delete", {})
     uno(admin, "POST", "/api/evaluations/{evaluacion}/delete", f"/api/evaluations/{eid2}/delete", {"confirm": True})
     uno(admin, "POST", "/api/evaluations/{evaluacion}/delete", f"/api/evaluations/{eid2}/delete", {"confirm": True})
     uno(admin, "GET", "/api/openapi.json")
-    del inter, lanzada, variante, perfil, token, activada
 
 
 # --------------------------------------------------------------------------- inferencia
