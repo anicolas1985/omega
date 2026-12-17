@@ -4,12 +4,16 @@ rules:
     languages: [javascript, typescript]
     severity: ERROR
     message: "Uso de eval: revisar fuente de entrada y exposición."
-    pattern: eval(...)
+    patterns:
+      - pattern: eval(...)
+      - pattern-not: eval("...")
   - id: omega-poc-python-eval
     languages: [python]
     severity: ERROR
     message: "Uso de eval: revisar fuente de entrada y exposición."
-    pattern: eval(...)
+    patterns:
+      - pattern: eval(...)
+      - pattern-not: eval("...")
 
   # Java y Spring (reglas propias, sin descarga: viajan dentro de la imagen)
   - id: omega-java-sql-concatenado
@@ -50,6 +54,31 @@ rules:
       - metavariable-regex:
           metavariable: $F
           regex: (.*\.)?(DocumentBuilderFactory|SAXParserFactory|XMLInputFactory)
+      # Una fábrica que el mismo método endurece después no es un hallazgo: DTD prohibido o sin entidades externas.
+      - pattern-not-inside: |
+          $V = $F.newInstance();
+          ...
+          $V.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+      - pattern-not-inside: |
+          $T $V = $F.newInstance();
+          ...
+          $V.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+      - pattern-not-inside: |
+          $V = $F.newInstance();
+          ...
+          $V.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+      - pattern-not-inside: |
+          $T $V = $F.newInstance();
+          ...
+          $V.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+      - pattern-not-inside: |
+          $V = $F.newInstance();
+          ...
+          $V.setProperty("javax.xml.stream.supportDTD", false);
+      - pattern-not-inside: |
+          $T $V = $F.newInstance();
+          ...
+          $V.setProperty("javax.xml.stream.supportDTD", false);
   - id: omega-java-hash-debil
     languages: [java]
     severity: WARNING
@@ -81,15 +110,20 @@ rules:
     message: "Se desactiva la validación de certificados o del nombre de host."
     metadata: {category: security, cwe: "CWE-295"}
     pattern-either:
+      # Solo el verificador que acepta todo: un verificador propio que compara el host no es un hallazgo.
       - pattern: |
-          new HostnameVerifier() { ... }
-      - pattern: $X.setHostnameVerifier(...)
+          new HostnameVerifier() { ... public boolean verify(...) { return true; } ... }
+      - pattern: $X.setHostnameVerifier(($A, $B) -> true)
+      - pattern: $X.setDefaultHostnameVerifier(($A, $B) -> true)
       - pattern: NoopHostnameVerifier.INSTANCE
-      - pattern: new X509TrustManager() { ... }
+      - pattern: SSLConnectionSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER
+      # Y el gestor de confianza que no valida la cadena del servidor.
+      - pattern: |
+          new X509TrustManager() { ... public void checkServerTrusted(...) { } ... }
   - id: omega-spring-csrf-deshabilitado
     languages: [java]
-    severity: WARNING
-    message: "Protección CSRF deshabilitada en Spring Security: justificar o mantenerla activa."
+    severity: INFO
+    message: "Protección CSRF deshabilitada en Spring Security. Es lo habitual en una API sin estado (JWT); revisar solo si la autenticación usa cookies de sesión."
     metadata: {category: security, cwe: "CWE-352"}
     pattern-either:
       - pattern: $H.csrf().disable()
@@ -108,9 +142,14 @@ rules:
   - id: omega-spring-endpoints-sin-autenticacion
     languages: [java]
     severity: WARNING
-    message: "Ruta con permitAll: confirmar que es pública a propósito."
+    message: "Todas las rutas quedan con permitAll: sin autenticación en ninguna. Confirmar que es a propósito."
     metadata: {category: security, cwe: "CWE-306"}
-    pattern: $X.permitAll()
+    # Una ruta puntual pública (login, health, estáticos) es normal; solo se marca abrir todo.
+    pattern-either:
+      - pattern: $X.anyRequest().permitAll()
+      - pattern: $X.antMatchers("/**").permitAll()
+      - pattern: $X.mvcMatchers("/**").permitAll()
+      - pattern: $X.requestMatchers("/**").permitAll()
   - id: omega-spring-redireccion-abierta
     languages: [java]
     severity: WARNING
@@ -201,7 +240,10 @@ rules:
         - "*.d.ts"
         - "*.generated.ts"
     metadata: {category: security, cwe: "CWE-79"}
-    pattern: $E.innerHTML = $X
+    patterns:
+      - pattern: $E.innerHTML = $X
+      # Asignar un texto fijo (vaciar o poner marcado propio) no mete datos del usuario.
+      - pattern-not: $E.innerHTML = "..."
 
   - id: omega-angular-plantilla-innerhtml
     languages: [generic]
@@ -211,8 +253,8 @@ rules:
         - "**/tests/**"
         - "**/node_modules/**"
         - "**/dist/**"
-    severity: WARNING
-    message: "Binding [innerHTML] en plantilla: confirmar que el valor es de confianza o pasa por el sanitizador."
+    severity: INFO
+    message: "Binding [innerHTML] en plantilla. Angular lo sanitiza por defecto; el riesgo real está en bypassSecurityTrust* sobre ese valor."
     metadata: {category: security, cwe: "CWE-79"}
     pattern-regex: '\[innerHTML\]\s*='
 
