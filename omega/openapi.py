@@ -4,7 +4,7 @@ Sale de la misma tabla que usa el despacho, así que no puede quedar desactualiz
 ni de su control de acceso. Documenta rutas, métodos, parámetros, permiso y roles de cada una, y cómo se
 autentica cada pedido. Los campos de los cuerpos y de las respuestas salen de esquemas_api.py: cada ruta
 migrada los publica en `components.schemas` y los referencia con `$ref`, y cada propiedad lleva
-`x-omega-datos` con la clase de dato que maneja. Las rutas sin migrar siguen con un objeto genérico.
+`x-omega-datos` con la clase de dato que maneja. Las rutas exentas (redirecciones y descargas binarias) llevan la respuesta genérica.
 Solo incluye la API (`/api/`, `/internal/` y `/salud`), no los archivos de la interfaz.
 """
 from __future__ import annotations

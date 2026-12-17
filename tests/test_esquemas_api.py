@@ -79,6 +79,13 @@ class Cobertura(unittest.TestCase):
                        clave in esquemas_api.PENDIENTES]
             self.assertEqual(sum(estados), 1, f"{clave} debe estar en exactamente una lista: {estados}")
 
+    def test_no_quedan_rutas_pendientes(self):
+        self.assertEqual(esquemas_api.PENDIENTES, ())
+
+    def test_las_exentas_son_solo_las_que_no_tienen_cuerpo_json(self):
+        self.assertEqual(sorted(esquemas_api.EXENTAS), [
+            ("GET", "/api/oidc/callback"), ("GET", "/api/oidc/login"), ("GET", "/internal/input/{evaluacion}")])
+
     def test_no_hay_esquemas_de_rutas_inexistentes(self):
         existentes = set(rutas_de_la_api())
         for lista in (esquemas_api.ESQUEMAS, esquemas_api.EXENTAS, esquemas_api.PENDIENTES):

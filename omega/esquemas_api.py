@@ -7,8 +7,10 @@ con `$ref`, así que Swagger muestra qué entra y qué sale de cada endpoint.
 Toda propiedad hoja lleva `x-omega-datos`, con un vocabulario cerrado (`DATOS`). Los helpers de abajo
 exigen la clase como primer argumento, de modo que no se puede declarar un campo sin clasificarlo.
 
-Una ruta de la API tiene que estar en `ESQUEMAS`, en `EXENTAS` (con el motivo) o en `PENDIENTES`, la lista
-de las que todavía no se migraron. Lo verifica tests/test_esquemas_api.py.
+Una ruta de la API tiene que estar en `ESQUEMAS` o en `EXENTAS` (con el motivo: solo las que no tienen un cuerpo
+JSON que describir, como una redirección o un ZIP). `PENDIENTES` quedó vacía y el test la exige vacía. Lo verifica
+tests/test_esquemas_api.py, que además recorre las rutas con datos sembrados (ops/omega/inferir_esquemas.py) y
+valida cada respuesta real contra su esquema.
 """
 from __future__ import annotations
 
@@ -1286,6 +1288,36 @@ def _ajustes() -> dict:
     }
 
 
+# --------------------------------------------------------------------------- diagnóstico y rutas internas
+
+def _diagnostico() -> dict:
+    return {
+        ("GET", "/api/version"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "product": cadena("publico", enum=["OMEGA"]),
+                "major": entero("publico"),
+                "release": cadena("publico"),
+                "ui": cadena("publico"),
+                "engines": lista(cadena("publico"), description="Motores habilitados."),
+                "trivy_snapshot": anulable(cadena("publico"), description="Fecha de las bases de Trivy; null si no hay."),
+            })},
+        },
+        ("GET", "/internal/artifact/{evaluacion}/{motor}"): {
+            "entrada": entrada(),
+            "salida": {
+                "200": libre("hallazgo", description="SBOM (cdxgen) o SARIF (semgrep) de la misma evaluación."),
+                "409": ERROR,
+            },
+        },
+        ("POST", "/internal/result/{evaluacion}/{motor}"): {
+            # El cuerpo es el JSON crudo del motor, sin forma fija: se publica como binario (openapi.CUERPOS_BINARIOS).
+            "entrada": entrada(),
+            "salida": {"200": objeto({"sha256": cadena("operativo", pattern="^[a-f0-9]{64}$")})},
+        },
+    }
+
+
 def _tabla() -> dict:
     sesion = _sesion_actual()
     return {
@@ -1295,6 +1327,7 @@ def _tabla() -> dict:
         **_programaciones(),
         **_catalogo(),
         **_ajustes(),
+        **_diagnostico(),
         ("GET", "/salud"): {
             "entrada": entrada(),
             "salida": {"200": objeto({"status": cadena("publico"), "component": cadena("publico"),
@@ -1336,6 +1369,8 @@ ESQUEMAS = _tabla()
 
 # (método, plantilla) -> motivo por el que la ruta no tiene esquema JSON (p. ej. binarios o redirecciones).
 EXENTAS: dict[tuple[str, str], str] = {
+    ("GET", "/internal/input/{evaluacion}"): "Entrega el ZIP de la fuente (application/zip) al Job; no hay cuerpo JSON "
+                                             "que describir. Los errores usan el esquema genérico.",
     ("GET", "/api/oidc/login"): "Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.",
     ("GET", "/api/oidc/callback"): "Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; "
                                    "no devuelve JSON.",
@@ -1343,12 +1378,7 @@ EXENTAS: dict[tuple[str, str], str] = {
 
 # Rutas de la API que todavía no se migraron. El test de cobertura exige que cada una esté acá o tenga
 # esquema, y que ninguna figure en dos listas.
-PENDIENTES = (
-    ("GET", "/api/version"),
-    ("GET", "/internal/input/{evaluacion}"),
-    ("GET", "/internal/artifact/{evaluacion}/{motor}"),
-    ("POST", "/internal/result/{evaluacion}/{motor}"),
-)
+PENDIENTES: tuple[tuple[str, str], ...] = ()
 
 
 def esquema_de(metodo: str, camino: str) -> dict | None:
