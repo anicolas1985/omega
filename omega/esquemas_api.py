@@ -842,9 +842,8 @@ def _arquitectura(como_entrada: bool = False, **extra) -> dict:
         "edges": lista(relacion, maxItems=200),
         "created": anulable(cadena("operativo", format="date-time")),
         "resumen": mapa(entero("operativo"), description="Cantidad de nodos por estado. Falta en la revisión 0."),
-        **extra,
     }, requeridas=("revision", "nodes", "edges") if como_entrada else
-        ("repository_id", "revision", "sha256", "nodes", "edges", "created"))
+        ("repository_id", "revision", "sha256", "nodes", "edges", "created"), **extra)
 
 
 def _cambios_de_conciliacion() -> dict:
