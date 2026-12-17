@@ -5,11 +5,14 @@ rules:
   - id: banco.pan-hardcodeado
     languages: [generic]
     severity: WARNING
-    message: "Posible número de tarjeta (PAN) escrito en el código. Si es dato de prueba, usar los números de prueba oficiales de la marca."
+    message: "Posible número de tarjeta (PAN) escrito en el código. Los números de prueba oficiales de las marcas ya se excluyen: si es otro número, revisar si es un dato real."
     metadata: {category: data-security, cwe: "CWE-312"}
     paths:
       include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.json", "*.yaml", "*.yml", "*.properties", "*.sql"]
-    pattern-regex: '["''](4\d{15}|5[1-5]\d{14}|3[47]\d{13})["'']'
+    patterns:
+      - pattern-regex: '["''](4\d{15}|5[1-5]\d{14}|3[47]\d{13})["'']'
+      # Números de prueba publicados por Visa, Mastercard, Amex y las pasarelas: no son tarjetas reales.
+      - pattern-not-regex: '["''](4111111111111111|4012888888881881|4242424242424242|4000056655665556|5555555555554444|5105105105105100|5200828282828210|378282246310005|371449635398431)["'']'
 
   - id: banco.cbu-hardcodeado
     languages: [generic]
@@ -27,7 +30,13 @@ rules:
     metadata: {category: data-security, cwe: "CWE-532"}
     paths:
       include: ["*.java", "*.py", "*.js", "*.ts", "*.go", "*.php", "*.rb", "*.kt", "*.swift"]
-    pattern-regex: '(?i)\b(log\w*\.\w+|logger\.\w+|logging\.\w+|print\w*|System\.out\.print\w*|console\.\w+|NSLog|Log\.[dviwe])\s*\(.*\b(cvv2?|cvc2?|card_?number|numero_?tarjeta|nro_?tarjeta|password|passwd|clave|pin|cuit|cuil|dni|nro_?documento|numero_?documento|token|authorization)\b'
+    # El dato tiene que viajar como argumento, no solo nombrarse en el texto del mensaje: "token validado" no es un
+    # hallazgo y `log.info("x", token)` sí. Los textos entre comillas se saltan enteros, y el receptor es un logger
+    # real (login. o logistics. ya no cuentan). Las f-strings y los template literals se revisan aparte.
+    pattern-either:
+      - pattern-regex: '(?i)(?:\b(?:log(?:ger)?|logging|_log(?:ger)?)\.\w+|\b(?:System\.out\.print\w*|print\w*|console\.\w+|NSLog)|\bLog\.[dviwe])\s*\((?:[^"''\n;]|"(?:[^"\\\n]|\\.)*"|''(?:[^''\\\n]|\\.)*'')*?\b(?:get|is)?(?:cvv2?|cvc2?|card_?number|numero_?tarjeta|nro_?tarjeta|password|passwd|clave|pin|cuit|cuil|dni|nro_?documento|numero_?documento|token|authorization)\b'
+      - pattern-regex: '(?i)(?:\b(?:log(?:ger)?|logging|_log(?:ger)?)\.\w+|\b(?:print\w*|console\.\w+))\s*\(\s*f["''][^"''\n]*\{[^}\n]*\b(?:get|is)?(?:cvv2?|cvc2?|card_?number|numero_?tarjeta|nro_?tarjeta|password|passwd|clave|pin|cuit|cuil|dni|nro_?documento|numero_?documento|token|authorization)\b'
+      - pattern-regex: '(?i)(?:\b(?:log(?:ger)?|logging|_log(?:ger)?)\.\w+|\b(?:print\w*|console\.\w+))\s*\(\s*`[^`\n]*\$\{[^}\n]*\b(?:get|is)?(?:cvv2?|cvc2?|card_?number|numero_?tarjeta|nro_?tarjeta|password|passwd|clave|pin|cuit|cuil|dni|nro_?documento|numero_?documento|token|authorization)\b'
 
   - id: banco.log-request-completo
     languages: [generic]
@@ -65,6 +74,18 @@ rules:
     metadata: {category: configuration, cwe: "CWE-489"}
     paths:
       include: ["*.properties", "*.yaml", "*.yml", "*.env", "*.ini", "*.cfg", "settings*.py", "config*.py"]
+      # Los perfiles de desarrollo, local y prueba pueden tener debug: no es lo que llega a producción.
+      exclude:
+        - "**/*-dev.*"
+        - "**/*-local.*"
+        - "**/*-test.*"
+        - "**/*-development.*"
+        - "**/*_dev.*"
+        - "**/*_local.*"
+        - "**/*_test.*"
+        - "**/*.dev.*"
+        - "**/*.local.*"
+        - "**/*.test.*"
     pattern-regex: '(?im)^\s*(debug|app\.debug)\s*[:=]\s*(true|1)\s*$'
 
   - id: banco.cors-abierto
