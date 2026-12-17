@@ -2,7 +2,9 @@
 
 Sale de la misma tabla que usa el despacho, así que no puede quedar desactualizada respecto de las rutas
 ni de su control de acceso. Documenta rutas, métodos, parámetros, permiso y roles de cada una, y cómo se
-autentica cada pedido. No documenta los campos de los cuerpos ni de las respuestas: la tabla no los declara.
+autentica cada pedido. Los campos de los cuerpos y de las respuestas salen de esquemas_api.py: cada ruta
+migrada los publica en `components.schemas` y los referencia con `$ref`, y cada propiedad lleva
+`x-omega-datos` con la clase de dato que maneja. Las rutas sin migrar siguen con un objeto genérico.
 Solo incluye la API (`/api/`, `/internal/` y `/salud`), no los archivos de la interfaz.
 """
 from __future__ import annotations
@@ -10,7 +12,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from . import analisis, auth, config, data
+from . import analisis, auth, config, data, esquemas_api
 
 TITULO = "OMEGA · API del Core"
 
@@ -175,21 +177,24 @@ def _acceso(ruta, api) -> tuple[list[dict], str]:
     return [{"sesion": [], "csrf": []} if post else {"sesion": []}], texto
 
 
-def _cuerpo(ruta_api: str) -> dict:
+def _componente(componentes: dict, nombre: str, esquema: dict) -> dict:
+    componentes[nombre] = esquema
+    return {"$ref": "#/components/schemas/" + nombre}
+
+
+def _cuerpo(ruta_api: str, declarado: dict | None = None) -> dict:
+    if declarado is not None:
+        return {"required": True, "content": {"application/json": {"schema": declarado}}}
     if ruta_api == "/api/v3/inspect":
         binario = {"schema": {"type": "string", "format": "binary"}}
         return {"required": True, "content": {"application/zip": binario, "application/gzip": binario}}
     if ruta_api.startswith("/internal/result/"):
         return {"required": True, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
-    if ruta_api == "/api/session":
-        return {"required": True, "content": {"application/json": {"schema": {
-            "type": "object", "required": ["username", "password"],
-            "properties": {"username": {"type": "string"}, "password": {"type": "string", "format": "password"}}}}}}
-    return {"required": ruta_api != "/api/session/logout",
+    return {"required": True,
             "content": {"application/json": {"schema": {"type": "object"}}}}
 
 
-def _operacion(ruta, api) -> tuple[str, dict]:
+def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
     camino, parametros = plantilla(ruta.patron)
     seguridad, acceso = _acceso(ruta, api)
     for declarado in ruta.consulta:
@@ -206,8 +211,23 @@ def _operacion(ruta, api) -> tuple[str, dict]:
         respuestas["401"] = ERROR
     if parametros and any(p["in"] == "path" for p in parametros):
         respuestas["404"] = ERROR
+    operacion_id = ruta.metodo.lower() + re.sub(r"[^A-Za-z0-9]+", "_", camino).rstrip("_")
+    esquemas = esquemas_api.esquema_de(ruta.metodo, camino)
+    if esquemas:
+        for codigo, esquema in esquemas["salida"].items():
+            ref = _componente(componentes, esquemas_api.nombre_componente(operacion_id, "Salida" + codigo), esquema)
+            contenido = {"application/json": {"schema": ref}}
+            if codigo == "200":
+                respuestas.pop("2XX", None)
+                respuestas[codigo] = {"description": "Respuesta correcta.", "content": contenido}
+            else:
+                respuestas[codigo] = {"description": "Error con su motivo.", "content": contenido}
+        for nombre, clase in esquemas["entrada"]["consulta"].items():
+            for parametro in parametros:
+                if parametro["name"] == nombre and parametro["in"] == "query":
+                    parametro["schema"] = {**parametro["schema"], esquemas_api.CLAVE: clase}
     operacion = {
-        "operationId": ruta.metodo.lower() + re.sub(r"[^A-Za-z0-9]+", "_", camino).rstrip("_"),
+        "operationId": operacion_id,
         "summary": ruta.resumen,
         "description": "Acceso: " + acceso,
         "tags": [etiqueta(camino)],
@@ -218,7 +238,13 @@ def _operacion(ruta, api) -> tuple[str, dict]:
     if parametros:
         operacion["parameters"] = parametros
     if ruta.metodo == "POST":
-        operacion["requestBody"] = _cuerpo(camino)
+        declarado = esquemas["entrada"]["cuerpo"] if esquemas else None
+        if declarado is not None:
+            declarado = _componente(componentes, esquemas_api.nombre_componente(operacion_id, "Entrada"), declarado)
+        if esquemas and declarado is None:
+            pass  # Migrada y sin cuerpo: no hay requestBody.
+        else:
+            operacion["requestBody"] = _cuerpo(camino, declarado)
     return camino, operacion
 
 
@@ -226,11 +252,12 @@ def _operacion(ruta, api) -> tuple[str, dict]:
 def especificacion() -> dict:
     from . import api
     caminos: dict[str, dict] = {}
+    componentes: dict[str, dict] = {"Error": esquemas_api.ERROR}
     for ruta in api.RUTAS:
         camino, _ = plantilla(ruta.patron)
         if not es_de_la_api(camino):
             continue
-        camino, operacion = _operacion(ruta, api)
+        camino, operacion = _operacion(ruta, api, componentes)
         caminos.setdefault(camino, {})[ruta.metodo.lower()] = operacion
     etiquetas = sorted({op["tags"][0] for metodos in caminos.values() for op in metodos.values()})
     return {
@@ -241,8 +268,8 @@ def especificacion() -> dict:
             "description": (
                 "API del Core de OMEGA, generada desde la tabla de rutas del código: cada operación indica su "
                 "permiso y los roles que lo tienen. El Core es de uso interno y no se publica en Internet. "
-                "Los campos de los cuerpos y de las respuestas no están detallados; los errores responden "
-                "siempre `{\"error\": \"mensaje\"}`, y un error interno incluye una referencia que también "
+                "Los campos de los cuerpos y de las respuestas se van detallando por ruta, cada uno con la clase "
+                "de dato que maneja (`x-omega-datos`); los errores responden siempre `{\"error\": \"mensaje\"}`, y un error interno incluye una referencia que también "
                 "queda en el log."),
         },
         "servers": [{"url": "/", "description": "El mismo Core que sirve esta especificación."}],
@@ -250,8 +277,7 @@ def especificacion() -> dict:
         "paths": dict(sorted(caminos.items())),
         "components": {
             "securitySchemes": ESQUEMAS_DE_SEGURIDAD,
-            "schemas": {"Error": {"type": "object", "required": ["error"],
-                                  "properties": {"error": {"type": "string"}}}},
+            "schemas": dict(sorted(componentes.items())),
             "responses": {"Error": {"description": "Error con su motivo.", "content": {
                 "application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}},
         },
