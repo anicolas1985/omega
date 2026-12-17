@@ -450,8 +450,11 @@ _SECRETO_EN_LINEA = re.compile(r"""(['"])([A-Za-z0-9+/=_\-.:@!#$%^&*]{8,})\1""")
 
 
 # clave = valor, clave: valor o "clave": "valor", cuando la clave tiene nombre de secreto. El valor puede no tener comillas.
-_CLAVE_SECRETA = re.compile(r"""(?i)([\w.\-]*(?:pass(?:word|wd)?|pwd|secret|token|key|credential|clave|auth)"""
-                            r"""[\w.\-]*["']?\s*[:=]\s*)(?:(["'])([^"'\n]{4,})\2|([^\s"',;<>]{6,}))""")
+# El patrón arranca en la palabra clave: un prefijo `[\w.\-]*` vuelve cuadrático el costo en una línea larga sin
+# separador (`"x" * 16000 + "="`). El sufijo se acota a 128 caracteres para que muchas palabras clave seguidas
+# (`"password" * 2000`) no repitan el recorrido. El prefijo queda fuera de la coincidencia y la sustitución no lo toca.
+_CLAVE_SECRETA = re.compile(r"""(?i)((?:pass(?:word|wd)?|pwd|secret|token|key|credential|clave|auth)"""
+                            r"""[\w.\-]{0,128}+["']?\s*[:=]\s*)(?:(["'])([^"'\n]{4,})\2|([^\s"',;<>]{6,}))""")
 # En un fragmento de un hallazgo de secreto: cualquier valor largo puede ser el secreto (hashes, base64, URLs con token).
 # Lo que va antes de ":" o "=" es el nombre de una clave, no un valor: no se tapa. {16,}+ no retrocede, así una clave
 # larga no queda tapada a medias.
@@ -459,7 +462,9 @@ _VALOR_LARGO = re.compile(r"[A-Za-z0-9+/_\-.$~]{16,}+(?:={1,2}(?!\w))?+(?!\s*[:=
 _ENTRE_COMILLAS = re.compile(r"""(['"])([^'"\n]{8,})\1""")
 # Contraseña dentro de una URL (esquema://usuario:clave@host): cadenas de conexión a bases, colas, repositorios Git.
 # Se tapa entera, aunque sea corta: dejar los primeros caracteres de una clave corta revela la mitad.
-_CREDENCIAL_URL = re.compile(r"""(?i)\b([a-z][a-z0-9+.\-]*://[^\s/:@'"]*:)([^\s/@'"]+)(@)""")
+# El esquema se busca solo desde el comienzo de cada tramo de caracteres de esquema (antes era `\b`, cuadrático con
+# `"a." * 8000`) y con la condición de que tenga alguna letra.
+_CREDENCIAL_URL = re.compile(r"""(?i)(?<![a-z0-9+.\-])((?=[0-9+.\-]*[a-z])[a-z0-9+.\-]*+://[^\s/:@'"]*:)([^\s/@'"]+)(@)""")
 
 
 # Una ruta de archivo (carpeta/archivo.ext) no es un secreto aunque sea larga: se deja a la vista.
