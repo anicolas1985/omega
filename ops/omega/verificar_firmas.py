@@ -3,7 +3,7 @@
 
 Criterio de aceptación: una imagen de terceros entra solo si trae firma válida de la identidad
 esperada (ops/omega/firmas.json). Si no está firmada, se construye sobre una base oficial fijada
-por digest y se declara en "sobre_base_oficial". Las imágenes propias (ghcr.io/anicolas1985/)
+por digest y se declara en "sobre_base_oficial". Las imágenes propias (las del registro de OMEGA_REGISTRY)
 se construyen en este repositorio y no se verifican acá.
 
 Estados: verificada, propia, sobre_base_oficial, sin_politica, firma_invalida.
@@ -19,10 +19,12 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RAIZ))
+from omega import config  # noqa: E402
 POLITICA = Path(__file__).with_name("firmas.json")
 REF = re.compile(r"((?:[a-z0-9.-]+\.[a-z]{2,}|localhost)(?::\d+)?/[A-Za-z0-9_./-]+)@(sha256:[0-9a-f]{64})")
 FROM = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?(\S+@sha256:[0-9a-f]{64})", re.M)
-PROPIAS = "ghcr.io/anicolas1985/"
+PROPIAS = config.REGISTRY + "/"
 
 
 def _normalizar(imagen: str) -> str:

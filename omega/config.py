@@ -24,6 +24,13 @@ def _entero(nombre: str, defecto: int) -> int | None:
 
 DATA = Path(os.getenv("OMEGA_DATA") or "/datos")
 IMAGE = os.getenv("OMEGA_IMAGE", "")
+# Registro (host y espacio de nombres) de donde se aceptan las imágenes propias de OMEGA, siempre por digest.
+# Es la única fuente: los validadores de imágenes se derivan de este valor y se rechaza todo lo que quede
+# fuera de este prefijo. El valor por defecto es el registro actual; cambiarlo es parte de docs/MIGRAR_REGISTRO.md.
+DEFAULT_REGISTRY = "ghcr.io/anicolas1985"
+REGISTRY = os.getenv("OMEGA_REGISTRY") or DEFAULT_REGISTRY
+_FORMATO_REGISTRY = re.compile(
+    r"(?=.{3,200}\Z)[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+")
 PORT = _entero("OMEGA_PORT", 8080)
 RELEASE = os.getenv("OMEGA_RELEASE", "development")
 GITLAB_HOST = os.getenv("OMEGA_GITLAB_HOST", "gitlab.com").lower()
@@ -98,6 +105,15 @@ DOCKER_MEMORIA_MIB = _entero("OMEGA_DOCKER_MEMORIA_MIB", 3072)
 DOCKER_CPUS = _entero("OMEGA_DOCKER_CPUS", 2)
 
 
+def patron_imagen(nombre: str = r"[a-z0-9-]+", registry: str | None = None) -> re.Pattern:
+    """Imagen propia `<registro>/omega-v2-<nombre>@sha256:<64 hex>`. `nombre` es una expresión regular.
+
+    El prefijo sale de REGISTRY y se escapa entero, de modo que ningún carácter del valor configurado
+    actúa como metacarácter. Se usa con fullmatch.
+    """
+    return re.compile(re.escape(registry or REGISTRY) + "/omega-v2-(?:" + nombre + ")@sha256:[0-9a-f]{64}")
+
+
 def _nombre_dns(host: str) -> bool:
     return (len(host) <= 253
             and all(re.fullmatch(r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?", label)
@@ -111,6 +127,9 @@ def _dominio(host: str) -> bool:
 def errores(rol: str) -> list[str]:
     """Problemas de configuración para el rol `core` o `worker`. Lista vacía si todo está bien."""
     problemas = []
+    if not _FORMATO_REGISTRY.fullmatch(REGISTRY):
+        problemas.append("OMEGA_REGISTRY debe ser host y espacio de nombres en minúsculas, sin esquema ni barra "
+                         "final, por ejemplo ghcr.io/mi-organizacion")
     if not DATA.is_absolute():
         problemas.append("OMEGA_DATA debe ser una ruta absoluta")
     if EJECUTOR not in ("kubernetes", "docker"):
@@ -165,7 +184,7 @@ def errores(rol: str) -> list[str]:
 
 def resumen(rol: str) -> str:
     """Configuración efectiva para el log, sin secretos."""
-    campos = {"rol": rol, "datos": str(DATA), "version": RELEASE, "ejecutor": EJECUTOR}
+    campos = {"rol": rol, "datos": str(DATA), "version": RELEASE, "ejecutor": EJECUTOR, "registro": REGISTRY}
     if rol == "core":
         campos.update(puerto=PORT, cookie_segura=COOKIE_SECURE, inteligencia_en_fondo=INTELIGENCIA_FONDO,
                       oidc_rsa_min=OIDC_MIN_RSA_BITS, inactividad_min=INACTIVIDAD_MINUTOS,

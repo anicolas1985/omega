@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ops" / "omega"))
 import verificar_firmas as vf  # noqa: E402
+from omega import config  # noqa: E402
 
 DIG = "sha256:" + "a" * 64
 
@@ -26,7 +27,7 @@ class VerificarFirmas(unittest.TestCase):
         self.assertEqual(vf.evaluar(ref, pol, lambda *a: (False, "no coincide"))[0]["estado"], "firma_invalida")
 
     def test_propias_no_se_verifican(self):
-        ref = {f"ghcr.io/anicolas1985/omega-v2-x@{DIG}": "ghcr.io/anicolas1985/omega-v2-x"}
+        ref = {f"{config.REGISTRY}/omega-v2-x@{DIG}": f"{config.REGISTRY}/omega-v2-x"}
         self.assertEqual(vf.evaluar(ref, {}, lambda *a: self.fail("no debe llamar a cosign"))[0]["estado"], "propia")
 
     def test_normaliza_etiqueta_y_biblioteca(self):

@@ -11,7 +11,7 @@ from omega import config, engines, kube, secretos, worker
 from omega.ejecutor_docker import ContenedorRechazado, Docker, ImagenAusente, _demux
 
 EID = "ev-" + "b" * 20
-MOTOR_IMG = "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:" + "1" * 64
+MOTOR_IMG = config.REGISTRY + "/omega-v2-semgrep@sha256:" + "1" * 64
 BACKEND = "omega-v2-backend:abc123"
 
 
@@ -253,7 +253,7 @@ class Configuracion(unittest.TestCase):
             self.assertIn("OMEGA_EJECUTOR", " ".join(config.errores("core")))
 
     def test_imagen_del_backend_segun_ejecutor(self):
-        digest = "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "a" * 64
+        digest = config.REGISTRY + "/omega-v2-backend@sha256:" + "a" * 64
         self.assertTrue(worker.imagen_valida(digest))
         self.assertFalse(worker.imagen_valida(BACKEND))
         with patch.object(config, "EJECUTOR", "docker"):

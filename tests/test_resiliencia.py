@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from omega import data, worker
+from omega import config, data, worker
 from omega.kube import API, CORE_SERVICES, PVC, SECRET, Kubernetes
 
 
@@ -59,7 +59,7 @@ class ResilienciaTest(unittest.TestCase):
         data.initialize()
         self.images = worker.MOTOR_IMAGES
         worker.MOTOR_IMAGES = {"cdxgen": "a", "semgrep": "b"}
-        worker.IMAGE = "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "c" * 64
+        worker.IMAGE = config.REGISTRY + "/omega-v2-backend@sha256:" + "c" * 64
 
     def tearDown(self):
         worker.MOTOR_IMAGES = self.images

@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from omega import data
+from omega import config, data
 from omega.kube import job_spec, volume_name
 
 
@@ -214,7 +214,7 @@ class OfflineTrivyTest(unittest.TestCase):
             lock.write_text('{"schema":1,"trivy":{"image":"aquasec/trivy:latest"}}')
             self.assertNotIn("trivy", engines.enabled_images())
             lock.write_text('{"schema":1,"trivy":{"image":'
-                            '"ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:' +
+                            '"' + config.REGISTRY + '/omega-v2-trivy-offline@sha256:' +
                             'a'*64 + '"}}')
             self.assertIn("trivy", engines.enabled_images())
         finally:
@@ -239,8 +239,8 @@ class OfflineTrivyTest(unittest.TestCase):
         self.assertEqual(result["findings"][0]["engine"],"trivy")
         eid="ev-"+"a"*20
         spec=job_spec(eid,"trivy","scan",
-            "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:"+"b"*64,
-            "ghcr.io/anicolas1985/omega-v2-backend@sha256:"+"c"*64)
+            config.REGISTRY + "/omega-v2-trivy-offline@sha256:"+"b"*64,
+            config.REGISTRY + "/omega-v2-backend@sha256:"+"c"*64)
         pod=spec["spec"]["template"]["spec"]
         self.assertFalse(pod["automountServiceAccountToken"])
         self.assertNotIn("credential",[x["name"] for x in pod["volumes"]])
@@ -313,8 +313,8 @@ class ArchitectureTest(unittest.TestCase):
 class JobTest(unittest.TestCase):
     def test_scanner_has_no_secret_or_token_or_network_exception(self):
         eid = "ev-" + "a" * 20
-        image = "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:" + "1" * 64
-        backend = "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "2" * 64
+        image = config.REGISTRY + "/omega-v2-semgrep@sha256:" + "1" * 64
+        backend = config.REGISTRY + "/omega-v2-backend@sha256:" + "2" * 64
         spec = job_spec(eid, "semgrep", "scan", image, backend)
         pod = spec["spec"]["template"]["spec"]
         self.assertFalse(pod["automountServiceAccountToken"])
@@ -466,8 +466,8 @@ class SecretosIacYDagTest(unittest.TestCase):
 
     def test_job_trivy_fs_sin_red_ni_secretos(self):
         spec = job_spec("ev-" + "a" * 20, "trivy-fs", "scan",
-                        "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "b" * 64,
-                        "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "c" * 64)
+                        config.REGISTRY + "/omega-v2-trivy-offline@sha256:" + "b" * 64,
+                        config.REGISTRY + "/omega-v2-backend@sha256:" + "c" * 64)
         pod = spec["spec"]["template"]["spec"]
         command = pod["containers"][0]["command"]
         self.assertEqual(command[:4], ["trivy", "fs", "--scanners", "secret,misconfig"])

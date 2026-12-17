@@ -1,11 +1,12 @@
 import importlib.util
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from omega import engines, extended
+from omega import config, engines, extended
 from omega.web import backlog, deteccion
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -85,7 +86,7 @@ class CableadoNuget(unittest.TestCase):
         self.assertEqual(extended.CATALOG["nuget"][1], "Paquetes sospechosos")
         self.assertEqual(extended.LANGUAGES["nuget"], {"csharp"})
         self.assertEqual(engines.CONTRACTS["nuget"]["command"], ["/opt/omega-scan", "nuget"])
-        self.assertRegex(extended.images()["nuget"], r"^ghcr\.io/anicolas1985/omega-v2-nuget@sha256:[0-9a-f]{64}$")
+        self.assertRegex(extended.images()["nuget"], "^" + re.escape(config.REGISTRY) + r"/omega-v2-nuget@sha256:[0-9a-f]{64}$")
         self.assertIn("nuget", engines.enabled_names())
 
     def test_release_manifest_tolera_el_motor_deshabilitado(self):
@@ -95,7 +96,7 @@ class CableadoNuget(unittest.TestCase):
             engines.release_manifest()
 
     def test_con_lock_simulado_el_motor_se_habilita(self):
-        digest = "ghcr.io/anicolas1985/omega-v2-nuget@sha256:" + "a" * 64
+        digest = config.REGISTRY + "/omega-v2-nuget@sha256:" + "a" * 64
         with mock.patch.object(extended, "LOCK", Path("/inexistente")), \
                 mock.patch.object(extended, "images", return_value={"nuget": digest}):
             self.assertIn("nuget", engines.enabled_names())
