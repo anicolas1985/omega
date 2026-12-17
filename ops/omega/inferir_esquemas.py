@@ -125,6 +125,13 @@ class CoreSembrado:
         self.temp.cleanup()
 
 
+class DojoFalso:
+    """Opener que responde como DefectDojo sin salir a la red."""
+
+    def open(self, pedido, timeout=None):
+        return io.BytesIO(json.dumps({"test": 7}).encode())
+
+
 class ProveedorFalso:
     """Opener que responde como GitHub (commit y ZIP) sin salir a la red."""
 
@@ -293,6 +300,13 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/settings/git-tokens", cuerpo={"repositorio": "https://github.com/org/repo", "quitar": True})
     uno(admin, "GET", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo")
     uno(admin, "POST", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo", {})
+    # Con DefectDojo configurado (token en un archivo propio y un destino que responde sin salir a la red).
+    ficheros = data.ROOT / "token-dojo"
+    ficheros.write_text("valor-de-prueba\n")
+    with patch("omega.defectdojo.TOKEN_FILE", ficheros), patch("omega.defectdojo.destinos.opener", return_value=DojoFalso()):
+        uno(admin, "GET", "/api/settings/defectdojo")
+        uno(admin, "POST", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo", {})
+        uno(admin, "GET", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/defectdojo/resumen", ruta_ev + "/defectdojo/resumen")
     uno(admin, "POST", "/api/evaluations/{evaluacion}/dast", ruta_ev + "/dast", {
         "origen": "motor", "resultados": [{"hallazgo": "H1", "estado": "inconcluso", "motivo": "Faltan datos"}]})
@@ -307,13 +321,14 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/settings/almacenamiento", cuerpo={"dias": -1})
     uno(admin, "POST", "/api/settings/almacenamiento/limpiar", cuerpo={})
     uno(admin, "POST", "/api/settings/almacenamiento/limpiar", cuerpo={"ejecutar": True})
+    from omega import inteligencia
+    uno(admin, "GET", "/api/settings/inteligencia")
+    inteligencia._record("kev", True, "catalogo de prueba", 3)
+    inteligencia._record("epss", False, "OSError: sin red")
     uno(admin, "GET", "/api/settings/inteligencia")
     uno(admin, "POST", "/api/settings/inteligencia", cuerpo={"enabled": False})
     uno(admin, "POST", "/api/settings/inteligencia", cuerpo={"enabled": "si"})
-    from omega import inteligencia
-    with patch.object(inteligencia, "refresh_all", wraps=inteligencia.refresh_all), \
-            patch("omega.inteligencia.urllib.request.urlopen", side_effect=OSError("sin red")):
-        uno(admin, "POST", "/api/settings/inteligencia/refresh", cuerpo={})
+    uno(admin, "POST", "/api/settings/inteligencia/refresh", cuerpo={})  # Desactivada: no sale a la red.
     uno(admin, "GET", "/api/v3/git-providers")
     uno(admin, "POST", "/api/v3/git-providers", cuerpo={"providers": ["github", "gitlab"]})
     uno(admin, "POST", "/api/v3/git-providers", cuerpo={"providers": ["otro"]})

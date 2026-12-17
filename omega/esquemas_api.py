@@ -934,6 +934,358 @@ def _catalogo() -> dict:
     }
 
 
+# --------------------------------------------------------------------------- ajustes, integraciones y controles
+
+ESTADOS_DAST = ["validado", "descartado", "no_probado", "inconcluso", "no_aplicable", "error_tecnico"]
+
+
+def _almacenamiento() -> dict:
+    return objeto({
+        "dias_retencion": entero("configuracion", minimum=1, maximum=365),
+        "archivos": entero("operativo"),
+        "bytes": entero("operativo"),
+        "vencidas_archivos": entero("operativo"),
+        "vencidas_bytes": entero("operativo"),
+        "en_uso": entero("operativo", description="Fuentes que todavía usa alguna evaluación o programación."),
+    })
+
+
+def _inteligencia() -> dict:
+    estado = anulable(objeto({
+        "source": cadena("operativo"),
+        "fetched": anulable(cadena("operativo", format="date-time")),
+        "ok": entero("operativo", description="1 si la última actualización funcionó, 0 si no."),
+        "detail": cadena("operativo"),
+        "items": entero("operativo"),
+    }), description="Última actualización; null si nunca se intentó.")
+    return objeto({
+        "enabled": booleano("configuracion"),
+        "kev": estado,
+        "epss": estado,
+        "umbral_epss": numero("configuracion"),
+        "fuentes": objeto({"kev": cadena("configuracion"), "epss": cadena("configuracion")}),
+    })
+
+
+def _defectdojo() -> dict:
+    from . import defectdojo
+    return objeto({
+        "url": cadena("configuracion", description="URL HTTPS de DefectDojo; vacía si no se configuró."),
+        "product_type": cadena("configuracion"),
+        "mode": cadena("configuracion", enum=list(defectdojo.MODES)),
+        "verify_tls": entero("configuracion", description="Siempre 1: la verificación TLS es obligatoria."),
+        "updated": cadena("operativo", format="date-time", description="Solo existe si alguien guardó la configuración."),
+        "updated_by": cadena("personal", description="Solo existe si alguien guardó la configuración."),
+        "token_configurado": booleano("configuracion", description="Hay un token cargado; su valor nunca se devuelve."),
+        "listo": booleano("operativo"),
+    }, requeridas=("url", "product_type", "mode", "verify_tls", "token_configurado", "listo"))
+
+
+def _resultado_dast() -> dict:
+    conteo = mapa(entero("hallazgo"), description="Cantidad de resultados por estado.")
+    cobertura = objeto({
+        "con_veredicto": entero("hallazgo"),
+        "aplicables": entero("hallazgo"),
+        "pendientes": entero("hallazgo"),
+    })
+    return {"conteo": conteo, "cobertura": cobertura}
+
+
+def _dast() -> dict:
+    piezas = _resultado_dast()
+    resumen_dast = objeto({"evaluation_id": cadena("operativo"), "total": entero("hallazgo"),
+                           "resumen": piezas["conteo"], "cobertura": piezas["cobertura"]})
+    consulta = objeto({
+        "evaluation_id": cadena("operativo"),
+        "resultados": lista(objeto({
+            "hallazgo": cadena("hallazgo", description="Identificador del hallazgo validado; puede terminar en «#variante»."),
+            "estado": cadena("hallazgo", enum=ESTADOS_DAST),
+            "motivo": cadena("hallazgo"),
+            "metodo": cadena("operativo"),
+            "ruta": cadena("codigo-fuente", description="Ruta HTTP probada."),
+            "estado_http": anulable(entero("hallazgo")),
+            "fragmento": cadena("hallazgo", description="Fragmento de la evidencia HTTP, hasta 300 caracteres."),
+            "imagen": cadena("configuracion"),
+            "commit_sha": cadena("codigo-fuente"),
+            "registrado_en": cadena("operativo", format="date-time"),
+            "archivo": cadena("codigo-fuente"),
+            "linea": anulable(entero("codigo-fuente")),
+            "regla": cadena("hallazgo"),
+        })),
+        "total": entero("hallazgo"),
+        "resumen": piezas["conteo"],
+        "cobertura": piezas["cobertura"],
+        "historial": lista(objeto({
+            "registrado_en": cadena("operativo", format="date-time"),
+            "origen": cadena("operativo", enum=["api", "motor"]),
+            "actor": anulable(cadena("personal"), description="Quien importó los resultados; null si los trajo el motor."),
+            "sha256": cadena("operativo"),
+            "resumen": piezas["conteo"],
+            "total": entero("hallazgo"),
+            "cobertura": piezas["cobertura"],
+        }), description="Los últimos 10 envíos."),
+    })
+    return {
+        ("GET", "/api/evaluations/{evaluacion}/dast"): {"entrada": entrada(), "salida": {"200": consulta}},
+        ("POST", "/api/evaluations/{evaluacion}/dast"): {
+            "entrada": entrada(objeto({
+                "resultados": lista(objeto({
+                    "hallazgo": cadena("hallazgo", maxLength=200),
+                    "estado": cadena("hallazgo", enum=ESTADOS_DAST),
+                    "motivo": cadena("hallazgo", description="Obligatorio con inconcluso, no_aplicable o error_tecnico."),
+                    "peticion": objeto({"metodo": cadena("operativo", maxLength=10),
+                                        "ruta": cadena("codigo-fuente", maxLength=500)}, requeridas=()),
+                    "evidencia": objeto({"estado_http": entero("hallazgo", minimum=100, maximum=599),
+                                         "fragmento": cadena("hallazgo", maxLength=300)}, requeridas=()),
+                    "imagen": cadena("configuracion", maxLength=200),
+                    "commit": cadena("codigo-fuente", maxLength=64),
+                    "archivo": cadena("codigo-fuente", maxLength=500),
+                    "linea": entero("codigo-fuente", minimum=1),
+                }, requeridas=("hallazgo", "estado")), maxItems=200),
+                "imagen": cadena("configuracion", maxLength=200),
+                "commit": cadena("codigo-fuente", maxLength=64),
+            }, requeridas=("resultados",), additionalProperties=True,
+                description="El actor y el origen no se leen del cuerpo: los fija el servidor.")),
+            "salida": {"200": resumen_dast},
+        },
+    }
+
+
+def _controles() -> dict:
+    control = objeto({
+        "technologies": lista(cadena("operativo")),
+        "kind": cadena("operativo", enum=["inventario", "hallazgos"]),
+        "id": cadena("operativo"),
+        "label": cadena("operativo"),
+        "motor": cadena("operativo"),
+        "group": cadena("operativo"),
+        "applicability": cadena("operativo"),
+        "description": cadena("operativo"),
+        "default": booleano("configuracion", description="Viene elegido por defecto."),
+        "command": cadena("configuracion", description="Comando efectivo del lanzador, con el ajuste guardado."),
+        "base": cadena("configuracion", description="Comando sin ajustes."),
+        "hint": cadena("operativo"),
+    })
+    receta = objeto({
+        "checks": lista(cadena("operativo")),
+        "variants": mapa(cadena("configuracion"), description="Combinación de controles y comando resultante."),
+        "frameworks": mapa(cadena("operativo"), description="Solo checkov."),
+        "details": objeto({
+            "command": cadena("configuracion"),
+            "image": cadena("configuracion"),
+            "uid": entero("configuracion"),
+            "gid": entero("configuracion"),
+            "service_account": cadena("configuracion"),
+            "service_account_token": booleano("configuracion", description="El Job monta el token de su cuenta de servicio."),
+            "namespace": cadena("configuracion"),
+            "resources": libre("configuracion", description="Pedidos y límites de CPU, memoria y almacenamiento."),
+            "job_deadline_seconds": entero("configuracion"),
+            "mounts": lista(objeto({"path": cadena("codigo-fuente"), "read_only": booleano("configuracion")})),
+        }),
+        "output": cadena("operativo"),
+        "inner": lista(cadena("configuracion")),
+    }, requeridas=("checks", "variants", "details", "output", "inner"))
+    descriptor = objeto({
+        "command": cadena("configuracion"),
+        "base": cadena("configuracion"),
+        "hint": cadena("operativo"),
+    })
+    variante = objeto({
+        "id": cadena("operativo"),
+        "template": cadena("operativo"),
+        "name": cadena("operativo"),
+        "motor": cadena("operativo"),
+        "parameter": cadena("configuracion"),
+        "included": booleano("configuracion"),
+        "blocking": booleano("configuracion"),
+        "active": booleano("configuracion"),
+        "predefined": booleano("operativo"),
+        "creator": anulable(cadena("personal")),
+        "created": anulable(cadena("operativo", format="date-time")),
+        "command": cadena("configuracion"),
+        "options": lista(cualquiera("configuracion"), description="[parámetro, valores admitidos]."),
+    })
+    plantilla = cadena("operativo", description="Identificador de un control (clave de engines.CHECKS).")
+    return {
+        ("GET", "/api/v3/controls"): {
+            "entrada": entrada(consulta={"product": "operativo"}),
+            "salida": {"200": objeto({
+                "controls": lista(control),
+                "recipes": mapa(receta, description="Receta por motor habilitado."),
+                "pending_images": lista(cadena("operativo"), description="Controles cuyo motor todavía no tiene imagen."),
+            })},
+        },
+        ("POST", "/api/v3/controls"): {
+            "entrada": entrada(objeto({
+                "defaults": lista(cadena("operativo")),
+                "product": anulable(cadena("operativo"), description="Producto al que aplican los valores; null para todos."),
+            }, requeridas=("defaults",))),
+            "salida": {"200": objeto({"controls": lista(control)})},
+        },
+        ("POST", "/api/v3/controls/{control}/test"): {
+            "entrada": entrada(objeto({"command": cadena("configuracion", maxLength=2048)})),
+            "salida": {"201": objeto({"id": cadena("operativo", description="Evaluación de prueba.")})},
+        },
+        ("POST", "/api/v3/controls/{control}/command"): {
+            "entrada": entrada(objeto({
+                "command": cadena("configuracion", maxLength=2048),
+                "previous": cadena("configuracion", description="Comando que el cliente vio; evita pisar un cambio ajeno."),
+            })),
+            "salida": {"200": descriptor, "409": ERROR},
+        },
+        ("GET", "/api/v3/variants"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "variants": lista(variante),
+                "profiles": lista(objeto({
+                    "id": cadena("operativo"),
+                    "name": cadena("operativo"),
+                    "description": cadena("operativo"),
+                    "selection": mapa(anulable(booleano("configuracion"))),
+                })),
+            })},
+        },
+        ("POST", "/api/v3/variant-preview"): {
+            "entrada": entrada(objeto({
+                "template": plantilla,
+                "parameter": cadena("configuracion"),
+            }, requeridas=("template",))),
+            "salida": {"200": objeto({"command": cadena("configuracion")})},
+        },
+        ("POST", "/api/v3/variants"): {
+            "entrada": entrada(objeto({
+                "id": cadena("operativo"),
+                "template": plantilla,
+                "name": cadena("operativo", maxLength=100),
+                "parameter": cadena("configuracion"),
+                "included": booleano("configuracion"),
+                "blocking": booleano("configuracion"),
+                "active": booleano("configuracion"),
+            }, requeridas=("template",))),
+            "salida": {"201": objeto({"id": cadena("operativo")})},
+        },
+        ("POST", "/api/v3/profiles"): {
+            "entrada": entrada(objeto({
+                "id": cadena("operativo"),
+                "name": cadena("operativo", maxLength=100),
+                "description": cadena("operativo", maxLength=500),
+                "selection": mapa(anulable(booleano("configuracion")), minProperties=1, maxProperties=128),
+                "delete": booleano("operativo", description="true borra el perfil «id»."),
+            }, requeridas=())),
+            "salida": {"201": objeto({"id": cadena("operativo")})},
+        },
+    }
+
+
+def _ajustes() -> dict:
+    dojo = _defectdojo()
+    inteligencia = _inteligencia()
+    return {
+        **_dast(),
+        **_controles(),
+        ("GET", "/api/settings/defectdojo"): {"entrada": entrada(), "salida": {"200": dojo}},
+        ("POST", "/api/settings/defectdojo"): {
+            "entrada": entrada(objeto({
+                "mode": cadena("configuracion", enum=["desactivado", "supervisado", "automatico"]),
+                "url": cadena("configuracion", description="HTTPS, sin credenciales; vacía para desconfigurar."),
+                "product_type": cadena("configuracion", maxLength=100),
+                "verify_tls": booleano("configuracion", description="Solo se admite true."),
+            }, requeridas=("mode",))),
+            "salida": {"200": dojo},
+        },
+        ("GET", "/api/settings/git-tokens"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"repositorios": lista(objeto({
+                "repositorio": cadena("codigo-fuente"),
+                "configurado": booleano("configuracion", description="Hay un token; su valor nunca se devuelve."),
+            }))})},
+        },
+        ("GET", "/api/evaluations/{evaluacion}/defectdojo"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "sends": lista(objeto({
+                    "id": entero("operativo"),
+                    "evaluation_id": cadena("operativo"),
+                    "state": cadena("operativo", enum=["enviado", "error"]),
+                    "findings": entero("hallazgo"),
+                    "detail": cadena("operativo"),
+                    "requested_by": cadena("personal"),
+                    "created": cadena("operativo", format="date-time"),
+                    "test_id": anulable(entero("operativo")),
+                }), description="Los últimos 100 envíos de la evaluación."),
+                "faltantes": lista(cadena("operativo"), description="Datos que faltan para poder enviar."),
+            })},
+        },
+        ("POST", "/api/evaluations/{evaluacion}/defectdojo"): {
+            "entrada": entrada(),
+            "salida": {
+                "200": objeto({
+                    "state": cadena("operativo", enum=["enviado", "error"]),
+                    "findings": entero("hallazgo"),
+                    "detail": cadena("operativo"),
+                    "test_id": anulable(entero("operativo")),
+                }),
+                "409": ERROR,
+            },
+        },
+        ("GET", "/api/evaluations/{evaluacion}/defectdojo/resumen"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "destino": cadena("configuracion"),
+                "modo": cadena("configuracion"),
+                "tipo_producto": cadena("configuracion"),
+                "producto": cadena("operativo"),
+                "engagement": cadena("operativo"),
+                "test": cadena("operativo"),
+                "rama": cadena("codigo-fuente"),
+                "commit": cadena("codigo-fuente"),
+                "url_repositorio": cadena("codigo-fuente"),
+                "version": cadena("codigo-fuente"),
+                "build_id": cadena("operativo"),
+                "fecha_escaneo": cadena("operativo"),
+                "ambiente": cadena("configuracion"),
+                "detectado_por": cadena("operativo"),
+                "hallazgos": entero("hallazgo"),
+                "severidad_minima": cadena("configuracion"),
+                "cerrar_anteriores": booleano("configuracion"),
+                "faltantes": lista(cadena("operativo")),
+            }), "409": ERROR},
+        },
+        ("GET", "/api/settings/almacenamiento"): {"entrada": entrada(), "salida": {"200": _almacenamiento()}},
+        ("POST", "/api/settings/almacenamiento"): {
+            "entrada": entrada(objeto({"dias": entero("configuracion", minimum=1, maximum=365)})),
+            "salida": {"200": _almacenamiento()},
+        },
+        ("POST", "/api/settings/almacenamiento/limpiar"): {
+            "entrada": entrada(objeto({
+                "ejecutar": booleano("operativo", description="true borra; si falta, solo simula."),
+            }, requeridas=())),
+            "salida": {"200": objeto({
+                "ejecutado": booleano("operativo"),
+                "borrados": entero("operativo"),
+                "reporte": _almacenamiento(),
+            })},
+        },
+        ("GET", "/api/settings/inteligencia"): {"entrada": entrada(), "salida": {"200": inteligencia}},
+        ("POST", "/api/settings/inteligencia"): {
+            "entrada": entrada(objeto({"enabled": booleano("configuracion")})),
+            "salida": {"200": inteligencia},
+        },
+        ("POST", "/api/settings/inteligencia/refresh"): {"entrada": entrada(), "salida": {"200": inteligencia}},
+        ("GET", "/api/v3/git-providers"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "providers": lista(cadena("configuracion", enum=["github", "gitlab"])),
+                "hosts": mapa(cadena("configuracion"), description="Proveedor y su dominio."),
+            })},
+        },
+        ("POST", "/api/v3/git-providers"): {
+            "entrada": entrada(objeto({"providers": lista(cadena("configuracion", enum=["github", "gitlab"]))})),
+            "salida": {"200": objeto({"providers": lista(cadena("configuracion", enum=["github", "gitlab"]))})},
+        },
+    }
+
+
 def _tabla() -> dict:
     sesion = _sesion_actual()
     return {
@@ -942,6 +1294,7 @@ def _tabla() -> dict:
         **_paneles(),
         **_programaciones(),
         **_catalogo(),
+        **_ajustes(),
         ("GET", "/salud"): {
             "entrada": entrada(),
             "salida": {"200": objeto({"status": cadena("publico"), "component": cadena("publico"),
@@ -995,30 +1348,6 @@ PENDIENTES = (
     ("GET", "/internal/input/{evaluacion}"),
     ("GET", "/internal/artifact/{evaluacion}/{motor}"),
     ("POST", "/internal/result/{evaluacion}/{motor}"),
-    ("GET", "/api/settings/defectdojo"),
-    ("POST", "/api/settings/defectdojo"),
-    ("GET", "/api/settings/git-tokens"),
-    ("GET", "/api/evaluations/{evaluacion}/defectdojo"),
-    ("POST", "/api/evaluations/{evaluacion}/defectdojo"),
-    ("GET", "/api/evaluations/{evaluacion}/defectdojo/resumen"),
-    ("GET", "/api/evaluations/{evaluacion}/dast"),
-    ("POST", "/api/evaluations/{evaluacion}/dast"),
-    ("GET", "/api/settings/almacenamiento"),
-    ("POST", "/api/settings/almacenamiento"),
-    ("POST", "/api/settings/almacenamiento/limpiar"),
-    ("GET", "/api/settings/inteligencia"),
-    ("POST", "/api/settings/inteligencia"),
-    ("POST", "/api/settings/inteligencia/refresh"),
-    ("GET", "/api/v3/git-providers"),
-    ("POST", "/api/v3/git-providers"),
-    ("GET", "/api/v3/variants"),
-    ("GET", "/api/v3/controls"),
-    ("POST", "/api/v3/controls"),
-    ("POST", "/api/v3/controls/{control}/test"),
-    ("POST", "/api/v3/controls/{control}/command"),
-    ("POST", "/api/v3/variant-preview"),
-    ("POST", "/api/v3/variants"),
-    ("POST", "/api/v3/profiles"),
 )
 
 
