@@ -2,7 +2,7 @@
 
 Requiere cel-python (fijado en CI). La prueba definitiva sigue siendo test-admission.sh contra el API server.
 """
-import copy, json, sys
+import copy, json, os, sys
 import yaml, celpy
 from celpy import celtypes
 
@@ -42,14 +42,17 @@ def evaluate(job):
     return failed
 
 EID = "ev-" + "a" * 20
-BACK = "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "c" * 64
-IMG = {"cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:" + "1" * 64,
-       "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:" + "2" * 64,
-       "trivy": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64,
-       "trivy-fs": "ghcr.io/anicolas1985/omega-v2-trivy-offline@sha256:" + "3" * 64}
+# Registro de las imágenes de prueba: el mismo que OMEGA_REGISTRY (ver tests/test_registro.py).
+from omega import config
+REG = config.REGISTRY
+BACK = REG + "/omega-v2-backend@sha256:" + "c" * 64
+IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
+       "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,
+       "trivy": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
+       "trivy-fs": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64}
 from omega.extended import CATALOG
-IMG.update({n:"ghcr.io/anicolas1985/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
-IMG["dast"] = "ghcr.io/anicolas1985/omega-v2-dast@sha256:" + "d" * 64
+IMG.update({n:REG + "/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
+IMG["dast"] = REG + "/omega-v2-dast@sha256:" + "d" * 64
 errors = 0
 for motor in IMG:
     for stage in ("prepare", "scan", "collect") + (("deps",) if motor == "dast" else ()):
@@ -109,5 +112,12 @@ variant("deps-imagen-backend", "dast", "deps", lambda j, p: c0(p).update(image=B
 variant("deps-con-secreto", "dast", "deps", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))
 variant("deps-pvc-ajeno", "dast", "deps", lambda j, p: p["volumes"][0]["persistentVolumeClaim"].update(claimName="omega-" + "b" * 20 + "-dast"))
 variant("deps-env-secreto", "dast", "deps", lambda j, p: c0(p)["env"].append({"name": "NPM_TOKEN", "valueFrom": {"secretKeyRef": {"name": "x", "key": "y"}}}))
+# Registro ajeno: ni otro espacio de nombres, ni el mismo con sufijo, ni otro host, ni una etiqueta sin digest.
+_SOLO = REG.rsplit("/", 1)
+variant("imagen-otro-espacio-de-nombres", "cdxgen", "scan", lambda j, p: c0(p).update(image=_SOLO[0] + "/otro/omega-v2-cdxgen@sha256:" + "1" * 64))
+variant("imagen-registro-con-sufijo", "cdxgen", "scan", lambda j, p: c0(p).update(image=REG + "x/omega-v2-cdxgen@sha256:" + "1" * 64))
+variant("imagen-otro-host", "cdxgen", "scan", lambda j, p: c0(p).update(image="evil.example/" + _SOLO[-1] + "/omega-v2-cdxgen@sha256:" + "1" * 64))
+variant("imagen-con-etiqueta", "cdxgen", "scan", lambda j, p: c0(p).update(image=REG + "/omega-v2-cdxgen:latest"))
+variant("imagen-comodin-en-el-prefijo", "cdxgen", "scan", lambda j, p: c0(p).update(image=REG.replace(".", "X", 1) + "/omega-v2-cdxgen@sha256:" + "1" * 64))
 print("ERRORES:", errors)
 sys.exit(1 if errors else 0)
