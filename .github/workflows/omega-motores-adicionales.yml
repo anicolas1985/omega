@@ -6,6 +6,10 @@ on:
     paths:
       - 'motores/adicionales/**'
       - '.github/workflows/omega-motores-adicionales.yml'
+# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+env:
+  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
 permissions:
   contents: read
   packages: write
@@ -29,13 +33,16 @@ jobs:
           ENGINE: ${{ matrix.engine }}
         run: |
           set -Eeuo pipefail
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
+          # publicar.py toma el mismo registro de OMEGA_REGISTRY y exige la base 1.5.6 en ese registro.
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          export OMEGA_REGISTRY
+          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           if [[ "$ENGINE" == grype ]]; then
             # En este runner hospedado y efímero, el SDK Android no participa del build.
             sudo rm -rf /usr/local/lib/android/sdk
           fi
-          tag=ghcr.io/anicolas1985/omega:1.5.6
+          tag="$OMEGA_REGISTRY/omega:1.5.6"
           docker pull "$tag"
           base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           cache="$RUNNER_TEMP/snapshots"

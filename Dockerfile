@@ -5,7 +5,9 @@ WORKDIR /opt/omega
 COPY omega/ /opt/omega/omega/
 COPY prueba/repo-demo/ /opt/omega/fixture/
 ARG OMEGA_BUILD_SHA=development
-LABEL org.opencontainers.image.source="https://github.com/anicolas1985/omega" org.opencontainers.image.revision="${OMEGA_BUILD_SHA}"
+# Origen de la imagen: la CI lo pasa desde el repositorio que construye; el valor por defecto es el actual.
+ARG OMEGA_BUILD_SOURCE=https://github.com/anicolas1985/omega
+LABEL org.opencontainers.image.source="${OMEGA_BUILD_SOURCE}" org.opencontainers.image.revision="${OMEGA_BUILD_SHA}"
 ENV PYTHONPATH=/opt/omega PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMEGA_DATA=/datos HOME=/tmp OMEGA_RELEASE=${OMEGA_BUILD_SHA}
 USER 10001:100
 ENTRYPOINT ["python3","-m"]

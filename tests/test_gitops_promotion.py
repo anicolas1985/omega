@@ -5,8 +5,11 @@ import subprocess
 import tempfile
 import unittest
 
+from omega import config
+
 SCRIPT = Path(__file__).resolve().parents[1] / "ops/omega/validar-digest-gitops.sh"
-PREFIX = "ghcr.io/anicolas1985/omega-v2-backend@sha256:"
+REGISTRY = config.REGISTRY
+PREFIX = REGISTRY + "/omega-v2-backend@sha256:"
 
 
 class GitOpsPromotionTests(unittest.TestCase):
@@ -30,7 +33,8 @@ class GitOpsPromotionTests(unittest.TestCase):
         self.set_digest("a" * 64)
         self.commit("source")
         self.env["FIXTURE_REVISION"] = self.git("rev-parse", "HEAD").stdout.strip()
-        self.env["FIXTURE_SOURCE"] = "https://github.com/anicolas1985/omega"
+        self.env["GITHUB_REPOSITORY"] = "org-ejemplo/omega"
+        self.env["FIXTURE_SOURCE"] = "https://github.com/org-ejemplo/omega"
         docker = self.bin / "docker"
         docker.write_text("""#!/bin/sh
 case "$1:$2" in
@@ -56,11 +60,23 @@ esac
 
     def set_digest(self, digest):
         ref = PREFIX + digest
-        self.manifest.write_text(f"image: {ref}\nimage: {ref}\nvalue: {ref}\n")
+        self.manifest.write_text(f"image: {ref}\nimage: {ref}\nvalue: {ref}\n" + self.registros(REGISTRY))
+
+    @staticmethod
+    def registros(registro):
+        return "".join(f"- name: OMEGA_REGISTRY\n  value: {registro}\n" for _ in range(2))
 
     def verify(self):
         return subprocess.run(["bash", str(SCRIPT), "verificar"], cwd=self.repo,
                               env=self.env, text=True, capture_output=True)
+
+    def test_registro_de_env_distinto_rechazado(self):
+        self.manifest.write_text(self.manifest.read_text().replace(
+            "value: " + REGISTRY + "\n", "value: ghcr.io/otra-org\n"))
+        result = subprocess.run(["bash", str(SCRIPT), "imagen"], cwd=self.repo,
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("OMEGA_REGISTRY", result.stderr)
 
     def test_manifest_only_promotion(self):
         self.set_digest("b" * 64)

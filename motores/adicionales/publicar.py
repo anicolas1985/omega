@@ -12,12 +12,13 @@ import fcntl
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
+from omega import config
 from omega.extended import CATALOG, LOCK
 
 
 def publish(name,base,snapshots,fixture):
     source=ROOT/"motores/adicionales"
-    prefix="ghcr.io/anicolas1985/omega-v2-"+name
+    prefix=config.REGISTRY+"/omega-v2-"+name
     with tempfile.TemporaryDirectory() as tmp:
         ctx=Path(tmp)/"build"
         ctx.mkdir()
@@ -54,7 +55,7 @@ if __name__=="__main__":
     parser.add_argument("--fixture",type=Path,required=True)
     parser.add_argument("engines",choices=list(CATALOG),nargs="+")
     args=parser.parse_args()
-    if not re.fullmatch(r"ghcr\.io/anicolas1985/omega@sha256:[a-f0-9]{64}",args.base):
+    if not re.fullmatch(re.escape(config.REGISTRY)+r"/omega@sha256:[a-f0-9]{64}",args.base):
         parser.error("Base histórica OMEGA fijada por digest requerida")
     updates={name:publish(name,args.base,args.snapshots,args.fixture.resolve(strict=True)) for name in args.engines}
     # Bloqueo del directorio (Linux) para conservar actualizaciones paralelas del lock.

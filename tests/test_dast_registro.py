@@ -2,7 +2,7 @@
 import re
 import unittest
 
-from omega import engines
+from omega import config, engines
 from omega.web import source
 
 
@@ -15,7 +15,7 @@ class RegistroDast(unittest.TestCase):
 
     def test_imagen_sale_del_lock_con_digest(self):
         self.assertRegex(engines.enabled_images()["dast"],
-                         r"^ghcr\.io/anicolas1985/omega-v2-dast@sha256:[0-9a-f]{64}$")
+                         "^" + re.escape(config.REGISTRY) + r"/omega-v2-dast@sha256:[0-9a-f]{64}$")
 
     def test_release_manifest_incluye_dast(self):
         self.assertIn("dast", engines.release_manifest()["engines"])

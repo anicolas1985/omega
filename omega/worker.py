@@ -14,7 +14,7 @@ from .engines import CONTRACTS, enabled_images
 MOTOR_IMAGES = enabled_images()
 
 IMAGE = config.IMAGE
-DIGEST_IMAGE = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-backend@sha256:[0-9a-f]{64}$")
+DIGEST_IMAGE = config.patron_imagen("backend")
 # En Docker local la imagen del backend puede ser la construida por el instalador: con etiqueta fija o digest.
 LOCAL_IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,200}(:[A-Za-z0-9._-]{1,128})?(@sha256:[0-9a-f]{64})?$")
 STOP = threading.Event()

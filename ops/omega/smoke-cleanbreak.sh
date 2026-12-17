@@ -141,7 +141,7 @@ PHASE=aislamiento-de-red
 echo "== Prueba de aislamiento real de egress en omega-exec =="
 CORE_IP="$(k -n omega-system get service omega-v2-core -o jsonpath='{.spec.clusterIP}')"
 IMAGE="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
-[[ "$CORE_IP" =~ ^[0-9.]+$ && "$IMAGE" == ghcr.io/anicolas1985/omega-v2-backend@sha256:* ]] || exit 2
+[[ "$CORE_IP" =~ ^[0-9.]+$ && "$IMAGE" == */omega-v2-backend@sha256:* ]] || exit 2
 PROBE=omega-v2-network-deny-smoke
 k -n omega-exec delete job "$PROBE" --ignore-not-found=true --wait=true >/dev/null
 cat <<YAML | k -n omega-exec apply -f -

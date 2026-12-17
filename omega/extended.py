@@ -3,6 +3,8 @@ from pathlib import Path
 import json
 import re
 
+from . import config
+
 CATALOG = {
     "grype": ("Grype", "SCA"), "osv": ("OSV-Scanner", "SCA"),
     "checkov": ("Checkov", "IaC"), "bearer": ("Bearer y Dataflow", "Flujo de datos"),
@@ -18,8 +20,8 @@ def images():
     if not isinstance(values,dict):
         raise ValueError("Lock adicional inválido")
     for name,image in values.items():
-        if name not in CATALOG or not isinstance(image,str) or not re.fullmatch(
-                "ghcr.io/anicolas1985/omega-v2-".replace(".","\\.")+name+r"@sha256:[a-f0-9]{64}",image):
+        if name not in CATALOG or not isinstance(image,str) or not config.patron_imagen(
+                re.escape(name)).fullmatch(image):
             raise ValueError("Digest no válido para "+name)
     return values
 

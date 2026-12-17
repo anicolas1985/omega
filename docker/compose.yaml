@@ -24,6 +24,9 @@ x-entorno: &entorno
   OMEGA_DATA: /datos
   OMEGA_PROFILE: ${OMEGA_PERFIL:-local}
   OMEGA_RELEASE: ${OMEGA_VERSION:-local}
+  # Registro de las imágenes de los motores (host y espacio de nombres). Vacío: el de OMEGA por defecto.
+  # Debe ser el de las referencias por digest de omega/engine_lock.json y omega/extended_lock.json.
+  OMEGA_REGISTRY: ${OMEGA_REGISTRY:-}
 
 services:
   core:

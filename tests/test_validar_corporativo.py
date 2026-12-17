@@ -11,13 +11,14 @@ spec = importlib.util.spec_from_file_location("validar_corporativo", RUTA)
 validador = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(validador)
 
-IMAGEN = "ghcr.io/anicolas1985/omega-v2-backend@sha256:" + "a" * 64
+REGISTRO = "registro.empresa.net/omega"
+IMAGEN = REGISTRO + "/omega-v2-backend@sha256:" + "a" * 64
 HOST, GITLAB = "omega.empresa.net", "gitlab.empresa.net"
 
 
 def recursos(proxies):
     datos = {"OMEGA_PROFILE": "production", "OMEGA_STORAGE_CLASS": "bloque-rwo",
-             "OMEGA_GITLAB_HOST": GITLAB, "OMEGA_PUBLIC_HOST": HOST}
+             "OMEGA_GITLAB_HOST": GITLAB, "OMEGA_PUBLIC_HOST": HOST, "OMEGA_REGISTRY": REGISTRO}
     if proxies is not None:
         datos["OMEGA_PROXIES_CONFIABLES"] = proxies
 

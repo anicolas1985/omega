@@ -35,9 +35,12 @@ print(json.load(sys.stdin)["status"]["userInfo"]["username"])
 }
 
 BACKEND="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
-[[ "$BACKEND" =~ ^ghcr.io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}$ ]] || exit 2
+# Registro que fija la política en su variable «registry» (única fuente en el clúster).
+REGISTRY="$(k get validatingadmissionpolicy omega-v2-worker-jobs -o jsonpath='{.spec.variables[?(@.name=="registry")].expression}' | tr -d "'")"
+[[ "$REGISTRY" =~ ^[a-z0-9][a-z0-9.:/_-]*$ ]] || exit 2
+[[ "$BACKEND" == "$REGISTRY"/omega-v2-backend@sha256:* && "${BACKEND##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || exit 2
 # Digests sintéticos: la prueba es solo de admisión (dry-run), no descarga imágenes.
-SCANNER="ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:$(printf '%064d' 0)"
+SCANNER="$REGISTRY/omega-v2-cdxgen@sha256:$(printf '%064d' 0)"
 EV=ev-aaaaaaaaaaaaaaaaaaaa
 SUFFIX="${EV#ev-}"
 TRANSFER_CMD="[\"python3\",\"-m\",\"omega.transfer\",\"prepare\",\"$EV\",\"cdxgen\"]"

@@ -18,8 +18,9 @@ BASE_IMAGES = {
     "cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
     "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:869b9c498a89d8199d1af11c7af0f24e7e56caceb6fd8b0915748a7507e07d50",
 }
-TRIVY_PATTERN = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-trivy-offline@sha256:[0-9a-f]{64}$")
-DAST_PATTERN = re.compile(r"^ghcr\.io/anicolas1985/omega-v2-dast@sha256:[0-9a-f]{64}$")
+TRIVY_PATTERN = config.patron_imagen("trivy-offline")
+DAST_PATTERN = config.patron_imagen("dast")
+IMAGE_PATTERN = config.patron_imagen()
 LOCK = Path(__file__).with_name("engine_lock.json")
 TRIVY_DB_DIR = "/opt/trivy-cache"
 _TRIVY_OFFLINE = ["--skip-db-update", "--skip-java-db-update", "--skip-version-check",
@@ -116,7 +117,7 @@ def release_manifest() -> dict:
         raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))
     for name in images:
         contract = CONTRACTS[name]
-        if not re.fullmatch(r"ghcr\.io/anicolas1985/omega-v2-[a-z0-9-]+@sha256:[0-9a-f]{64}", images[name]):
+        if not IMAGE_PATTERN.fullmatch(images[name]):
             raise ValueError("Imagen sin digest permitido: " + name)
         if set(contract["depends"]) - images.keys():
             raise ValueError("Dependencias sin imagen: " + name)

@@ -64,6 +64,7 @@ Para cambiar la configuración, editá `docker/.env` y ejecutá `docker/omega.sh
 | `OMEGA_MAX_MOTORES` | `2` | Motores a la vez por evaluación (de 1 a 3). |
 | `OMEGA_MOTOR_MEMORIA_MIB` / `OMEGA_MOTOR_CPUS` | `3072` / `2` | Límite de cada contenedor de motor. |
 | `OMEGA_CORE_MEMORIA` | `2g` | Límite del Core. |
+| `OMEGA_REGISTRY` | vacío (el de OMEGA) | Registro (host y espacio de nombres) de las imágenes de los motores. Solo cambia tras migrar el registro; ver [docs/MIGRAR_REGISTRO.md](../docs/MIGRAR_REGISTRO.md). |
 | `OMEGA_GITLAB_HOST` | `gitlab.com` | GitLab para importar proyectos. |
 | `OMEGA_DESTINOS_INTERNOS` | vacío | Nombres, IP o redes CIDR internos a los que el Core puede salir (p. ej. un DefectDojo en la LAN). Sin esto solo sale a direcciones públicas; metadata de nube siempre bloqueada. |
 | `OMEGA_SOCKET_TIMEOUT` | `60` | Segundos sin actividad en el socket antes de cortar (por operación; no limita la duración de una subida). |
