@@ -1,0 +1,4 @@
+server:
+debug: true
+logging:
+  level: DEBUG
