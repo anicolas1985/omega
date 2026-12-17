@@ -1,19 +1,38 @@
 """Esquemas de la API: cobertura por ruta, clasificación de datos y contrato contra un Core real."""
+import contextlib
+import importlib.util
+import io
 import json
-import tempfile
-import threading
+import re
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from auth_apoyo import aceptar_clave_inicial
-from test_identidad_informes import ADMIN_PASSWORD, Client
+from test_identidad_informes import Client
 from validador_esquemas import validar
-from omega import api, auth, data, esquemas_api, informes_guardados, openapi
+from omega import api, esquemas_api, openapi
+
+RAIZ = Path(__file__).resolve().parents[1]
 
 # Salidas clasificadas «credencial» que se aceptan porque el secreto se muestra una sola vez al usuario
 # que lo pidió. Clave: (método, camino, código). El valor es el motivo.
-CREDENCIAL_EN_SALIDA: dict[tuple[str, str, str], str] = {}
+CREDENCIAL_EN_SALIDA: dict[tuple[str, str, str], str] = {
+    ("POST", "/api/session/mfa/setup", "200"):
+        "El secreto TOTP se muestra al enrolar, para cargarlo en la app de autenticación del propio usuario.",
+    ("POST", "/api/session/mfa/enable", "200"):
+        "Los códigos de recuperación se entregan una sola vez, al confirmar el segundo factor.",
+    ("POST", "/api/v3/pipeline-token", "200"):
+        "El token de CI se muestra una sola vez, al emitirlo; en la base queda solo su huella.",
+}
+
+# Rutas con esquema que el escenario sembrado no puede recorrer con éxito, con el motivo.
+NO_ALCANZABLES: dict[tuple[str, str], str] = {}
+
+# Códigos que toda ruta puede devolver con el esquema genérico de error.
+CODIGOS_DE_ERROR = {"400", "401", "403", "404", "500"}
+
+# Nombres de propiedad que suelen llevar secretos: ningún valor de texto bajo ellos puede viajar en una respuesta
+# salvo en las rutas de CREDENCIAL_EN_SALIDA.
+SECRETO = re.compile(r"(^|[_-])(password|passwd|secret|hash|token|totp|recovery|otpauth|api_key|salt|cookie)([_-]|$)", re.I)
 
 
 def rutas_de_la_api():
@@ -30,7 +49,8 @@ def hojas_sin_clasificar(esquema, ruta="$"):
     faltan = []
     tipo = esquema.get("type")
     clase = esquema.get(esquemas_api.CLAVE)
-    if tipo in ("object", "array") and not (tipo == "object" and esquema.get("additionalProperties") is True):
+    abierto = tipo == "object" and esquema.get("additionalProperties") is True and "properties" not in esquema
+    if tipo in ("object", "array") and not abierto:
         if clase is not None and clase not in esquemas_api.DATOS:
             faltan.append(ruta)
         for nombre, sub in esquema.get("properties", {}).items():
@@ -58,6 +78,13 @@ class Cobertura(unittest.TestCase):
             estados = [clave in esquemas_api.ESQUEMAS, clave in esquemas_api.EXENTAS,
                        clave in esquemas_api.PENDIENTES]
             self.assertEqual(sum(estados), 1, f"{clave} debe estar en exactamente una lista: {estados}")
+
+    def test_no_quedan_rutas_pendientes(self):
+        self.assertEqual(esquemas_api.PENDIENTES, ())
+
+    def test_las_exentas_son_solo_las_que_no_tienen_cuerpo_json(self):
+        self.assertEqual(sorted(esquemas_api.EXENTAS), [
+            ("GET", "/api/oidc/callback"), ("GET", "/api/oidc/login"), ("GET", "/internal/input/{evaluacion}")])
 
     def test_no_hay_esquemas_de_rutas_inexistentes(self):
         existentes = set(rutas_de_la_api())
@@ -113,68 +140,95 @@ class Clasificacion(unittest.TestCase):
             self.assertIn(nombre, esquemas)
 
 
+def cargar_inferidor():
+    spec = importlib.util.spec_from_file_location("inferir_esquemas", RAIZ / "ops/omega/inferir_esquemas.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def claves_secretas(valor, ruta=""):
+    """(camino, clave) de las propiedades con nombre de secreto y un valor de texto no vacío."""
+    if isinstance(valor, dict):
+        for clave, sub in valor.items():
+            if SECRETO.search(clave) and (isinstance(sub, str) and sub or isinstance(sub, list) and any(sub)):
+                yield f"{ruta}.{clave}"
+            yield from claves_secretas(sub, f"{ruta}.{clave}")
+    elif isinstance(valor, list):
+        for sub in valor:
+            yield from claves_secretas(sub, ruta + "[]")
+
+
 class ContratoConCore(unittest.TestCase):
-    """Levanta un Core con datos propios y valida respuestas reales contra los esquemas."""
+    """Recorre las rutas de un Core con datos sembrados y valida lo real contra los esquemas declarados."""
 
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory()
-        root = Path(cls.temp.name)
-        cls.original = (data.ROOT, auth.BOOTSTRAP_FILE, auth.ITERATIONS)
-        data.ROOT = root / "datos"
-        secreto = root / "admin-password"
-        secreto.write_text(ADMIN_PASSWORD + "\n")
-        auth.BOOTSTRAP_FILE = secreto
-        auth.ITERATIONS = 2_000
-        data.initialize()
-        auth.initialize()
-        aceptar_clave_inicial()
-        informes_guardados.initialize()
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
-        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
-        cls.base = "http://127.0.0.1:%d" % cls.server.server_address[1]
+        cls.inferidor = cargar_inferidor()
+        cls.observaciones = []
+        with contextlib.redirect_stdout(io.StringIO()):  # El Core imprime su log y sus eventos.
+            cls.core = cls.inferidor.CoreSembrado().__enter__()
+            cls.inferidor.recorrer(cls.core.base, lambda *datos: cls.observaciones.append(datos))
 
     @classmethod
     def tearDownClass(cls):
-        cls.server.shutdown()
-        cls.server.server_close()
-        data.ROOT, auth.BOOTSTRAP_FILE, auth.ITERATIONS = cls.original
-        cls.temp.cleanup()
+        with contextlib.redirect_stdout(io.StringIO()):
+            cls.core.__exit__(None, None, None)
 
-    def comprobar(self, metodo, camino, codigo, cuerpo):
-        esquema = esquemas_api.ESQUEMAS[(metodo, camino)]["salida"][str(codigo)]
-        self.assertEqual(validar(cuerpo, esquema), [], (metodo, camino, codigo, cuerpo))
+    def test_toda_respuesta_json_cumple_el_esquema_de_su_ruta(self):
+        for metodo, plantilla, _entrada, resp in self.observaciones:
+            esquemas = esquemas_api.ESQUEMAS.get((metodo, plantilla))
+            if esquemas is None or "json" not in resp.tipo:
+                continue
+            codigo = str(resp.codigo)
+            if codigo in esquemas["salida"]:
+                esquema = esquemas["salida"][codigo]
+            else:
+                self.assertIn(codigo, CODIGOS_DE_ERROR, f"{metodo} {plantilla} respondió {codigo} sin declararlo")
+                esquema = esquemas_api.ERROR
+            self.assertEqual(validar(resp.json, esquema), [], (metodo, plantilla, codigo, resp.contenido[:300]))
 
-    def test_salud(self):
-        estado, cuerpo = Client(self.base).call("GET", "/salud")
-        self.assertEqual(estado, 200)
-        self.comprobar("GET", "/salud", 200, cuerpo)
+    def test_toda_entrada_aceptada_cumple_el_esquema_de_su_cuerpo(self):
+        for metodo, plantilla, entrada, resp in self.observaciones:
+            esquemas = esquemas_api.ESQUEMAS.get((metodo, plantilla))
+            if esquemas is None or resp.codigo >= 400 or not entrada["cuerpo"]:
+                continue  # Sin cuerpo, o con «{}» en las rutas que no leen nada del cuerpo.
+            cuerpo = esquemas["entrada"]["cuerpo"]
+            self.assertIsNotNone(cuerpo, f"{metodo} {plantilla} acepta un cuerpo JSON sin esquema")
+            self.assertEqual(validar(entrada["cuerpo"], cuerpo), [], (metodo, plantilla))
 
-    def test_sesion_ingreso_consulta_y_cierre(self):
-        cliente = Client(self.base)
-        pedido = esquemas_api.ESQUEMAS[("POST", "/api/session")]["entrada"]["cuerpo"]
-        entrada = {"username": "admin", "password": ADMIN_PASSWORD}
-        self.assertEqual(validar(entrada, pedido), [])
-        estado, cuerpo = cliente.call("POST", "/api/session", entrada)
-        self.assertEqual(estado, 200, cuerpo)
-        self.comprobar("POST", "/api/session", 200, cuerpo)
-        estado, cuerpo = cliente.call("GET", "/api/session")
-        self.assertEqual(estado, 200)
-        self.comprobar("GET", "/api/session", 200, cuerpo)
-        estado, spec = cliente.call("GET", "/api/openapi.json")
-        self.assertEqual(estado, 200)
-        self.comprobar("GET", "/api/openapi.json", 200, spec)
-        estado, cuerpo = cliente.call("POST", "/api/session/logout", {})
-        self.assertEqual(estado, 200)
-        self.comprobar("POST", "/api/session/logout", 200, cuerpo)
+    def test_los_parametros_de_consulta_usados_estan_declarados(self):
+        for metodo, plantilla, entrada, _resp in self.observaciones:
+            esquemas = esquemas_api.ESQUEMAS.get((metodo, plantilla))
+            if esquemas is not None:
+                self.assertLessEqual(set(entrada["consulta"]), set(esquemas["entrada"]["consulta"]), (metodo, plantilla))
 
-    def test_ingreso_fallido_responde_error(self):
-        estado, cuerpo = Client(self.base).call("POST", "/api/session", {"username": "admin", "password": "mala"})
-        self.assertEqual(estado, 401)
-        self.comprobar("POST", "/api/session", 401, cuerpo)
+    def test_cada_ruta_con_esquema_se_recorre_con_exito(self):
+        con_exito = {(m, p) for m, p, _e, r in self.observaciones if r.codigo < 400}
+        for clave, esquema in esquemas_api.ESQUEMAS.items():
+            if clave in NO_ALCANZABLES or not any(c.startswith("2") for c in esquema["salida"]):
+                continue
+            self.assertIn(clave, con_exito, f"El escenario sembrado no recorre {clave}")
+
+    def test_cada_codigo_exitoso_declarado_se_observa(self):
+        vistos = {(m, p, str(r.codigo)) for m, p, _e, r in self.observaciones}
+        for clave, esquema in esquemas_api.ESQUEMAS.items():
+            if clave in NO_ALCANZABLES:
+                continue
+            for codigo in esquema["salida"]:
+                if codigo.startswith("2"):
+                    self.assertIn((*clave, codigo), vistos, f"{clave} nunca respondió {codigo} en el escenario")
+
+    def test_ninguna_respuesta_real_trae_un_secreto_fuera_de_lo_justificado(self):
+        for metodo, plantilla, _entrada, resp in self.observaciones:
+            if "json" not in resp.tipo:
+                continue
+            if (metodo, plantilla, str(resp.codigo)) in CREDENCIAL_EN_SALIDA:
+                continue
+            self.assertEqual(list(claves_secretas(resp.json)), [], (metodo, plantilla, resp.codigo))
 
     def test_la_especificacion_sigue_exigiendo_ajustes(self):
-        estado, _ = Client(self.base).call("GET", "/api/openapi.json")
+        estado, _ = Client(self.core.base).call("GET", "/api/openapi.json")
         self.assertEqual(estado, 401)
 
     def test_una_salida_que_no_cumple_se_detecta(self):

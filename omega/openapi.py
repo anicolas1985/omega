@@ -4,7 +4,7 @@ Sale de la misma tabla que usa el despacho, así que no puede quedar desactualiz
 ni de su control de acceso. Documenta rutas, métodos, parámetros, permiso y roles de cada una, y cómo se
 autentica cada pedido. Los campos de los cuerpos y de las respuestas salen de esquemas_api.py: cada ruta
 migrada los publica en `components.schemas` y los referencia con `$ref`, y cada propiedad lleva
-`x-omega-datos` con la clase de dato que maneja. Las rutas sin migrar siguen con un objeto genérico.
+`x-omega-datos` con la clase de dato que maneja. Las rutas exentas (redirecciones y descargas binarias) llevan la respuesta genérica.
 Solo incluye la API (`/api/`, `/internal/` y `/salud`), no los archivos de la interfaz.
 """
 from __future__ import annotations
@@ -182,6 +182,10 @@ def _componente(componentes: dict, nombre: str, esquema: dict) -> dict:
     return {"$ref": "#/components/schemas/" + nombre}
 
 
+# Rutas con cuerpo que no es JSON (el ZIP o el resultado crudo de un motor): se describen en `_cuerpo`.
+CUERPOS_BINARIOS = ("/api/v3/inspect", "/internal/result/{evaluacion}/{motor}")
+
+
 def _cuerpo(ruta_api: str, declarado: dict | None = None) -> dict:
     if declarado is not None:
         return {"required": True, "content": {"application/json": {"schema": declarado}}}
@@ -217,7 +221,7 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
         for codigo, esquema in esquemas["salida"].items():
             ref = _componente(componentes, esquemas_api.nombre_componente(operacion_id, "Salida" + codigo), esquema)
             contenido = {"application/json": {"schema": ref}}
-            if codigo == "200":
+            if codigo.startswith("2"):
                 respuestas.pop("2XX", None)
                 respuestas[codigo] = {"description": "Respuesta correcta.", "content": contenido}
             else:
@@ -241,7 +245,7 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
         declarado = esquemas["entrada"]["cuerpo"] if esquemas else None
         if declarado is not None:
             declarado = _componente(componentes, esquemas_api.nombre_componente(operacion_id, "Entrada"), declarado)
-        if esquemas and declarado is None:
+        if esquemas and declarado is None and camino not in CUERPOS_BINARIOS:
             pass  # Migrada y sin cuerpo: no hay requestBody.
         else:
             operacion["requestBody"] = _cuerpo(camino, declarado)
