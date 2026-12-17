@@ -23,7 +23,7 @@ jobs:
       - run: python3 -m unittest discover -s .ai-review/benchmark
 
   consolidar:
-    if: github.event_name == 'push' && github.event.repository.fork == false && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.repository == 'anicolas1985/omega' && github.ref == 'refs/heads/main'
     needs: probar
     permissions:
       contents: write

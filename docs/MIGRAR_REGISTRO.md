@@ -51,6 +51,9 @@ Cada paso depende del anterior. El registro viejo se conserva hasta el paso 10.
 
 ## Riesgos
 
+- **Consolidación de ramas.** `omega-consolidar-ramas.yml` y `.github/omega-consolidacion/consolidar.py` siguen fijados a `anicolas1985/omega` (el inventario de ramas revisado solo vale para ese repositorio). Tras transferir, el job `consolidar` se omite. Si se quiere conservarlo, hay que revisar el inventario y cambiar `REPO` y la condición en un PR aparte.
+- **Variable `OMEGA_REGISTRY` y manifiesto.** `validar-digest-gitops.sh imagen` exige que las imágenes y las env `OMEGA_REGISTRY` de Core y Worker del Deployment coincidan con el registro de la CI. Definir la variable de repositorio antes de fusionar el paso 6 deja la CI en rojo (falla cerrado) en vez de promover un manifiesto desfasado.
+
 - **GHCR no redirige paquetes al transferir un repositorio.** `ghcr.io/anicolas1985/omega-v2-backend` sigue siendo del usuario anterior. Un paquete se mueve por separado y entonces cambia de espacio de nombres sin redirección. Cualquier referencia vieja deja de resolver cuando se borra el paquete o se revoca el acceso.
 - **Transferir antes de copiar** deja la CI sin acceso de lectura a las imágenes del lock (`docker pull` del Trivy fijado) y rompe `desplegar`. Por eso la copia va primero.
 - **Reescribir antes de que existan las imágenes en el destino** produce `ImagePullBackOff` y CI en rojo. Comprobar con `crane digest <destino>/<paquete>@<digest>`.

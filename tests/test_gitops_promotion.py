@@ -60,11 +60,23 @@ esac
 
     def set_digest(self, digest):
         ref = PREFIX + digest
-        self.manifest.write_text(f"image: {ref}\nimage: {ref}\nvalue: {ref}\n")
+        self.manifest.write_text(f"image: {ref}\nimage: {ref}\nvalue: {ref}\n" + self.registros(REGISTRY))
+
+    @staticmethod
+    def registros(registro):
+        return "".join(f"- name: OMEGA_REGISTRY\n  value: {registro}\n" for _ in range(2))
 
     def verify(self):
         return subprocess.run(["bash", str(SCRIPT), "verificar"], cwd=self.repo,
                               env=self.env, text=True, capture_output=True)
+
+    def test_registro_de_env_distinto_rechazado(self):
+        self.manifest.write_text(self.manifest.read_text().replace(
+            "value: " + REGISTRY + "\n", "value: ghcr.io/otra-org\n"))
+        result = subprocess.run(["bash", str(SCRIPT), "imagen"], cwd=self.repo,
+                                env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("OMEGA_REGISTRY", result.stderr)
 
     def test_manifest_only_promotion(self):
         self.set_digest("b" * 64)

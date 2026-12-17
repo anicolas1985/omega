@@ -44,6 +44,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Registro de imágenes para los pasos siguientes
+        run: echo "OMEGA_REGISTRY=$(bash ops/omega/registro-ci.sh)" >> "$GITHUB_ENV"
       - name: Verificar imagen GitOps si cambia el digest
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
