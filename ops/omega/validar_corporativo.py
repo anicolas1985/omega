@@ -35,9 +35,19 @@ def validar(recursos, plantilla, application):
     except ValueError:
         raise SystemExit("OMEGA_PROXIES_CONFIABLES debe ser una lista de IP o redes CIDR separadas por comas")
     imagen = core["image"]
-    exigir(re.fullmatch(r"ghcr\.io/anicolas1985/omega-v2-backend@sha256:[a-f0-9]{64}", imagen),
-           "Imagen incompatible con la política de admisión")
+    # El registro del ConfigMap (OMEGA_REGISTRY) es el que reciben Core y Worker y el que fija la política.
+    registro = cfg.get("OMEGA_REGISTRY", "")
+    exigir(registro, "Falta OMEGA_REGISTRY en el ConfigMap omega-entorno")
+    exigir(re.fullmatch(re.escape(registro) + r"/omega-v2-backend@sha256:[a-f0-9]{64}", imagen),
+           "Imagen incompatible con OMEGA_REGISTRY y con la política de admisión")
     env = {e["name"]: e.get("value") for e in worker["env"]}
+    for rol, contenedor_rol in (("Core", core), ("Worker", worker)):
+        propio = {e["name"]: e.get("value") for e in contenedor_rol["env"]}.get("OMEGA_REGISTRY", registro)
+        exigir(propio == registro, f"OMEGA_REGISTRY del {rol} difiere del ConfigMap omega-entorno")
+    for obj in recursos:
+        if obj["kind"] == "ValidatingAdmissionPolicy":
+            fijado = {v["name"]: v["expression"] for v in obj["spec"]["variables"]}.get("registry")
+            exigir(fijado == f"'{registro}'", "La política de admisión fija otro registro que OMEGA_REGISTRY")
     exigir(imagen == worker["image"] == env["OMEGA_IMAGE"], "El Worker y el Core difieren")
     for nombre in ("omega-v2-inputs", "omega-v2-state"):
         clase = recurso("PersistentVolumeClaim", nombre)["storageClassName"]

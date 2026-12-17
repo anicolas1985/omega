@@ -39,6 +39,11 @@ spec:
           env:
             - name: OMEGA_DATA
               value: /datos
+            # Registro (host y espacio de nombres) de las imágenes propias que OMEGA acepta, siempre por digest.
+            # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el
+            # overlay (OMEGA_REGISTRY en omega-entorno); ver docs/MIGRAR_REGISTRO.md.
+            - name: OMEGA_REGISTRY
+              value: ghcr.io/anicolas1985
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
             # Único destino interno al que el Core puede salir (anti-SSRF); coincide con core-defectdojo-egress.yaml.
@@ -177,6 +182,9 @@ spec:
           env:
             - name: OMEGA_DATA
               value: /datos
+            # Igual que en el Core: registro de las imágenes propias aceptadas (ver el Core y docs/MIGRAR_REGISTRO.md).
+            - name: OMEGA_REGISTRY
+              value: ghcr.io/anicolas1985
             - name: OMEGA_IMAGE
               value: ghcr.io/anicolas1985/omega-v2-backend@sha256:641fbfffa768096949d89db88dc89d420c87b2af6c5e774a3be8b5701af7ac51
             - name: OMEGA_WORKER_MAX_MOTORES

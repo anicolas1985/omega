@@ -5,8 +5,11 @@ import subprocess
 import tempfile
 import unittest
 
+from omega import config
+
 SCRIPT = Path(__file__).resolve().parents[1] / "ops/omega/validar-digest-gitops.sh"
-PREFIX = "ghcr.io/anicolas1985/omega-v2-backend@sha256:"
+REGISTRY = config.REGISTRY
+PREFIX = REGISTRY + "/omega-v2-backend@sha256:"
 
 
 class GitOpsPromotionTests(unittest.TestCase):
@@ -30,7 +33,8 @@ class GitOpsPromotionTests(unittest.TestCase):
         self.set_digest("a" * 64)
         self.commit("source")
         self.env["FIXTURE_REVISION"] = self.git("rev-parse", "HEAD").stdout.strip()
-        self.env["FIXTURE_SOURCE"] = "https://github.com/anicolas1985/omega"
+        self.env["GITHUB_REPOSITORY"] = "org-ejemplo/omega"
+        self.env["FIXTURE_SOURCE"] = "https://github.com/org-ejemplo/omega"
         docker = self.bin / "docker"
         docker.write_text("""#!/bin/sh
 case "$1:$2" in
