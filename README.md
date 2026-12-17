@@ -180,6 +180,8 @@ Durante el corte inicial se realizó un respaldo verificado del PVC histórico `
 
 El [archivo de OMEGA 1.5.6](https://github.com/anicolas1985/omega/tree/1e3fad42eac18fc81dce117ae7c7573f47790040) conserva el código anterior, incluidos los módulos de `escaner` que usan los motores adicionales. La referencia histórica `archive/omega-legacy-pre-v2-20261122` apunta a ese mismo commit.
 
+Para mover OMEGA a otro propietario u organización de GitHub, y las imágenes a otro registro, seguí la [guía de migración del registro](docs/MIGRAR_REGISTRO.md). El registro sale de la variable `OMEGA_REGISTRY` (por defecto `ghcr.io/anicolas1985`).
+
 El workflow `omega-respaldo.yml` genera un archivo con la base, los resultados y los ZIP disponibles, lo restaura en un directorio temporal y conserva las últimas cuatro copias verificadas por defecto. Los archivos se guardan en `~/.local/share/omega-backups/v2` en Ganimede con permisos privados y hash SHA-256.
 
 La prueba restaura en el mismo volumen por defecto y requiere espacio para los datos descomprimidos más una reserva de 10 GiB. Si ese volumen no alcanza, prepará un directorio privado y escribible en otro volumen de Ganimede y configurá su ruta en la variable de GitHub Actions `OMEGA_BACKUP_RESTORE_DIR`. El workflow muestra en el resumen el espacio libre, el tamaño a extraer y la reserva. La copia final sigue guardándose en el destino del respaldo.
