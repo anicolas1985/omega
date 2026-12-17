@@ -59,10 +59,20 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                 if not isinstance(run, dict):
                     continue
                 rules_help = {}
+                rules_level = {}
+                rules_low = set()
                 for r in ((run.get("tool") or {}).get("driver") or {}).get("rules") or []:
                     if isinstance(r, dict) and r.get("id"):
                         h = r.get("help") or r.get("fullDescription") or {}
                         rules_help[r["id"]] = str(h.get("text", "") if isinstance(h, dict) else h)[:800]
+                        # Semgrep puede dejar el nivel solo en la regla y no en cada resultado.
+                        config_level = r.get("defaultConfiguration")
+                        if isinstance(config_level, dict) and config_level.get("level"):
+                            rules_level[r["id"]] = str(config_level["level"])
+                        # `metadata.confidence: LOW` de la regla llega como la etiqueta "LOW CONFIDENCE".
+                        properties = r.get("properties")
+                        if isinstance(properties, dict) and "LOW CONFIDENCE" in (properties.get("tags") or []):
+                            rules_low.add(r["id"])
                 for item in run.get("results", []):
                     if not isinstance(item, dict):
                         continue
@@ -75,7 +85,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     line = region.get("startLine") if isinstance(region, dict) else None
                     if not isinstance(line, int) or line < 1:
                         line = None
-                    level = str(item.get("level") or "warning").lower()[:30]
+                    # Primero el nivel del resultado; si falta, el de su regla; si tampoco, "warning" como siempre.
+                    level = str(item.get("level") or rules_level.get(item.get("ruleId")) or "warning").lower()[:30]
                     msg = item.get("message")
                     message = str(msg.get("text", "") if isinstance(msg, dict) else (msg or ""))[:500]
                     identity = "\x00".join((motor, rule, path, str(line or "")))
@@ -83,11 +94,14 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     if fid in seen:
                         continue
                     seen.add(fid)
-                    findings.append({"id": fid, "engine": motor, "capability": _capacidad_semgrep(rule), "rule": rule,
-                                     "remediation": rules_help.get(rule, ""),
-                                     "severity": SEVERITIES.get(level, "indeterminada"),
-                                     "priority": "pendiente_contexto",
-                                     "path": path, "line": line, "message": message})
+                    finding = {"id": fid, "engine": motor, "capability": _capacidad_semgrep(rule), "rule": rule,
+                               "remediation": rules_help.get(rule, ""),
+                               "severity": SEVERITIES.get(level, "indeterminada"),
+                               "priority": "pendiente_contexto",
+                               "path": path, "line": line, "message": message}
+                    if item.get("ruleId") in rules_low:
+                        finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
+                    findings.append(finding)
         elif motor == "trivy":
             for block in artifact.get("Results", []):
                 if not isinstance(block, dict):
@@ -294,7 +308,8 @@ def prioritize(findings: list) -> dict:
         elif f["capability"] == "Secretos" or (f["epss"] is not None and f["epss"] >= inteligencia.UMBRAL_EPSS):
             f["priority"] = "P1"
         elif f["severity"] in ("critica", "alta"):
-            f["priority"] = "P2"
+            # Una heurística de confianza baja pide revisión, pero no compite con lo confirmado.
+            f["priority"] = "P3" if f.get("confianza") == "baja" else "P2"
         elif f["severity"] == "media":
             f["priority"] = "P3"
         else:
