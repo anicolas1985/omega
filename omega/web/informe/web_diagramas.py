@@ -23,14 +23,14 @@ ESTILO_DG = """
 .vistas{display:flex;gap:8px;flex-wrap:wrap}
 .vista{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:10px;border:1px solid #E3E6EB;background:#fff;color:#1B1F27;text-decoration:none;flex:1 1 200px}
 .vista:hover{border-color:#C7D4FB;color:#1B1F27}
-.vista.activo{border:2px solid #2F5BEA;background:#EAF0FF}
+.vista.activo{border:2px solid #8C0A26;background:#F6E7EA}
 .vista b{font-size:14px}.vista span{font-size:12px;color:#5B6472}
-.leer{display:flex;gap:10px;align-items:flex-start;background:#EAF0FF;border:1px solid #C7D4FB;border-radius:10px;padding:12px 14px;font-size:13px}
-.leer svg{flex-shrink:0;color:#2F5BEA;margin-top:1px}
+.leer{display:flex;gap:10px;align-items:flex-start;background:#F6E7EA;border:1px solid #C7D4FB;border-radius:10px;padding:12px 14px;font-size:13px}
+.leer svg{flex-shrink:0;color:#8C0A26;margin-top:1px}
 .lienzo{background:#fff;border:1px solid #E3E6EB;border-radius:12px;padding:12px;overflow-x:auto}
 .lienzo svg{display:block;min-width:860px;width:100%;height:auto;font-family:Inter,system-ui,sans-serif}
-.lienzo a:hover rect.parte{stroke:#2F5BEA;stroke-width:2.5}
-.lienzo rect.sel{stroke:#2F5BEA;stroke-width:3}
+.lienzo a:hover rect.parte{stroke:#8C0A26;stroke-width:2.5}
+.lienzo rect.sel{stroke:#8C0A26;stroke-width:3}
 .leyenda{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#5B6472;align-items:center}
 .cuadro{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid}
 .cu-P1{background:#FEE4E2;border-color:#B42318}.cu-P2{background:#FFEAD5;border-color:#B93815}.cu-P3{background:#FEF0C7;border-color:#B54708}.cu-ok{background:#F6F7F9;border-color:#98A2B3}
@@ -51,13 +51,13 @@ ESTILO_DG = """
 .version del{color:#B42318}.version ins{color:#067647;text-decoration:none;font-weight:600}
 .ruta-dep{font-size:12px;color:#5B6472;margin-top:4px}
 .ruta-dep code{font-size:12px;background:#F2F4F7;padding:1px 5px;border-radius:4px}
-.accion details{grid-column:2 / 4}.accion summary{font-size:12px;color:#2F5BEA;font-weight:400}
+.accion details{grid-column:2 / 4}.accion summary{font-size:12px;color:#8C0A26;font-weight:400}
 .cves{font-size:12px;color:#5B6472;margin:6px 0 0;padding-left:18px}
 .centro{text-align:center}
 .sello{display:inline-flex;width:24px;height:24px;border-radius:50%;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0}
 .s-ok{background:#DCFAE6;color:#067647}.s-mal{background:#FEE4E2;color:#B42318}.s-aviso{background:#FEF0C7;color:#93370D}.s-nose{background:#EEF1F5;color:#475467}.s-na{color:#98A2B3}
 .fila-dato td a{color:#1B1F27;text-decoration:none;display:block}
-.fila-dato:hover td{background:#F6F7F9}.fila-dato.sel td{background:#EAF0FF}
+.fila-dato:hover td{background:#F6F7F9}.fila-dato.sel td{background:#F6E7EA}
 .barrita{margin-top:4px;width:80px;height:6px;border-radius:3px;background:#EEF1F5;overflow:hidden}.barrita span{display:block;height:6px;background:#067647}
 .req{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
 .req .r{display:inline-flex;gap:6px;align-items:center;padding:4px 10px 4px 4px;border:1px solid #E3E6EB;border-radius:999px;font-size:13px;background:#fff}
@@ -68,7 +68,7 @@ ESTILO_DG = """
 .nodo{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:10px;border:1px solid #E3E6EB;background:#fff;color:#1B1F27;text-decoration:none}
 .nodo:hover{background:#F6F7F9;color:#1B1F27}
 .nodo.n-mal{border-color:#FDA29B;background:#FFFBFA}.nodo.n-ok{border-color:#75E0A7}.nodo.n-aviso{border-color:#FEC84B}.nodo.n-nose{border-style:dashed}
-.nodo.sel{outline:2px solid #2F5BEA;outline-offset:1px}
+.nodo.sel{outline:2px solid #8C0A26;outline-offset:1px}
 .nodo-t{font-weight:600;overflow-wrap:anywhere}
 .nodo-c{display:flex;gap:6px;align-items:center;font-size:13px}
 .nodo-c .sello{width:20px;height:20px;font-size:11px}
@@ -89,7 +89,7 @@ ESTILO_DG = """
 .origen-ep{font-size:12px;color:#5B6472;padding:0 14px 12px}
 .ficha .hz{margin-top:6px}
 .ficha .hz>summary{padding:8px 10px;gap:8px}
-.secciones a.activo{background:#EAF0FF;color:#2F5BEA;font-weight:600}
+.secciones a.activo{background:#F6E7EA;color:#8C0A26;font-weight:600}
 """
 
 

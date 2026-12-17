@@ -47,7 +47,7 @@ body{background:#F6F7F9}
 details.nodo{padding:0}
 details.nodo>summary{list-style:none;display:flex;flex-direction:column;gap:4px;padding:10px 12px;cursor:pointer}
 details.nodo>summary::-webkit-details-marker{display:none}
-details.nodo[open]{outline:2px solid #2F5BEA;outline-offset:1px}
+details.nodo[open]{outline:2px solid #8C0A26;outline-offset:1px}
 details.nodo .hz-cuerpo{grid-template-columns:1fr;padding:0 12px 12px}
 .informe .tarjeta,.informe .grilla{margin-bottom:12px}.informe .grilla .tarjeta{margin-bottom:0}
 .arbol-dep,.arbol-dep ul{list-style:none;margin:0;padding-left:18px}

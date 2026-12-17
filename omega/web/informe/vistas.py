@@ -13,7 +13,7 @@ e = html.escape
 ESTILO_BASE = """
 *{box-sizing:border-box}
 body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;color:#1B1F27;background:#F6F7F9;line-height:1.45}
-a{color:#2F5BEA}a:hover{color:#1E40AF}
+a{color:#8C0A26}a:hover{color:#1E40AF}
 code,pre,.mono{font-family:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;font-size:13px}
 .app{display:flex;flex-wrap:wrap;min-height:100vh}
 .lateral{flex:1 1 220px;max-width:260px;background:#fff;border-right:1px solid #E3E6EB;padding:20px 14px;display:flex;flex-direction:column;gap:4px}
@@ -23,7 +23,7 @@ code,pre,.mono{font-family:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospac
 .marca-sub{font-size:12px;color:#5B6472}
 .nav{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border-radius:8px;color:#1B1F27;text-decoration:none}
 .nav:hover{background:#F2F4F7;color:#1B1F27}
-.nav.activo{background:#EAF0FF;color:#2F5BEA;font-weight:600}
+.nav.activo{background:#F6E7EA;color:#8C0A26;font-weight:600}
 .pie{margin-top:auto;padding:16px 12px 0;border-top:1px solid #E3E6EB;font-size:12px;color:#5B6472;display:flex;flex-direction:column;gap:6px}
 .punto{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#98A2B3}
 .punto.ok{background:#067647}.punto.mal{background:#B42318}.punto.aviso{background:#B54708}
@@ -39,7 +39,7 @@ h3{margin:0;font-size:15px;font-weight:600}
 .tarjeta{background:#fff;border:1px solid #E3E6EB;border-radius:12px;padding:20px 24px}
 .tarjeta.compacta{padding:16px 18px}
 .tarjeta.destacada{border-color:#C7D4FB}
-.tarjeta.info{background:#EAF0FF;border-color:#C7D4FB}
+.tarjeta.info{background:#F6E7EA;border-color:#C7D4FB}
 .tarjeta.alerta{background:#FEE4E2;border-color:#FDA29B}
 .titulo-tarjeta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .grilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
@@ -51,7 +51,7 @@ h3{margin:0;font-size:15px;font-weight:600}
 .nota{font-size:13px;color:#5B6472}
 .boton,button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;min-height:40px;padding:0 14px;border-radius:8px;font:inherit;font-weight:500;text-decoration:none;background:#fff;color:#1B1F27;border:1px solid #D0D5DD;cursor:pointer}
 .boton:hover,button:hover{background:#F2F4F7;color:#1B1F27}
-.boton.primario,button.primario{background:#2F5BEA;border-color:#2F5BEA;color:#fff}
+.boton.primario,button.primario{background:#8C0A26;border-color:#8C0A26;color:#fff}
 .boton.primario:hover,button.primario:hover{background:#1E40AF;color:#fff}
 .boton.chico,button.chico{min-height:34px;padding:0 10px;font-size:13px}
 form.linea{display:inline}
@@ -68,8 +68,8 @@ tr:last-child td{border-bottom:0}
 .e-P3{background:#EEF1F5;color:#475467}
 .e-P4{background:#F2F4F7;color:#6B7280}
 .e-bajo,.e-ok{background:#DCFAE6;color:#067647}
-.e-info{background:#EAF0FF;color:#2F5BEA}
-.metodo{display:inline-block;min-width:60px;text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px;background:#EAF0FF;color:#2F5BEA}
+.e-info{background:#F6E7EA;color:#8C0A26}
+.metodo{display:inline-block;min-width:60px;text-align:center;font-family:ui-monospace,Menlo,monospace;font-size:12px;font-weight:600;padding:2px 6px;border-radius:6px;background:#F6E7EA;color:#8C0A26}
 .m-POST{background:#DCFAE6;color:#067647}.m-PUT,.m-PATCH{background:#FEF0C7;color:#93370D}.m-DELETE{background:#FEE4E2;color:#B42318}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{padding:4px 10px;border-radius:999px;border:1px solid #E3E6EB;background:#fff;font-size:13px}
@@ -83,16 +83,16 @@ input[type=text],input[type=url],input[type=password],input[type=number],input[t
 input[type=file]{padding:8px;border:1px dashed #98A2B3;border-radius:8px;font:inherit;font-weight:400;background:#fff;width:100%}
 input[type=file]::file-selector-button{margin-right:10px;padding:6px 12px;border:1px solid #D0D5DD;border-radius:6px;background:#F6F7F9;font:inherit;cursor:pointer}
 textarea{padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
-input:focus,select:focus,textarea:focus,button:focus-visible,.boton:focus-visible{outline:2px solid #2F5BEA;outline-offset:1px}
+input:focus,select:focus,textarea:focus,button:focus-visible,.boton:focus-visible{outline:2px solid #8C0A26;outline-offset:1px}
 label.casilla{display:flex;gap:10px;align-items:flex-start;font-weight:400}
 label.casilla input{margin-top:3px;width:16px;height:16px;flex-shrink:0}
 .marcos{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid #E3E6EB}
 .marcos .casilla{font-size:13px}
 .opciones-prov{display:flex;gap:10px;flex-wrap:wrap}
 .opcion-prov{flex:1 1 180px;display:flex;gap:10px;align-items:flex-start;padding:14px;border-radius:10px;border:1px solid #E3E6EB;background:#fff;cursor:pointer}
-.opcion-prov:has(input:checked){border:2px solid #2F5BEA;background:#EAF0FF}
+.opcion-prov:has(input:checked){border:2px solid #8C0A26;background:#F6E7EA}
 .opcion-grupo{display:flex;gap:12px;align-items:flex-start;padding:16px;border-radius:12px;border:1px solid #E3E6EB;background:#fff;cursor:pointer}
-.opcion-grupo:has(input:checked){border:2px solid #2F5BEA;background:#EAF0FF}
+.opcion-grupo:has(input:checked){border:2px solid #8C0A26;background:#F6E7EA}
 .opcion-grupo input{margin-top:3px;width:16px;height:16px}
 .opcion-titulo{display:block;font-weight:600;font-size:15px}
 .opcion-herr{display:block;font-size:12px;color:#5B6472;margin-top:2px}
@@ -106,13 +106,13 @@ details>summary{cursor:pointer;font-weight:500}
 .paso{display:flex;align-items:center;gap:8px;color:#6B7280}
 .paso .num{width:28px;height:28px;border-radius:50%;border:1px solid #E3E6EB;background:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:#5B6472}
 .paso.hecho{color:#067647}.paso.hecho .num{background:#067647;border-color:#067647;color:#fff}
-.paso.actual{color:#1B1F27;font-weight:600}.paso.actual .num{background:#2F5BEA;border-color:#2F5BEA;color:#fff}
+.paso.actual{color:#1B1F27;font-weight:600}.paso.actual .num{background:#8C0A26;border-color:#8C0A26;color:#fff}
 .paso.falla .num{background:#B42318;border-color:#B42318;color:#fff}
 .separador{flex:1 1 24px;min-width:16px;height:1px;background:#E3E6EB}
-.barra{height:8px;border-radius:4px;background:#EAF0FF;overflow:hidden}
-.barra>span{display:block;height:8px;background:#2F5BEA}
+.barra{height:8px;border-radius:4px;background:#F6E7EA;overflow:hidden}
+.barra>span{display:block;height:8px;background:#8C0A26}
 .estado{display:inline-flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
-.st-ok{color:#067647}.st-falla{color:#B42318}.st-corre{color:#2F5BEA}.st-espera,.st-no{color:#6B7280}
+.st-ok{color:#067647}.st-falla{color:#B42318}.st-corre{color:#8C0A26}.st-espera,.st-no{color:#6B7280}
 .corre-nombre{font-weight:600}
 .girando{animation:girar 1s linear infinite}
 @keyframes girar{to{transform:rotate(360deg)}}
@@ -126,7 +126,7 @@ details>summary{cursor:pointer;font-weight:500}
 .caja{padding:6px 10px;border-radius:8px;border:1px solid #98A2B3;background:#fff;font-size:12px;font-weight:500}
 .caja.mal{border-color:#B42318;color:#B42318;background:#FEE4E2}
 .caja.aviso{border-color:#B54708;color:#93370D;background:#FEF0C7}
-.caja.azul{border-color:#2F5BEA;color:#2F5BEA;background:#EAF0FF}
+.caja.azul{border-color:#8C0A26;color:#8C0A26;background:#F6E7EA}
 .flecha{color:#98A2B3}
 .filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .filtro{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:8px;text-decoration:none;background:#fff;color:#1B1F27;border:1px solid #E3E6EB}
@@ -138,7 +138,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}legend{padding:0;margin-bottom:
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .lista{display:flex;flex-direction:column}
 .fila-reciente{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #E3E6EB;color:#1B1F27;text-decoration:none}
-.fila-reciente:hover{color:#2F5BEA}
+.fila-reciente:hover{color:#8C0A26}
 button.peligro{background:#B42318;border-color:#B42318;color:#fff}button.peligro:hover{background:#912018}
 .vista-dg{color:#1B1F27;text-decoration:none;display:block}.vista-dg:hover{border-color:#C7D4FB;color:#1B1F27}
 """ + "".join(f".w-{n}{{width:{n}%}}" for n in range(0, 101, 5))
