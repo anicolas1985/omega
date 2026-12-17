@@ -53,6 +53,13 @@ def mapa(valor: dict, **extra) -> dict:
     return {"type": "object", "additionalProperties": valor, **extra}
 
 
+def cualquiera(datos: str, **extra) -> dict:
+    """Valor de cualquier tipo JSON (por ejemplo, el texto o el número de una línea de código)."""
+    if datos not in DATOS:
+        raise ValueError(f"Clase de datos desconocida: {datos!r}")
+    return {CLAVE: datos, **extra}
+
+
 def libre(datos: str, **extra) -> dict:
     """Objeto de forma abierta (sin propiedades declaradas); se clasifica completo."""
     return _hoja("object", datos, additionalProperties=True, **extra)
@@ -351,7 +358,7 @@ def _plan_de_analisis(**extra) -> dict:
     }, requeridas=("coverage_gaps", "checks", "profile", "dependencies", "scans", "opciones"))
 
 
-def _hallazgo() -> dict:
+def _hallazgo(**extra) -> dict:
     """Hallazgo normalizado. Cada motor suma campos propios, por eso el objeto admite propiedades extra."""
     return objeto({
         "id": cadena("hallazgo"),
@@ -378,6 +385,7 @@ def _hallazgo() -> dict:
         "epss": anulable(numero("hallazgo")),
         "epss_percentil": anulable(numero("hallazgo")),
         "nuevo": booleano("operativo", description="No estaba en la evaluación anterior del repositorio."),
+        **extra,
     }, requeridas=("id", "engine", "capability", "rule", "message", "severity", "priority", "path", "line"),
         additionalProperties=True)
 
@@ -559,11 +567,150 @@ def _evaluaciones() -> dict:
     }
 
 
+# --------------------------------------------------------------------------- informes, paneles y búsqueda
+
+def _informe() -> dict:
+    """Informe en JSON: el análisis normalizado más lo propio de cada tipo (ejecutivo, técnico, remediación)."""
+    base = _analisis_normalizado()
+    propiedades = dict(base["properties"])
+    propiedades.update({
+        "report_type": cadena("operativo", enum=["ejecutivo", "tecnico", "remediacion"]),
+        "generated_at": cadena("operativo", format="date-time"),
+        "summary": objeto({
+            "evaluaciones": entero("operativo"),
+            "hallazgos_observados": entero("hallazgo"),
+            "componentes_inventariados": entero("operativo"),
+            "motores_con_evidencia": entero("operativo"),
+            "motores_no_evaluados": lista(cadena("operativo")),
+            "mensaje": cadena("operativo"),
+        }, description="Solo en el informe ejecutivo."),
+        "fragmentos": mapa(objeto({
+            "lineas": lista(lista(cualquiera("codigo-fuente")), description="Pares [número de línea, texto]; los secretos van enmascarados."),
+            "marcada": entero("codigo-fuente"),
+            "archivo": cadena("codigo-fuente"),
+        }), description="Solo en el informe técnico. Clave «archivo:línea»."),
+        "source_inventory": objeto({
+            "parts": lista(objeto({
+                "id": cadena("operativo"),
+                "carpeta": cadena("codigo-fuente"),
+                "lenguaje": cadena("operativo"),
+                "tipo": cadena("operativo"),
+                "nombre": cadena("codigo-fuente"),
+                "produccion": booleano("operativo"),
+            })),
+            "endpoints": lista(libre("codigo-fuente")),
+            "skipped": entero("operativo"),
+            "hygiene": lista(lista(cadena("codigo-fuente"))),
+            "destinations": lista(libre("codigo-fuente")),
+            "crypto_files": lista(libre("codigo-fuente")),
+        }, requeridas=(), description="Solo en el informe técnico."),
+        "actions": lista(objeto({
+            "finding_id": cadena("hallazgo"),
+            "rule": cadena("hallazgo"),
+            "location": cadena("codigo-fuente"),
+            "line": anulable(entero("codigo-fuente")),
+            "severity": cadena("hallazgo"),
+            "treatment": cadena("hallazgo"),
+        }), description="Solo en el informe de remediación."),
+    })
+    # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).
+    opcionales = {"summary", "fragmentos", "source_inventory", "actions", "findings"}
+    requeridas = tuple(nombre for nombre in propiedades if nombre not in opcionales)
+    return objeto(propiedades, requeridas=requeridas)
+
+
+def _paneles() -> dict:
+    por_severidad = mapa(entero("hallazgo"), description="Cantidad de hallazgos por severidad; solo las que aparecen.")
+    punto = objeto({"date": cadena("operativo"), "counts": por_severidad, "lanes": entero("operativo")})
+    evaluacion = _evaluacion_publica()
+    return {
+        ("GET", "/api/v3/overview"): {
+            "entrada": entrada(consulta={"days": "operativo", "scope": "operativo"}),
+            "salida": {"200": objeto({
+                "series": lista(punto),
+                "components_total": entero("operativo"),
+                "repositories": lista(objeto({
+                    "id": cadena("operativo"),
+                    "name": cadena("codigo-fuente"),
+                    "product": cadena("operativo"),
+                    "component": cadena("operativo"),
+                    "component_id": cadena("operativo"),
+                    "branch": cadena("codigo-fuente", description="Rama productiva; vacía si no se declaró."),
+                    "evidence": mapa(objeto({"date": cadena("operativo", format="date-time"), "run": cadena("operativo")}),
+                                     description="Última evidencia por motor."),
+                })),
+                "findings_count": entero("hallazgo"),
+                "critical": entero("hallazgo"),
+                "high": entero("hallazgo"),
+                "top": lista(_hallazgo(repo=cadena("codigo-fuente"), run=cadena("operativo"),
+                                       date=anulable(cadena("operativo")))),
+            })},
+        },
+        ("POST", "/api/v3/dashboard"): {
+            "entrada": entrada(objeto({
+                "scope": cadena("operativo", description="Vacío, «selected», «production», un producto o una colección."),
+                "from": cadena("operativo", format="date"),
+                "to": cadena("operativo", format="date"),
+                "production": booleano("operativo"),
+                "ids": lista(cadena("operativo"), description="Evaluaciones elegidas, con scope «selected»."),
+            }, requeridas=())),
+            "salida": {"200": objeto({
+                "repos": entero("operativo"),
+                "kev": entero("hallazgo"),
+                "incomplete": entero("operativo"),
+                "runs": entero("operativo"),
+                "with_evidence": entero("operativo"),
+                "counts": por_severidad,
+                "latest": anulable(evaluacion),
+                "total": entero("hallazgo"),
+                "top": lista(_hallazgo(run=cadena("operativo"), source=cadena("codigo-fuente"),
+                                       product=anulable(cadena("operativo")), branch=cadena("codigo-fuente"),
+                                       date=anulable(cadena("operativo")))),
+                "series": lista(punto),
+                "recent": lista(evaluacion),
+            })},
+        },
+        ("GET", "/api/evaluations/{evaluacion}/reports/{informe}"): {
+            "entrada": entrada(consulta={"format": "operativo", "download": "operativo"}),
+            "salida": {"200": _informe()},
+        },
+        ("GET", "/api/v3/findings-search"): {
+            "entrada": entrada(consulta={
+                "q": "hallazgo", "run": "operativo", "finding": "hallazgo", "offset": "operativo", "current": "operativo",
+                "scope": "operativo", "from": "operativo", "to": "operativo", "production": "operativo", "ids": "operativo",
+                "severity": "hallazgo", "priority": "hallazgo", "product": "operativo", "repo": "codigo-fuente",
+                "engine": "operativo", "kev": "hallazgo", "group": "operativo"}),
+            "salida": {"200": objeto({
+                "items": lista(_hallazgo(
+                    control=cadena("operativo"), run=cadena("operativo"), product=anulable(cadena("operativo")),
+                    branch=cadena("codigo-fuente"), repository=cadena("codigo-fuente"),
+                    repository_id=anulable(cadena("operativo")),
+                    sources=lista(libre("hallazgo"), description="Motores que coincidieron, con «group=1»."),
+                ), description="Hasta 30 por pedido; se pagina con «offset»."),
+                "total": entero("operativo"),
+            }, requeridas=("items", "total"))},
+        },
+        ("GET", "/api/v3/backlog"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"items": lista(objeto({
+                "capability": cadena("operativo"),
+                "technology": cadena("operativo"),
+                "evaluation_id": cadena("operativo"),
+                "created": cadena("operativo", format="date-time"),
+                "repository": anulable(cadena("codigo-fuente")),
+                "branch": cadena("codigo-fuente"),
+                "source_name": cadena("codigo-fuente"),
+            }), description="Funciones sin herramienta, las últimas 500.")})},
+        },
+    }
+
+
 def _tabla() -> dict:
     sesion = _sesion_actual()
     return {
         **_sesion_y_acceso(sesion),
         **_evaluaciones(),
+        **_paneles(),
         ("GET", "/salud"): {
             "entrada": entrada(),
             "salida": {"200": objeto({"status": cadena("publico"), "component": cadena("publico"),
@@ -635,14 +782,10 @@ PENDIENTES = (
     ("POST", "/api/v3/git-providers"),
     ("GET", "/api/v3/variants"),
     ("GET", "/api/v3/schedules"),
-    ("GET", "/api/v3/backlog"),
-    ("GET", "/api/v3/findings-search"),
     ("GET", "/api/v3/controls"),
     ("POST", "/api/v3/controls"),
     ("POST", "/api/v3/controls/{control}/test"),
     ("POST", "/api/v3/controls/{control}/command"),
-    ("GET", "/api/v3/overview"),
-    ("POST", "/api/v3/dashboard"),
     ("POST", "/api/v3/schedules"),
     ("POST", "/api/v3/schedule-pause"),
     ("POST", "/api/v3/schedule-resume"),
@@ -659,7 +802,6 @@ PENDIENTES = (
     ("GET", "/api/architectures/{repositorio}"),
     ("POST", "/api/architectures/{repositorio}"),
     ("POST", "/api/architectures/{repositorio}/reconcile"),
-    ("GET", "/api/evaluations/{evaluacion}/reports/{informe}"),
 )
 
 

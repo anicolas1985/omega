@@ -320,17 +320,22 @@ def recorrer(base: str, registrar) -> None:
 
     # Pantallas de v3.
     uno(admin, "GET", "/api/v3/variants")
+    with data.connect() as con:
+        con.execute("INSERT INTO coverage_backlog VALUES(?,?,?)", (eid, "SAST", "Lenguaje sin identificar"))
     uno(admin, "GET", "/api/v3/backlog")
     uno(admin, "GET", "/api/v3/findings-search")
     uno(admin, "GET", "/api/v3/findings-search", consulta={"q": "clave", "severity": "alta"})
+    uno(admin, "GET", "/api/v3/findings-search", consulta={"current": "1", "group": "1"})
+    uno(admin, "GET", "/api/v3/findings-search", consulta={"run": eid, "kev": "1"})
     uno(admin, "GET", "/api/v3/controls")
     uno(admin, "POST", "/api/v3/controls", cuerpo={"defaults": ["sast"]})
     uno(admin, "POST", "/api/v3/controls", cuerpo={"defaults": "no"})
     uno(admin, "GET", "/api/v3/overview")
     uno(admin, "GET", "/api/v3/overview", consulta={"days": "7", "scope": prod["id"]})
     uno(admin, "GET", "/api/v3/overview", consulta={"days": "5"})
-    uno(admin, "POST", "/api/v3/dashboard", cuerpo={"scope": prod["id"], "days": 30})
-    uno(admin, "POST", "/api/v3/dashboard", cuerpo={"days": "x"})
+    uno(admin, "POST", "/api/v3/dashboard", cuerpo={"scope": prod["id"], "from": "2020-01-01"})
+    uno(admin, "POST", "/api/v3/dashboard", cuerpo={"scope": "selected", "ids": [eid]})
+    uno(admin, "POST", "/api/v3/dashboard", cuerpo={"ids": "x"})
     uno(admin, "POST", "/api/v3/variant-preview", cuerpo={"template": "sast", "parameter": ""})
     uno(admin, "POST", "/api/v3/variant-preview", cuerpo={"template": "no-existe"})
     variante = uno(admin, "POST", "/api/v3/variants", cuerpo={"template": "sast", "name": "Variante demo",
