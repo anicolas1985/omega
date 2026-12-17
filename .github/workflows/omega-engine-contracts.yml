@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - omega/**
+      - '!omega/web/**'
+      - omega/web/deteccion.py
       - motores/**
       - prueba/repo-demo/**
       - ops/omega/verify-engine.py
