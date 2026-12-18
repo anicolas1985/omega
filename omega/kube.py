@@ -15,12 +15,12 @@ from pathlib import Path
 from . import config
 from .engines import CHECKOV_NATIVE_IMAGE, CONTRACTS, scan_command
 
-NS = "omega-exec"
+NS = config.NS_EXEC
 API = "/apis/batch/v1/namespaces/" + NS + "/jobs"
 PVC = "/api/v1/namespaces/" + NS + "/persistentvolumeclaims"
 SECRET = "/api/v1/namespaces/" + NS + "/secrets"
 PODS = "/api/v1/namespaces/" + NS + "/pods"
-CORE_SERVICES = "/api/v1/namespaces/omega-system/services"
+CORE_SERVICES = "/api/v1/namespaces/" + config.NS_SYSTEM + "/services"
 SVC = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 
 

@@ -40,6 +40,11 @@ spec:
             - name: OMEGA_DATA
               value: /datos
             # Registro (host y espacio de nombres) de las imágenes propias que OMEGA acepta, siempre por digest.
+            # Namespaces del despliegue; el overlay de desarrollo los renombra (omega-dev-*).
+            - name: OMEGA_NS_SYSTEM
+              value: omega-system
+            - name: OMEGA_NS_EXEC
+              value: omega-exec
             # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el
             # overlay (OMEGA_REGISTRY en omega-entorno); ver docs/MIGRAR_REGISTRO.md.
             - name: OMEGA_REGISTRY
@@ -182,6 +187,11 @@ spec:
           env:
             - name: OMEGA_DATA
               value: /datos
+            # Namespaces del despliegue; el overlay de desarrollo los renombra (omega-dev-*).
+            - name: OMEGA_NS_SYSTEM
+              value: omega-system
+            - name: OMEGA_NS_EXEC
+              value: omega-exec
             # Igual que en el Core: registro de las imágenes propias aceptadas (ver el Core y docs/MIGRAR_REGISTRO.md).
             - name: OMEGA_REGISTRY
               value: omega-registry.home.arpa:5000/omega

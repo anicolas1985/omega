@@ -84,7 +84,10 @@ SOCKET_TIMEOUT = _entero("OMEGA_SOCKET_TIMEOUT", 60)
 # p. ej. el DefectDojo del clúster. Sin esta lista, OMEGA solo sale hacia direcciones públicas.
 DESTINOS_INTERNOS = tuple(t.strip().lower() for t in (os.getenv("OMEGA_DESTINOS_INTERNOS") or "").split(",")
                           if t.strip())
-DEFAULT_CORE_URL = "http://omega-v2-core.omega-system.svc.cluster.local:8080"
+# Namespaces del despliegue. En producción son los de siempre; el entorno de desarrollo los cambia (omega-dev-*).
+NS_SYSTEM = os.getenv("OMEGA_NS_SYSTEM", "omega-system")
+NS_EXEC = os.getenv("OMEGA_NS_EXEC", "omega-exec")
+DEFAULT_CORE_URL = "http://omega-v2-core." + NS_SYSTEM + ".svc.cluster.local:8080"
 CORE_URL = os.getenv("OMEGA_CORE_URL", DEFAULT_CORE_URL)
 BOOTSTRAP_ADMIN_FILE = Path(os.getenv("OMEGA_BOOTSTRAP_ADMIN_FILE", "/run/omega-auth/admin-password"))
 OIDC_SECRET_FILE = Path(os.getenv("OMEGA_OIDC_SECRET_FILE", "/run/omega-oidc/client-secret"))

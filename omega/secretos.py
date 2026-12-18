@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 from . import auth, config, data
 from .errores import EntradaInvalida
 
-NS = "omega-system"
+NS = config.NS_SYSTEM
 DEFECTDOJO = "omega-defectdojo"
 GIT = "omega-schedule-git"
 NOMBRES = (DEFECTDOJO, GIT)
