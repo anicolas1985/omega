@@ -412,6 +412,9 @@ jobs:
           raw = Path('infra/k8s/omega-exec/job-admission.yaml').read_text()
           assert re.search(r"name: registry\s*\n\s*expression: \"'" + re.escape(os.environ['OMEGA_REGISTRY']) + r"'\"", raw)
           PY
+          # El entorno de desarrollo (rama desa) usa la misma imagen: regenerar su overlay con el digest nuevo.
+          python3 ops/desa/generar-overlay-desa.py
+          git add infra/overlays/desa/omega-dev.yaml
           git config user.name "omega-v2-gitops"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add "$FILE" "$POLICY"

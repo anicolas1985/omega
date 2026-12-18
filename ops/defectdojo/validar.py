@@ -120,7 +120,9 @@ def revisar_raiz() -> None:
            "La raíz debe vigilar ops/argocd/apps de forma recursiva")
     exigir(spec["syncPolicy"]["automated"] == {"prune": False, "selfHeal": True},
            "La raíz debe tener prune apagado y selfHeal encendido")
-    permitidos = {("ConfigMap", "argocd-cmd-params-cm"), ("Ingress", "argocd")}
+    # Entorno de desarrollo (ops/desa): su ApplicationSet y el puerto 8443 de Traefik. Solo estos nombres exactos.
+    permitidos = {("ConfigMap", "argocd-cmd-params-cm"), ("Ingress", "argocd"),
+                  ("ApplicationSet", "omega-v2-desa"), ("HelmChartConfig", "traefik")}
     for f in sorted((RAIZ / "ops/argocd/apps").glob("*.yaml")):
         for d in documentos(f):
             identidad = (d.get("kind"), d.get("metadata", {}).get("name"))
