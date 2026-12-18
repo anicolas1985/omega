@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main]
+    branches: [main, desa]
     paths:
       - 'omega/**'
       - 'Dockerfile'
@@ -322,9 +322,10 @@ jobs:
         id: trivy
         run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
   publicar:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # En desa construye y promueve la imagen; main solo verifica que ya viene promovida desde desa.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/desa')
     needs: probar
-    # Este job solo corre sobre main, después de que CI alojada valida el cambio.
+    # Este job solo corre sobre main o desa, después de que CI alojada valida el cambio.
     # El runner `omega` vive en el servidor y publica en su registro OCI privado.
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 35
@@ -366,6 +367,9 @@ jobs:
           fi
           # Solo un cambio real del arbol de construccion requiere un nuevo candidato.
           [[ "$rc" == 3 ]] || exit "$rc"
+          # main solo recibe cambios desde desa: una imagen nueva se construye y se promueve en desa, nunca en main.
+          [[ "$GITHUB_REF_NAME" == desa ]] || {
+            echo "main contiene código sin imagen promovida: construir y promover en desa y luego pasarlo a main por PR" >&2; exit 2; }
           IMAGE="$OMEGA_REGISTRY/omega-v2-backend:candidate-$GITHUB_SHA"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
             --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
@@ -374,10 +378,10 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "promoted=false" >> "$GITHUB_OUTPUT"
-          # No promover una imagen si main avanzo mientras se construia.
-          git fetch origin refs/heads/main:refs/remotes/origin/main
-          [[ "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]] || {
-            echo "main avanzo; ejecutar el flujo desde la revision vigente" >&2; exit 2; }
+          # No promover una imagen si la rama avanzo mientras se construia.
+          git fetch origin "refs/heads/$GITHUB_REF_NAME:refs/remotes/origin/$GITHUB_REF_NAME"
+          [[ "$(git rev-parse "origin/$GITHUB_REF_NAME")" == "$GITHUB_SHA" ]] || {
+            echo "$GITHUB_REF_NAME avanzo; ejecutar el flujo desde la revision vigente" >&2; exit 2; }
           FILE=infra/k8s/omega-system/deployment.yaml
           # Reemplaza el prefijo vigente y el digest; validar-digest-gitops comprueba después el prefijo contra OMEGA_REGISTRY.
           sed -i -E "s#[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[0-9a-f]{64}#$OMEGA_REGISTRY/omega-v2-backend@$digest#g" "$FILE"
@@ -419,44 +423,14 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add "$FILE" "$POLICY"
           git commit -m "build(v2): proponer digest validado"
-          # Promocion automatica directa: este job corre despues de `probar` sobre este mismo commit, y main no avanzo (se comprobo arriba).
-          # Si las reglas de la rama no permiten el push a GitHub Actions, se sigue con el PR de promocion con auto-merge.
-          if git push origin HEAD:refs/heads/main; then
-            {
-              echo "### Imagen promovida a main"
-              printf '%s\n' "- Digest: $digest"
-              echo "- Argo CD despliega el digest nuevo desde main."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "::warning::main no admite el push directo de Actions; se abre el PR de promocion."
-          BRANCH="gitops/omega-${GITHUB_SHA:0:12}-${digest:7:12}"
-          # Reintentos idempotentes: no sobrescribir ni forzar ramas remotas.
-          if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null; then
-            git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-            git diff --quiet HEAD "origin/$BRANCH" || {
-              echo "Rama de promocion existente con contenido distinto" >&2; exit 2; }
-          else
-            git push origin "HEAD:refs/heads/$BRANCH"
-          fi
-          COMPARE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+          # Promocion en desa: este job corre despues de `probar` sobre este mismo commit y la rama no avanzo (se comprobo arriba).
+          # El digest queda en desa (el entorno de desarrollo lo despliega primero); a main llega por PR desde desa.
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
           {
-            echo "### Candidato publicado; despliegue pendiente de promocion"
+            echo "### Imagen promovida en desa"
             printf '%s\n' "- Digest: $digest"
-            echo "- [Abrir PR de promocion]($COMPARE)"
-            echo "- El PR requiere las pruebas obligatorias. No se escribe directamente en main."
+            echo "- El entorno de desarrollo la despliega desde desa. Para producción: abrir el PR desa -> main."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ -z "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')" ]]; then
-            if ! gh pr create --base main --head "$BRANCH" \
-              --title "OMEGA: promover imagen validada ${GITHUB_SHA:0:12}" \
-              --body "Imagen inmutable $digest de la revision $GITHUB_SHA. Requiere CI y merge normal."; then
-              echo "::warning::No se pudo crear el PR automaticamente. Usar el enlace del resumen."
-            fi
-          fi
-          # Promocion automatica: el PR se integra solo cuando pasan las pruebas obligatorias.
-          # Siempre con merge commit (no squash): validar-digest-gitops exige que el commit de origen de la imagen sea ancestro de main.
-          gh pr merge "$BRANCH" --auto --merge \
-            || echo "::warning::No se pudo activar el auto-merge; integrar el PR de promocion a mano."
 
   desplegar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.publicar.outputs.promoted == 'true'
