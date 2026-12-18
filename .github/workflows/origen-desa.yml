@@ -1,0 +1,24 @@
+name: Origen desa
+# Regla del repositorio: main solo recibe cambios que vienen de la rama desa.
+# El job "origen-desa" es un check obligatorio de main (protección de rama).
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  origen-desa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Comprobar que el PR sale de desa
+        env:
+          RAMA: ${{ github.head_ref }}
+          REPO_ORIGEN: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [[ "$RAMA" != "desa" || "$REPO_ORIGEN" != "$REPO" ]]; then
+            echo "::error::main solo acepta PRs desde la rama desa de este repositorio (este viene de $REPO_ORIGEN:$RAMA)"
+            exit 1
+          fi
+          echo "PR desde desa: correcto"
