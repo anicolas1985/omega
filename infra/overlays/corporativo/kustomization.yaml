@@ -25,7 +25,7 @@ configMapGenerator:
 # Fijar el digest del backend aprobado por CI. Nunca heredar la versión del laboratorio.
 # `name` es la imagen del manifiesto base. Con otro registro el prefijo lo reemplaza OMEGA_REGISTRY (replacements).
 images:
-  - name: omega-registry.invalid/omega/omega-v2-backend
+  - name: omega-registry.home.arpa:5000/omega/omega-v2-backend
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 patches:
   - path: core.yaml
