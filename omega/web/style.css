@@ -341,3 +341,8 @@ form, fieldset { min-width: 0; }
 dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem;line-height:1.5}dialog.confirmar .row{justify-content:flex-end}
 #omega-v3 button.danger{background:#b3203a;border-color:#b3203a;color:#fff}
 #omega-v3 button.danger:hover{background:#8c0a26}
+
+/* Entorno de desarrollo (OMEGA DESA): marca naranja para no confundirlo con producción. */
+.entorno-desa .omega-bar{border-bottom:3px solid #f5a623}
+#omega-v3.entorno-desa .omega-brand b{color:#f5a623}
+.omega-brand i.entorno{font-style:normal;background:#f5a623;color:#0c1220;border-radius:4px;padding:1px 7px;margin-left:6px;font-size:.62em;font-weight:800;letter-spacing:.06em;vertical-align:middle}

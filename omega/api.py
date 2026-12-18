@@ -73,6 +73,20 @@ SWAGGER = {
     "/v3/vendor/swagger-ui/swagger-ui.css": ("vendor/swagger-ui/swagger-ui.css", "text/css"),
 }
 # Solo recursos propios del Core. img-src admite data: por los íconos de Swagger UI; nada sale de OMEGA.
+def marcar_desa(html: str) -> str:
+    """Marca la interfaz como entorno de desarrollo: título, marca de la cabecera y clase CSS (colores en style.css)."""
+    cambios = (
+        ("<title>OMEGA · ", "<title>OMEGA DESA · "),
+        ('<a aria-label="OMEGA" class="omega-brand"', '<a aria-label="OMEGA DESA" class="omega-brand"'),
+        ("<span>OMEGA<small>", '<span>OMEGA <i class="entorno">DESA</i><small>'),
+        ('<body id="omega-v3">', '<body id="omega-v3" class="entorno-desa">'),
+    )
+    for antes, despues in cambios:
+        assert html.count(antes) == 1, "home.html cambió: no se encontró " + antes
+        html = html.replace(antes, despues)
+    return html
+
+
 CSP_SWAGGER = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -365,7 +379,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _estatico(self, p: Pedido):
         name, mime = ESTATICOS[p.ruta]
-        return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8")
+        contenido = (HERE / "web" / name).read_bytes()
+        if p.ruta == "/v3" and config.ENTORNO == "desa":
+            contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
+        return self.reply(200, contenido, mime + "; charset=utf-8")
 
     def _swagger(self, p: Pedido):
         name, mime = SWAGGER[p.ruta]
