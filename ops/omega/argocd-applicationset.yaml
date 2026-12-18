@@ -61,7 +61,7 @@ spec:
       project: omega-v2-next
       source:
         repoURL: https://github.com/anicolas1985/omega.git
-        targetRevision: "__OMEGA_GITOPS_REVISION__"
+        targetRevision: main   # siempre la última versión de main
         path: "{{path}}"
       destination:
         server: https://kubernetes.default.svc

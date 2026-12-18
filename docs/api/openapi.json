@@ -653,7 +653,9 @@
                 "scorecard",
                 "zizmor",
                 "guarddog",
-                "nuget"
+                "nuget",
+                "gitleaks",
+                "trufflehog"
               ]
             }
           }
@@ -3145,6 +3147,7 @@
                 "cdxgen",
                 "checkov",
                 "dast",
+                "gitleaks",
                 "grype",
                 "guarddog",
                 "nuget",
@@ -3154,6 +3157,7 @@
                 "semgrep",
                 "trivy",
                 "trivy-fs",
+                "trufflehog",
                 "zizmor"
               ],
               "x-omega-datos": "operativo"
@@ -4549,7 +4553,9 @@
                 "scorecard",
                 "zizmor",
                 "guarddog",
-                "nuget"
+                "nuget",
+                "gitleaks",
+                "trufflehog"
               ]
             }
           }

@@ -46,12 +46,11 @@ El instalador único comprueba el clúster, Cilium, una StorageClass predetermin
 
 ```bash
 KUBE_CONTEXT=mi-contexto-kubernetes \\
-OMEGA_GITOPS_REVISION=0123456789abcdef0123456789abcdef01234567 \\
 OMEGA_INGRESS_NAMESPACE=namespace-del-ingress \\
 bash ops/instalar.sh
 ```
 
-La revisión debe estar publicada y ser accesible desde Argo CD. El instalador solicita en forma oculta una contraseña inicial compartida para `admin` en Argo CD y OMEGA. Si faltan los Secrets `omega-registry` en `omega-system` y `omega-exec`, también pide las credenciales de solo lectura del registro OCI privado. Si no se define `KUBE_CONTEXT`, se usa el contexto actual de `kubectl`. Los secretos quedan fuera de Git y Argo CD despliega y reconcilia las cargas de trabajo.
+Argo CD sigue siempre la última versión de `main`, que debe estar publicada y ser accesible desde Argo CD. `OMEGA_GITOPS_REVISION` (SHA de 40 caracteres) es opcional y solo hace que el instalador espere ese commit. El instalador solicita en forma oculta una contraseña inicial compartida para `admin` en Argo CD y OMEGA. Si faltan los Secrets `omega-registry` en `omega-system` y `omega-exec`, también pide las credenciales de solo lectura del registro OCI privado. Si no se define `KUBE_CONTEXT`, se usa el contexto actual de `kubectl`. Los secretos quedan fuera de Git y Argo CD despliega y reconcilia las cargas de trabajo.
 
 Confirmá que las Applications estén `Synced` y `Healthy` antes de habilitar el servicio.
 

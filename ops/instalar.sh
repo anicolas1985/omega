@@ -12,7 +12,7 @@ command -v python3 >/dev/null || die "python3 es necesario para preparar credenc
 python3 -c 'import bcrypt' 2>/dev/null || die "instalá el módulo Python bcrypt para establecer la clave inicial de Argo CD."
 [[ -n "$CTX" ]] || CTX="$(kubectl config current-context 2>/dev/null || true)"
 [[ -n "$CTX" ]] || die "no hay contexto Kubernetes. Definí KUBE_CONTEXT o configurá kubectl."
-[[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || die "definí OMEGA_GITOPS_REVISION con el SHA completo de 40 caracteres de un commit publicado."
+[[ -z "$REVISION" || "$REVISION" =~ ^[0-9a-f]{40}$ ]] || die "OMEGA_GITOPS_REVISION, si se define, debe ser el SHA completo de 40 caracteres. Sin él, Argo CD sigue main."
 k() { kubectl --context "$CTX" "$@"; }
 
 echo "Contexto de destino: $CTX"
