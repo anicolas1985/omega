@@ -1,5 +1,8 @@
 import importlib.util
 import json
+import os
+import stat
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -46,6 +49,43 @@ class MotoresSecretos(unittest.TestCase):
         self.assertIsNone(runner.normalizar_trufflehog({
             "SourceMetadata": {"Data": {"Filesystem": {"file": "/etc/passwd", "line": 2}}}
         }))
+
+    def _binario_falso(self, base, engine, script):
+        binario = Path(base) / "bin" / engine / engine
+        binario.parent.mkdir(parents=True)
+        binario.write_text("#!/bin/sh\n" + script)
+        binario.chmod(binario.stat().st_mode | stat.S_IXUSR)
+        return binario
+
+    def _correr(self, engine, script):
+        with tempfile.TemporaryDirectory() as base:
+            self._binario_falso(base, engine, script)
+            original, runner.BINARIOS = runner.BINARIOS, Path(base) / "bin"
+            try:
+                trabajo = Path(base) / "trabajo"
+                trabajo.mkdir()
+                os.environ["ARGS_FALSOS"] = str(Path(base) / "args")
+                return runner.correr_motor_secretos(engine, trabajo), (Path(base) / "args").read_text().split()
+            finally:
+                runner.BINARIOS = original
+                os.environ.pop("ARGS_FALSOS")
+
+    def test_gitleaks_ignora_la_configuracion_del_repositorio_escaneado(self):
+        # Escribe un hallazgo en el reporte indicado por --report-path y sale con 1 (hay fugas).
+        script = ('echo "$@" > "$ARGS_FALSOS"\nwhile [ "$1" != --report-path ]; do shift; done\n'
+                  'echo \'[{"RuleID":"aws","File":"a.py","StartLine":3,"Secret":"X"}]\' > "$2"\nexit 1\n')
+        resultado, args = self._correr("gitleaks", script)
+        self.assertIn("--ignore-gitleaks-allow", args)
+        config = Path(args[args.index("--config") + 1])
+        self.assertNotEqual(config.parent, Path("/repo"))
+        self.assertNotEqual(args[args.index("--gitleaks-ignore-path") + 1], "/repo")
+        self.assertEqual([(f["path"], f["line"]) for f in resultado["findings"]], [("a.py", 3)])
+        self.assertFalse(resultado["truncated"])
+
+    def test_codigo_de_salida_inesperado_es_error(self):
+        script = 'echo "$@" > "$ARGS_FALSOS"\nexit 2\n'
+        with self.assertRaises(RuntimeError):
+            self._correr("gitleaks", script)
 
     def test_publicacion_fija_versiones_y_digests_de_los_archivos(self):
         workflow = (RAIZ / ".github/workflows/omega-motores-adicionales.yml").read_text()

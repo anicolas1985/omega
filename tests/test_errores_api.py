@@ -65,10 +65,16 @@ class ErroresDeLaApi(CoreEnProceso):
         status, cuerpo = self.admin.call("POST", "/api/catalog", {"kind": "planeta", "name": "Marte"})
         self.assertEqual((status, cuerpo["error"]), (400, "Tipo de entidad desconocido"))
 
-    def test_value_error_ajeno_no_se_muestra(self):
-        with self.falla(catalog, "add", ValueError("'/datos/omega-v2.sqlite3' is not in the subpath of '/x'")):
+    def test_value_error_ajeno_no_se_muestra_pero_queda_en_el_log(self):
+        log = io.StringIO()
+        with self.falla(catalog, "add", ValueError("'/datos/omega-v2.sqlite3' is not in the subpath of '/x'")), \
+                contextlib.redirect_stdout(log):
             status, cuerpo = self.admin.call("POST", "/api/catalog", {"kind": "institution", "name": "Inst"})
         self.assertEqual((status, cuerpo["error"]), (400, "Datos inválidos"))
+        linea = [x for x in log.getvalue().splitlines() if "400 genérico" in x]
+        self.assertEqual(len(linea), 1, log.getvalue())
+        self.assertIn("POST /api/catalog ValueError en ", linea[0])
+        self.assertNotIn("/datos", linea[0])
 
     def test_error_interno_responde_500_con_referencia_y_sin_detalles(self):
         log = io.StringIO()
