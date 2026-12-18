@@ -1,0 +1,23 @@
+# Mantiene el ApplicationSet de OMEGA (y su AppProject) sincronizado con main.
+# Sin esto, el clúster conserva el ApplicationSet que se aplicó a mano y no sigue los cambios de Git.
+# prune apagado: quitar el archivo NO borra el ApplicationSet ni las Applications que genera.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: omega-applicationset
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/anicolas1985/omega.git
+    targetRevision: main
+    path: ops/omega
+    directory:
+      include: argocd-applicationset.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
