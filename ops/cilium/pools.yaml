@@ -1,0 +1,37 @@
+# Redes de pods de OMEGA (Cilium multi-pool IPAM). NO se aplica solo: Argo CD no vigila ops/cilium.
+# Se aplica durante la migración descrita en MIGRAR_MULTI_POOL.md.
+#
+# "default" es el pool que usa todo pod sin anotación: producción (omega-*, argocd, defectdojo, kube-system).
+apiVersion: cilium.io/v2alpha1
+kind: CiliumPodIPPool
+metadata:
+  name: default
+  annotations:
+    omega/uso: produccion
+spec:
+  ipv4:
+    cidrs: ["10.0.0.0/24"]
+    maskSize: 24
+---
+# Desarrollo: solo los namespaces con la etiqueta omega/red=desarrollo.
+# 254.253.252.0/24 es Clase E (240.0.0.0/4): válido dentro del nodo, pero puede fallar al salir (masquerade).
+apiVersion: cilium.io/v2alpha1
+kind: CiliumPodIPPool
+metadata:
+  name: desarrollo
+  annotations:
+    omega/uso: desarrollo
+spec:
+  ipv4:
+    cidrs: ["254.253.252.0/24"]
+    maskSize: 24
+  namespaceSelector:
+    matchLabels:
+      omega/red: desarrollo
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omega-dev
+  labels:
+    omega/red: desarrollo
