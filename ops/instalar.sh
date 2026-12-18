@@ -52,7 +52,7 @@ k -n argocd delete secret argocd-initial-admin-secret --ignore-not-found >/dev/n
 k -n argocd rollout restart deployment/argocd-server >/dev/null
 k -n argocd rollout status deployment/argocd-server --timeout=600s
 
-echo "2/4 Preparando credenciales de lectura del registro"
+echo "2/4 Preparando credenciales de lectura del registro OCI"
 for ns in omega-system omega-exec; do
   k create namespace "$ns" --dry-run=client -o yaml | k apply -f - >/dev/null
 done
@@ -61,27 +61,30 @@ k -n omega-system create secret tls omega-tls --cert="$OMEGA_TLS_CERT_FILE" --ke
   --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n omega-system get secret omega-tls -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); d["metadata"]["namespace"]="argocd"; [d["metadata"].pop(k,None) for k in ("resourceVersion","uid","creationTimestamp","managedFields")]; print(json.dumps(d))' \
   | k apply -f - >/dev/null
-if ! k -n omega-system get secret omega-ghcr >/dev/null 2>&1 || ! k -n omega-exec get secret omega-ghcr >/dev/null 2>&1; then
-  [[ -n "${GHCR_USER:-}" ]] || read -r -p "Usuario de GitHub con acceso read:packages: " GHCR_USER
-  if [[ -z "${GHCR_TOKEN:-}" ]]; then
-    read -r -s -p "Token GHCR (read:packages): " GHCR_TOKEN; echo
+if ! k -n omega-system get secret omega-registry >/dev/null 2>&1 || ! k -n omega-exec get secret omega-registry >/dev/null 2>&1; then
+  [[ -n "${OMEGA_REGISTRY:-}" ]] || read -r -p "Registro OCI (host:puerto/namespace, el mismo de OMEGA_REGISTRY): " OMEGA_REGISTRY
+  [[ "$OMEGA_REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || die "OMEGA_REGISTRY debe ser host:puerto/namespace, sin protocolo."
+  [[ -n "${OMEGA_REGISTRY_USER:-}" ]] || read -r -p "Usuario de solo lectura del registro OCI: " OMEGA_REGISTRY_USER
+  if [[ -z "${OMEGA_REGISTRY_PASSWORD:-}" ]]; then
+    read -r -s -p "Clave/token de solo lectura del registro OCI: " OMEGA_REGISTRY_PASSWORD; echo
   fi
-  [[ -n "$GHCR_USER" && -n "$GHCR_TOKEN" ]] || die "faltan credenciales GHCR."
+  [[ -n "$OMEGA_REGISTRY_USER" && -n "$OMEGA_REGISTRY_PASSWORD" ]] || die "faltan credenciales de lectura del registro OCI."
   cred_tmp="$(mktemp)"
   trap '[[ -z "${cred_tmp:-}" ]] || { : > "$cred_tmp"; rm -f "$cred_tmp"; }' EXIT
-  GHCR_USER="$GHCR_USER" GHCR_TOKEN="$GHCR_TOKEN" python3 - "$cred_tmp" <<'PY'
+  OMEGA_REGISTRY="$OMEGA_REGISTRY" OMEGA_REGISTRY_USER="$OMEGA_REGISTRY_USER" OMEGA_REGISTRY_PASSWORD="$OMEGA_REGISTRY_PASSWORD" python3 - "$cred_tmp" <<'PY'
 import base64, json, os, pathlib, sys
-auth = base64.b64encode(f"{os.environ['GHCR_USER']}:{os.environ['GHCR_TOKEN']}".encode()).decode()
-pathlib.Path(sys.argv[1]).write_text(json.dumps({"auths": {"ghcr.io": {"auth": auth}}}))
+auth = base64.b64encode(f"{os.environ['OMEGA_REGISTRY_USER']}:{os.environ['OMEGA_REGISTRY_PASSWORD']}".encode()).decode()
+host = os.environ["OMEGA_REGISTRY"].split("/", 1)[0]
+pathlib.Path(sys.argv[1]).write_text(json.dumps({"auths": {host: {"auth": auth}}}))
 PY
   for ns in omega-system omega-exec; do
-    k -n "$ns" create secret generic omega-ghcr \
+    k -n "$ns" create secret generic omega-registry \
       --type=kubernetes.io/dockerconfigjson \
       --from-file=.dockerconfigjson="$cred_tmp" \
       --dry-run=client -o yaml | k apply -f - >/dev/null
   done
   : > "$cred_tmp"; rm -f "$cred_tmp"; cred_tmp=""
-  unset GHCR_TOKEN
+  unset OMEGA_REGISTRY_PASSWORD
 fi
 
 echo "3/4 Registrando la raíz GitOps"

@@ -6,16 +6,15 @@ on:
     paths:
       - 'motores/semgrep/**'
       - '.github/workflows/omega-semgrep-imagen.yml'
-# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+# El registro OCI se configura mediante OMEGA_REGISTRY y las credenciales de Actions.
 env:
   REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
 permissions:
   contents: read
-  packages: write
 jobs:
   publicar:
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -26,6 +25,8 @@ jobs:
       - name: Construir, probar y publicar
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ secrets.OMEGA_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.OMEGA_REGISTRY_PASSWORD }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
@@ -70,7 +71,7 @@ jobs:
           ids = {r["ruleId"].split(".")[-1] for r in resultados}
           assert "omega-flujo-java-sqli" in ids, ids
           PY
-          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
           trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"

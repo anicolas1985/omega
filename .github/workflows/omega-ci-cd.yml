@@ -17,13 +17,9 @@ on:
       - '.github/workflows/omega-ci-cd.yml'
   workflow_dispatch:
 
-# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+# Registro OCI privado configurado en OMEGA_REGISTRY. La publicación ocurre en el servidor OMEGA.
 env:
   REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
-  # Origen esperado en la etiqueta de la imagen vigente (propietario/repositorio) mientras no se promueva una imagen
-  # construida tras transferir el repositorio. Vacío: el repositorio actual (docs/MIGRAR_REGISTRO.md).
-  OMEGA_ORIGEN_REPO: ${{ vars.OMEGA_ORIGEN_REPO }}
 
 permissions:
   contents: read
@@ -46,24 +42,11 @@ jobs:
           fetch-depth: 0
       - name: Registro de imágenes para los pasos siguientes
         run: echo "OMEGA_REGISTRY=$(bash ops/omega/registro-ci.sh)" >> "$GITHUB_ENV"
-      - name: Verificar imagen GitOps si cambia el digest
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+      - name: Validar referencias GitOps por digest
         run: |
           set -Eeuo pipefail
-          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
-          export OMEGA_REGISTRY
-          FILE=infra/k8s/omega-system/deployment.yaml
-          BASE="${BASE_SHA:-$(git rev-parse origin/main)}"
-          git cat-file -e "$BASE^{commit}"
-          OLD="$(git show "$BASE:$FILE" | grep -oE '[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[a-f0-9]{64}' | sort -u)"
-          NEW="$(bash ops/omega/validar-digest-gitops.sh imagen)"
-          if [[ "$OLD" != "$NEW" ]]; then
-            printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
-            trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
-            bash ops/omega/validar-digest-gitops.sh verificar
-          fi
+          IMAGE="$(bash ops/omega/validar-digest-gitops.sh imagen)"
+          [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[a-f0-9]{64}$ ]]
       - name: Probar contratos Python
         run: |
           python3 -m omega.engines
@@ -327,11 +310,12 @@ jobs:
   publicar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: probar
-    runs-on: ubuntu-24.04
+    # Este job solo corre sobre main, después de que CI alojada valida el cambio.
+    # El runner `omega` vive en el servidor y publica en su registro OCI privado.
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 35
     permissions:
       contents: write
-      packages: write
       pull-requests: write
     outputs:
       digest: ${{ steps.promocion.outputs.digest }}
@@ -347,11 +331,15 @@ jobs:
         id: promocion
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ secrets.OMEGA_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.OMEGA_REGISTRY_PASSWORD }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
-          printf '%s' "$GH_TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          [[ -n "$REGISTRY_USER" && -n "$REGISTRY_PASSWORD" ]] || {
+            echo "Faltan OMEGA_REGISTRY_USER y OMEGA_REGISTRY_PASSWORD del registro local" >&2; exit 2; }
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin >/dev/null
           trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
           rc=0
           bash ops/omega/validar-digest-gitops.sh verificar || rc=$?
@@ -379,6 +367,17 @@ jobs:
           FILE=infra/k8s/omega-system/deployment.yaml
           # Reemplaza el prefijo vigente y el digest; validar-digest-gitops comprueba después el prefijo contra OMEGA_REGISTRY.
           sed -i -E "s#[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[0-9a-f]{64}#$OMEGA_REGISTRY/omega-v2-backend@$digest#g" "$FILE"
+          OMEGA_REGISTRY="$OMEGA_REGISTRY" python3 - "$FILE" <<'PY'
+          import os, re, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          raw = path.read_text()
+          updated, count = re.subn(r'(name: OMEGA_REGISTRY\s*\n\s*value: )\S+',
+                                   lambda m: m.group(1) + os.environ['OMEGA_REGISTRY'], raw)
+          if count != 2:
+              raise SystemExit(f"Se esperaban 2 valores OMEGA_REGISTRY, encontrados {count}")
+          path.write_text(updated)
+          PY
           [[ "$(bash ops/omega/validar-digest-gitops.sh imagen)" == "$OMEGA_REGISTRY/omega-v2-backend@$digest" ]] || exit 2
           git config user.name "omega-v2-gitops"
           git config user.email "github-actions[bot]@users.noreply.github.com"

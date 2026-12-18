@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Comprueba que el digest GitOps pertenece al código del checkout actual.
-# La autenticación de GHCR corresponde al workflow, no a este script.
+# La autenticación del registro se prepara en el workflow que invoca este script.
 set -Eeuo pipefail
 # Raíz de OMEGA (de donde sale el registro configurado), antes de entrar al checkout que se valida.
 OMEGA_RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -13,13 +13,9 @@ image_ref() {
 import os, re, sys
 from pathlib import Path
 raw = Path(sys.argv[1]).read_text() if len(sys.argv) > 1 else sys.stdin.read()
-refs = re.findall(re.escape(os.environ["REGISTRY"]) + r'/omega-v2-backend@sha256:[0-9a-f]{64}(?![0-9a-f])', raw)
+refs = re.findall(r'[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[0-9a-f]{64}(?![0-9a-f])', raw)
 if len(refs) != 3 or len(set(refs)) != 1:
     raise SystemExit("GitOps: Core, Worker y OMEGA_IMAGE deben fijar el mismo digest")
-# Las env OMEGA_REGISTRY de Core y Worker deben coincidir con el registro de las imágenes fijadas.
-regs = re.findall(r'name: OMEGA_REGISTRY\s*\n\s*value: (\S+)', raw)
-if len(regs) != 2 or set(regs) != {os.environ["REGISTRY"]}:
-    raise SystemExit("GitOps: OMEGA_REGISTRY de Core y Worker debe ser " + os.environ["REGISTRY"])
 print(refs[0])
 PY
 }
@@ -29,6 +25,21 @@ case "${1:-}" in
     ;;
   verificar)
     IMAGE="$(image_ref "$FILE")"
+    if [[ "$IMAGE" != "$REGISTRY/"* ]]; then
+      echo "GitOps: la imagen usa otro registro; se requiere construirla y promover su digest al registro configurado" >&2
+      exit 3
+    fi
+    if ! python3 - "$FILE" "$REGISTRY" <<'PY'
+import re, sys
+from pathlib import Path
+raw = Path(sys.argv[1]).read_text()
+regs = re.findall(r'name: OMEGA_REGISTRY\s*\n\s*value: (\S+)', raw)
+raise SystemExit(0 if len(regs) == 2 and set(regs) == {sys.argv[2]} else 1)
+PY
+    then
+      echo "GitOps: OMEGA_REGISTRY debe ser actualizado a $REGISTRY" >&2
+      exit 3
+    fi
     docker pull "$IMAGE" >/dev/null
     REV="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE")"
     SRC="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$IMAGE")"

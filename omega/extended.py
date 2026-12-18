@@ -20,8 +20,11 @@ def images():
     if not isinstance(values,dict):
         raise ValueError("Lock adicional inválido")
     for name,image in values.items():
-        if name not in CATALOG or not isinstance(image,str) or not config.patron_imagen(
-                re.escape(name)).fullmatch(image):
+        if name not in CATALOG or not isinstance(image,str):
+            raise ValueError("Digest no válido para "+name)
+        image = config.registro_imagen(image)
+        values[name] = image
+        if not config.patron_imagen(re.escape(name)).fullmatch(image):
             raise ValueError("Digest no válido para "+name)
     return values
 

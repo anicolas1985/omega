@@ -21,7 +21,7 @@ spec:
       serviceAccountName: omega-v2-core
       automountServiceAccountToken: true
       imagePullSecrets:
-        - name: omega-ghcr
+        - name: omega-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
+          image: omega-registry.invalid/omega/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
           command: ["python3","-m","omega.api"]
           ports:
             - name: http
@@ -43,7 +43,7 @@ spec:
             # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el
             # overlay (OMEGA_REGISTRY en omega-entorno); ver docs/MIGRAR_REGISTRO.md.
             - name: OMEGA_REGISTRY
-              value: ghcr.io/anicolas1985
+              value: omega-registry.invalid/omega
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
             # Único destino interno al que el Core puede salir (anti-SSRF); coincide con core-defectdojo-egress.yaml.
@@ -158,7 +158,7 @@ spec:
       serviceAccountName: omega-v2-worker
       automountServiceAccountToken: true
       imagePullSecrets:
-        - name: omega-ghcr
+        - name: omega-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -168,7 +168,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: ghcr.io/anicolas1985/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
+          image: omega-registry.invalid/omega/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
           command: ["python3","-m","omega.worker"]
           # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
           # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
@@ -184,9 +184,9 @@ spec:
               value: /datos
             # Igual que en el Core: registro de las imágenes propias aceptadas (ver el Core y docs/MIGRAR_REGISTRO.md).
             - name: OMEGA_REGISTRY
-              value: ghcr.io/anicolas1985
+              value: omega-registry.invalid/omega
             - name: OMEGA_IMAGE
-              value: ghcr.io/anicolas1985/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
+              value: omega-registry.invalid/omega/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
             - name: OMEGA_WORKER_MAX_MOTORES
               value: "3"
           resources:

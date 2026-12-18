@@ -77,7 +77,7 @@ class Literales(unittest.TestCase):
 
 class Formato(unittest.TestCase):
     def test_valores_validos(self):
-        for valor in ("ghcr.io/anicolas1985", "ghcr.io/mi-org", "registro.empresa.net:5000/equipo/omega",
+        for valor in ("omega-registry.invalid/omega", "ghcr.io/mi-org", "registro.empresa.net:5000/equipo/omega",
                       "localhost:5000/omega", "ghcr.io/org_con.puntos"):
             self.assertTrue(config._FORMATO_REGISTRY.fullmatch(valor), valor)
 
@@ -184,7 +184,7 @@ class PoliticaDeAdmision(unittest.TestCase):
         self.assertIn("ERRORES: 0", res.stdout)
 
     def test_politica_y_jobs_con_registros_distintos_deniegan_los_jobs_reales(self):
-        res = self.correr("ghcr.io/anicolas1985", "ghcr.io/otra")
+        res = self.correr("omega-registry.invalid/omega", "ghcr.io/otra")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("real cdxgen scan -> DENEGADO", res.stdout)
 

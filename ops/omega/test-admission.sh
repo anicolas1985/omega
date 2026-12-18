@@ -80,7 +80,7 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       imagePullSecrets:
-        - name: omega-ghcr
+        - name: omega-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

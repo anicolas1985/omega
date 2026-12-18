@@ -22,8 +22,8 @@ for ns in omega-system omega-exec omega-bases; do
   k kustomize "$ROOT/infra/k8s/$ns" >/dev/null
 done
 for ns in omega-system omega-exec; do
-  k -n "$ns" get secret omega-ghcr >/dev/null || {
-    echo "Falta imagePullSecret omega-ghcr en $ns; no desplegar" >&2; exit 2;
+  k -n "$ns" get secret omega-registry >/dev/null || {
+    echo "Falta imagePullSecret omega-registry en $ns; no desplegar" >&2; exit 2;
   }
 done
 

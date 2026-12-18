@@ -8,10 +8,9 @@ on:
       - 'ops/omega/base-update-request.txt'
       - '.github/workflows/omega-bases.yml'
 
-# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
+# El registro OCI se configura mediante OMEGA_REGISTRY y las credenciales de Actions.
 env:
   REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
 
 permissions:
   contents: read
@@ -22,11 +21,11 @@ concurrency:
 
 jobs:
   refrescar:
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 65
     permissions:
       contents: write
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,13 +46,15 @@ jobs:
       - name: Construir snapshot de bases fuera del escaneo
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ secrets.OMEGA_REGISTRY_USER }}
+          REGISTRY_PASSWORD: ${{ secrets.OMEGA_REGISTRY_PASSWORD }}
           TAG: bases-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           OUTPUT="$OMEGA_REGISTRY/omega-v2-trivy-offline:$TAG"
           echo "OMEGA_REGISTRY=$OMEGA_REGISTRY" >> "$GITHUB_ENV"
-          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
           docker build --pull=false --file motores/trivy/Dockerfile.offline \
             --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" .
           docker run --rm "$OUTPUT" --version
