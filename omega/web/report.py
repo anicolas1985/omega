@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 import re
+from dataclasses import replace
 from pathlib import PurePosixPath
 from . import deteccion
 from .informe import estructura, practicas
@@ -10,7 +11,7 @@ from .. import data, reporting
 from .informe import analisis, contrato, datos_sensibles, informe_completo, vistas, web_diagramas
 from .informe.endpoints import Endpoint
 from .informe.estructura import tapar_titulo
-from .informe.modelo import Hallazgo
+from .informe.modelo import Hallazgo, SEVERIDADES
 from .informe.vistas import e, fila, tabla
 
 def digest(value):
@@ -92,10 +93,44 @@ def finding(f):
                     f.get("fixed",""), f.get("cve",""), f["priority"], bool(f.get("en_kev")),
                     f.get("epss"), bool(f.get("nuevo")))
 
+def unir_sca(hallazgos, crudos):
+    """Une los hallazgos de dependencias que varias herramientas reportan sobre el mismo paquete, versión y archivo.
+
+    Solo une SCA con paquete conocido. Devuelve los hallazgos unidos y, en paralelo, la lista de hallazgos crudos que
+    forma cada uno. Los crudos no se modifican. Los demás tipos pasan sin cambios.
+    """
+    grupos, orden = {}, []
+    for i, h in enumerate(hallazgos):
+        clave = (h.cve or h.regla, h.paquete, h.version, h.archivo) if h.tipo == "sca" and h.paquete else ("solo", i)
+        if clave not in grupos:
+            grupos[clave] = []
+            orden.append(clave)
+        grupos[clave].append(i)
+    unidos, miembros = [], []
+    for clave in orden:
+        idx = grupos[clave]
+        base = hallazgos[idx[0]]
+        if len(idx) > 1:
+            grupo = [hallazgos[i] for i in idx]
+            herramientas = tuple(dict.fromkeys(t for h in grupo for t in h.herramientas))
+            epss = [h.epss for h in grupo if h.epss is not None]
+            base = replace(
+                base, herramientas=herramientas,
+                severidad=min((h.severidad for h in grupo), key=SEVERIDADES.index),
+                prioridad=min((h.prioridad for h in grupo if h.prioridad), default=""),
+                version_corregida=next((h.version_corregida for h in grupo if h.version_corregida), ""),
+                cve=next((h.cve for h in grupo if h.cve), ""),
+                en_kev=any(h.en_kev for h in grupo), epss=max(epss) if epss else None,
+                nuevo=any(h.nuevo for h in grupo))
+        unidos.append(base)
+        miembros.append([crudos[i] for i in idx])
+    return unidos, miembros
+
+
 def preparar(item):
     """Hallazgos, fichas y modelo de diagramas de una evaluación; base del informe y de la pantalla Arquitectura."""
     inv = item.get("source_inventory") or {}
-    hs = [finding(f) for f in item["findings"]]
+    hs, miembros = unir_sca([finding(f) for f in item["findings"]], item["findings"])
     eps = [Endpoint(**ep) for ep in inv.get("endpoints", [])]
     layout = {"partes": inv.get("parts", [])} if inv else None
     snippets = {}
@@ -112,10 +147,11 @@ def preparar(item):
             # El archivo ya se borró: se usan los fragmentos guardados en el informe.
             snippets = item.get("fragmentos") or {}
     cards = []
-    for h, f in zip(hs, item["findings"]):
+    for h, grupo in zip(hs, miembros):
         card = analisis.ficha_hallazgo(h, snippets)
-        if f.get("remediation"):
-            card["arreglo"] = f["remediation"]
+        remediacion = next((f["remediation"] for f in grupo if f.get("remediation")), "")
+        if remediacion:
+            card["arreglo"] = remediacion
         cards.append(card)
     sbom = None
     if "cdxgen" in item["engines"]:
