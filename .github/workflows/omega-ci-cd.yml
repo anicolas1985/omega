@@ -346,7 +346,9 @@ jobs:
       - name: Verificar digest aprobado o preparar candidato por PR
         id: promocion
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # PROMOTION_TOKEN (PAT de grano fino: contents y pull-requests en escritura) hace que el PR dispare los checks
+          # obligatorios; los PR abiertos con GITHUB_TOKEN no los disparan y el auto-merge nunca se completaria.
+          GH_TOKEN: ${{ secrets.PROMOTION_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
