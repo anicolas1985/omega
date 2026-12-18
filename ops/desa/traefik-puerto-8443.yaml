@@ -1,0 +1,20 @@
+# Abre el puerto 8443 del nodo para el entorno de desarrollo (entrypoint "desa" de Traefik).
+# NO se aplica solo. Antes de aplicarlo: liberar 127.0.0.1:8443 (hoy lo ocupa un kubectl port-forward de DefectDojo) y
+# poner router.entrypoints: websecure en los Ingress de producción (omega y argocd), si no producción también
+# respondería en el 8443. Reinicia Traefik: corte de unos segundos en / y /argo.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    ports:
+      desa:
+        port: 8444          # puerto dentro del contenedor (el 8443 interno ya lo usa websecure)
+        exposedPort: 8443   # puerto publicado en la IP del nodo
+        protocol: TCP
+        expose:
+          default: true
+        tls:
+          enabled: true

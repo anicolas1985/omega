@@ -1,0 +1,64 @@
+# Entorno de desarrollo (rama desa). NO se activa solo: Argo CD no vigila ops/desa.
+# Para activarlo: copiar este archivo a ops/argocd/apps/ en main (ver ops/desa/README.md).
+#
+# Separación lógica de producción:
+#  - Otro AppProject: solo puede desplegar en omega-dev-system y omega-dev-exec. Aunque la rama desa se rompa o se
+#    manipule, Argo CD no puede tocar omega-system, omega-exec, omega-bases ni omega-hygiene.
+#  - Otro ApplicationSet: sigue la rama desa; el de producción (omega-v2-next) sigue main.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: omega-desa
+  namespace: argocd
+spec:
+  description: OMEGA desarrollo (rama desa), aislado de producción
+  sourceRepos:
+    - https://github.com/anicolas1985/omega.git
+  destinations:
+    - namespace: omega-dev-system
+      server: https://kubernetes.default.svc
+    - namespace: omega-dev-exec
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicy
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicyBinding
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: omega-v2-desa
+  namespace: argocd
+spec:
+  # Evitar borrado de recursos al cambiar o eliminar el ApplicationSet.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          - name: omega-dev
+            path: infra/overlays/desa
+  template:
+    metadata:
+      name: "{{name}}"
+      namespace: argocd
+      labels:
+        app.kubernetes.io/part-of: omega-v2-desa
+    spec:
+      project: omega-desa
+      source:
+        repoURL: https://github.com/anicolas1985/omega.git
+        targetRevision: desa
+        path: "{{path}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: omega-dev-system
+      syncPolicy:
+        automated:
+          prune: false
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

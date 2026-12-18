@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Genera infra/overlays/desa/omega-dev.yaml: copia de omega-system y omega-exec para el entorno de desarrollo.
+
+Los manifiestos de producción llevan escritos los namespaces (también dentro de textos, p. ej. system:serviceaccount:...),
+así que un `namespace:` de Kustomize no basta. Se renderiza la base y se renombra de forma consistente:
+  omega-system -> omega-dev-system, omega-exec -> omega-dev-exec,
+  y los recursos de alcance global (políticas de admisión) con sufijo -dev para no pisar los de producción.
+Uso: python3 ops/desa/generar-overlay-desa.py [--verificar]   (--verificar falla si el archivo está desactualizado)
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+SALIDA = RAIZ / "infra/overlays/desa/omega-dev.yaml"
+BASES = ("omega-system", "omega-exec")
+# Nombres de recursos de alcance global (o que los referencian): único por clúster, hay que distinguirlos.
+GLOBALES = ("omega-v2-core-tokens", "omega-v2-worker-jobs")
+CABECERA = """# GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
+# Entorno de desarrollo (rama desa): namespaces omega-dev-system y omega-dev-exec, publicado por el entrypoint "desa" (:8443).
+# Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-dev-system.
+"""
+
+
+def renderizar():
+    docs = []
+    for base in BASES:
+        r = subprocess.run(["kubectl", "kustomize", str(RAIZ / "infra/k8s" / base)], capture_output=True, text=True, check=True)
+        docs.append(r.stdout.strip())
+    return "\n---\n".join(docs) + "\n"
+
+
+def sin_higiene(texto):
+    """omega-hygiene (limpieza) no se duplica en desarrollo: se descartan los bindings que dan permisos a su ServiceAccount de producción."""
+    docs = [d for d in texto.split("\n---\n") if "namespace: omega-hygiene" not in d]
+    return "\n---\n".join(docs)
+
+
+def transformar(texto):
+    for g in GLOBALES:
+        texto = texto.replace(g, g + "-dev")
+    texto = texto.replace("omega-system", "omega-dev-system").replace("omega-exec", "omega-dev-exec")
+    # El Ingress de desarrollo solo responde en el entrypoint "desa"; producción queda en websecure.
+    antes = "  name: omega\n  namespace: omega-dev-system\n"
+    despues = antes + "  annotations:\n    traefik.ingress.kubernetes.io/router.entrypoints: desa\n"
+    assert texto.count(antes) == 1, "No se encontró el Ingress de OMEGA"
+    return texto.replace(antes, despues)
+
+
+def main():
+    nuevo = CABECERA + sin_higiene(transformar(renderizar()))
+    assert "omega-hygiene" not in nuevo, "quedó una referencia a omega-hygiene (producción)"
+    for residuo in ("omega-system", "omega-exec"):
+        assert residuo not in nuevo.replace("omega-dev-system", "").replace("omega-dev-exec", ""), "queda " + residuo
+    if "--verificar" in sys.argv:
+        if not SALIDA.exists() or SALIDA.read_text() != nuevo:
+            sys.exit("infra/overlays/desa/omega-dev.yaml está desactualizado: ejecutá ops/desa/generar-overlay-desa.py")
+        return
+    SALIDA.parent.mkdir(parents=True, exist_ok=True)
+    SALIDA.write_text(nuevo)
+    print("escrito", SALIDA.relative_to(RAIZ))
+
+
+main()

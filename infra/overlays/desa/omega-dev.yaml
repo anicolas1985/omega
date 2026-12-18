@@ -1,0 +1,927 @@
+# GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
+# Entorno de desarrollo (rama desa): namespaces omega-dev-system y omega-dev-exec, publicado por el entrypoint "desa" (:8443).
+# Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-dev-system.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: omega-dev-system-budget
+  namespace: omega-dev-system
+spec:
+  hard:
+    limits.cpu: "6"
+    limits.memory: 6Gi
+    persistentvolumeclaims: "3"
+    pods: "6"
+    requests.cpu: 1500m
+    requests.memory: 1536Mi
+    requests.storage: 30Gi
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: omega-v2-core
+  namespace: omega-dev-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: omega-v2-worker
+  namespace: omega-dev-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: limpieza-pods
+  namespace: omega-dev-system
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+  - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: omega-v2-core-tokens-dev
+  namespace: omega-dev-system
+rules:
+- apiGroups:
+  - ""
+  resourceNames:
+  - omega-defectdojo
+  - omega-schedule-git
+  resources:
+  - secrets
+  verbs:
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - secrets
+  verbs:
+  - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: omega-worker-core-service
+  namespace: omega-dev-system
+rules:
+- apiGroups:
+  - ""
+  resourceNames:
+  - omega-v2-core
+  resources:
+  - services
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: omega-v2-core-tokens-dev
+  namespace: omega-dev-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: omega-v2-core-tokens-dev
+subjects:
+- kind: ServiceAccount
+  name: omega-v2-core
+  namespace: omega-dev-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: omega-worker-core-service
+  namespace: omega-dev-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: omega-worker-core-service
+subjects:
+- kind: ServiceAccount
+  name: omega-v2-worker
+  namespace: omega-dev-system
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: omega-v2-core
+  namespace: omega-dev-system
+spec:
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+  selector:
+    app: omega-v2-core
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+  name: omega-v2-inputs
+  namespace: omega-dev-system
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+  name: omega-v2-state
+  namespace: omega-dev-system
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-v2-core
+  namespace: omega-dev-system
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: omega-v2-core
+  template:
+    metadata:
+      labels:
+        app: omega-v2-core
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - command:
+        - python3
+        - -m
+        - omega.api
+        env:
+        - name: OMEGA_DATA
+          value: /datos
+        - name: OMEGA_REGISTRY
+          value: omega-registry.home.arpa:5000/omega
+        - name: OMEGA_BOOTSTRAP_ADMIN_FILE
+          value: /run/omega-auth/admin-password
+        - name: OMEGA_DESTINOS_INTERNOS
+          value: defectdojo-django.defectdojo.svc.cluster.local
+        image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
+        livenessProbe:
+          httpGet:
+            path: /salud
+            port: http
+          initialDelaySeconds: 20
+          periodSeconds: 30
+          timeoutSeconds: 5
+        name: core
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /salud
+            port: http
+          initialDelaySeconds: 3
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            cpu: "2"
+            ephemeral-storage: 1Gi
+            memory: 2Gi
+          requests:
+            cpu: 500m
+            ephemeral-storage: 256Mi
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 24
+          httpGet:
+            path: /salud
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 3
+        volumeMounts:
+        - mountPath: /run/omega-dojo-ca
+          name: dojo-ca
+          readOnly: true
+        - mountPath: /datos
+          name: datos
+        - mountPath: /datos/inputs
+          name: entradas
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /run/omega-auth
+          name: auth
+          readOnly: true
+        - mountPath: /run/omega-defectdojo
+          name: defectdojo
+          readOnly: true
+        - mountPath: /run/omega-oidc
+          name: oidc
+          readOnly: true
+        - mountPath: /run/omega-schedule-git
+          name: schedule-git
+          readOnly: true
+      imagePullSecrets:
+      - name: omega-registry
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: omega-v2-core
+      volumes:
+      - configMap:
+          name: omega-dojo-ca
+          optional: true
+        name: dojo-ca
+      - name: datos
+        persistentVolumeClaim:
+          claimName: omega-v2-state
+      - name: entradas
+        persistentVolumeClaim:
+          claimName: omega-v2-inputs
+      - emptyDir:
+          sizeLimit: 128Mi
+        name: tmp
+      - name: auth
+        secret:
+          defaultMode: 288
+          secretName: omega-auth
+      - name: defectdojo
+        secret:
+          defaultMode: 288
+          optional: true
+          secretName: omega-defectdojo
+      - name: schedule-git
+        secret:
+          defaultMode: 288
+          optional: true
+          secretName: omega-schedule-git
+      - name: oidc
+        secret:
+          defaultMode: 288
+          optional: true
+          secretName: omega-oidc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omega-v2-worker
+  namespace: omega-dev-system
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: omega-v2-worker
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: omega-v2-worker
+    spec:
+      automountServiceAccountToken: true
+      containers:
+      - command:
+        - python3
+        - -m
+        - omega.worker
+        env:
+        - name: OMEGA_DATA
+          value: /datos
+        - name: OMEGA_REGISTRY
+          value: omega-registry.home.arpa:5000/omega
+        - name: OMEGA_IMAGE
+          value: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
+        - name: OMEGA_WORKER_MAX_MOTORES
+          value: "3"
+        image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
+        livenessProbe:
+          exec:
+            command:
+            - python3
+            - -c
+            - import os,sys,time;sys.exit(time.time()-os.stat('/tmp/omega-worker-latido').st_mtime>600)
+          failureThreshold: 3
+          initialDelaySeconds: 120
+          periodSeconds: 60
+          timeoutSeconds: 10
+        name: worker
+        resources:
+          limits:
+            cpu: "2"
+            ephemeral-storage: 1Gi
+            memory: 2Gi
+          requests:
+            cpu: 500m
+            ephemeral-storage: 256Mi
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /datos
+          name: datos
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: omega-registry
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: omega-v2-worker
+      volumes:
+      - name: datos
+        persistentVolumeClaim:
+          claimName: omega-v2-state
+      - emptyDir:
+          sizeLimit: 128Mi
+        name: tmp
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: omega-v2-core-tokens-dev
+spec:
+  failurePolicy: Fail
+  matchConditions:
+  - expression: request.userInfo.username == 'system:serviceaccount:omega-dev-system:omega-v2-core'
+    name: omega-core-only
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - ""
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      - UPDATE
+      resources:
+      - secrets
+  validations:
+  - expression: object.metadata.name in ['omega-defectdojo', 'omega-schedule-git']
+      && object.type == 'Opaque'
+    message: El Core de OMEGA solo puede escribir los Secrets omega-defectdojo y omega-schedule-git,
+      de tipo Opaque
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: omega-v2-core-tokens-dev
+spec:
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: omega-dev-system
+  policyName: omega-v2-core-tokens-dev
+  validationActions:
+  - Deny
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-v2-core-defectdojo
+  namespace: omega-dev-system
+spec:
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        k8s-app: kube-dns
+        k8s:io.kubernetes.pod.namespace: kube-system
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: ANY
+      rules:
+        dns:
+        - matchName: defectdojo-django.defectdojo.svc.cluster.local
+  - toEndpoints:
+    - matchLabels:
+        defectdojo.org/component: django
+        k8s:io.kubernetes.pod.namespace: defectdojo
+    toPorts:
+    - ports:
+      - port: "8443"
+        protocol: TCP
+  endpointSelector:
+    matchLabels:
+      app: omega-v2-core
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-v2-core-inteligencia
+  namespace: omega-dev-system
+spec:
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        k8s-app: kube-dns
+        k8s:io.kubernetes.pod.namespace: kube-system
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: ANY
+      rules:
+        dns:
+        - matchName: api.github.com
+        - matchName: codeload.github.com
+        - matchName: gitlab.com
+        - matchName: www.cisa.gov
+        - matchName: api.first.org
+        - matchName: login.microsoftonline.com
+  - toFQDNs:
+    - matchName: api.github.com
+    - matchName: codeload.github.com
+    - matchName: gitlab.com
+    - matchName: www.cisa.gov
+    - matchName: api.first.org
+    - matchName: login.microsoftonline.com
+    toPorts:
+    - ports:
+      - port: "443"
+        protocol: TCP
+  endpointSelector:
+    matchLabels:
+      app: omega-v2-core
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-v2-core-kubeapi
+  namespace: omega-dev-system
+spec:
+  egress:
+  - toEntities:
+    - kube-apiserver
+  endpointSelector:
+    matchLabels:
+      app: omega-v2-core
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-v2-worker-kubeapi
+  namespace: omega-dev-system
+spec:
+  egress:
+  - toEntities:
+    - kube-apiserver
+  endpointSelector:
+    matchLabels:
+      app: omega-v2-worker
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: omega
+  namespace: omega-dev-system
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: desa
+spec:
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: omega-v2-core
+            port:
+              number: 8080
+        path: /
+        pathType: Exact
+      - backend:
+          service:
+            name: omega-v2-core
+            port:
+              number: 8080
+        path: /v3
+        pathType: Prefix
+      - backend:
+          service:
+            name: omega-v2-core
+            port:
+              number: 8080
+        path: /api
+        pathType: Prefix
+  tls:
+  - secretName: omega-tls
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-trusted-transfer-to-core
+  namespace: omega-dev-system
+spec:
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: omega-dev-exec
+      podSelector:
+        matchLabels:
+          omega-role: transfer
+    ports:
+    - port: 8080
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      app: omega-v2-core
+  policyTypes:
+  - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: omega-dev-system
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: omega-from-ingress
+  namespace: omega-dev-system
+spec:
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          omega-ingress-access: "true"
+    ports:
+    - port: 8080
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      app: omega-v2-core
+  policyTypes:
+  - Ingress
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: omega-dev-exec-budget
+  namespace: omega-dev-exec
+spec:
+  hard:
+    limits.cpu: "32"
+    limits.memory: 48Gi
+    persistentvolumeclaims: "16"
+    pods: "16"
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    requests.storage: 16Gi
+    secrets: "12"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: limpieza-pods
+  namespace: omega-dev-exec
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+  - delete
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: omega-v2-executor
+  namespace: omega-dev-exec
+rules:
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - create
+  - get
+  - list
+  - watch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - persistentvolumeclaims
+  - secrets
+  verbs:
+  - create
+  - get
+  - list
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - ""
+  resources:
+  - pods/log
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: omega-v2-executor
+  namespace: omega-dev-exec
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: omega-v2-executor
+subjects:
+- kind: ServiceAccount
+  name: omega-v2-worker
+  namespace: omega-dev-system
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: omega-v2-worker-jobs-dev
+spec:
+  failurePolicy: Fail
+  matchConditions:
+  - expression: request.userInfo.username == 'system:serviceaccount:omega-dev-system:omega-v2-worker'
+    name: omega-worker-only
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - batch
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      resources:
+      - jobs
+  validations:
+  - expression: object.metadata.namespace == 'omega-dev-exec' && object.metadata.labels['app.kubernetes.io/part-of']
+      == 'omega-v2' && variables.eid.matches('^ev-[a-f0-9]{20}$') && variables.role
+      in ['scanner', 'transfer', 'dependencias']
+    message: El Worker solo puede crear Jobs identificados de OMEGA v2.
+  - expression: object.spec.template.metadata.labels['omega-role'] == variables.role
+      && object.spec.template.metadata.labels['omega-evaluation'] == variables.eid
+    message: Las etiquetas del Pod deben coincidir con las del Job.
+  - expression: variables.pod.automountServiceAccountToken == false && (!has(variables.pod.serviceAccountName)
+      || variables.pod.serviceAccountName == 'default') && variables.pod.securityContext.runAsNonRoot
+      == true && variables.pod.securityContext.runAsUser == 10001 && variables.pod.securityContext.seccompProfile.type
+      == 'RuntimeDefault'
+    message: Se requiere ejecución no privilegiada, sin token ni ServiceAccount propia.
+  - expression: (!has(variables.pod.hostNetwork) || variables.pod.hostNetwork == false)
+      && (!has(variables.pod.hostPID) || variables.pod.hostPID == false) && (!has(variables.pod.hostIPC)
+      || variables.pod.hostIPC == false)
+    message: No se autoriza acceso a la red o procesos del host.
+  - expression: '!has(variables.pod.initContainers) || variables.pod.initContainers.size()
+      == 0'
+    message: Los Jobs de OMEGA no usan initContainers.
+  - expression: |-
+      variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
+
+        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(backend|cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$'))) &&
+        c.securityContext.allowPrivilegeEscalation == false &&
+        c.securityContext.readOnlyRootFilesystem == true &&
+        c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
+        has(c.resources.limits) && 'cpu' in c.resources.limits && 'memory' in c.resources.limits)
+    message: Un único contenedor OMEGA fijado por digest, sin privilegios y con límites.
+  - expression: |-
+      (variables.role == 'transfer' &&
+
+       variables.pod.containers.all(c,
+         (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(backend)@sha256:[a-f0-9]{64}$')))) ||
+      (variables.role == 'scanner' &&
+
+       variables.pod.containers.all(c,
+         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$')))))  ||
+      (variables.role == 'dependencias' &&
+
+       variables.pod.containers.all(c,
+         (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(dast)@sha256:[a-f0-9]{64}$'))))
+    message: Los Jobs de transferencia, scanner y dependencias requieren las imágenes
+      de su rol.
+  - expression: |-
+      variables.role != 'dependencias' || variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
+
+        c.command == ['python3', '/opt/omega-dast/correr.py', 'deps'])
+    message: La etapa de dependencias solo ejecuta el subcomando deps del motor DAST.
+  - expression: |-
+      variables.role != 'transfer' || variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
+
+        c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
+        c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
+        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
+    message: La transferencia solo ejecuta omega.transfer para su propia evaluación.
+  - expression: |-
+      variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
+
+        ((c.image.startsWith(variables.imgPrefix + 'cdxgen@') && c.command[0] == 'cdxgen') ||
+         (c.image.startsWith(variables.imgPrefix + 'semgrep@') && c.command[0] == 'semgrep') ||
+         (c.image.startsWith(variables.imgPrefix + 'trivy-offline@') && c.command[0] == 'trivy') ||
+         ((c.image == variables.nativeCheckov || c.image.startsWith(variables.imgPrefix + 'checkov@')) &&
+          ((c.command.size() == 15 && c.command == variables.checkovCmd + [c.command[14]] &&
+            c.command[14].matches('^[a-z_]+(,[a-z_]+)*$')) ||
+           (c.command.size() == 17 && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
+            c.command == ['timeout', string(c.command[1])] + variables.checkovCmd + [c.command[16]] &&
+            c.command[16].matches('^[a-z_]+(,[a-z_]+)*$')))) ||
+         (c.image.startsWith(variables.imgPrefix + 'dast@') && c.command == ['python3', '/opt/omega-dast/correr.py']) ||
+         (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog'] &&
+          c.image.startsWith(variables.imgPrefix + c.command[1] + '@')) ||
+         (c.command.size() == 4 && c.command[0] == 'timeout' && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
+          c.command[2] == '/opt/omega-scan' && c.command[3] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog'] &&
+          c.image.startsWith(variables.imgPrefix + c.command[3] + '@'))))
+    message: Cada scanner ejecuta únicamente el binario de su propia imagen.
+  - expression: |-
+      variables.pod.volumes.all(v,
+
+        has(v.emptyDir) ||
+        (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName in [
+          'omega-' + variables.suffix + '-cdxgen',
+          'omega-' + variables.suffix + '-semgrep',
+          'omega-' + variables.suffix + '-trivy',
+          'omega-' + variables.suffix + '-trivy-fs',
+          'omega-' + variables.suffix + '-grype',
+          'omega-' + variables.suffix + '-osv',
+          'omega-' + variables.suffix + '-checkov',
+          'omega-' + variables.suffix + '-bearer',
+          'omega-' + variables.suffix + '-presidio',
+          'omega-' + variables.suffix + '-scorecard',
+          'omega-' + variables.suffix + '-zizmor',
+          'omega-' + variables.suffix + '-guarddog',
+          'omega-' + variables.suffix + '-nuget',
+          'omega-' + variables.suffix + '-gitleaks',
+          'omega-' + variables.suffix + '-trufflehog',
+          'omega-' + variables.suffix + '-dast']) ||
+        (variables.role == 'transfer' && has(v.secret) &&
+         v.secret.secretName == 'omega-cred-' + variables.suffix))
+    message: Solo se montan el PVC y la credencial de la propia evaluación; los scanners
+      no reciben secretos.
+  - expression: |-
+      variables.pod.containers.all(c,
+
+        (!has(c.envFrom) || c.envFrom.size() == 0) &&
+        (!has(c.env) || c.env.all(e,
+          !has(e.valueFrom) &&
+          (e.name in ['HOME', 'TMPDIR', 'SEMGREP_SEND_METRICS'] ||
+           (variables.role == 'transfer' && e.name == 'OMEGA_CORE_URL' &&
+            has(e.value) && (e.value.startsWith('http://') || e.value.startsWith('https://')))))))
+    message: Variables de entorno fuera de la lista permitida o tomadas de Secrets/ConfigMaps.
+  - expression: '!has(variables.pod.imagePullSecrets) || variables.pod.imagePullSecrets.all(s,
+      s.name == ''omega-registry'')'
+    message: Solo se admite el imagePullSecret de lectura omega-registry.
+  variables:
+  - expression: '''omega-registry.home.arpa:5000/omega'''
+    name: registry
+  - expression: variables.registry + '/omega-v2-'
+    name: imgPrefix
+  - expression: object.metadata.labels['omega-role']
+    name: role
+  - expression: object.metadata.labels['omega-evaluation']
+    name: eid
+  - expression: object.metadata.labels['omega-evaluation'].substring(3)
+    name: suffix
+  - expression: object.spec.template.spec
+    name: pod
+  - expression: '''ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566'''
+    name: nativeCheckov
+  - expression: |-
+      ['checkov', '-d', '/repo', '--soft-fail', '--quiet', '--compact', '--skip-download',
+
+       '-o', 'cli', '-o', 'json', '--output-file-path', '/tmp/checkov.txt,/salida/checkov.raw.json', '--framework']
+    name: checkovCmd
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: omega-v2-worker-jobs-dev
+spec:
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: omega-dev-exec
+  policyName: omega-v2-worker-jobs-dev
+  validationActions:
+  - Deny
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-deps-egress
+  namespace: omega-dev-exec
+spec:
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        k8s-app: kube-dns
+        k8s:io.kubernetes.pod.namespace: kube-system
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: ANY
+      rules:
+        dns:
+        - matchName: registry.npmjs.org
+        - matchName: pypi.org
+        - matchName: files.pythonhosted.org
+        - matchName: repo.maven.apache.org
+        - matchName: repo1.maven.org
+  - toFQDNs:
+    - matchName: registry.npmjs.org
+    - matchName: pypi.org
+    - matchName: files.pythonhosted.org
+    - matchName: repo.maven.apache.org
+    - matchName: repo1.maven.org
+    toPorts:
+    - ports:
+      - port: "443"
+        protocol: TCP
+  endpointSelector:
+    matchLabels:
+      omega-role: dependencias
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: omega-dev-exec
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trusted-transfer-egress
+  namespace: omega-dev-exec
+spec:
+  egress:
+  - ports:
+    - port: 8080
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: omega-dev-system
+      podSelector:
+        matchLabels:
+          app: omega-v2-core
+  - ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+  podSelector:
+    matchLabels:
+      omega-role: transfer
+  policyTypes:
+  - Egress
