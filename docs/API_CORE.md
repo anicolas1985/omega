@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (101 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (110 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -129,6 +129,15 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/v3/controls` | ajustes | Guardar los controles por defecto |
 | POST | `/api/v3/controls/{control}/test` | evaluar | Probar el comando editado de un control |
 | POST | `/api/v3/controls/{control}/command` | ajustes | Guardar el comando editado de un control |
+| POST | `/api/curls/analizar` | ajustes | Analizar un curl pegado, sin guardarlo ni ejecutarlo |
+| GET | `/api/curls/ajustes` | ajustes | Hosts permitidos globales de las pruebas curl |
+| POST | `/api/curls/ajustes` | ajustes | Cambiar los hosts permitidos globales de las pruebas curl |
+| GET | `/api/objetos/{objeto}/curls` | leer | Pruebas curl de un objeto evaluado |
+| POST | `/api/objetos/{objeto}/curls` | ajustes | Crear una prueba curl |
+| GET | `/api/objetos/{objeto}/curls/{prueba}` | leer | Leer una prueba curl |
+| POST | `/api/objetos/{objeto}/curls/{prueba}` | ajustes | Reemplazar una prueba curl (revisión nueva) |
+| POST | `/api/objetos/{objeto}/curls/{prueba}/borrar` | ajustes | Borrar una prueba curl |
+| POST | `/api/objetos/{objeto}/curls/{prueba}/ejecutar` | evaluar | Ejecutar en seco una prueba curl |
 | POST | `/api/v3/inspect` | evaluar | Preparar una fuente desde un ZIP o tar.gz |
 | POST | `/api/v3/inspect-git` | evaluar | Preparar una fuente desde un repositorio Git |
 | POST | `/api/v3/revise-technologies` | evaluar | Corregir las tecnologías detectadas |

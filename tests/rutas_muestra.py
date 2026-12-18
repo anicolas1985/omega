@@ -26,6 +26,7 @@ FOTO = RAIZ / "foto_rutas.json"
 
 EV = "ev-" + "0" * 20
 CAT = "cat-" + "0" * 20
+CU = "cu-" + "0" * 20
 USUARIO = "usuario.prueba"
 CLAVE_ADMIN = "clave-inicial-de-foto-2026"
 
@@ -42,7 +43,7 @@ GET = [
     "/api/v3/pipeline", "/api/v3/variants", "/api/v3/git-providers", "/api/v3/schedules", "/api/v3/backlog",
     "/api/v3/findings-search", "/api/v3/controls", "/api/v3/evaluations", "/api/v3/overview",
     "/api/catalog", f"/api/v3/repositories/{CAT}/architecture", f"/api/v3/repositories/{CAT}/diagrams",
-    f"/api/architectures/{CAT}",
+    f"/api/architectures/{CAT}", "/api/curls/ajustes", f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}",
     "/api/evaluations", f"/api/evaluations/{EV}/runtime-contract", f"/api/evaluations/{EV}/normalized",
     f"/api/evaluations/{EV}/reports/tecnico", f"/api/evaluations/{EV}", f"/api/evaluations/{EV}/artifacts/cdxgen",
     # Rutas inexistentes: el rechazo tiene que seguir siendo el mismo.
@@ -59,7 +60,9 @@ POST = [
     "/api/v3/schedules", "/api/v3/schedule-pause", "/api/v3/schedule-resume", "/api/v3/schedule-delete",
     "/api/v3/repeat", "/api/v3/controls", "/api/v3/inspect-git", "/api/v3/inspect",
     f"/api/architectures/{CAT}", f"/api/architectures/{CAT}/reconcile", "/api/v3/production-branch",
-    "/api/catalog/collections", "/api/catalog",
+    "/api/catalog/collections", "/api/catalog", "/api/curls/analizar", "/api/curls/ajustes",
+    f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}", f"/api/objetos/{CAT}/curls/{CU}/ejecutar",
+    f"/api/objetos/{CAT}/curls/{CU}/borrar",
     "/api/v3/pipeline-token", "/api/v3/revise-technologies", "/api/v3/variant-preview", "/api/v3/variants",
     "/api/v3/profiles", "/api/v3/launch",
     "/api/evaluations", f"/api/evaluations/{EV}/cancel", f"/api/evaluations/{EV}/delete",
