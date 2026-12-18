@@ -40,6 +40,8 @@ jobs:
           persist-credentials: false
       - name: Configuración local del registro OCI
         uses: ./.github/actions/omega-registry-auth
+      - name: Autenticar registro privado
+        run: printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
       - name: Instalar verificador de firmas
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
         with:
