@@ -416,6 +416,17 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add "$FILE" "$POLICY"
           git commit -m "build(v2): proponer digest validado"
+          # Promocion automatica directa: este job corre despues de `probar` sobre este mismo commit, y main no avanzo (se comprobo arriba).
+          # Si las reglas de la rama no permiten el push a GitHub Actions, se sigue con el PR de promocion con auto-merge.
+          if git push origin HEAD:refs/heads/main; then
+            {
+              echo "### Imagen promovida a main"
+              printf '%s\n' "- Digest: $digest"
+              echo "- Argo CD despliega el digest nuevo desde main."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::warning::main no admite el push directo de Actions; se abre el PR de promocion."
           BRANCH="gitops/omega-${GITHUB_SHA:0:12}-${digest:7:12}"
           # Reintentos idempotentes: no sobrescribir ni forzar ramas remotas.
           if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null; then
