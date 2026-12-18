@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Prueba real de cancelación y recuperación en Ganimede (#16). Interrumpe el Worker, por eso
+# Prueba real de cancelación y recuperación en el entorno de despliegue (#16). Interrumpe el Worker, por eso
 # SOLO corre si no hay evaluaciones activas de otras personas.
 set -Eeuo pipefail
-CTX=k3d-security-lab
-[[ "$(hostname -s)" == ganimede ]] || exit 2
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 k() { kubectl --context "$CTX" "$@"; }
 PORT=18184
 k -n omega-system port-forward --address 127.0.0.1 svc/omega-v2-core "$PORT:8080" >/dev/null 2>&1 &

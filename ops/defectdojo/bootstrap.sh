@@ -3,8 +3,7 @@
 # Uso:  ops/defectdojo/bootstrap.sh              (crea todo; la sincronización queda manual)
 #       ops/defectdojo/bootstrap.sh --sincronizar (además sincroniza la base y luego DefectDojo)
 set -Eeuo pipefail
-[[ "$(hostname -s)" == "ganimede" ]] || { echo "Destino distinto de Ganimede" >&2; exit 2; }
-CTX=k3d-security-lab
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SINCRONIZAR=no
 [[ "${1:-}" == "--sincronizar" ]] && SINCRONIZAR=yes

@@ -3,8 +3,7 @@
 # No modifica el PVC: el Core genera la copia con la API de backup de SQLite y la envía por stdout.
 set -Eeuo pipefail
 umask 077
-CTX=k3d-security-lab
-[[ "$(hostname -s)" == ganimede ]] || exit 2
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 k() { kubectl --context "$CTX" "$@"; }
 SRC="${1:?Uso: respaldar-estado.sh DIRECTORIO_CON_omega}"
 DEST="${OMEGA_BACKUP_DEST:-$HOME/.local/share/omega-backups/v2}"

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Deja DefectDojo accesible en https://127.0.0.1:8443 de Ganimede, igual que Argo CD (8081) y OMEGA (28082):
+# Deja DefectDojo accesible en https://127.0.0.1:8443 del entorno de despliegue, igual que Argo CD (8081) y OMEGA (28082):
 # un port-forward de systemd de usuario que se reinicia solo. Solo escucha en loopback; no publica nada en la red.
 # Uso: ops/defectdojo/activar-acceso-local.sh   (idempotente)
 set -Eeuo pipefail
-CTX=k3d-security-lab
-[[ "$(hostname -s)" == "ganimede" ]] || { echo "Destino distinto de Ganimede" >&2; exit 2; }
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1 || {
   echo "Sin systemd de usuario: no se puede dejar el acceso persistente. Usá el port-forward manual de ops/defectdojo/README.md." >&2
   exit 2
@@ -15,7 +14,7 @@ UNIT="$HOME/.config/systemd/user/defectdojo-port-forward.service"
 mkdir -p "$(dirname "$UNIT")"
 cat > "$UNIT" <<EOF
 [Unit]
-Description=DefectDojo en Ganimede (solo loopback)
+Description=DefectDojo en el entorno de despliegue (solo loopback)
 After=network-online.target
 Wants=network-online.target
 [Service]

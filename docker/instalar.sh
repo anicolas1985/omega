@@ -7,6 +7,9 @@
 #   GHCR_USUARIO y GHCR_TOKEN (read:packages) evitan la pregunta si las imágenes de ghcr.io son privadas.
 set -euo pipefail
 
+falla() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+falla "Docker Compose no es un método de instalación admitido. Argo CD es obligatorio. Instalá Argo CD en el clúster de destino y desplegá OMEGA mediante ops/argocd/root.yaml."
+
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAIZ="$(cd "$DIR/.." && pwd)"
 ENV_FILE="$DIR/.env"
@@ -18,7 +21,6 @@ INICIAR=1
 
 paso() { printf '\n==> %s\n' "$*"; }
 aviso() { printf 'AVISO: %s\n' "$*" >&2; }
-falla() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in

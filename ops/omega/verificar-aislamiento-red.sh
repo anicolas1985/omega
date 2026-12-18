@@ -12,7 +12,7 @@
 # Uso: ops/omega/verificar-aislamiento-red.sh [contexto-kubectl]
 set -euo pipefail
 
-CONTEXTO="${1:-k3d-security-lab}"
+CONTEXTO="${1:-${KUBE_CONTEXT:-$(kubectl config current-context)}}"
 NS="omega-exec"
 CORE_SVC="omega-v2-core"
 EXTERNO="example.com:80"

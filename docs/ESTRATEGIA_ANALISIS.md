@@ -61,7 +61,7 @@ Los ZIP que vencen se liberan con `prune_inputs`, que nunca borra una fuente que
 
 ## 5. Higiene del nodo (disco y expulsiones)
 
-Medido el 1 de diciembre de 2026 en `k3d-security-lab-server-0` (Ganimede):
+Medido el 1 de diciembre de 2026 en `${KUBE_CONTEXT:-$(kubectl config current-context)}-server-0` (el entorno de despliegue):
 
 - **Disco del host:** 79 GiB, con 83 % usado en el peor momento. Los volúmenes Docker del nodo ocupan unos 11 GiB; hay un volumen `omega_omega-datos` sin enlaces que es el respaldo histórico y **no se borra** (ver `docs/DECISIONES_V2.md`).
 - **Kubelet:** GC de imágenes en 85 % alto y 80 % bajo (defaults). Expulsión por `imagefs` y `nodefs` al 5 % libre.
@@ -86,7 +86,7 @@ Esto es lo que quedó a medias o fuera del repo. No se considera terminado hasta
 - **Catálogo (Productos):** sale del menú, pero el código sigue. Controla el alcance de acceso por producto (`omega/alcance.py`), las programaciones, las variantes y la arquitectura. Falta la segunda etapa: quitarlo del código con un mecanismo de acceso que no dependa del catálogo.
 - **Pipeline:** la pestaña «Integración CI» crea los tokens de CI por repositorio del catálogo. Falta mover esos tokens antes de quitar la sección.
 - **Pods viejos en el clúster:** `Error` y `Evicted` de despliegues anteriores, en `omega-system`, `argocd` y `defectdojo`. Se borran con `kubectl get pods -A --field-selector=status.phase=Failed` y luego `delete`. Falta una tarea periódica que lo haga sola.
-- **Parche de Argo CD:** `ops/k3d/argocd-repo-server-ephemeral.yaml`, aplicado en `instalar-argocd.sh`. Hay que aplicarlo en el clúster existente una vez (el parche manual de la sesión ya está, pero el repo no lo reflejaba).
+- **Parche de Argo CD:** `ops/argocd/argocd-repo-server-ephemeral.yaml`, aplicado en `ops/argocd/instalar-argocd.sh`.
 - **Límite de disco:** el umbral de expulsión (5 % libre) se alcanza en ráfagas durante el smoke test. Falta más capacidad de disco o reducir el consumo de imágenes.
 - **Ramas en GitHub:** `fix/limites-ephemeral` y `ajuste/concurrencia-motores` quedaron del remoto por error y hay que borrarlas a mano.
 

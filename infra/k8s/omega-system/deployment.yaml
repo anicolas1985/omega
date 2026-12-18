@@ -106,7 +106,7 @@ spec:
           persistentVolumeClaim: {claimName: omega-v2-inputs}
         - name: tmp
           emptyDir: {sizeLimit: 128Mi}
-        # Alta inicial del administrador. El Secret lo crea el bootstrap en Ganimede; no vive en Git.
+        # Alta inicial del administrador. El Secret lo crea el bootstrap en el entorno de despliegue; no vive en Git.
         - name: auth
           secret:
             secretName: omega-auth

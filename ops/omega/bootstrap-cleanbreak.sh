@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # OMEGA: reconciliación GitOps idempotente. No depende del runtime legacy.
 set -Eeuo pipefail
-[[ "$(hostname -s)" == "ganimede" ]] || { echo "Destino distinto de Ganimede" >&2; exit 2; }
 REVISION="${1:-}"
 [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || { echo "Se requiere el SHA completo validado por CI" >&2; exit 2; }
-CTX=k3d-security-lab
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 k() { kubectl --context "$CTX" "$@"; }
 
@@ -13,7 +12,7 @@ k get nodes --request-timeout=20s
 k wait nodes --all --for=condition=Ready --timeout=40s
 k -n argocd rollout status deployment/argocd-repo-server --timeout=120s
 k get crd ciliumnetworkpolicies.cilium.io >/dev/null
-k get storageclass local-path >/dev/null
+k get storageclass >/dev/null
 
 # Valida que las credenciales de lectura ya estén configuradas, sin copiarlas
 # desde el namespace antiguo ni revelar datos de los Secrets.
@@ -33,7 +32,11 @@ AUTH_DIR="$HOME/.local/share/omega-auth"
 if ! k -n omega-system get secret omega-auth >/dev/null 2>&1; then
   ( umask 077
     mkdir -p "$AUTH_DIR"
-    [[ -s "$AUTH_DIR/admin-password" ]] || python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$AUTH_DIR/admin-password" )
+    if [[ -n "${OMEGA_INITIAL_ADMIN_PASSWORD:-}" ]]; then
+      printf '%s' "$OMEGA_INITIAL_ADMIN_PASSWORD" > "$AUTH_DIR/admin-password"
+    else
+      [[ -s "$AUTH_DIR/admin-password" ]] || python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$AUTH_DIR/admin-password"
+    fi )
   k -n omega-system create secret generic omega-auth \
     --from-file=admin-password="$AUTH_DIR/admin-password" >/dev/null
   echo "Secret omega-auth creado; contraseña inicial en $AUTH_DIR/admin-password (solo lectura del usuario)"

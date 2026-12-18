@@ -53,6 +53,6 @@ jobs:
       - name: Imágenes del despliegue sin digest (aviso)
         run: |
           set -Eeuo pipefail
-          # Aviso, no falla: el digest de la base y del chart se resuelve contra el registro desde Ganimede.
+          # Aviso, no falla: el digest de la base y del chart se resuelve contra el registro desdel entorno de despliegue.
           grep -rhoE 'image: *[^ ]+' infra/k8s/defectdojo-db | grep -v '@sha256:' \
             | sed 's/^/::warning::Imagen sin digest: /' || true

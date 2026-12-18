@@ -5,7 +5,6 @@ resources:
   - ../../k8s/omega-exec
   - ../../k8s/omega-bases
   - ../../k8s/omega-hygiene
-  - acceso.yaml
 
 # Valores de ejemplo. Reemplazarlos antes de sincronizar. No guardar secretos acá.
 configMapGenerator:

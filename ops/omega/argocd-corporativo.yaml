@@ -1,5 +1,5 @@
 # Aplicar desde el repositorio de plataforma una vez revisados el proyecto y el destino.
-# El AppProject omega-corporativo debe existir. No reutilizar el bootstrap de Ganimede.
+# El AppProject omega-corporativo debe existir. No reutilizar el bootstrap del entorno de despliegue.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

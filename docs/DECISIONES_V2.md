@@ -1,7 +1,7 @@
 # OMEGA v2 - Arquitectura, decisiones y backlog
 
 ## Alcance de la PoC
-- Host: Ganimede; Kubernetes k3d + Cilium + Argo CD.
+- Plataforma: clúster Kubernetes con Cilium y Argo CD, independiente del proveedor.
 - Acceso solo local por port-forward loopback; **sin exposición pública** hasta implementar identidad y TLS.
 - `omega-system`: Core HTTP y Worker, mismo backend Python con comandos distintos. Un PVC local de estado.
 - `omega-exec`: scanners por Jobs, egress/ingress denegados, sin ServiceAccount token ni credenciales, workspace PVC exclusivo por motor y evaluación. Pods de transferencia confiables preparan y recuperan artefactos.

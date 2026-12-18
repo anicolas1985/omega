@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Bootstrap verificable de Argo CD en k3d-security-lab; no toca Docker Compose ni OMEGA.
+# Instala Argo CD en el contexto Kubernetes seleccionado.
 set -Eeuo pipefail
 
-CTX="k3d-security-lab"
+if ! command -v kubectl >/dev/null 2>&1; then
+  echo "ERROR: falta kubectl." >&2
+  exit 1
+fi
+CTX="${KUBE_CONTEXT:-$(kubectl config current-context)}"
 ARGOCD_VERSION="v3.6.2"
 MANIFEST="https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 
-if ! command -v kubectl >/dev/null 2>&1; then
-  echo "ERROR: no se encuentra kubectl. No se modificó el clúster." >&2
-  exit 1
-fi
 if ! kubectl config get-contexts -o name | grep -Fxq "$CTX"; then
   echo "ERROR: contexto $CTX ausente en kubeconfig. No se modificó el clúster." >&2
-  echo "Si tenés k3d instalado, ejecutá: k3d kubeconfig merge security-lab --kubeconfig-switch-context" >&2
   exit 1
 fi
 if ! kubectl --context "$CTX" get --raw=/readyz >/dev/null; then
@@ -28,6 +27,9 @@ kubectl --context "$CTX" get pods -A --no-headers | head -n 40 || true
 
 if kubectl --context "$CTX" -n argocd get deployment argocd-server >/dev/null 2>&1; then
   echo "Argo CD ya tiene un servidor instalado: no se modifica ni se actualiza."
+  kubectl --context "$CTX" apply -f "$(dirname "$0")/apps/argocd-cmd-params-cm.yaml"
+  kubectl --context "$CTX" -n argocd rollout restart deployment/argocd-server
+  kubectl --context "$CTX" -n argocd rollout status deployment/argocd-server --timeout=600s
   kubectl --context "$CTX" -n argocd get pods
   exit 0
 fi
@@ -47,12 +49,13 @@ echo "Esperando disponibilidad del servidor y del repositorio..."
 kubectl --context "$CTX" -n argocd rollout status deployment/argocd-server --timeout=600s
 kubectl --context "$CTX" -n argocd patch deployment argocd-repo-server --type=strategic --patch-file "$(dirname "$0")/argocd-repo-server-ephemeral.yaml"
 kubectl --context "$CTX" -n argocd rollout status deployment/argocd-repo-server --timeout=600s
+kubectl --context "$CTX" apply -f "$(dirname "$0")/apps/argocd-cmd-params-cm.yaml"
+kubectl --context "$CTX" -n argocd rollout restart deployment/argocd-server
+kubectl --context "$CTX" -n argocd rollout status deployment/argocd-server --timeout=600s
 kubectl --context "$CTX" -n argocd get pods
 echo
-echo "Argo CD instalado en el clúster local."
-echo "Interfaz: ejecutá en otra terminal:"
-echo "kubectl --context $CTX -n argocd port-forward --address 127.0.0.1 svc/argocd-server 8081:443"
-echo "Abrí https://127.0.0.1:8081 (certificado interno autoemitido)."
+echo "Argo CD instalado en el contexto $CTX."
+echo "Interfaz: /argo en el host y puerto publicados por la IngressClass predeterminada."
 echo "Usuario inicial: admin"
 echo "Clave inicial (ver solo en tu terminal):"
 echo "kubectl --context $CTX -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo"

@@ -9,13 +9,13 @@ Dos apps independientes, ambas con primera sincronización manual y sin finalize
 
 El chart corre con su base apagada y apunta a `postgres.defectdojo-db.svc.cluster.local`. Valkey (broker de Celery) es el del chart y es efímero.
 
-## Antes de sincronizar en Ganimede
+## Antes de sincronizar en el entorno de despliegue
 
 Si ya hay adjuntos, detené las escrituras y copiá /app/media del Pod Django actual a un respaldo protegido **antes** de reemplazarlo. Verificá los archivos y sus huellas. El nuevo PVC defectdojo-django-media (5 Gi, local-path, ReadWriteOnce) empieza vacío. Restaurá los adjuntos con sus permisos y comprobá las huellas y una descarga antes de reabrir el servicio. Conservá una copia fuera del nodo.
 
 Pedí a la CA interna un certificado de servidor con SAN DNS defectdojo-django.defectdojo.svc.cluster.local, DNS localhost e IP 127.0.0.1. Guardá la cadena tls.crt, su clave tls.key (modo 0600) y la CA pública ca.crt en ~/.local/share/defectdojo-auth/ fuera del repositorio. No copies la clave de la CA. El namespace omega-system debe existir. El bootstrap valida el certificado, instala el Secret de nginx y publica solo la CA en omega-system. Para rotar renová los archivos, repetí el bootstrap y reiniciá nginx de forma controlada. Verificá que el Core haya recibido la nueva CA.
 
-## Puesta en marcha (en Ganimede)
+## Puesta en marcha (en el entorno de despliegue)
 
 ```
 ops/defectdojo/bootstrap.sh --sincronizar
@@ -23,7 +23,7 @@ ops/defectdojo/bootstrap.sh --sincronizar
 
 Crea los namespaces y los Secrets (fuera de Git, con contraseñas aleatorias en `~/.local/share/defectdojo-auth/`), da de alta las apps y sincroniza primero la base y después DefectDojo.
 
-Ingreso: `https://127.0.0.1:8443/` desde Ganimede. El túnel lo deja corriendo el servicio de systemd `defectdojo-port-forward` (lo crea `ops/defectdojo/activar-acceso-local.sh`, que también corre al final de `bootstrap.sh --sincronizar`). Usuario `admin`; contraseña en `~/.local/share/defectdojo-auth/admin-password`. Importá la CA interna en el cliente.
+Ingreso: `https://127.0.0.1:8443/` desdel entorno de despliegue. El túnel lo deja corriendo el servicio de systemd `defectdojo-port-forward` (lo crea `ops/defectdojo/activar-acceso-local.sh`, que también corre al final de `bootstrap.sh --sincronizar`). Usuario `admin`; contraseña en `~/.local/share/defectdojo-auth/admin-password`. Importá la CA interna en el cliente.
 
 ## Conexión con OMEGA
 

@@ -2,8 +2,7 @@
 # Smoke E2E sin permisos adicionales ni publicación pública.
 set -Eeuo pipefail
 SMOKE_START=$SECONDS
-CTX=k3d-security-lab
-[[ "$(hostname -s)" == "ganimede" ]] || exit 2
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 k() { kubectl --context "$CTX" "$@"; }
 PHASE=rollout
 DETAIL=""
