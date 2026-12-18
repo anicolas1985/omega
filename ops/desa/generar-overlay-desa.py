@@ -40,6 +40,9 @@ def transformar(texto):
     for g in GLOBALES:
         texto = texto.replace(g, g + "-dev")
     texto = texto.replace("omega-system", "omega-dev-system").replace("omega-exec", "omega-dev-exec")
+    marca = "- name: OMEGA_ENTORNO\n          value: produccion"
+    assert texto.count(marca) == 1, "No se encontró OMEGA_ENTORNO en el Core"
+    texto = texto.replace(marca, "- name: OMEGA_ENTORNO\n          value: desa")
     # El Ingress de desarrollo solo responde en el entrypoint "desa"; producción queda en websecure.
     prod = "traefik.ingress.kubernetes.io/router.entrypoints: web,websecure"
     assert texto.count(prod) == 1, "No se encontró la anotación de entrypoint del Ingress de OMEGA"

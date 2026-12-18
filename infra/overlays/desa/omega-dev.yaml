@@ -179,6 +179,8 @@ spec:
           value: omega-dev-system
         - name: OMEGA_NS_EXEC
           value: omega-dev-exec
+        - name: OMEGA_ENTORNO
+          value: desa
         - name: OMEGA_REGISTRY
           value: omega-registry.home.arpa:5000/omega
         - name: OMEGA_BOOTSTRAP_ADMIN_FILE
