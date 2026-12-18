@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:9cf41c2b8bd8cfa3c042ca7fbdd2015197ee43ea5566b7aea8896d09a64df97d
+          image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
           command: ["python3","-m","omega.api"]
           ports:
             - name: http
@@ -168,7 +168,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:9cf41c2b8bd8cfa3c042ca7fbdd2015197ee43ea5566b7aea8896d09a64df97d
+          image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
           command: ["python3","-m","omega.worker"]
           # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
           # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
@@ -186,7 +186,7 @@ spec:
             - name: OMEGA_REGISTRY
               value: omega-registry.home.arpa:5000/omega
             - name: OMEGA_IMAGE
-              value: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:9cf41c2b8bd8cfa3c042ca7fbdd2015197ee43ea5566b7aea8896d09a64df97d
+              value: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
             - name: OMEGA_WORKER_MAX_MOTORES
               value: "3"
           resources:
