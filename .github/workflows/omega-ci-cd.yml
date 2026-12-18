@@ -17,13 +17,7 @@ on:
       - '.github/workflows/omega-ci-cd.yml'
   workflow_dispatch:
 
-# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
-env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
-  # Origen esperado en la etiqueta de la imagen vigente (propietario/repositorio) mientras no se promueva una imagen
-  # construida tras transferir el repositorio. Vacío: el repositorio actual (docs/MIGRAR_REGISTRO.md).
-  OMEGA_ORIGEN_REPO: ${{ vars.OMEGA_ORIGEN_REPO }}
+# El runner publica desde el servidor usando la configuración local creada por ops/instalar.sh.
 
 permissions:
   contents: read
@@ -35,6 +29,8 @@ concurrency:
 jobs:
   probar:
     runs-on: ubuntu-24.04
+    env:
+      REGISTRO_VARIABLE: omega-registry.invalid/omega
     timeout-minutes: 20
     permissions:
       contents: read
@@ -46,24 +42,11 @@ jobs:
           fetch-depth: 0
       - name: Registro de imágenes para los pasos siguientes
         run: echo "OMEGA_REGISTRY=$(bash ops/omega/registro-ci.sh)" >> "$GITHUB_ENV"
-      - name: Verificar imagen GitOps si cambia el digest
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+      - name: Validar referencias GitOps por digest
         run: |
           set -Eeuo pipefail
-          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
-          export OMEGA_REGISTRY
-          FILE=infra/k8s/omega-system/deployment.yaml
-          BASE="${BASE_SHA:-$(git rev-parse origin/main)}"
-          git cat-file -e "$BASE^{commit}"
-          OLD="$(git show "$BASE:$FILE" | grep -oE '[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[a-f0-9]{64}' | sort -u)"
-          NEW="$(bash ops/omega/validar-digest-gitops.sh imagen)"
-          if [[ "$OLD" != "$NEW" ]]; then
-            printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
-            trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
-            bash ops/omega/validar-digest-gitops.sh verificar
-          fi
+          IMAGE="$(bash ops/omega/validar-digest-gitops.sh imagen)"
+          [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[a-f0-9]{64}$ ]]
       - name: Probar contratos Python
         run: |
           python3 -m omega.engines
@@ -114,134 +97,7 @@ jobs:
           artifact-name: omega-core.cdx.json
           syft-version: v1.30.0
           upload-release-assets: false
-      - name: Trivy offline en solo lectura con la imagen fijada
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -Eeuo pipefail
-          IMAGE="$(python3 -c 'import json;print((json.load(open("omega/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
-          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
-          printf '%s' "$TOKEN" | docker login "${IMAGE%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
-          docker pull --quiet "$IMAGE"
-          docker logout "${IMAGE%%/*}" >/dev/null
-          W="$RUNNER_TEMP/trivy-ro"
-          mkdir -p "$W/repo" "$W/out"
-          chmod 777 "$W/out"
-          cat > "$W/repo/omega-generated-sbom.cdx.json" <<'JSON'
-          {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
-           "metadata":{"component":{"type":"application","name":"omega-synthetic","version":"1"}},
-           "components":[{"type":"library","name":"lodash","version":"4.17.20",
-                          "purl":"pkg:npm/lodash@4.17.20"}]}
-          JSON
-          # Mismos argumentos que el Job de Kubernetes: se generan desde omega.kube.
-          mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
-          spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
-          pod=spec["spec"]["template"]["spec"]
-          assert "initContainers" not in pod
-          print("\n".join(pod["containers"][0]["command"]))' "$IMAGE")
-          [[ "${ARGS[0]}" == trivy ]] || exit 2
-          docker run --rm --network none --read-only --user 10001:10001 \
-            --cap-drop ALL --security-opt no-new-privileges \
-            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
-            -v "$W/repo:/repo:ro" -v "$W/out:/salida" \
-            --entrypoint trivy "$IMAGE" "${ARGS[@]:1}"
-          python3 - "$W/out/trivy.json" <<'PY'
-          import json, sys
-          report = json.load(open(sys.argv[1]))
-          assert isinstance(report.get("SchemaVersion"), int)
-          vulns = [v for r in report.get("Results") or [] for v in (r.get("Vulnerabilities") or [])]
-          assert vulns, "Trivy no leyó la base: lodash 4.17.20 debería tener CVE conocidos"
-          print("Trivy en solo lectura, sin red: %d vulnerabilidades sobre el SBOM sintético" % len(vulns))
-          PY
-          # Secretos e IaC sobre el repo de demostración, con los argumentos exactos de kube.py.
-          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
-          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
-          print("\n".join(spec["spec"]["template"]["spec"]["containers"][0]["command"]))' "$IMAGE")
-          docker run --rm --network none --read-only --user 10001:10001 \
-            --cap-drop ALL --security-opt no-new-privileges \
-            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
-            -v "$PWD/prueba/repo-demo:/repo:ro" -v "$W/out:/salida" \
-            --entrypoint trivy "$IMAGE" "${FS_ARGS[@]:1}"
-          python3 - "$W/out/trivy-fs.json" <<'PY'
-          import json, sys
-          report = json.load(open(sys.argv[1]))
-          results = report.get("Results") or []
-          misconf = [m for r in results for m in (r.get("Misconfigurations") or []) if m.get("Status") == "FAIL"]
-          secrets = [x for r in results for x in (r.get("Secrets") or [])]
-          assert misconf, "Trivy fs no reportó IaC sobre el repo de demostración (Dockerfile y Terraform)"
-          print("Trivy fs en solo lectura, sin red: %d IaC fallidos y %d secretos" % (len(misconf), len(secrets)))
-          PY
-      - name: Escaneo de la imagen omega-v2-backend y de Swagger UI vendorizado (Trivy offline)
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -Eeuo pipefail
-          # Misma imagen Trivy fijada por digest y mismas opciones sin red que usan los Jobs del Worker.
-          IMAGE="$(python3 -c 'import json;print((json.load(open("omega/engine_lock.json")).get("trivy") or {}).get("image") or "")')"
-          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
-          printf '%s' "$TOKEN" | docker login "${IMAGE%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
-          docker pull --quiet "$IMAGE"
-          docker logout "${IMAGE%%/*}" >/dev/null
-          W="$RUNNER_TEMP/trivy-cadena"
-          mkdir -p "$W/in" "$W/out"
-          chmod 777 "$W/out"
-          # La imagen construida arriba (omega-v2-local es la misma que se publica como omega-v2-backend).
-          docker save omega-v2-local --output "$W/in/omega-v2-backend.tar"
-          chmod 0644 "$W/in/omega-v2-backend.tar"
-          # Swagger UI no tiene lockfile: el SBOM se arma desde su package.json.
-          python3 - "$W/in/swagger-ui-dist.cdx.json" <<'PY'
-          import json, sys
-          pkg = json.load(open("omega/web/vendor/swagger-ui/package.json"))
-          assert pkg["name"] == "swagger-ui-dist" and pkg["version"] == "5.36.0", pkg["version"]
-          comps = [{"type": "library", "name": pkg["name"], "version": pkg["version"],
-                    "purl": "pkg:npm/%s@%s" % (pkg["name"], pkg["version"])}]
-          for name, ver in sorted((pkg.get("dependencies") or {}).items()):
-              ver = ver.lstrip("=^~")
-              comps.append({"type": "library", "name": name, "version": ver,
-                            "purl": "pkg:npm/%s@%s" % (name.replace("@", "%40", 1), ver)})
-          json.dump({"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
-                     "metadata": {"component": {"type": "application", "name": "swagger-ui-dist-vendor", "version": pkg["version"]}},
-                     "components": comps}, open(sys.argv[1], "w"))
-          PY
-          trivy_ro() {
-            docker run --rm --network none --read-only --user 10001:10001 \
-              --cap-drop ALL --security-opt no-new-privileges \
-              --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=2g -e HOME=/tmp -e TMPDIR=/tmp \
-              -v "$W/in:/repo:ro" -v "$W/out:/salida" \
-              --entrypoint trivy "$IMAGE" "$@"
-          }
-          OFFLINE=(--skip-db-update --skip-java-db-update --skip-version-check --disable-telemetry
-                   --cache-dir /opt/trivy-cache --cache-backend memory --offline-scan --format json)
-          trivy_ro image --input /repo/omega-v2-backend.tar --scanners vuln "${OFFLINE[@]}" \
-            --output /salida/imagen-backend.json
-          trivy_ro sbom "${OFFLINE[@]}" --output /salida/swagger-ui-dist.json /repo/swagger-ui-dist.cdx.json
-          python3 - "$W/out" <<'PY'
-          import json, os, sys
-          lineas = ["### Escaneo de cadena de suministro (Trivy offline)"]
-          for nombre, etiqueta in (("imagen-backend.json", "Imagen omega-v2-backend"),
-                                   ("swagger-ui-dist.json", "swagger-ui-dist 5.36.0 (vendor)")):
-              rep = json.load(open(os.path.join(sys.argv[1], nombre)))
-              assert isinstance(rep.get("SchemaVersion"), int), nombre
-              conteo = {}
-              for r in rep.get("Results") or []:
-                  for v in r.get("Vulnerabilities") or []:
-                      conteo[v.get("Severity", "UNKNOWN")] = conteo.get(v.get("Severity", "UNKNOWN"), 0) + 1
-              resumen = ", ".join("%s: %d" % kv for kv in sorted(conteo.items())) or "sin vulnerabilidades conocidas"
-              lineas.append("- %s: %s" % (etiqueta, resumen))
-              print(etiqueta, "->", resumen)
-          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lineas) + "\n")
-          PY
-      - name: Informes de Trivy de la cadena de suministro
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: omega-trivy-cadena-suministro
-          path: ${{ runner.temp }}/trivy-cadena/out
-          retention-days: 14
-          if-no-files-found: ignore
-      - name: Resolver versión de Trivy
-        id: trivy
-        run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
+      # El contrato de motores ejecuta Trivy con la imagen privada en el runner omega de main.
       - name: Ejecutar capacidades de Checkov sobre la fuente de prueba aislada
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -324,14 +180,153 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  cadena:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: probar
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
+      - name: Preparar imágenes del escaneo
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin >/dev/null
+          docker build --file Dockerfile --tag omega-v2-local .
+      - name: Trivy offline en solo lectura con la imagen fijada
+        run: |
+          set -Eeuo pipefail
+          IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
+          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          docker pull --quiet "$IMAGE"
+          W="$RUNNER_TEMP/trivy-ro"
+          mkdir -p "$W/repo" "$W/out"
+          chmod 777 "$W/out"
+          cat > "$W/repo/omega-generated-sbom.cdx.json" <<'JSON'
+          {"bomFormat":"CycloneDX","specVersion":"1.6","version":1,
+           "metadata":{"component":{"type":"application","name":"omega-synthetic","version":"1"}},
+           "components":[{"type":"library","name":"lodash","version":"4.17.20",
+                          "purl":"pkg:npm/lodash@4.17.20"}]}
+          JSON
+          # Mismos argumentos que el Job de Kubernetes: se generan desde omega.kube.
+          mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
+          spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
+          pod=spec["spec"]["template"]["spec"]
+          assert "initContainers" not in pod
+          print("\n".join(pod["containers"][0]["command"]))' "$IMAGE")
+          [[ "${ARGS[0]}" == trivy ]] || exit 2
+          docker run --rm --network none --read-only --user 10001:10001 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
+            -v "$W/repo:/repo:ro" -v "$W/out:/salida" \
+            --entrypoint trivy "$IMAGE" "${ARGS[@]:1}"
+          python3 - "$W/out/trivy.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          assert isinstance(report.get("SchemaVersion"), int)
+          vulns = [v for r in report.get("Results") or [] for v in (r.get("Vulnerabilities") or [])]
+          assert vulns, "Trivy no leyó la base: lodash 4.17.20 debería tener CVE conocidos"
+          print("Trivy en solo lectura, sin red: %d vulnerabilidades sobre el SBOM sintético" % len(vulns))
+          PY
+          # Secretos e IaC sobre el repo de demostración, con los argumentos exactos de kube.py.
+          mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
+          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
+          print("\n".join(spec["spec"]["template"]["spec"]["containers"][0]["command"]))' "$IMAGE")
+          docker run --rm --network none --read-only --user 10001:10001 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
+            -v "$PWD/prueba/repo-demo:/repo:ro" -v "$W/out:/salida" \
+            --entrypoint trivy "$IMAGE" "${FS_ARGS[@]:1}"
+          python3 - "$W/out/trivy-fs.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          results = report.get("Results") or []
+          misconf = [m for r in results for m in (r.get("Misconfigurations") or []) if m.get("Status") == "FAIL"]
+          secrets = [x for r in results for x in (r.get("Secrets") or [])]
+          assert misconf, "Trivy fs no reportó IaC sobre el repo de demostración (Dockerfile y Terraform)"
+          print("Trivy fs en solo lectura, sin red: %d IaC fallidos y %d secretos" % (len(misconf), len(secrets)))
+          PY
+      - name: Escaneo de la imagen omega-v2-backend y de Swagger UI vendorizado (Trivy offline)
+        run: |
+          set -Eeuo pipefail
+          # Misma imagen Trivy fijada por digest y mismas opciones sin red que usan los Jobs del Worker.
+          IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
+          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          docker pull --quiet "$IMAGE"
+          W="$RUNNER_TEMP/trivy-cadena"
+          mkdir -p "$W/in" "$W/out"
+          chmod 777 "$W/out"
+          # La imagen construida arriba (omega-v2-local es la misma que se publica como omega-v2-backend).
+          docker save omega-v2-local --output "$W/in/omega-v2-backend.tar"
+          chmod 0644 "$W/in/omega-v2-backend.tar"
+          # Swagger UI no tiene lockfile: el SBOM se arma desde su package.json.
+          python3 - "$W/in/swagger-ui-dist.cdx.json" <<'PY'
+          import json, sys
+          pkg = json.load(open("omega/web/vendor/swagger-ui/package.json"))
+          assert pkg["name"] == "swagger-ui-dist" and pkg["version"] == "5.36.0", pkg["version"]
+          comps = [{"type": "library", "name": pkg["name"], "version": pkg["version"],
+                    "purl": "pkg:npm/%s@%s" % (pkg["name"], pkg["version"])}]
+          for name, ver in sorted((pkg.get("dependencies") or {}).items()):
+              ver = ver.lstrip("=^~")
+              comps.append({"type": "library", "name": name, "version": ver,
+                            "purl": "pkg:npm/%s@%s" % (name.replace("@", "%40", 1), ver)})
+          json.dump({"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+                     "metadata": {"component": {"type": "application", "name": "swagger-ui-dist-vendor", "version": pkg["version"]}},
+                     "components": comps}, open(sys.argv[1], "w"))
+          PY
+          trivy_ro() {
+            docker run --rm --network none --read-only --user 10001:10001 \
+              --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=2g -e HOME=/tmp -e TMPDIR=/tmp \
+              -v "$W/in:/repo:ro" -v "$W/out:/salida" \
+              --entrypoint trivy "$IMAGE" "$@"
+          }
+          OFFLINE=(--skip-db-update --skip-java-db-update --skip-version-check --disable-telemetry
+                   --cache-dir /opt/trivy-cache --cache-backend memory --offline-scan --format json)
+          trivy_ro image --input /repo/omega-v2-backend.tar --scanners vuln "${OFFLINE[@]}" \
+            --output /salida/imagen-backend.json
+          trivy_ro sbom "${OFFLINE[@]}" --output /salida/swagger-ui-dist.json /repo/swagger-ui-dist.cdx.json
+          python3 - "$W/out" <<'PY'
+          import json, os, sys
+          lineas = ["### Escaneo de cadena de suministro (Trivy offline)"]
+          for nombre, etiqueta in (("imagen-backend.json", "Imagen omega-v2-backend"),
+                                   ("swagger-ui-dist.json", "swagger-ui-dist 5.36.0 (vendor)")):
+              rep = json.load(open(os.path.join(sys.argv[1], nombre)))
+              assert isinstance(rep.get("SchemaVersion"), int), nombre
+              conteo = {}
+              for r in rep.get("Results") or []:
+                  for v in r.get("Vulnerabilities") or []:
+                      conteo[v.get("Severity", "UNKNOWN")] = conteo.get(v.get("Severity", "UNKNOWN"), 0) + 1
+              resumen = ", ".join("%s: %d" % kv for kv in sorted(conteo.items())) or "sin vulnerabilidades conocidas"
+              lineas.append("- %s: %s" % (etiqueta, resumen))
+              print(etiqueta, "->", resumen)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lineas) + "\n")
+          PY
+      - name: Informes de Trivy de la cadena de suministro
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-trivy-cadena-suministro
+          path: ${{ runner.temp }}/trivy-cadena/out
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Resolver versión de Trivy
+        id: trivy
+        run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
   publicar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: probar
-    runs-on: ubuntu-24.04
+    # Este job solo corre sobre main, después de que CI alojada valida el cambio.
+    # El runner `omega` vive en el servidor y publica en su registro OCI privado.
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 35
     permissions:
       contents: write
-      packages: write
       pull-requests: write
     outputs:
       digest: ${{ steps.promocion.outputs.digest }}
@@ -341,6 +336,8 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Verificar digest aprobado o preparar candidato por PR
@@ -351,7 +348,7 @@ jobs:
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
-          printf '%s' "$GH_TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin >/dev/null
           trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
           rc=0
           bash ops/omega/validar-digest-gitops.sh verificar || rc=$?
@@ -379,10 +376,40 @@ jobs:
           FILE=infra/k8s/omega-system/deployment.yaml
           # Reemplaza el prefijo vigente y el digest; validar-digest-gitops comprueba después el prefijo contra OMEGA_REGISTRY.
           sed -i -E "s#[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[0-9a-f]{64}#$OMEGA_REGISTRY/omega-v2-backend@$digest#g" "$FILE"
+          OMEGA_REGISTRY="$OMEGA_REGISTRY" python3 - "$FILE" <<'PY'
+          import os, re, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          raw = path.read_text()
+          updated, count = re.subn(r'(name: OMEGA_REGISTRY\s*\n\s*value: )\S+',
+                                   lambda m: m.group(1) + os.environ['OMEGA_REGISTRY'], raw)
+          if count != 2:
+              raise SystemExit(f"Se esperaban 2 valores OMEGA_REGISTRY, encontrados {count}")
+          path.write_text(updated)
+          PY
+          POLICY=infra/k8s/omega-exec/job-admission.yaml
+          OMEGA_REGISTRY="$OMEGA_REGISTRY" python3 - "$POLICY" <<'PY'
+          import os, re, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          raw = path.read_text()
+          updated, count = re.subn(
+              r'(name: registry\s*\n\s*expression: ")\'[^\']+\'(")',
+              lambda m: m.group(1) + "'" + os.environ['OMEGA_REGISTRY'] + "'" + m.group(2), raw)
+          if count != 1:
+              raise SystemExit(f"Se esperaba 1 registro en la política de admisión, encontrados {count}")
+          path.write_text(updated)
+          PY
           [[ "$(bash ops/omega/validar-digest-gitops.sh imagen)" == "$OMEGA_REGISTRY/omega-v2-backend@$digest" ]] || exit 2
+          OMEGA_REGISTRY="$OMEGA_REGISTRY" python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          raw = Path('infra/k8s/omega-exec/job-admission.yaml').read_text()
+          assert re.search(r"name: registry\s*\n\s*expression: \"'" + re.escape(os.environ['OMEGA_REGISTRY']) + r"'\"", raw)
+          PY
           git config user.name "omega-v2-gitops"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "$FILE"
+          git add "$FILE" "$POLICY"
           git commit -m "build(v2): proponer digest validado"
           BRANCH="gitops/omega-${GITHUB_SHA:0:12}-${digest:7:12}"
           # Reintentos idempotentes: no sobrescribir ni forzar ramas remotas.

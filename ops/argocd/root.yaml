@@ -1,5 +1,5 @@
-# Aplicación raíz de Argo CD ("app of apps"). Es lo único que se aplica a mano, una vez por clúster
-# (ops/defectdojo/bootstrap.sh lo hace). Vigila ops/argocd/apps en main de forma recursiva: cualquier
+# Aplicación raíz de Argo CD ("app of apps"). La registra ops/instalar.sh durante el bootstrap.
+# Vigila ops/argocd/apps en main de forma recursiva: cualquier
 # Application o AppProject que se agregue ahí se crea sola en el clúster.
 # prune apagado: quitar un archivo NO borra la app ni sus recursos ni sus datos.
 apiVersion: argoproj.io/v1alpha1

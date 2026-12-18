@@ -1,0 +1,48 @@
+name: OMEGA | publicar imagen de cdxgen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'motores/cdxgen/**'
+      - '.github/workflows/omega-cdxgen-imagen.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
+      - name: Construir, probar y publicar
+        env:
+        run: |
+          set -Eeuo pipefail
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          tag="$OMEGA_REGISTRY/omega-v2-cdxgen:${GITHUB_SHA::12}"
+          [[ -n "$REGISTRY_USER" && -n "$REGISTRY_PASSWORD" ]] || exit 2
+          docker build --file motores/cdxgen/Dockerfile --tag "$tag" .
+          mkdir -p "$RUNNER_TEMP/cdxgen"
+          docker run --rm --network none \
+            -v "$PWD/prueba/repo-demo:/repo:ro" -v "$RUNNER_TEMP/cdxgen:/salida" \
+            "$tag" -r /repo --no-install-deps -o /salida/sbom.json
+          python3 - "$RUNNER_TEMP/cdxgen/sbom.json" <<'PY'
+          import json, sys
+          bom = json.load(open(sys.argv[1]))
+          assert bom.get("bomFormat") == "CycloneDX", bom.get("bomFormat")
+          assert bom.get("components"), "cdxgen no produjo componentes"
+          PY
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
+          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
+          docker push "$tag"
+          digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          [[ "$digest" =~ ^$OMEGA_REGISTRY/omega-v2-cdxgen@sha256:[a-f0-9]{64}$ ]] || exit 2
+          echo "Imagen publicada: `$digest`" >> "$GITHUB_STEP_SUMMARY"

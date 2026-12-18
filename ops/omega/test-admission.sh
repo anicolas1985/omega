@@ -2,9 +2,8 @@
 # Verifica en el API server que la ServiceAccount del Worker no puede crear Jobs arbitrarios.
 # Todas las pruebas son --dry-run=server: no se crea ningún Pod ni se descarga ninguna imagen.
 set -Eeuo pipefail
-CTX=k3d-security-lab
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 k() { kubectl --context "$CTX" "$@"; }
-[[ "$(hostname -s)" == ganimede ]] || exit 2
 
 k get validatingadmissionpolicy omega-v2-worker-jobs >/dev/null
 k get validatingadmissionpolicybinding omega-v2-worker-jobs >/dev/null
@@ -81,7 +80,7 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       imagePullSecrets:
-        - name: omega-ghcr
+        - name: omega-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

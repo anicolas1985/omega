@@ -9,6 +9,16 @@ on:
       - prueba/repo-demo/**
       - ops/omega/verify-engine.py
       - .github/workflows/omega-engine-contracts.yml
+  push:
+    branches: [main]
+    paths:
+      - 'omega/**'
+      - '!omega/web/**'
+      - 'omega/web/deteccion.py'
+      - 'motores/**'
+      - 'prueba/repo-demo/**'
+      - 'ops/omega/verify-engine.py'
+      - '.github/workflows/omega-engine-contracts.yml'
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,7 +26,6 @@ concurrency:
 
 permissions:
   contents: read
-  packages: read
 env:
   PYTHONPATH: .
 jobs:
@@ -31,8 +40,9 @@ jobs:
       - id: inventory
         run: echo "engines=$(python3 ops/omega/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
   contract:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: inventory
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 24
     strategy:
       fail-fast: false
@@ -42,10 +52,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Autenticar lectura de imágenes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
+      - name: Autenticar lectura local de imágenes
+        run: printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
       - name: Ejecutar y validar evidencia
         env:
           ENGINE: ${{ matrix.engine }}
@@ -72,3 +82,21 @@ jobs:
           artifact-name: omega-${{ matrix.engine }}.cdx.json
           syft-version: v1.30.0
           upload-release-assets: false
+  contract-pr:
+    if: github.event_name == 'pull_request'
+    needs: inventory
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validar contratos sin acceder al registro privado
+        run: |
+          set -Eeuo pipefail
+          python3 -m omega.engines
+          python3 ops/omega/verify-engine.py --matrix >/dev/null
+          {
+            echo "Los contratos y el inventario están validados."
+            echo "La ejecución de imágenes se realiza en el runner del servidor cuando el cambio aprobado llega a main."
+          } >> "$GITHUB_STEP_SUMMARY"

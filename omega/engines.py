@@ -15,8 +15,8 @@ from pathlib import Path
 CHECKOV_NATIVE_IMAGE = "ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566"
 
 BASE_IMAGES = {
-    "cdxgen": "ghcr.io/anicolas1985/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
-    "semgrep": "ghcr.io/anicolas1985/omega-v2-semgrep@sha256:869b9c498a89d8199d1af11c7af0f24e7e56caceb6fd8b0915748a7507e07d50",
+    "cdxgen": "omega-registry.invalid/omega/omega-v2-cdxgen@sha256:1ed561952ceeffe1657f02dfd1cc2d05826298b3c150333656b7bfa4bafea631",
+    "semgrep": "omega-registry.invalid/omega/omega-v2-semgrep@sha256:869b9c498a89d8199d1af11c7af0f24e7e56caceb6fd8b0915748a7507e07d50",
 }
 TRIVY_PATTERN = config.patron_imagen("trivy-offline")
 DAST_PATTERN = config.patron_imagen("dast")
@@ -78,10 +78,10 @@ def manifest() -> dict:
 
 
 def enabled_images() -> dict[str, str]:
-    result = dict(BASE_IMAGES)
+    result = {name: config.registro_imagen(image) for name, image in BASE_IMAGES.items()}
     trivy = manifest().get("trivy")
     if isinstance(trivy, dict):
-        image = trivy.get("image")
+        image = config.registro_imagen(trivy.get("image")) if isinstance(trivy.get("image"), str) else None
         if isinstance(image, str) and TRIVY_PATTERN.fullmatch(image):
             result["trivy"] = image
             result["trivy-fs"] = image
@@ -89,7 +89,7 @@ def enabled_images() -> dict[str, str]:
     # El origen declarado de la imagen DAST todavía no acredita el contrato actual.
     # En Docker local no hay salida filtrada a registros para la etapa deps: DAST queda fuera.
     if config.PROFILE != "production" and config.EJECUTOR == "kubernetes" and isinstance(dast, dict):
-        image = dast.get("image")
+        image = config.registro_imagen(dast.get("image")) if isinstance(dast.get("image"), str) else None
         if isinstance(image, str) and DAST_PATTERN.fullmatch(image):
             result["dast"] = image
     result.update(extended.images())

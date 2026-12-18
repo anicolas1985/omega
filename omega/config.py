@@ -24,13 +24,19 @@ def _entero(nombre: str, defecto: int) -> int | None:
 
 DATA = Path(os.getenv("OMEGA_DATA") or "/datos")
 IMAGE = os.getenv("OMEGA_IMAGE", "")
-# Registro (host y espacio de nombres) de donde se aceptan las imágenes propias de OMEGA, siempre por digest.
-# Es la única fuente: los validadores de imágenes se derivan de este valor y se rechaza todo lo que quede
-# fuera de este prefijo. El valor por defecto es el registro actual; cambiarlo es parte de docs/MIGRAR_REGISTRO.md.
-DEFAULT_REGISTRY = "ghcr.io/anicolas1985"
+# Registro OCI (host y namespace) de las imágenes propias de OMEGA, siempre por digest.
+# Los despliegues deben sustituir este valor de ejemplo por el registro privado del servidor anfitrión.
+DEFAULT_REGISTRY = "omega-registry.invalid/omega"
 REGISTRY = os.getenv("OMEGA_REGISTRY") or DEFAULT_REGISTRY
 _FORMATO_REGISTRY = re.compile(
     r"(?=.{3,200}\Z)[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+")
+
+
+def registro_imagen(image: str) -> str:
+    """Reubica imágenes propias fijadas por digest al registro de esta instalación."""
+    if image.startswith(DEFAULT_REGISTRY + "/"):
+        return REGISTRY + image[len(DEFAULT_REGISTRY):]
+    return image
 PORT = _entero("OMEGA_PORT", 8080)
 RELEASE = os.getenv("OMEGA_RELEASE", "development")
 GITLAB_HOST = os.getenv("OMEGA_GITLAB_HOST", "gitlab.com").lower()
@@ -128,8 +134,8 @@ def errores(rol: str) -> list[str]:
     """Problemas de configuración para el rol `core` o `worker`. Lista vacía si todo está bien."""
     problemas = []
     if not _FORMATO_REGISTRY.fullmatch(REGISTRY):
-        problemas.append("OMEGA_REGISTRY debe ser host y espacio de nombres en minúsculas, sin esquema ni barra "
-                         "final, por ejemplo ghcr.io/mi-organizacion")
+        problemas.append("OMEGA_REGISTRY debe ser host y namespace en minúsculas, sin esquema ni barra final, "
+                         "por ejemplo registro.servidor:5000/omega")
     if not DATA.is_absolute():
         problemas.append("OMEGA_DATA debe ser una ruta absoluta")
     if EJECUTOR not in ("kubernetes", "docker"):

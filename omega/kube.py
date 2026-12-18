@@ -279,7 +279,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                  "template": {
                      "metadata": {"labels": labels},
                      "spec": {"restartPolicy": "Never", "automountServiceAccountToken": False,
-                              "imagePullSecrets": [{"name": "omega-ghcr"}],
+                              "imagePullSecrets": [{"name": "omega-registry"}],
                               "securityContext": {"runAsNonRoot": True,
                                                   "runAsUser": 10001, "runAsGroup": 10001,
                                                   "fsGroup": 10001,

@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: omega
+  namespace: omega-system
+spec:
+  tls:
+    - secretName: omega-tls
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Exact
+            backend: &core
+              service:
+                name: omega-v2-core
+                port: {number: 8080}
+          - path: /v3
+            pathType: Prefix
+            backend: *core
+          - path: /api
+            pathType: Prefix
+            backend: *core

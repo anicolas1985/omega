@@ -1,0 +1,29 @@
+name: Cargar credenciales locales del registro OMEGA
+description: Lee la configuración protegida que creó ops/instalar.sh en el servidor.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -Eeuo pipefail
+        config="${OMEGA_REGISTRY_CONFIG:-$HOME/.config/omega/registry.env}"
+        [[ -r "$config" ]] || {
+          echo "Falta $config. Ejecutá ops/instalar.sh con el mismo usuario Linux del runner omega." >&2
+          exit 2
+        }
+        # Archivo generado localmente por ops/instalar.sh, modo 0600 y fuera del checkout.
+        source "$config"
+        [[ "${OMEGA_REGISTRY:-}" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || {
+          echo "OMEGA_REGISTRY inválido en $config" >&2; exit 2;
+        }
+        [[ -n "${REGISTRY_USER:-}" && -n "${REGISTRY_PASSWORD:-}" ]] || {
+          echo "Faltan las credenciales locales de publicación en $config" >&2; exit 2;
+        }
+        echo "::add-mask::$REGISTRY_USER"
+        echo "::add-mask::$REGISTRY_PASSWORD"
+        {
+          printf 'OMEGA_REGISTRY=%s\n' "$OMEGA_REGISTRY"
+          printf 'REGISTRO_VARIABLE=%s\n' "$OMEGA_REGISTRY"
+          printf 'REGISTRY_USER=%s\n' "$REGISTRY_USER"
+          printf 'REGISTRY_PASSWORD=%s\n' "$REGISTRY_PASSWORD"
+        } >> "$GITHUB_ENV"

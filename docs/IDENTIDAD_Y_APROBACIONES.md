@@ -21,13 +21,13 @@ La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cual
 
 ### Alta inicial y recuperación
 
-- La primera vez, `ops/omega/bootstrap-cleanbreak.sh` genera una contraseña aleatoria en Ganimede, en `~/.local/share/omega-auth/admin-password` (permisos `0600`), y crea el Secret `omega-auth`. El Core lo monta en solo lectura. El script nunca imprime la contraseña ni la sube a Git.
+- La primera vez, `ops/omega/bootstrap-cleanbreak.sh` genera una contraseña aleatoria en el entorno de despliegue, en `~/.local/share/omega-auth/admin-password` (permisos `0600`), y crea el Secret `omega-auth`. El Core lo monta en solo lectura. El script nunca imprime la contraseña ni la sube a Git.
 - El Core crea el usuario `admin` desde ese Secret solo si la base no tiene usuarios. La cuenta nace con cambio obligatorio: en el primer ingreso OMEGA pide una contraseña nueva (`POST /api/session/password`) y no permite otra operación hasta que la cambies.
-- Después del cambio, el archivo `admin-password` (en Ganimede y en `docker/secretos/` del modo Docker) ya no es la contraseña vigente. Borralo o rotalo, y rotá también el Secret `omega-auth` para que no quede una clave inicial guardada.
-- Si se pierde el acceso, desde Ganimede:
+- Después del cambio, el archivo `admin-password` (en el entorno de despliegue y en `docker/secretos/` del modo Docker) ya no es la contraseña vigente. Borralo o rotalo, y rotá también el Secret `omega-auth` para que no quede una clave inicial guardada.
+- Si se pierde el acceso, desdel entorno de despliegue:
 
   ```bash
-  read -rs NUEVA && printf '%s\n' "$NUEVA" | kubectl --context k3d-security-lab -n omega-system \
+  read -rs NUEVA && printf '%s\n' "$NUEVA" | kubectl --context ${KUBE_CONTEXT:-$(kubectl config current-context)} -n omega-system \
     exec -i deploy/omega-v2-core -- python3 -m omega.auth restablecer admin; unset NUEVA
   ```
 
@@ -45,7 +45,7 @@ La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cual
 
 ### Usuarios del smoke de despliegue
 
-El smoke de Ganimede crea o reactiva `smoke.analista` y `smoke.revisor`, cada uno con una contraseña aleatoria por corrida que entra por stdin. Los desactiva al terminar. Así el smoke no depende de la contraseña de `admin`.
+El smoke del entorno de despliegue crea o reactiva `smoke.analista` y `smoke.revisor`, cada uno con una contraseña aleatoria por corrida que entra por stdin. Los desactiva al terminar. Así el smoke no depende de la contraseña de `admin`.
 
 ## Circuito editorial de informes
 
@@ -93,12 +93,12 @@ OMEGA envía **todos** los hallazgos normalizados de una evaluación, incluidos 
   - **supervisado:** lo envía un revisor o admin desde el detalle de la evaluación;
   - **automático:** envía las evaluaciones que terminan después de activar el modo, con hasta 3 intentos;
   - **desactivado.**
-- **Activación en Ganimede:**
+- **Activación en el entorno de despliegue:**
   1. Crear el token en DefectDojo con el permiso mínimo para importar.
   2. Cargarlo desde la terminal, sin que quede en el historial:
 
      ```bash
-     read -rs DD && kubectl --context k3d-security-lab -n omega-system create secret generic omega-defectdojo --from-literal=token="$DD"; unset DD
+     read -rs DD && kubectl --context ${KUBE_CONTEXT:-$(kubectl config current-context)} -n omega-system create secret generic omega-defectdojo --from-literal=token="$DD"; unset DD
      ```
 
   3. Agregar el nombre del host de DefectDojo a `infra/k8s/omega-system/core-inteligencia-egress.yaml`, en las reglas DNS y `toFQDNs`.
@@ -134,7 +134,7 @@ En producción, usá el dominio real y el perfil `OMEGA_PROFILE=production`. El 
 
 El [Deployment](../infra/k8s/omega-system/deployment.yaml) monta la clave `client-secret` del Secret `omega-oidc` en `/run/omega-oidc/client-secret`. El montaje es opcional para permitir el acceso local. Si el equipo de plataforma administra el Secret, pedile que lo aprovisione en `omega-system`.
 
-Para el alta inicial en Ganimede, ejecutá este bloque en Bash sin trazas de comandos. El valor se lee sin eco y se pasa por entrada estándar. Si el Secret ya existe, rotalo con el procedimiento de la organización.
+Para el alta inicial en el entorno de despliegue, ejecutá este bloque en Bash sin trazas de comandos. El valor se lee sin eco y se pasa por entrada estándar. Si el Secret ya existe, rotalo con el procedimiento de la organización.
 
 ```bash
 (
@@ -143,7 +143,7 @@ Para el alta inicial en Ganimede, ejecutá este bloque en Bash sin trazas de com
   read -rsp 'Valor del secreto de cliente: ' CS
   printf '\n'
   test -n "$CS"
-  printf '%s' "$CS" | kubectl --context k3d-security-lab -n omega-system create secret generic omega-oidc --from-file=client-secret=/dev/stdin
+  printf '%s' "$CS" | kubectl --context ${KUBE_CONTEXT:-$(kubectl config current-context)} -n omega-system create secret generic omega-oidc --from-file=client-secret=/dev/stdin
 )
 ```
 

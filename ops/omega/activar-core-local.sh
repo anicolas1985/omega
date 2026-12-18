@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Se ejecuta después de que Core y Worker terminan el rollout.
 set -Eeuo pipefail
-CTX=k3d-security-lab
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 etapa="rollout del Core"
 trap 'printf "ERROR: activación de OMEGA, etapa %s (línea %s, código %s)\n" "$etapa" "$LINENO" "$?" >&2' ERR
-[[ "$(hostname -s)" == "ganimede" ]] || exit 2
 kubectl --context "$CTX" -n omega-system rollout status deployment/omega-v2-core --timeout=120s
 
 etapa="bus systemd del usuario del runner"
@@ -12,7 +11,7 @@ etapa="bus systemd del usuario del runner"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 if ! systemctl --user show-environment >/dev/null; then
-  echo "No se pudo conectar al systemd de usuario. Revisar que el gestor del usuario del runner esté activo en Ganimede." >&2
+  echo "No se pudo conectar al systemd de usuario. Revisar que el gestor del usuario del runner esté activo en el entorno de despliegue." >&2
   exit 2
 fi
 
@@ -145,7 +144,7 @@ etapa="acceso local de Argo CD"
 ARGO_UNIT="$HOME/.config/systemd/user/argocd-port-forward.service"
 cat > "$ARGO_UNIT" <<EOF
 [Unit]
-Description=Argo CD UI en Ganimede
+Description=Argo CD UI en el entorno de despliegue
 After=network-online.target
 Wants=network-online.target
 [Service]

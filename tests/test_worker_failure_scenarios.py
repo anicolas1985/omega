@@ -1,4 +1,4 @@
-"""Regresiones unitarias del Worker para #66; no sustituyen pruebas en Ganimede."""
+"""Regresiones unitarias del Worker para #66; no sustituyen pruebas en el entorno de despliegue."""
 import unittest
 from unittest.mock import patch
 

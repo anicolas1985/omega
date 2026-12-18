@@ -1,4 +1,6 @@
-# OMEGA en Docker local
+# Instalación Docker retirada
+
+Docker Compose ya no es una modalidad admitida para instalar OMEGA. La arquitectura exige instalar Argo CD primero y desplegar todos los componentes del proyecto mediante Applications administradas en Git. `docker/instalar.sh` termina con un mensaje de error para evitar una instalación fuera de Argo CD. Esta guía se conserva únicamente como referencia histórica.
 
 Esta guía instala OMEGA completo en una sola máquina con Docker: la interfaz, el Worker y los motores de escaneo. El despliegue en Kubernetes (`infra/`, `ops/`) no cambia y no se usa en este modo.
 

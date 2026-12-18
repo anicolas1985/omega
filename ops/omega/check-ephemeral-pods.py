@@ -36,7 +36,7 @@ scope = "/api/v1/namespaces/omega-exec/pods"
 url = f"{scope}?watch=true&resourceVersion={revision}&labelSelector=omega-evaluation%3D{evaluation}&timeoutSeconds=840"
 seen = set()
 admitted = {}
-with subprocess.Popen(["kubectl", "--context", "k3d-security-lab", "get", "--raw", url],
+with subprocess.Popen(["kubectl", "--context", os.environ.get("KUBE_CONTEXT") or subprocess.check_output(["kubectl", "config", "current-context"], text=True).strip(), "get", "--raw", url],
                       stdout=subprocess.PIPE, text=True) as watch:
     try:
         for line in watch.stdout:

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       solo_espacio:
-        description: 'Consultar el espacio libre en Ganimede sin ejecutar el respaldo'
+        description: 'Consultar el espacio libre en el entorno de despliegue sin ejecutar el respaldo'
         type: boolean
         default: false
       directorio_restauracion:
@@ -32,13 +32,12 @@ jobs:
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 30
     steps:
-      - name: Consultar espacio en Ganimede
+      - name: Consultar espacio en el entorno de despliegue
         if: ${{ inputs.solo_espacio == true }}
         run: |
           set -Eeuo pipefail
-          [[ "$(hostname -s)" == ganimede ]]
           {
-            printf '### Espacio en los volúmenes locales de Ganimede\n\n'
+            printf '### Espacio en los volúmenes locales del entorno de despliegue\n\n'
             printf '```text\n'
             df --human-readable --local --output=target,avail -x tmpfs -x devtmpfs -x squashfs
             printf '```\n'

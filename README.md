@@ -4,15 +4,15 @@ OMEGA analiza repositorios de software mediante motores aislados. El flujo de un
 
 El catálogo incluye 12 ejecuciones sobre 11 imágenes de escaneo. Trivy comparte imagen para SCA y análisis de archivos. cdxgen, Semgrep, Grype, OSV-Scanner, Checkov, Bearer/Dataflow, Presidio, Scorecard, zizmor y GuardDog completan el catálogo. La cobertura de C# suma reglas SAST y de flujo de datos (taint intra-función) de Semgrep y el motor experimental de paquetes NuGet, que queda deshabilitado hasta publicar su digest; ver [motores](docs/MOTORES_Y_DISTRIBUCIONES.md#c-y-nuget). Los contratos y digests están en `omega/engines.py`, `engine_lock.json` y `extended_lock.json`. La cobertura de una evaluación depende de los controles seleccionados y sus artefactos. El [control DAST experimental](#alcance-de-dast) queda fuera del catálogo de producción. La comparación integral con la versión 1.5.6 sigue en #68. Consultá la [guía de integraciones](docs/INTEGRACIONES_CONFIGURABLES.md) para configurar los servicios externos.
 
-**Docker local.** Para correr OMEGA en una sola máquina, sin Kubernetes, usá `docker/instalar.sh`. La guía está en [docker/README.md](docker/README.md).
+**Despliegue obligatorio con Argo CD.** Argo CD debe estar instalado y operativo en el clúster antes de desplegar OMEGA. Todos los componentes de OMEGA y sus integraciones se administran desde Git mediante Applications de Argo CD. No se admite Docker Compose como modalidad de instalación. Consultá [instalación y despliegue con Argo CD](#instalación-y-despliegue-con-argo-cd).
 
 **Seguridad.** El mapeo a OWASP ASVS 5.0 nivel 2, OWASP Top 10:2025 y NIST CSF 2.0, con evidencia y pendientes, está en [docs/seguridad](docs/seguridad/README.md). La política de reporte de vulnerabilidades está en [SECURITY.md](SECURITY.md).
 
-## Prerrequisitos de instalación en producción
+## Prerrequisitos de instalación
 
-**Ganimede es el laboratorio.** Para un clúster de trabajo usá la [configuración corporativa de Kustomize](infra/overlays/corporativo/kustomization.yaml) y la [Application de Argo CD](ops/omega/argocd-corporativo.yaml). No ejecutes el bootstrap de k3d ni los scripts de acceso local en producción. La plantilla requiere datos reales de la empresa y una imagen aprobada antes de poder arrancar.
+**El despliegue siempre comienza por Argo CD.** Instalá Argo CD en el clúster de destino, configurá acceso de lectura al repositorio y aplicá la Application raíz `ops/argocd/root.yaml`. Esa raíz administra las Applications y AppProjects del repositorio. OMEGA y sus componentes Kubernetes se despliegan y reconcilian desde Argo CD. La configuración corporativa requiere valores del entorno y una imagen aprobada.
 
-**Guía rápida** · [Requisitos](#qué-debe-estar-disponible) · [Argo CD](#preparar-el-despliegue-con-argo-cd) · [Validación](#validación-previa-y-puesta-en-servicio) · [Laboratorio](#acceso-al-laboratorio-de-ganimede)
+**Guía rápida** · [Requisitos](#qué-debe-estar-disponible) · [Instalación](#instalación-y-despliegue-con-argo-cd) · [Validación](#validación-previa-y-puesta-en-servicio)
 
 ### Qué debe estar disponible
 
@@ -23,7 +23,7 @@ Reutilizá los servicios corporativos existentes. Las versiones indicadas son re
 | Kubernetes | Siempre. Las políticas de admisión usan la API estable de Kubernetes 1.30 o posterior. Usá una versión con soporte vigente. | Plataforma | `kubectl version` y `kubectl api-resources --api-group=admissionregistration.k8s.io` deben mostrar soporte para políticas y bindings. |
 | Cilium, DNS y políticas de red | La plantilla requiere `CiliumNetworkPolicy` v2 con DNS y reglas por dominio, además de NetworkPolicy. | Redes | `kubectl get crd ciliumnetworkpolicies.cilium.io`. Confirmá que el DNS del clúster coincida con los selectores y que las políticas se apliquen. |
 | Argo CD y Git | Para GitOps. Requiere acceso de lectura al repositorio y soporte de Kustomize con `replacements`. | Plataforma | Revisá el acceso al repo, al clúster y la vista de manifiestos de la Application. |
-| Registro OCI y CI | Para publicar el backend y descargar las imágenes fijadas por digest. | DevOps | Comprobá que los nodos accedan a GHCR y a la imagen de limpieza de Docker Hub, directamente o por un espejo transparente autorizado. |
+| Registro OCI y CI | Para publicar las imágenes de OMEGA y descargar las fijadas por digest. | DevOps | Comprobá que el servidor constructor y todos los nodos accedan al registro OCI privado y a las imágenes upstream requeridas, directamente o mediante un espejo autorizado. |
 | Volúmenes persistentes | Siempre. StorageClass dinámica RWO con bloqueo de archivos compatible con SQLite WAL. | Almacenamiento | `kubectl get storageclass`. Probá aprovisionamiento, escritura, recuperación y política de retención en preproducción. |
 | DNS de OMEGA e Ingress interno | Para acceso corporativo. La plantilla usa `networking.k8s.io/v1`. | Redes y PKI | `kubectl get ingressclass`. Confirmá el dominio, la red interna, HTTPS obligatorio y el Secret TLS antes de publicar. |
 | Secrets y RBAC | Siempre. Kubernetes Secrets o un gestor que los materialice en el clúster. | Plataforma y Seguridad | Verificá los nombres, las claves requeridas y las cuentas de servicio sin imprimir valores. |
@@ -40,12 +40,29 @@ Reutilizá los servicios corporativos existentes. Las versiones indicadas son re
 - El estado requiere 5 GiB y las entradas 20 GiB. Cada volumen temporal solicita 1 GiB, con una cuota agregada de 16 GiB en `omega-exec`. Dimensioná también el espacio para respaldos y restauraciones fuera del nodo.
 - OMEGA conserva SQLite WAL y una réplica por proceso. Core y Worker comparten el PVC de estado en el mismo nodo por afinidad. Las actualizaciones por reemplazo pueden interrumpir el servicio. Si el SLA exige alta disponibilidad, resolvé esta limitación antes del pase. PostgreSQL corresponde a DefectDojo.
 
-### Preparar el despliegue con Argo CD
+### Instalación y despliegue con Argo CD
+
+El instalador único comprueba el clúster, Cilium, una StorageClass predeterminada y una IngressClass predeterminada. Instala Argo CD antes de registrar la raíz GitOps y las Applications de OMEGA. Ambos servicios comparten el mismo host y puerto de entrada. `/` abre OMEGA y `/argo` abre Argo CD. El instalador pide el certificado, su clave y el namespace del controlador Ingress.
+
+```bash
+KUBE_CONTEXT=mi-contexto-kubernetes \\
+OMEGA_GITOPS_REVISION=0123456789abcdef0123456789abcdef01234567 \\
+OMEGA_INGRESS_NAMESPACE=namespace-del-ingress \\
+bash ops/instalar.sh
+```
+
+La revisión debe estar publicada y ser accesible desde Argo CD. El instalador solicita en forma oculta una contraseña inicial compartida para `admin` en Argo CD y OMEGA. Si faltan los Secrets `omega-registry` en `omega-system` y `omega-exec`, también pide las credenciales de solo lectura del registro OCI privado. Si no se define `KUBE_CONTEXT`, se usa el contexto actual de `kubectl`. Los secretos quedan fuera de Git y Argo CD despliega y reconcilia las cargas de trabajo.
+
+Confirmá que las Applications estén `Synced` y `Healthy` antes de habilitar el servicio.
+
+Ningún recurso de OMEGA debe desplegarse directamente con `kubectl apply`, Helm o Docker Compose. Los scripts de bootstrap solo preparan prerrequisitos y secretos fuera de Git, y registran o sincronizan Applications de Argo CD.
+
+### Preparar la configuración de Argo CD
 
 1. **Prepará el clúster.** En un destino independiente del laboratorio, creá `omega-system`, `omega-exec` y `omega-bases` con Pod Security `restricted`. La plantilla incluye el namespace `omega-hygiene`. Los nombres de las políticas de admisión son globales. Confirmá que no pertenezcan a otra instalación. El namespace de demostración `omega-dast` queda fuera de esta plantilla.
-2. **Configurá la CI.** Probá el código y construí el [Dockerfile](Dockerfile) con `OMEGA_BUILD_SHA` igual al commit de origen. Publicá la imagen aprobada y copiá su digest en `images` de Kustomize. El digest de ceros impide usar por accidente la imagen del laboratorio. El Worker y la política de admisión exigen la referencia `ghcr.io/anicolas1985/omega-v2-backend@sha256:…`. Si la empresa exige otro nombre de registro, hay que adaptar los contratos y las políticas antes de desplegar. Analizar proyectos GitLab no cambia automáticamente la CI de OMEGA.
+2. **Prepará el registro y CI.** Aprovisioná en el servidor un registro OCI privado con TLS y cuentas separadas de lectura y publicación, usando un certificado confiable para todos los nodos. Ejecutá `ops/instalar.sh` como el mismo usuario Linux que ejecuta el runner `omega`; el instalador solicita la dirección y las dos credenciales y guarda las de publicación fuera del checkout, en `~/.config/omega/registry.env` con permisos `0600`. Las validaciones de pull requests corren en runners alojados; después de integrar a `main`, el servidor construye y publica las imágenes. CI actualiza el digest del backend y abre un PR GitOps. El digest de ceros del overlay de ejemplo impide usar accidentalmente una imagen sin aprobar. Ver [registro OCI privado](docs/MIGRAR_REGISTRO.md).
 3. **Personalizá la configuración** con la tabla siguiente. Los cambios se revisan en Git. Nunca incluyas contraseñas, tokens o claves privadas en el repositorio.
-4. **Prepará los Secrets** antes de sincronizar. En `omega-system` hacen falta `omega-auth` con la clave `admin-password` para el alta inicial y `omega-tls` para el Ingress. En `omega-system` y `omega-exec`, aprovisioná `omega-ghcr` de solo lectura. Para Entra usá `omega-oidc` con la clave `client-secret`. La emisión de certificados queda a cargo de la PKI corporativa.
+4. **Prepará los Secrets** antes de sincronizar. En `omega-system` hacen falta `omega-auth` con la clave `admin-password` para el alta inicial y `omega-tls` para el Ingress. En `omega-system` y `omega-exec`, aprovisioná `omega-registry` de solo lectura para el registro indicado en `OMEGA_REGISTRY`. Para Entra usá `omega-oidc` con la clave `client-secret`. La emisión de certificados queda a cargo de la PKI corporativa.
 5. **Configurá Argo CD.** El AppProject `omega-corporativo` debe permitir el repositorio, el destino y los cuatro namespaces. Revisá los permisos para Namespace, ValidatingAdmissionPolicy y ValidatingAdmissionPolicyBinding, además de los recursos locales y RBAC. En la Application reemplazá la URL GitOps, el servidor de destino y la revisión por el SHA completo del commit aprobado que contiene la configuración. El servidor predeterminado apunta al clúster donde corre Argo CD. Registrá la Application por separado en el repositorio de plataforma. La sincronización es manual y no habilita borrado automático.
 
 | Dónde | Valor | Efecto |
@@ -103,7 +120,7 @@ kubectl kustomize infra/overlays/corporativo |
 - `omega-hygiene`: CronJob cada 30 minutos que borra solo los Pods en fase `Failed` con más de 30 minutos. No toca Pods en ejecución, Secrets ni otros recursos.
 - `omega-exec` aplica además una `ValidatingAdmissionPolicy` (`infra/k8s/omega-exec/job-admission.yaml`) que fija imagen, comando, volúmenes y variables de cada Job. Se prueba con `tests/politica_admision.py`.
 - Cilium restringe la comunicación del Worker a Kubernetes y de los Jobs confiables al Core.
-- En el laboratorio, `local-path` mantiene el estado en Ganimede. En producción se usa la clase de almacenamiento configurada. Ningún perfil proporciona alta disponibilidad de SQLite.
+- En el laboratorio, `local-path` mantiene el estado en el entorno de despliegue. En producción se usa la clase de almacenamiento configurada. Ningún perfil proporciona alta disponibilidad de SQLite.
 - El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker mantiene un límite de seguridad de hasta cuatro orquestaciones simultáneas.
 - Cancelación cooperativa, con separación de estado entre solicitud y confirmación. Se conservan resultados ya recibidos.
 
@@ -147,20 +164,9 @@ Con una sesión activa, reemplazá `{id}` por el identificador de la evaluación
 
 Si el ZIP ya no está disponible y existe una versión guardada del tipo solicitado, el Core verifica la huella SHA-256 de la más reciente. Si la huella no coincide, la API devuelve HTTP 500 sin entregar el contenido. Conservá la referencia del error para buscarla en el registro del Core.
 
-## Acceso al laboratorio de Ganimede
+## Acceso a los servicios
 
-| Interfaz en Ganimede | URL |
-| --- | --- |
-| Argo CD | https://127.0.0.1:8081/ |
-| OMEGA | http://127.0.0.1:8085/v3 |
-
-Desde otro equipo con acceso SSH a Ganimede:
-
-```bash
-ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8081 -L 8085:127.0.0.1:8085 andy@ganimede
-```
-
-Una vez abierto el túnel, entrá en [OMEGA](http://127.0.0.1:8085/v3) desde tu navegador. El servicio escucha en la interfaz local de Ganimede, sin Ingress ni puertos públicos. La contraseña inicial de `admin` queda en `~/.local/share/omega-auth/admin-password` en Ganimede. Para usar Entra ID hay que configurar el tenant.
+Argo CD se publica según la configuración de acceso del clúster. OMEGA se accede mediante el Ingress definido en la configuración del entorno. La contraseña inicial de `admin` se genera durante el bootstrap y queda en `~/.local/share/omega-auth/admin-password` en el host que ejecuta el instalador. Para usar Entra ID hay que configurar el tenant.
 
 El Core usa `OMEGA_PROFILE=local` por defecto para el acceso HTTP por túnel. Si publicás OMEGA por HTTPS, definí `OMEGA_PROFILE=production`. Este perfil activa el atributo `Secure` de la cookie de sesión y rechaza el arranque con `OMEGA_COOKIE_SECURE=0`. La terminación HTTPS se configura por separado.
 
@@ -174,17 +180,17 @@ La instalación opcional de laboratorio fija la imagen de PostgreSQL por digest 
 
 ## CI/CD y recuperación del laboratorio
 
-El workflow `.github/workflows/omega-ci-cd.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de Ganimede para sincronizar las Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
+El workflow `.github/workflows/omega-ci-cd.yml` prueba el backend, publica una imagen fijada por digest, actualiza GitOps y utiliza el runner de despliegue para sincronizar las Applications de Argo CD, ejecutar el smoke E2E y mantener el acceso local. Las siguientes versiones **no dependen del runtime legacy**.
 
 Durante el corte inicial se realizó un respaldo verificado del PVC histórico `omega-datos`, que se conserva para recuperación y no se elimina mediante GitOps.
 
 El [archivo de OMEGA 1.5.6](https://github.com/anicolas1985/omega/tree/1e3fad42eac18fc81dce117ae7c7573f47790040) conserva el código anterior, incluidos los módulos de `escaner` que usan los motores adicionales. La referencia histórica `archive/omega-legacy-pre-v2-20261122` apunta a ese mismo commit.
 
-Para mover OMEGA a otro propietario u organización de GitHub, y las imágenes a otro registro, seguí la [guía de migración del registro](docs/MIGRAR_REGISTRO.md). El registro sale de la variable `OMEGA_REGISTRY` (por defecto `ghcr.io/anicolas1985`).
+Para instalar OMEGA en otro entorno, configurá el registro OCI, el digest aprobado y los datos del overlay corporativo. Las imágenes de producción se construyen en el servidor OMEGA y Argo CD las despliega desde el estado versionado en Git.
 
-El workflow `omega-respaldo.yml` genera un archivo con la base, los resultados y los ZIP disponibles, lo restaura en un directorio temporal y conserva las últimas cuatro copias verificadas por defecto. Los archivos se guardan en `~/.local/share/omega-backups/v2` en Ganimede con permisos privados y hash SHA-256.
+El workflow `omega-respaldo.yml` genera un archivo con la base, los resultados y los ZIP disponibles, lo restaura en un directorio temporal y conserva las últimas cuatro copias verificadas por defecto. Los archivos se guardan en `~/.local/share/omega-backups/v2` en el entorno de despliegue con permisos privados y hash SHA-256.
 
-La prueba restaura en el mismo volumen por defecto y requiere espacio para los datos descomprimidos más una reserva de 10 GiB. Si ese volumen no alcanza, prepará un directorio privado y escribible en otro volumen de Ganimede y configurá su ruta en la variable de GitHub Actions `OMEGA_BACKUP_RESTORE_DIR`. El workflow muestra en el resumen el espacio libre, el tamaño a extraer y la reserva. La copia final sigue guardándose en el destino del respaldo.
+La prueba restaura en el mismo volumen por defecto y requiere espacio para los datos descomprimidos más una reserva de 10 GiB. Si ese volumen no alcanza, prepará un directorio privado y escribible en otro volumen del entorno de despliegue y configurá su ruta en la variable de GitHub Actions `OMEGA_BACKUP_RESTORE_DIR`. El workflow muestra en el resumen el espacio libre, el tamaño a extraer y la reserva. La copia final sigue guardándose en el destino del respaldo.
 
 En una ejecución manual, activá `solo_espacio` para consultar el espacio de los volúmenes locales. Para probar un directorio durante un solo respaldo, usá `directorio_restauracion`.
 

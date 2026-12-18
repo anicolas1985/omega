@@ -7,6 +7,7 @@ resources:
   - inputs-pvc.yaml
   - deployment.yaml
   - service.yaml
+  - ingress.yaml
   - worker-cilium-policy.yaml
   - worker-core-service.yaml
   - resource-quota.yaml

@@ -2,8 +2,7 @@
 # Prueba de carga real: N evaluaciones simultáneas; mide CPU/memoria de los Jobs, uso de cuota y disco
 # del nodo. Usa usuarios descartables del smoke. No modifica datos más allá de las evaluaciones creadas.
 set -Eeuo pipefail
-CTX=k3d-security-lab
-[[ "$(hostname -s)" == ganimede ]] || exit 2
+CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 N="${1:-4}"
 k() { kubectl --context "$CTX" "$@"; }
 PORT=18183

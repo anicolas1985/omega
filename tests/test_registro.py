@@ -77,7 +77,7 @@ class Literales(unittest.TestCase):
 
 class Formato(unittest.TestCase):
     def test_valores_validos(self):
-        for valor in ("ghcr.io/anicolas1985", "ghcr.io/mi-org", "registro.empresa.net:5000/equipo/omega",
+        for valor in ("omega-registry.invalid/omega", "ghcr.io/mi-org", "registro.empresa.net:5000/equipo/omega",
                       "localhost:5000/omega", "ghcr.io/org_con.puntos"):
             self.assertTrue(config._FORMATO_REGISTRY.fullmatch(valor), valor)
 
@@ -122,15 +122,15 @@ class Patrones(unittest.TestCase):
         self.assertIsNone(engines.DAST_PATTERN.fullmatch(ref.replace(config.REGISTRY, "ghcr.io/ajena")))
         self.assertTrue(worker.DIGEST_IMAGE.fullmatch(f"{config.REGISTRY}/omega-v2-backend@{self.D}"))
 
-    def test_otro_registro_rechaza_los_lock_publicados(self):
-        """Con otro OMEGA_REGISTRY los lock con el prefijo viejo se rechazan: hay que reescribirlos al migrar."""
+    def test_otro_registro_reubica_los_lock_publicados(self):
+        """Los digests propios se conservan y se reubican al registro de esta instalación."""
         codigo = ("from omega import config, extended, engines\n"
-                  "try:\n extended.images()\nexcept ValueError as e:\n print('rechazado', e)\n"
+                  "print(all(i.startswith(config.REGISTRY + '/') for i in extended.images().values()))\n"
                   "print(config.REGISTRY, engines.TRIVY_PATTERN.pattern.startswith('ghcr\\\\.io/nueva'))")
         res = subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, capture_output=True, text=True,
                              env={**os.environ, "OMEGA_REGISTRY": "ghcr.io/nueva"})
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("rechazado", res.stdout)
+        self.assertIn("True", res.stdout)
         self.assertIn("ghcr.io/nueva True", res.stdout)
 
     def test_catalogo_extendido_con_el_registro_por_defecto(self):
@@ -184,7 +184,7 @@ class PoliticaDeAdmision(unittest.TestCase):
         self.assertIn("ERRORES: 0", res.stdout)
 
     def test_politica_y_jobs_con_registros_distintos_deniegan_los_jobs_reales(self):
-        res = self.correr("ghcr.io/anicolas1985", "ghcr.io/otra")
+        res = self.correr("omega-registry.invalid/omega", "ghcr.io/otra")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("real cdxgen scan -> DENEGADO", res.stdout)
 

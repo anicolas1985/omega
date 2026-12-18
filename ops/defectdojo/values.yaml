@@ -1,6 +1,6 @@
 # Valores del chart oficial de DefectDojo (defectdojo 1.9.73, aplicación 3.5.300).
 # Los Secrets (defectdojo, defectdojo-postgresql-specific, defectdojo-valkey-specific) los crea
-# ops/defectdojo/bootstrap.sh en Ganimede; el chart no genera ninguno (createSecret en false).
+# ops/defectdojo/bootstrap.sh en el entorno de despliegue; el chart no genera ninguno (createSecret en false).
 
 # Argo CD: sin hooks de instalación, que no encajan con su ciclo de sincronización.
 disableHooks: true
@@ -28,7 +28,7 @@ securityContext:
 networkPolicy:
   enabled: false
 
-# Acceso solo dentro del clúster y por port-forward desde Ganimede; sin Ingress.
+# Acceso solo dentro del clúster y por port-forward desdel entorno de despliegue; sin Ingress.
 host: defectdojo-django.defectdojo.svc.cluster.local
 alternativeHosts:
   - localhost

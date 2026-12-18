@@ -1,8 +1,8 @@
 #!/bin/sh
-# Corre la demostración de DAST en Ganimede. Idempotente: borra la corrida anterior.
-# Uso: sh ops/dast/demo/correr.sh   (CONTEXTO por defecto: k3d-security-lab)
+# Corre la demostración de DAST en el entorno de despliegue. Idempotente: borra la corrida anterior.
+# Uso: sh ops/dast/demo/correr.sh   (CONTEXTO por defecto: ${KUBE_CONTEXT:-$(kubectl config current-context)})
 set -eu
-CTX="${CONTEXTO:-k3d-security-lab}"
+CTX="${CONTEXTO:-${KUBE_CONTEXT:-$(kubectl config current-context)}}"
 RAIZ="$(cd "$(dirname "$0")/../../.." && pwd)"
 K="kubectl --context $CTX -n omega-dast"
 $K delete job dast-demo --ignore-not-found

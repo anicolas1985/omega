@@ -1,4 +1,4 @@
-"""Acceso de laboratorio a través de sockets privados del usuario SSH de Ganimede."""
+"""Acceso de laboratorio a través de sockets privados del usuario SSH del entorno de despliegue."""
 import hashlib
 import http.client
 import json

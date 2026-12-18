@@ -10,21 +10,20 @@ on:
       - 'omega/dast_rutas.py'
       - 'omega/dependencias.py'
       - '.github/workflows/omega-dast-imagen.yml'
-# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
-env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
+# El registro OCI y su acceso se leen del archivo protegido del servidor.
 permissions:
   contents: read
-  packages: write
 jobs:
   publicar:
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Construir, probar y publicar
@@ -43,7 +42,7 @@ jobs:
           codigo=$?
           set -e
           [ "$codigo" -eq 2 ] || { echo "el arnés no rechazó un plan ausente: $codigo"; exit 1; }
-          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
           trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"

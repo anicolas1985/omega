@@ -23,7 +23,7 @@ Ver `plan-ejemplo.json`. Cada comprobación tiene:
 - `confirma`: condiciones que tienen que cumplirse para **validar**. Si alguna no se cumple, **descarta**.
   Acepta `estado` (código HTTP) y `contiene` (texto en la respuesta).
 
-## Despliegue (lo ejecuta una persona con acceso a Ganimede)
+## Despliegue (lo ejecuta una persona con acceso a el entorno de despliegue)
 ```bash
 kubectl apply -k infra/k8s/omega-dast
 

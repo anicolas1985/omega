@@ -30,6 +30,9 @@ class GitOpsPromotionTests(unittest.TestCase):
         (self.repo / "omega/example.py").write_text("VERSION = 1\n")
         self.manifest = self.repo / "infra/k8s/omega-system/deployment.yaml"
         self.manifest.parent.mkdir(parents=True)
+        self.policy = self.repo / "infra/k8s/omega-exec/job-admission.yaml"
+        self.policy.parent.mkdir(parents=True)
+        self.policy.write_text(f'variables:\n- name: registry\n  expression: "\'{REGISTRY}\'"\n')
         self.set_digest("a" * 64)
         self.commit("source")
         self.env["FIXTURE_REVISION"] = self.git("rev-parse", "HEAD").stdout.strip()
@@ -70,12 +73,12 @@ esac
         return subprocess.run(["bash", str(SCRIPT), "verificar"], cwd=self.repo,
                               env=self.env, text=True, capture_output=True)
 
-    def test_registro_de_env_distinto_rechazado(self):
+    def test_registro_de_env_distinto_exige_promocion(self):
         self.manifest.write_text(self.manifest.read_text().replace(
             "value: " + REGISTRY + "\n", "value: ghcr.io/otra-org\n"))
-        result = subprocess.run(["bash", str(SCRIPT), "imagen"], cwd=self.repo,
+        result = subprocess.run(["bash", str(SCRIPT), "verificar"], cwd=self.repo,
                                 env=self.env, text=True, capture_output=True)
-        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.returncode, 3)
         self.assertIn("OMEGA_REGISTRY", result.stderr)
 
     def test_manifest_only_promotion(self):

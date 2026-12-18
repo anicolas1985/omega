@@ -12,16 +12,12 @@ on:
         type: boolean
         default: false
 
-# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
 env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
   # Commit del archivo omega-legacy-pre-v2-20261122 que contiene OMEGA 1.5.6. Fijo a propósito: no es una entrada.
   OMEGA_LEGADO_SHA: 1e3fad42eac18fc81dce117ae7c7573f47790040
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: omega-base-legacy
@@ -29,12 +25,15 @@ concurrency:
 
 jobs:
   construir:
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Código de OMEGA 1.5.6
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,7 +56,7 @@ jobs:
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           tag="$OMEGA_REGISTRY/omega:1.5.6"
-          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
           trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           if docker manifest inspect "$tag" >/dev/null 2>&1 && [[ "$REEMPLAZAR" != true ]]; then
             echo "Ya existe $tag. Para reemplazarla ejecutá el workflow con «reemplazar»." >&2

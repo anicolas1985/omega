@@ -6,26 +6,25 @@ on:
     paths:
       - 'motores/adicionales/**'
       - '.github/workflows/omega-motores-adicionales.yml'
-# Registro de imágenes: variable de repositorio OMEGA_REGISTRY o ghcr.io/<propietario> (ops/omega/registro-ci.sh).
-env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-  REGISTRO_PROPIETARIO: ${{ github.repository_owner }}
+# El registro OCI y su acceso se leen del archivo protegido del servidor.
 permissions:
   contents: read
-  packages: write
 jobs:
   verificar:
-    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, omega]
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 1
       matrix:
         engine: [grype, osv, checkov, bearer, presidio, scorecard, zizmor, guarddog, nuget]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Resolver la distribución histórica y verificar el motor sin red
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -36,12 +35,8 @@ jobs:
           # publicar.py toma el mismo registro de OMEGA_REGISTRY y exige la base 1.5.6 en ese registro.
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
-          printf '%s' "$TOKEN" | docker login "${OMEGA_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
           trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
-          if [[ "$ENGINE" == grype ]]; then
-            # En este runner hospedado y efímero, el SDK Android no participa del build.
-            sudo rm -rf /usr/local/lib/android/sdk
-          fi
           tag="$OMEGA_REGISTRY/omega:1.5.6"
           docker pull "$tag"
           base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
