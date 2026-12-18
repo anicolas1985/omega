@@ -25,7 +25,7 @@ async function openPipeline(){
   if(canConfigure&&repos.length){
     for(const [verb,label] of [["rotate","Generar o rotar token"],["revoke","Revocar token"]]){
       actions.append(action(label,async()=>{
-        if(!confirm(verb==="rotate"?"¿Generar un token e invalidar el anterior?":"¿Revocar el token de este repositorio?"))return;
+        if(!await confirmar(verb==="rotate"?"¿Generar un token e invalidar el anterior?":"¿Revocar el token de este repositorio?",verb==="rotate"?"Generar token":"Revocar token",true))return;
         const repo=el("pipeline-token-repository").value;
         const response=await post("/api/v3/pipeline-token",{repository:repo,action:verb});
         if(el("pipeline").hidden||el("pipeline-ci").hidden||el("pipeline-token-repository").value!==repo)return;
@@ -98,8 +98,8 @@ async function showPipelineResult(){
     pipelineTimer=setTimeout(()=>showPipelineResult().catch(pipelineError),4000);
 }
 function showPipelineTab(ci){
-  el("pipeline-result-tab").setAttribute("aria-pressed",String(!ci));
-  el("pipeline-ci-tab").setAttribute("aria-pressed",String(ci));
+  omegaTabs.mark(el("pipeline-result-tab"),!ci);omegaTabs.mark(el("pipeline-ci-tab"),ci);
+  el("pipeline-result").setAttribute("role","tabpanel");el("pipeline-ci").setAttribute("role","tabpanel");
   el("pipeline-result").hidden=ci;el("pipeline-ci").hidden=!ci;
   if(!ci){
     el("pipeline-token-output").replaceChildren();el("pipeline-token-output").hidden=true;
@@ -108,6 +108,7 @@ function showPipelineTab(ci){
 el("pipeline-repository").onchange=choosePipelineBranch;
 el("pipeline-branch").onchange=choosePipelineEvaluation;
 el("pipeline-evaluation").onchange=()=>showPipelineResult().catch(pipelineError);
+omegaTabs.list(el("pipeline-result-tab").parentElement);omegaTabs.mark(el("pipeline-result-tab"),true);omegaTabs.mark(el("pipeline-ci-tab"),false);
 el("pipeline-result-tab").onclick=()=>showPipelineTab(false);
 el("pipeline-ci-tab").onclick=()=>showPipelineTab(true);
 el("pipeline-token-repository").onchange=()=>{

@@ -56,7 +56,7 @@ function profileEditor(id=""){
     const selection=Object.fromEntries(rows.filter(r=>r.selected.checked).map(r=>[r.v.id,overrideValue(r.choice)]));
     await post("/api/v3/profiles",{id:profile?.id,name:name.value,description:description.value,selection});await loadControls();
   });out.append(save);
-  if(profile)out.append(action("Eliminar perfil",async()=>{if(confirm("¿Eliminar el perfil?")){await post("/api/v3/profiles",{id,delete:true});await loadControls();}}));
+  if(profile)out.append(action("Eliminar perfil",async()=>{if(await confirmar("¿Eliminar el perfil «"+(profile.name||id)+"»?","Eliminar perfil",true)){await post("/api/v3/profiles",{id,delete:true});await loadControls();}}));
   for(const c of out.querySelectorAll("button,input,textarea,select"))c.disabled=!canConfigure;
 }
 function profileList(){
