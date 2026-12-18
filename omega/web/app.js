@@ -146,11 +146,11 @@ async function refresh(){
     if(["running","queued","cancelling"].includes(e.state)){const live=node("button","Seguir en vivo");live.onclick=()=>monitor(e.id,false);actions.append(live);}
     if(canConfigure&&["succeeded","partial","failed","cancelled","blocked","timed_out"].includes(e.state)){
       actions.append(action("Eliminar evaluación",async()=>{
-        if(!confirm("¿Eliminar la evaluación "+e.id+" y sus resultados? Esta acción es definitiva."))return;
+        if(!await confirmar("¿Eliminar la evaluación de "+(e.repository||e.source_name||e.id)+(e.branch?" · "+e.branch:"")+" y sus resultados? Esta acción es definitiva.","Eliminar evaluación",true))return;
         const result=await post("/api/evaluations/"+encodeURIComponent(e.id)+"/delete",{confirm:true});
         if(sessionStorage.getItem("omega-live")===e.id)sessionStorage.removeItem("omega-live");
         await refresh();
-        if(result.cleanup_pending)alert("La evaluación se eliminó. Los archivos pendientes se limpiarán automáticamente.");
+        if(result.cleanup_pending)avisar("La evaluación se eliminó. Los archivos pendientes se limpiarán automáticamente.");
       }));
     }
     el("history").append(row);}
@@ -242,7 +242,7 @@ function showView(){
     loadControls().catch(error);if(canConfigure){loadSettings().catch(error);loadTokens().catch(error);}}
 }
 window.addEventListener("hashchange",()=>{
-  showView();
+  showView();anunciarVista(true);
   if(catalogData && !el("workspace").hidden && ["#historial","#resumen"].includes(location.hash))refresh().catch(error);
   notifyOnCompletion();
 });
@@ -261,7 +261,7 @@ el("storage-simulate").onclick=async()=>{
 el("storage-clean").onclick=async()=>{
   const r0=await api("/api/settings/almacenamiento");
   if(!r0.vencidas_archivos){el("storage-result").textContent="No hay fuentes vencidas para liberar.";return;}
-  if(!confirm("¿Liberar "+r0.vencidas_archivos+" fuentes vencidas ("+tamano(r0.vencidas_bytes)+")? Los resultados y los informes se conservan."))return;
+  if(!await confirmar("¿Liberar "+r0.vencidas_archivos+" fuentes vencidas ("+tamano(r0.vencidas_bytes)+")? Los resultados y los informes se conservan.","Liberar fuentes",true))return;
   try{const r=await post("/api/settings/almacenamiento/limpiar",{ejecutar:true});
     el("storage-result").textContent="Se liberaron "+r.borrados+" fuentes.";pintarAlmacenamiento(r.reporte);}
   catch(err){el("storage-result").textContent=err.message;}
@@ -288,7 +288,7 @@ function tokenForm(id,body){
   el(id).onsubmit=async event=>{
     event.preventDefault();
     const btn=event.submitter,quitar=btn.name==="quitar";
-    if(quitar && !confirm("¿Quitar este token? Las tareas que lo usan dejan de funcionar hasta cargar otro."))return;
+    if(quitar && !await confirmar("¿Quitar este token? Las tareas que lo usan dejan de funcionar hasta cargar otro.","Quitar token",true))return;
     btn.disabled=true;btn.closest(".row").after(el("token-result"));
     try{const r=await post(...body(quitar));el("token-result").textContent="Guardado. "+r.aviso;await loadTokens();}
     catch(err){el("token-result").textContent=err.message;}
@@ -585,6 +585,38 @@ function monitor(id,follow=true){
   location.hash="live/"+id;
 }
 function evidenceUrl(f){return "#evidencia/"+encodeURIComponent(f.run)+"/"+encodeURIComponent(f.id);}
+// Pestañas accesibles: tablist/tab, aria-selected, tabindex itinerante y flechas.
+function tabMark(b,sel){b.setAttribute("role","tab");b.setAttribute("aria-selected",String(sel));b.tabIndex=sel?0:-1;}
+function tabList(list){
+  list.setAttribute("role","tablist");
+  if(list.dataset.teclas)return;list.dataset.teclas="1";
+  list.addEventListener("keydown",e=>{
+    if(!["ArrowRight","ArrowLeft","Home","End"].includes(e.key))return;
+    const t=[...list.querySelectorAll('[role="tab"]')],i=t.indexOf(document.activeElement);if(i<0)return;
+    const n=e.key==="Home"?0:e.key==="End"?t.length-1:(i+(e.key==="ArrowRight"?1:-1)+t.length)%t.length;
+    e.preventDefault();t[n].focus();t[n].click();
+  });
+}
+window.omegaTabs={mark:tabMark,list:tabList};
+// Confirmación propia (reemplaza a confirm()): <dialog> modal con el nombre de lo que se confirma.
+function confirmar(texto,boton="Confirmar",peligro=false){
+  return new Promise(resolve=>{
+    const d=document.createElement("dialog");d.className="confirmar";d.setAttribute("aria-labelledby","confirmar-texto");
+    const p=node("p",texto);p.id="confirmar-texto";
+    const no=node("button","Cancelar"),si=node("button",boton);no.type=si.type="button";si.className=peligro?"danger":"primary";
+    const fila=node("div","");fila.className="row";fila.append(no,si);d.append(p,fila);
+    d.addEventListener("close",()=>{d.remove();resolve(d.returnValue==="ok");});
+    no.onclick=()=>d.close("no");si.onclick=()=>d.close("ok");
+    document.body.append(d);d.showModal();no.focus();
+  });
+}
+function avisar(texto){const o=el("run-notice");o.textContent=texto;o.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>{o.hidden=true;},8000);}
+// Al cambiar de vista: título de la pestaña y foco en el h1, para que lo anuncie un lector de pantalla.
+function anunciarVista(mover){
+  const h=[...document.querySelectorAll("main h1")].find(x=>x.offsetParent&&x.textContent.trim());
+  if(!h)return;document.title=h.textContent.trim()+" · OMEGA";
+  if(mover){h.tabIndex=-1;h.focus({preventScroll:true});}
+}
 function action(text,fn){
   const b=node("button",text);b.type="button";b.onclick=async event=>{b.disabled=true;try{await fn(event);}catch(err){error(err,b);}finally{b.disabled=false;}};return b;
 }
@@ -592,9 +624,10 @@ const ACTIVE=["queued","running","cancelling"],FAILED=["failed","timed_out","blo
 let runTab="resumen",currentRun="",dojoConfig=null;
 function selectRunTab(name){
   runTab=name;
-  for(const b of el("run-tabs").querySelectorAll("button"))b.setAttribute("aria-selected",String(b.dataset.tab===name));
-  for(const p of el("live").querySelectorAll("[data-panel]"))p.hidden=p.dataset.panel!==name;
+  for(const b of el("run-tabs").querySelectorAll("button"))tabMark(b,b.dataset.tab===name);
+  for(const p of el("live").querySelectorAll("[data-panel]")){p.hidden=p.dataset.panel!==name;p.setAttribute("role","tabpanel");}
 }
+tabList(el("run-tabs"));
 for(const b of el("run-tabs").querySelectorAll("button"))b.onclick=()=>{
   selectRunTab(b.dataset.tab);
   if(b.dataset.tab==="hallazgos"&&currentRun&&!el("run-results").querySelector("h2"))showEvidence(currentRun).catch(error);
@@ -631,7 +664,7 @@ function drawProgress(e,rows){
     const tiempo=estimate(e,rows);if(tiempo)box.append(node("span",tiempo));
   }
   if(ACTIVE.includes(e.state)&&canScan&&e.state!=="cancelling")box.append(action("Cancelar evaluación",async()=>{
-    if(!confirm("¿Cancelar la evaluación? Los resultados ya recibidos se conservan."))return;
+    if(!await confirmar("¿Cancelar la evaluación? Los resultados ya recibidos se conservan.","Cancelar evaluación",true))return;
     await post("/api/evaluations/"+encodeURIComponent(e.id)+"/cancel",{});
   }));
 }
@@ -884,8 +917,8 @@ async function loadAgenda(){
     action("Reprogramar",()=>scheduleDialog(r.payload,r.payload.source_policy==="branch",r)));
     if(r.state==="active")box.append(action("Pausar",async()=>{await post("/api/v3/schedule-pause",{id:r.id,version:r.version});await loadAgenda();}));
     const change=async verb=>{await post("/api/v3/schedule-"+verb,{id:r.id,version:r.version});await loadAgenda();};
-    if(r.state==="paused")box.append(action("Reanudar",()=>{if(confirm("¿Reanudar esta programación?"))return change("resume");}));
-    box.append(action("Eliminar",()=>{if(confirm("¿Eliminar esta programación?"))return change("delete");}));
+    if(r.state==="paused")box.append(action("Reanudar",()=>change("resume")));
+    box.append(action("Eliminar",async()=>{if(await confirmar("¿Eliminar esta programación?","Eliminar programación",true))return change("delete");}));
     if(r.last_run)box.append(link("Última ejecución","#live/"+r.last_run));out.append(box);
   }
 }
@@ -893,7 +926,7 @@ const severities=[["critica","Críticas","#ff687c"],["alta","Altas","#ffae59"],[
 const dateLabel=value=>new Date(value).toLocaleDateString("es-AR",{day:"numeric",month:"short",timeZone:String(value).length<=10?"UTC":"America/Argentina/Buenos_Aires"});
 function table(headers,rows){
   const t=node("table",""),head=t.createTHead().insertRow(),body=t.createTBody();
-  for(const h of headers)head.append(node("th",h));
+  for(const h of headers){const th=node("th",h);th.scope="col";head.append(th);}
   for(const values of rows){const row=body.insertRow();for(const v of values){const td=row.insertCell();td.append(v instanceof Node?v:document.createTextNode(String(v??"—")));}}
   return t;
 }
@@ -1090,7 +1123,7 @@ el("coverage-backlog").ontoggle=async()=>{
 el("period").onchange=()=>overview().catch(error);
 function search(){
   const box=el("results"),q=el("search-input").value.trim().toLocaleLowerCase("es");
-  box.replaceChildren();box.hidden=!q;if(!q||!catalogData)return;
+  box.replaceChildren();box.hidden=!q;el("search-input").setAttribute("aria-expanded",String(!!q));if(!q||!catalogData){el("search-count").textContent="";return;}
   for(const n of catalogData.nodes.filter(n=>n.kind==="repository" && fullName(n.id).toLowerCase().includes(q)).slice(0,7)){
     const btn=action(fullName(n.id),()=>{
       el("view-scope").value="selected";
@@ -1103,8 +1136,16 @@ function search(){
   for(const e of runs.filter(e=>(label(e)+" "+e.id).toLowerCase().includes(q)).slice(0,5)){
     const a=link(label(e),["succeeded","partial"].includes(e.state)?report(e.id):"#live/"+e.id);a.onclick=closeSearch;box.append(a);}
   const findingsLink=link("Buscar «"+q+"» en todos los hallazgos","#hallazgos/"+encodeURIComponent(q));findingsLink.onclick=closeSearch;box.append(findingsLink);
+  el("search-count").textContent=(box.children.length-1)+" resultados directos y una búsqueda en todos los hallazgos";
 }
-function closeSearch(){el("search-input").value="";el("results").hidden=true;}
+function closeSearch(){el("search-input").value="";el("results").hidden=true;el("search-input").setAttribute("aria-expanded","false");el("search-count").textContent="";}
+// Flechas: del campo al primer resultado y entre resultados.
+el("global-search").addEventListener("keydown",e=>{
+  if(!["ArrowDown","ArrowUp"].includes(e.key)||el("results").hidden)return;
+  const items=[el("search-input"),...el("results").querySelectorAll("a,button")],i=items.indexOf(document.activeElement);
+  if(i<0)return;e.preventDefault();items[Math.max(0,Math.min(items.length-1,i+(e.key==="ArrowDown"?1:-1)))].focus();
+});
+if(/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector("#global-search kbd").textContent="⌘ K";
 el("search-input").oninput=search;
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!el("global-search").hidden){e.preventDefault();el("search-input").focus();}if(e.key==="Escape")closeSearch();});
 
@@ -1158,3 +1199,5 @@ fetch("/api/version").then(r=>r.json()).then(v=>{
   const el=document.getElementById("release");
   if(el&&v.release){el.textContent="build "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
 }).catch(()=>{});
+
+el("skip").onclick=e=>{e.preventDefault();const m=document.querySelector("main");m.tabIndex=-1;m.focus();};

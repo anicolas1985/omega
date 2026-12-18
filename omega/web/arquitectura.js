@@ -30,7 +30,7 @@ async function openArchitecture(force=false){
   if(!/^cat-[a-f0-9]{20}$/.test(repo||"")){location.hash="historial";return;}
   if(!force&&location.hash===archRoute)return;
   if(!force&&archDirty){
-    if(!confirm("Hay cambios sin guardar en la arquitectura. ¿Descartarlos?")){history.replaceState(null,"",archRoute);return;}
+    if(!await confirmar("Hay cambios sin guardar en la arquitectura. ¿Descartarlos?","Descartar cambios",true)){history.replaceState(null,"",archRoute);return;}
     archDirty=false;
   }
   archRoute=location.hash;
@@ -63,19 +63,21 @@ el("arch-evaluation").onchange=e=>{location.hash="arquitectura/"+archRepo+"/"+e.
 
 function selectArchTab(name){
   archTab=name;
-  for(const b of el("arch-tabs").querySelectorAll("button"))b.setAttribute("aria-selected",String(b.dataset.tab===name));
-  for(const p of el("arquitectura").querySelectorAll(":scope > [data-panel]"))p.hidden=p.dataset.panel!==name;
+  for(const b of el("arch-tabs").querySelectorAll("button"))tabMark(b,b.dataset.tab===name);
+  for(const p of el("arquitectura").querySelectorAll(":scope > [data-panel]")){p.hidden=p.dataset.panel!==name;p.setAttribute("role","tabpanel");}
 }
+tabList(el("arch-tabs"));
 for(const b of el("arch-tabs").querySelectorAll("button"))b.onclick=()=>selectArchTab(b.dataset.tab);
 
 // ---------------------------------------------------------------------------------------------- diagramas
 function selectDiagram(id){
   archDiagram=id;
-  for(const b of el("arch-diagram-tabs").querySelectorAll("button"))b.setAttribute("aria-selected",String(b.dataset.tab===id));
+  for(const b of el("arch-diagram-tabs").querySelectorAll("button"))tabMark(b,b.dataset.tab===id);
   for(const s of el("arch-diagrams").querySelectorAll(":scope > .sub-seccion"))s.hidden=s.id!==id;
 }
+tabList(el("arch-diagram-tabs"));
 for(const [id,title] of archDiagrams){
-  const b=node("button",title);b.type="button";b.dataset.tab=id;b.onclick=()=>selectDiagram(id);el("arch-diagram-tabs").append(b);
+  const b=node("button",title);b.type="button";b.dataset.tab=id;tabMark(b,false);b.onclick=()=>selectDiagram(id);el("arch-diagram-tabs").append(b);
 }
 async function drawDiagrams(seq){
   const box=el("arch-diagrams");
@@ -250,10 +252,10 @@ el("arch-node-form").onsubmit=e=>{
   else{const [x,y]=freeSpot();archDraft.nodes.push({id:archId("n-"),x,y,origin:"sae",evidence:[],vigente:true,...values});}
   resetNodeForm();changed();
 };
-el("arch-node-remove").onclick=()=>{
+el("arch-node-remove").onclick=async()=>{
   const id=el("arch-editor").dataset.node;if(!id)return;
   const n=archDraft.nodes.find(x=>x.id===id),linked=archDraft.edges.filter(e=>e.source===id||e.target===id).length;
-  if(!confirm("¿Quitar «"+n.name+"»"+(linked?" y sus "+linked+" relaciones":"")+"? El cambio queda en una revisión nueva al guardar."))return;
+  if(!await confirmar("¿Quitar «"+n.name+"»"+(linked?" y sus "+linked+" relaciones":"")+"? El cambio queda en una revisión nueva al guardar.","Quitar elemento",true))return;
   archDraft.nodes=archDraft.nodes.filter(x=>x.id!==id);archDraft.edges=archDraft.edges.filter(e=>e.source!==id&&e.target!==id);
   resetNodeForm();changed();
 };
@@ -271,8 +273,8 @@ el("arch-edge-remove").onclick=()=>{
   const id=el("arch-editor").dataset.edge;if(!id)return;
   archDraft.edges=archDraft.edges.filter(x=>x.id!==id);resetEdgeForm();changed();
 };
-el("arch-discard").onclick=()=>{
-  if(!confirm("¿Descartar los cambios sin guardar?"))return;
+el("arch-discard").onclick=async()=>{
+  if(!await confirmar("¿Descartar los cambios sin guardar?","Descartar cambios",true))return;
   archDraft=structuredClone({nodes:archView.arquitectura.nodes,edges:archView.arquitectura.edges});archDirty=false;
   resetNodeForm();resetEdgeForm();drawValidated();
 };
@@ -286,6 +288,6 @@ el("arch-save").onclick=async()=>{
     error(e,button);button.disabled=false;
   }
 };
-el("arch-reload").onclick=()=>{if(archDirty&&!confirm("¿Descartar los cambios sin guardar y recargar?"))return;archDirty=false;openArchitecture(true).catch(error);};
+el("arch-reload").onclick=async()=>{if(archDirty&&!await confirmar("¿Descartar los cambios sin guardar y recargar?","Descartar y recargar",true))return;archDirty=false;openArchitecture(true).catch(error);};
 function archNotice(text){const o=el("arch-status");o.textContent=text;setTimeout(()=>{if(o.textContent===text)o.textContent="";},6000);}
 window.addEventListener("beforeunload",e=>{if(archDirty){e.preventDefault();e.returnValue="";}});
