@@ -1319,6 +1319,79 @@ def _diagnostico() -> dict:
     }
 
 
+def _curls() -> dict:
+    """Pruebas curl ad hoc (docs/curls-adhoc-diseno.md, sección 9.3). Todo lo que sale ya está tapado."""
+    pedido = objeto({
+        "metodo": cadena("configuracion"), "url": cadena("configuracion"),
+        "cabeceras": lista(lista(cadena("configuracion")), description="Pares [nombre, valor] con los secretos tapados."),
+        "cuerpo": anulable(objeto({"tipo": cadena("configuracion"), "texto": cadena("configuracion")})),
+    })
+    analisis = objeto({
+        "pedidos": lista(pedido),
+        "curl_tapado": cadena("configuracion", description="Curl equivalente sin secretos en claro; vacío si no aplica."),
+        "secretos_a_cargar": lista(objeto({"nombre": cadena("operativo"), "origen": cadena("operativo")})),
+        "advertencias": lista(objeto({"opcion": cadena("operativo"), "mensaje": cadena("operativo")})),
+        "error": anulable(objeto({"mensaje": cadena("operativo"), "opcion": cadena("operativo"),
+                                  "posicion": entero("operativo")})),
+    })
+
+    def paso(texto: str) -> dict:
+        return objeto({
+            "id": cadena("operativo"), "curl": cadena(texto, maxLength=16384),
+            "extraer": lista(libre("configuracion")), "criterio": libre("configuracion"),
+            "continuar_si_falla": cadena("configuracion", enum=["omitir", "continuar", "abortar"]),
+            "limpieza": booleano("configuracion"),
+        }, requeridas=("id", "curl"))
+
+    def prueba(texto: str) -> dict:
+        return objeto({
+            "version": entero("configuracion"), "nombre": cadena("configuracion", maxLength=120),
+            "descripcion": cadena("configuracion", maxLength=1000),
+            "hosts_permitidos": lista(cadena("configuracion")),
+            "permitir_tls_inseguro": booleano("configuracion"),
+            "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "info"]),
+            "variables": mapa(cadena("configuracion")),
+            "pasos": lista(paso(texto)),
+        }, requeridas=("version", "nombre", "hosts_permitidos", "pasos"))
+
+    guardada = objeto({
+        "id": cadena("operativo"), "objeto": cadena("operativo"), "revision": entero("operativo"),
+        "creada": cadena("operativo", format="date-time"), "creada_por": cadena("personal"),
+        "prueba": prueba("configuracion"),
+        "secretos_requeridos": lista(cadena("operativo"), description="Secretos ${SECRETO:...} que usa la prueba."),
+    })
+    resultado = objeto({
+        "estado": cadena("operativo", enum=["cumplida", "incumplida", "error", "no_ejecutada"]),
+        "pasos": lista(objeto({
+            "id": cadena("operativo"), "estado": cadena("operativo"), "motivo": cadena("hallazgo"),
+            "http_estado": anulable(entero("operativo")), "duracion_ms": entero("operativo"),
+            "aserciones": anulable(libre("hallazgo")), "extraidas": lista(cadena("operativo")),
+            "advertencias": lista(cadena("operativo")), "evidencia": anulable(libre("hallazgo")),
+        })),
+        "advertencias": lista(cadena("operativo")),
+        "captura_hash": cadena("operativo"),
+    })
+    ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
+    ok = objeto({"ok": booleano("operativo")})
+    base = "/api/objetos/{repositorio}/curls"
+    return {
+        ("POST", "/api/curls/analizar"): {
+            "entrada": entrada(objeto({"texto": cadena("credencial", maxLength=16384),
+                                       "permitir_tls_inseguro": booleano("configuracion")}, requeridas=("texto",))),
+            "salida": {"200": analisis},
+        },
+        ("GET", "/api/curls/ajustes"): {"entrada": entrada(), "salida": {"200": ajustes}},
+        ("POST", "/api/curls/ajustes"): {"entrada": entrada(ajustes), "salida": {"200": ajustes}},
+        ("GET", base): {"entrada": entrada(), "salida": {"200": objeto({"pruebas": lista(guardada)})}},
+        ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})), "salida": {"201": guardada}},
+        ("GET", base + "/{prueba}"): {"entrada": entrada(), "salida": {"200": guardada}},
+        ("POST", base + "/{prueba}"): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
+                                       "salida": {"200": guardada}},
+        ("POST", base + "/{prueba}/borrar"): {"entrada": entrada(), "salida": {"200": ok}},
+        ("POST", base + "/{prueba}/ejecutar"): {"entrada": entrada(), "salida": {"200": resultado}},
+    }
+
+
 def _tabla() -> dict:
     sesion = _sesion_actual()
     return {
@@ -1329,6 +1402,7 @@ def _tabla() -> dict:
         **_catalogo(),
         **_ajustes(),
         **_diagnostico(),
+        **_curls(),
         ("GET", "/salud"): {
             "entrada": entrada(),
             "salida": {"200": objeto({"status": cadena("publico"), "component": cadena("publico"),

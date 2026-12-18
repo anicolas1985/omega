@@ -1,6 +1,6 @@
 # Pruebas «curl» ad hoc: diseño
 
-Estado: propuesta para las etapas 1 a 6. Este documento fija el diseño; la etapa 1 (biblioteca) está implementada y las etapas 2 a 6 no. Código y mensajes en español rioplatense, solo biblioteca estándar de Python 3.12.
+Estado: propuesta para las etapas 1 a 6. Este documento fija el diseño; la etapa 1 (biblioteca) está implementada. De la etapa 2 hay almacenamiento (`omega/curls/almacen.py`, tabla `curl_pruebas` con revisiones y baja lógica), análisis, ajustes de hosts, alta, lectura, cambio, baja y ejecución en seco por API, y de la etapa 5 la pantalla en Ajustes → Pruebas curl (un paso por prueba). **Falta** el almacén de secretos (9.4, decisión D3): sin él, una prueba que usa `${SECRETO:...}` se guarda pero se informa «no_ejecutada». Las rutas de borrado y ejecución son `POST .../borrar` y `POST .../ejecutar` porque el Core solo despacha GET y POST. Tampoco están las etapas 3, 4 y 6, ni la captura SVG por API. Código y mensajes en español rioplatense, solo biblioteca estándar de Python 3.12.
 
 ## 1. Objetivo y principio de maleabilidad
 

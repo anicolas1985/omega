@@ -133,6 +133,8 @@ def initialize() -> None:
           PRIMARY KEY(repository_id,revision));
         CREATE INDEX IF NOT EXISTS ix_catalog_parent ON catalog_nodes(parent_id);
         """)
+        from .curls import almacen as _curls
+        _curls.initialize(con)
         migraciones.aplicar(con)
 
 

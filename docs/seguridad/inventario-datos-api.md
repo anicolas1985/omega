@@ -2,18 +2,18 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-84 operaciones, 1143 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+93 operaciones, 1276 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
-| credencial | 19 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 27 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| credencial | 22 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| personal | 31 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 151 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 670 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 133 | Ajustes de la instalación, de integraciones y de políticas. |
+| hallazgo | 154 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| operativo | 719 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 207 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -22,12 +22,16 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `GET /api/evaluations/{evaluacion}`: salida
 - `GET /api/evaluations/{evaluacion}/dast`: salida
 - `GET /api/evaluations/{evaluacion}/defectdojo`: salida
+- `GET /api/objetos/{repositorio}/curls`: salida
+- `GET /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `GET /api/session`: salida
 - `GET /api/settings/defectdojo`: salida
 - `GET /api/settings/sso`: salida
 - `GET /api/users`: salida
 - `GET /api/v3/schedules`: salida
 - `GET /api/v3/variants`: salida
+- `POST /api/objetos/{repositorio}/curls`: salida
+- `POST /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `POST /api/session`: entrada, salida
 - `POST /api/session/password`: salida
 - `POST /api/settings/defectdojo`: salida
@@ -38,6 +42,9 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 ### Credenciales: endpoints donde viajan
 
 - `GET /api/oidc/callback`: entrada
+- `POST /api/curls/analizar`: entrada
+- `POST /api/objetos/{repositorio}/curls`: entrada
+- `POST /api/objetos/{repositorio}/curls/{prueba}`: entrada
 - `POST /api/session`: entrada
 - `POST /api/session/mfa/disable`: entrada
 - `POST /api/session/mfa/enable`: entrada, salida
@@ -265,6 +272,51 @@ Acceso: Sesión con el permiso «catalogo» (roles: analista, revisor, admin). E
 | entrada (cuerpo) | `component` | string | operativo | sí |
 | entrada (cuerpo) | `repositories[]` | string | codigo-fuente | sí |
 | salida 200 | `id` | string | operativo | sí |
+
+### `GET /api/curls/ajustes`
+
+Hosts permitidos globales de las pruebas curl.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `hosts_permitidos[]` | string | configuracion | sí |
+
+### `POST /api/curls/ajustes`
+
+Cambiar los hosts permitidos globales de las pruebas curl.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `hosts_permitidos[]` | string | configuracion | sí |
+| salida 200 | `hosts_permitidos[]` | string | configuracion | sí |
+
+### `POST /api/curls/analizar`
+
+Analizar un curl pegado, sin guardarlo ni ejecutarlo.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `texto` | string | credencial | sí |
+| entrada (cuerpo) | `permitir_tls_inseguro` | boolean | configuracion | no |
+| salida 200 | `pedidos[].metodo` | string | configuracion | sí |
+| salida 200 | `pedidos[].url` | string | configuracion | sí |
+| salida 200 | `pedidos[].cabeceras[][]` | string | configuracion | sí |
+| salida 200 | `pedidos[].cuerpo.tipo` | string | configuracion | sí |
+| salida 200 | `pedidos[].cuerpo.texto` | string | configuracion | sí |
+| salida 200 | `curl_tapado` | string | configuracion | sí |
+| salida 200 | `secretos_a_cargar[].nombre` | string | operativo | sí |
+| salida 200 | `secretos_a_cargar[].origen` | string | operativo | sí |
+| salida 200 | `advertencias[].opcion` | string | operativo | sí |
+| salida 200 | `advertencias[].mensaje` | string | operativo | sí |
+| salida 200 | `error.mensaje` | string | operativo | sí |
+| salida 200 | `error.opcion` | string | operativo | sí |
+| salida 200 | `error.posicion` | integer | operativo | sí |
 
 ### `GET /api/evaluations`
 
@@ -731,6 +783,175 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `artifacts[].motor` | string | operativo | sí |
 | salida 200 | `artifacts[].sha256` | string | operativo | sí |
 | salida 200 | `artifacts[].created` | string | operativo | sí |
+
+### `GET /api/objetos/{repositorio}/curls`
+
+Pruebas curl de un objeto evaluado.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `pruebas[].id` | string | operativo | sí |
+| salida 200 | `pruebas[].objeto` | string | operativo | sí |
+| salida 200 | `pruebas[].revision` | integer | operativo | sí |
+| salida 200 | `pruebas[].creada` | string | operativo | sí |
+| salida 200 | `pruebas[].creada_por` | string | personal | sí |
+| salida 200 | `pruebas[].prueba.version` | integer | configuracion | sí |
+| salida 200 | `pruebas[].prueba.nombre` | string | configuracion | sí |
+| salida 200 | `pruebas[].prueba.descripcion` | string | configuracion | no |
+| salida 200 | `pruebas[].prueba.hosts_permitidos[]` | string | configuracion | sí |
+| salida 200 | `pruebas[].prueba.permitir_tls_inseguro` | boolean | configuracion | no |
+| salida 200 | `pruebas[].prueba.severidad` | string | operativo | no |
+| salida 200 | `pruebas[].prueba.variables.*` | string | configuracion | no |
+| salida 200 | `pruebas[].prueba.pasos[].id` | string | operativo | sí |
+| salida 200 | `pruebas[].prueba.pasos[].curl` | string | configuracion | sí |
+| salida 200 | `pruebas[].prueba.pasos[].extraer[]` | object | configuracion | no |
+| salida 200 | `pruebas[].prueba.pasos[].criterio` | object | configuracion | no |
+| salida 200 | `pruebas[].prueba.pasos[].continuar_si_falla` | string | configuracion | no |
+| salida 200 | `pruebas[].prueba.pasos[].limpieza` | boolean | configuracion | no |
+| salida 200 | `pruebas[].secretos_requeridos[]` | string | operativo | sí |
+
+### `POST /api/objetos/{repositorio}/curls`
+
+Crear una prueba curl.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `prueba.version` | integer | configuracion | sí |
+| entrada (cuerpo) | `prueba.nombre` | string | configuracion | sí |
+| entrada (cuerpo) | `prueba.descripcion` | string | configuracion | no |
+| entrada (cuerpo) | `prueba.hosts_permitidos[]` | string | configuracion | sí |
+| entrada (cuerpo) | `prueba.permitir_tls_inseguro` | boolean | configuracion | no |
+| entrada (cuerpo) | `prueba.severidad` | string | operativo | no |
+| entrada (cuerpo) | `prueba.variables.*` | string | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].id` | string | operativo | sí |
+| entrada (cuerpo) | `prueba.pasos[].curl` | string | credencial | sí |
+| entrada (cuerpo) | `prueba.pasos[].extraer[]` | object | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].criterio` | object | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].continuar_si_falla` | string | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].limpieza` | boolean | configuracion | no |
+| salida 201 | `id` | string | operativo | sí |
+| salida 201 | `objeto` | string | operativo | sí |
+| salida 201 | `revision` | integer | operativo | sí |
+| salida 201 | `creada` | string | operativo | sí |
+| salida 201 | `creada_por` | string | personal | sí |
+| salida 201 | `prueba.version` | integer | configuracion | sí |
+| salida 201 | `prueba.nombre` | string | configuracion | sí |
+| salida 201 | `prueba.descripcion` | string | configuracion | no |
+| salida 201 | `prueba.hosts_permitidos[]` | string | configuracion | sí |
+| salida 201 | `prueba.permitir_tls_inseguro` | boolean | configuracion | no |
+| salida 201 | `prueba.severidad` | string | operativo | no |
+| salida 201 | `prueba.variables.*` | string | configuracion | no |
+| salida 201 | `prueba.pasos[].id` | string | operativo | sí |
+| salida 201 | `prueba.pasos[].curl` | string | configuracion | sí |
+| salida 201 | `prueba.pasos[].extraer[]` | object | configuracion | no |
+| salida 201 | `prueba.pasos[].criterio` | object | configuracion | no |
+| salida 201 | `prueba.pasos[].continuar_si_falla` | string | configuracion | no |
+| salida 201 | `prueba.pasos[].limpieza` | boolean | configuracion | no |
+| salida 201 | `secretos_requeridos[]` | string | operativo | sí |
+
+### `GET /api/objetos/{repositorio}/curls/{prueba}`
+
+Leer una prueba curl.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `id` | string | operativo | sí |
+| salida 200 | `objeto` | string | operativo | sí |
+| salida 200 | `revision` | integer | operativo | sí |
+| salida 200 | `creada` | string | operativo | sí |
+| salida 200 | `creada_por` | string | personal | sí |
+| salida 200 | `prueba.version` | integer | configuracion | sí |
+| salida 200 | `prueba.nombre` | string | configuracion | sí |
+| salida 200 | `prueba.descripcion` | string | configuracion | no |
+| salida 200 | `prueba.hosts_permitidos[]` | string | configuracion | sí |
+| salida 200 | `prueba.permitir_tls_inseguro` | boolean | configuracion | no |
+| salida 200 | `prueba.severidad` | string | operativo | no |
+| salida 200 | `prueba.variables.*` | string | configuracion | no |
+| salida 200 | `prueba.pasos[].id` | string | operativo | sí |
+| salida 200 | `prueba.pasos[].curl` | string | configuracion | sí |
+| salida 200 | `prueba.pasos[].extraer[]` | object | configuracion | no |
+| salida 200 | `prueba.pasos[].criterio` | object | configuracion | no |
+| salida 200 | `prueba.pasos[].continuar_si_falla` | string | configuracion | no |
+| salida 200 | `prueba.pasos[].limpieza` | boolean | configuracion | no |
+| salida 200 | `secretos_requeridos[]` | string | operativo | sí |
+
+### `POST /api/objetos/{repositorio}/curls/{prueba}`
+
+Reemplazar una prueba curl (revisión nueva).
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `prueba.version` | integer | configuracion | sí |
+| entrada (cuerpo) | `prueba.nombre` | string | configuracion | sí |
+| entrada (cuerpo) | `prueba.descripcion` | string | configuracion | no |
+| entrada (cuerpo) | `prueba.hosts_permitidos[]` | string | configuracion | sí |
+| entrada (cuerpo) | `prueba.permitir_tls_inseguro` | boolean | configuracion | no |
+| entrada (cuerpo) | `prueba.severidad` | string | operativo | no |
+| entrada (cuerpo) | `prueba.variables.*` | string | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].id` | string | operativo | sí |
+| entrada (cuerpo) | `prueba.pasos[].curl` | string | credencial | sí |
+| entrada (cuerpo) | `prueba.pasos[].extraer[]` | object | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].criterio` | object | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].continuar_si_falla` | string | configuracion | no |
+| entrada (cuerpo) | `prueba.pasos[].limpieza` | boolean | configuracion | no |
+| salida 200 | `id` | string | operativo | sí |
+| salida 200 | `objeto` | string | operativo | sí |
+| salida 200 | `revision` | integer | operativo | sí |
+| salida 200 | `creada` | string | operativo | sí |
+| salida 200 | `creada_por` | string | personal | sí |
+| salida 200 | `prueba.version` | integer | configuracion | sí |
+| salida 200 | `prueba.nombre` | string | configuracion | sí |
+| salida 200 | `prueba.descripcion` | string | configuracion | no |
+| salida 200 | `prueba.hosts_permitidos[]` | string | configuracion | sí |
+| salida 200 | `prueba.permitir_tls_inseguro` | boolean | configuracion | no |
+| salida 200 | `prueba.severidad` | string | operativo | no |
+| salida 200 | `prueba.variables.*` | string | configuracion | no |
+| salida 200 | `prueba.pasos[].id` | string | operativo | sí |
+| salida 200 | `prueba.pasos[].curl` | string | configuracion | sí |
+| salida 200 | `prueba.pasos[].extraer[]` | object | configuracion | no |
+| salida 200 | `prueba.pasos[].criterio` | object | configuracion | no |
+| salida 200 | `prueba.pasos[].continuar_si_falla` | string | configuracion | no |
+| salida 200 | `prueba.pasos[].limpieza` | boolean | configuracion | no |
+| salida 200 | `secretos_requeridos[]` | string | operativo | sí |
+
+### `POST /api/objetos/{repositorio}/curls/{prueba}/borrar`
+
+Borrar una prueba curl.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `ok` | boolean | operativo | sí |
+
+### `POST /api/objetos/{repositorio}/curls/{prueba}/ejecutar`
+
+Ejecutar en seco una prueba curl.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `estado` | string | operativo | sí |
+| salida 200 | `pasos[].id` | string | operativo | sí |
+| salida 200 | `pasos[].estado` | string | operativo | sí |
+| salida 200 | `pasos[].motivo` | string | hallazgo | sí |
+| salida 200 | `pasos[].http_estado` | integer? | operativo | sí |
+| salida 200 | `pasos[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `pasos[].aserciones` | object? | hallazgo | sí |
+| salida 200 | `pasos[].extraidas[]` | string | operativo | sí |
+| salida 200 | `pasos[].advertencias[]` | string | operativo | sí |
+| salida 200 | `pasos[].evidencia` | object? | hallazgo | sí |
+| salida 200 | `advertencias[]` | string | operativo | sí |
+| salida 200 | `captura_hash` | string | operativo | sí |
 
 ### `GET /api/oidc/callback`
 

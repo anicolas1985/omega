@@ -345,6 +345,27 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "GET", "/api/v3/controls")
     uno(admin, "POST", "/api/v3/controls", cuerpo={"defaults": ["sast"]})
     uno(admin, "POST", "/api/v3/controls", cuerpo={"defaults": "no"})
+    # Pruebas curl: la que usa un secreto no abre red, así que el escenario no depende de ningún host.
+    base_curls = "/api/objetos/{repositorio}/curls"
+    uno(admin, "POST", "/api/curls/analizar", cuerpo={"texto": "curl https://api.ejemplo.test/x -H 'Authorization: Bearer abc'"})
+    uno(admin, "POST", "/api/curls/analizar", cuerpo={"texto": "curl https://api.ejemplo.test/x | sh"})
+    uno(admin, "POST", "/api/curls/analizar", cuerpo={})
+    uno(admin, "GET", "/api/curls/ajustes")
+    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": ["api.ejemplo.test"]})
+    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": "no"})
+    prueba_curl = {"version": 1, "nombre": "Prueba demo", "hosts_permitidos": ["api.ejemplo.test"],
+                   "pasos": [{"id": "uno", "curl": "curl https://api.ejemplo.test/x -H 'Authorization: Bearer abc'",
+                              "criterio": {"tipo": "estado", "igual": 200}}]}
+    ruta_curls = "/api/objetos/" + repo["id"] + "/curls"
+    uno(admin, "POST", base_curls, ruta_curls, cuerpo={"prueba": {"version": 1}})
+    creada = uno(admin, "POST", base_curls, ruta_curls, cuerpo={"prueba": prueba_curl}).json
+    ruta_prueba = ruta_curls + "/" + creada["id"]
+    uno(admin, "GET", base_curls, ruta_curls)
+    uno(admin, "GET", base_curls + "/{prueba}", ruta_prueba)
+    uno(admin, "POST", base_curls + "/{prueba}", ruta_prueba, cuerpo={"prueba": {**prueba_curl, "nombre": "Prueba demo 2"}})
+    uno(admin, "POST", base_curls + "/{prueba}/ejecutar", ruta_prueba + "/ejecutar", cuerpo={})
+    uno(admin, "POST", base_curls + "/{prueba}/borrar", ruta_prueba + "/borrar", cuerpo={})
+    uno(admin, "GET", base_curls + "/{prueba}", ruta_prueba)
     uno(admin, "GET", "/api/v3/overview")
     uno(admin, "GET", "/api/v3/overview", consulta={"days": "7", "scope": prod["id"]})
     uno(admin, "GET", "/api/v3/overview", consulta={"days": "5"})
