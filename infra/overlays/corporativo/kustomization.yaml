@@ -91,6 +91,8 @@ replacements:
       - select:
           kind: PersistentVolumeClaim
         fieldPaths: [spec.storageClassName]
+        options:
+          create: true
   - source:
       kind: ConfigMap
       name: omega-entorno

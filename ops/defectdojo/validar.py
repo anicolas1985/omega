@@ -120,9 +120,16 @@ def revisar_raiz() -> None:
            "La raíz debe vigilar ops/argocd/apps de forma recursiva")
     exigir(spec["syncPolicy"]["automated"] == {"prune": False, "selfHeal": True},
            "La raíz debe tener prune apagado y selfHeal encendido")
+    permitidos = {("ConfigMap", "argocd-cmd-params-cm"), ("Ingress", "argocd")}
     for f in sorted((RAIZ / "ops/argocd/apps").glob("*.yaml")):
         for d in documentos(f):
-            exigir(d.get("apiVersion") == "argoproj.io/v1alpha1", f"{f.name}: solo recursos de Argo CD")
+            identidad = (d.get("kind"), d.get("metadata", {}).get("name"))
+            if d.get("kind") in {"Application", "AppProject"}:
+                exigir(d.get("apiVersion") == "argoproj.io/v1alpha1",
+                       f"{f.name}: Application y AppProject deben ser recursos de Argo CD")
+            else:
+                exigir(identidad in permitidos,
+                       f"{f.name}: recurso de bootstrap no permitido: {identidad[0]}/{identidad[1]}")
 
 
 def main() -> int:
