@@ -30,7 +30,7 @@ La publicación usa un tag candidato ligado al SHA de Git, obtiene el digest del
 
 Antes de correr `ops/instalar.sh`, el estado GitOps que se instalará debe tener el mismo valor `OMEGA_REGISTRY` en el overlay y el digest de la imagen aprobada. El instalador crea `omega-registry` como `imagePullSecret` de solo lectura en `omega-system` y `omega-exec`, fuera de Git. Ingresar `OMEGA_REGISTRY` con el namespace completo y las credenciales de solo lectura cuando el instalador las solicite.
 
-El registro debe usar TLS válido. No se recomienda habilitar registros HTTP sin cifrar en producción. La política de admisión y OMEGA exigen que las imágenes propias provengan del prefijo configurado y estén fijadas por digest.
+El registro debe usar TLS válido. No se recomienda habilitar registros HTTP sin cifrar en producción. La política de admisión y OMEGA exigen que las imágenes propias provengan del prefijo configurado y estén fijadas por digest. Si los manifiestos base fijan el registro propio del despliegue, la variable `registry` de `infra/k8s/omega-exec/job-admission.yaml` debe tener ese mismo valor: las pruebas la toman de la política y no de `OMEGA_REGISTRY` del CI.
 
 ## Imágenes de motores
 
