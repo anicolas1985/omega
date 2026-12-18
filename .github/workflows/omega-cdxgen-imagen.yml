@@ -23,7 +23,6 @@ jobs:
       - name: Configuración local del registro OCI
         uses: ./.github/actions/omega-registry-auth
       - name: Construir, probar y publicar
-        env:
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
