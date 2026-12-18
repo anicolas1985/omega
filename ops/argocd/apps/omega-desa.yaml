@@ -1,5 +1,4 @@
-# Entorno de desarrollo (rama desa). NO se activa solo: Argo CD no vigila ops/desa.
-# Para activarlo: copiar este archivo a ops/argocd/apps/ en main (ver ops/desa/README.md).
+# Entorno de desarrollo (rama desa), vigilado por omega-root.
 #
 # Separación lógica de producción:
 #  - Otro AppProject: solo puede desplegar en omega-dev-system y omega-dev-exec. Aunque la rama desa se rompa o se

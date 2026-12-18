@@ -3,6 +3,8 @@ kind: Ingress
 metadata:
   name: omega
   namespace: omega-system
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure   # producción solo en el 443; el 8443 es de desarrollo
 spec:
   tls:
     - secretName: omega-tls

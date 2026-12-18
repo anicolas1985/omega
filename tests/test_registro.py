@@ -31,7 +31,7 @@ PERMITIDOS = {
     "infra/k8s/omega-exec/job-admission.yaml", "Dockerfile",
     ".github/omega-consolidacion/consolidar.py", ".github/workflows/omega-consolidar-ramas.yml",
     "ops/omega/argocd-applicationset.yaml", "ops/argocd/root.yaml", "ops/argocd/apps/defectdojo.yaml",
-    "ops/argocd/apps/defectdojo-db.yaml", "ops/argocd/apps/defectdojo-project.yaml", "ops/argocd/apps/omega-applicationset.yaml",
+    "ops/argocd/apps/defectdojo-db.yaml", "ops/argocd/apps/defectdojo-project.yaml", "ops/argocd/apps/omega-applicationset.yaml", "ops/argocd/apps/omega-desa.yaml",
     "README.md", "docker/README.md", "tests/test_registro.py",
     "omega/web/home.html",  # enlace a la página del workflow; GitHub redirige el repositorio transferido
 }

@@ -9,18 +9,13 @@ Nada de esto se activa solo: Argo CD no vigila `ops/desa`.
 - `generar-overlay-desa.py`: genera `infra/overlays/desa/omega-dev.yaml` desde la base de producción
   (renombra namespaces, también dentro de textos, y las políticas de admisión globales con sufijo `-dev`).
   Tras cambiar `infra/k8s/omega-system` o `omega-exec`, regenerar. `--verificar` falla si quedó desfasado.
-- `argocd-desa.yaml`: AppProject `omega-desa` (solo puede tocar `omega-dev-*`) y ApplicationSet `omega-v2-desa` (rama `desa`).
-- `traefik-puerto-8443.yaml`: abre el puerto 8443 (entrypoint `desa`).
+- `ops/argocd/apps/omega-desa.yaml`: AppProject `omega-desa` (solo puede tocar `omega-dev-*`) y ApplicationSet `omega-v2-desa` (rama `desa`).
+- `ops/argocd/apps/traefik-desa.yaml`: abre el puerto 8443 (entrypoint `desa`). Los Ingress de producción están en `websecure` (443).
 
-## Activar (en este orden)
-1. Liberar `127.0.0.1:8443` (hoy lo ocupa un `kubectl port-forward` de DefectDojo).
-2. Producción solo en el 443: agregar `traefik.ingress.kubernetes.io/router.entrypoints: websecure` a los Ingress
-   `omega` (`infra/k8s/omega-system/ingress.yaml`) y `argocd` (`ops/argocd/apps/argocd-ingress.yaml`). Sin esto,
-   producción también respondería en el 8443.
-3. `kubectl apply -f ops/desa/traefik-puerto-8443.yaml` (Traefik se reinicia: corte de segundos en `/` y `/argo`).
-4. Crear en `omega-dev-system` los Secrets que usa OMEGA: `omega-registry`, `omega-auth`, `omega-tls`,
-   `omega-dojo-ca`, `omega-oidc`, `omega-defectdojo`, `omega-schedule-git`. Credenciales propias de desarrollo.
-5. Activar: copiar `ops/desa/argocd-desa.yaml` a `ops/argocd/apps/` en `main`.
+## Estado
+Activo: `omega-root` aplica los dos archivos de `ops/argocd/apps`. Los Secrets de `omega-dev-system` (`omega-registry`,
+`omega-tls` copiados de producción; `omega-auth` propio) se crearon a mano: no están en Git. La contraseña de admin de
+desarrollo está en `~/.config/omega/dev-admin-password`.
 
 ## Límites conocidos
 - Mismo nodo, mismo kernel y mismo registro que producción: separación lógica, no física.

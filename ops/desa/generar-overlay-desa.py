@@ -41,10 +41,9 @@ def transformar(texto):
         texto = texto.replace(g, g + "-dev")
     texto = texto.replace("omega-system", "omega-dev-system").replace("omega-exec", "omega-dev-exec")
     # El Ingress de desarrollo solo responde en el entrypoint "desa"; producción queda en websecure.
-    antes = "  name: omega\n  namespace: omega-dev-system\n"
-    despues = antes + "  annotations:\n    traefik.ingress.kubernetes.io/router.entrypoints: desa\n"
-    assert texto.count(antes) == 1, "No se encontró el Ingress de OMEGA"
-    return texto.replace(antes, despues)
+    prod = "traefik.ingress.kubernetes.io/router.entrypoints: websecure"
+    assert texto.count(prod) == 1, "No se encontró la anotación de entrypoint del Ingress de OMEGA"
+    return texto.replace(prod, "traefik.ingress.kubernetes.io/router.entrypoints: desa")
 
 
 def main():
