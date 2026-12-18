@@ -25,7 +25,7 @@ def publish(name,base,snapshots,fixture):
         for file in ("Dockerfile","run.py","bearer_rules.py","nuget.py","nuget_populares.txt"):
             shutil.copy(source/file,ctx/file)
         assets=snapshots/name
-        if name in ("osv","grype") and not assets.is_dir():
+        if name in ("osv","grype","gitleaks","trufflehog") and not assets.is_dir():
             raise ValueError("Falta snapshot offline para "+name)
         if assets.is_dir():
             shutil.copytree(assets,ctx/"snapshot"/name)
