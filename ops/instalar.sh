@@ -32,7 +32,7 @@ if [[ -z "${OMEGA_TLS_KEY_FILE:-}" ]]; then read -r -p "Ruta a la clave TLS: " O
 [[ -r "$OMEGA_TLS_CERT_FILE" && -r "$OMEGA_TLS_KEY_FILE" ]] || die "no se pueden leer los archivos de certificado y clave TLS."
 
 echo "1/4 Instalando y validando Argo CD"
-KUBE_CONTEXT="$CTX" "$ROOT/ops/argocd/instalar-argocd.sh"
+KUBE_CONTEXT="$CTX" bash "$ROOT/ops/argocd/instalar-argocd.sh"
 k -n argocd rollout status deployment/argocd-server --timeout=600s
 k -n argocd rollout status deployment/argocd-repo-server --timeout=600s
 

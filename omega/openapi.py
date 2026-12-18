@@ -104,6 +104,8 @@ def _parametro(contenido: str) -> tuple[str, dict]:
         return "evaluacion", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("cat-"):
         return "repositorio", {"type": "string", "pattern": "^" + contenido + "$"}
+    if contenido.startswith("cu-"):
+        return "prueba", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("[a-z][a-z0-9._-]"):
         return "usuario", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido == "[a-z0-9-]+":

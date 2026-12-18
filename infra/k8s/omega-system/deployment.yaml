@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: omega-registry.invalid/omega/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
+          image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
           command: ["python3","-m","omega.api"]
           ports:
             - name: http
@@ -43,7 +43,7 @@ spec:
             # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el
             # overlay (OMEGA_REGISTRY en omega-entorno); ver docs/MIGRAR_REGISTRO.md.
             - name: OMEGA_REGISTRY
-              value: omega-registry.invalid/omega
+              value: omega-registry.home.arpa:5000/omega
             - name: OMEGA_BOOTSTRAP_ADMIN_FILE
               value: /run/omega-auth/admin-password
             # Único destino interno al que el Core puede salir (anti-SSRF); coincide con core-defectdojo-egress.yaml.
@@ -168,7 +168,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: omega-registry.invalid/omega/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
+          image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
           command: ["python3","-m","omega.worker"]
           # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
           # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
@@ -184,9 +184,9 @@ spec:
               value: /datos
             # Igual que en el Core: registro de las imágenes propias aceptadas (ver el Core y docs/MIGRAR_REGISTRO.md).
             - name: OMEGA_REGISTRY
-              value: omega-registry.invalid/omega
+              value: omega-registry.home.arpa:5000/omega
             - name: OMEGA_IMAGE
-              value: omega-registry.invalid/omega/omega-v2-backend@sha256:d522221df3f87fcf801a4d8763aafe0195cee78d402d9eac639a5e951a8b31c9
+              value: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:1de7b758ae982c66cd4a611139ba42c1a062edecf2d0c6eb7e9779f9ccb53ca9
             - name: OMEGA_WORKER_MAX_MOTORES
               value: "3"
           resources:

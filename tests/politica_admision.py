@@ -42,9 +42,8 @@ def evaluate(job):
     return failed
 
 EID = "ev-" + "a" * 20
-# Registro de las imágenes de prueba: el mismo que OMEGA_REGISTRY (ver tests/test_registro.py).
-from omega import config
-REG = config.REGISTRY
+# Registro de las imágenes de prueba: el que declara la propia política (un despliegue puede fijar el suyo en la base).
+REG = next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
 BACK = REG + "/omega-v2-backend@sha256:" + "c" * 64
 IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,

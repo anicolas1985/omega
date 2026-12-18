@@ -44,6 +44,10 @@ PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/
 PATH_DAST = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/dast$")
 PATH_USER = re.compile(r"^/api/users/([a-z][a-z0-9._-]{2,31})$")
 PATH_USER_SCOPE = re.compile(r"^/api/v3/users/([a-z][a-z0-9._-]{2,31})/scope$")
+PATH_CURLS = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls$")
+PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})$")
+PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
+PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
 PATH_CONTROL_COMMAND = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(command)$")
 PATH_V2 = re.compile(r"^/v2/.*$")
@@ -695,17 +699,63 @@ class Handler(BaseHTTPRequestHandler):
         from .control_commands import CambioConcurrente, guardar, parse
         obj = self.json_body(8192)
         try:
-            value = parse(control, obj.get("command"))
+            value = parse(control, obj.get("command"), prueba=action == "test")
             if action == "test":
                 eid = data.create("demo", "normal", source_name="Prueba de control · " + control,
                                   checks=[control], trial=(control, value))
-                auth.audit(user["username"], "evaluacion.alta", eid, "prueba de comando " + control)
+                auth.audit(user["username"], "evaluacion.alta", eid, "prueba de comando " + control +
+                           (": " + " ".join(value) if isinstance(value, list) else ""))
                 return self.json(201, {"id": eid})
             return self.json(200, guardar(control, value, obj.get("previous"), user["username"]))
         except CambioConcurrente as exc:
             return self.fail(409, str(exc))
         except ValueError as exc:
             return self.fail(400, str(exc))
+
+    def _curl_analizar(self, p: Pedido):
+        from .curls import almacen
+        obj = self.json_body(32 * 1024)
+        return self.json(200, almacen.analizar_texto(obj.get("texto"), obj.get("permitir_tls_inseguro", False)))
+
+    def _curl_ajustes(self, p: Pedido):
+        from .curls import almacen
+        if self.command == "POST":
+            hosts = almacen.guardar_hosts_globales(self.json_body(16 * 1024).get("hosts_permitidos"))
+            auth.audit(p.usuario["username"], "curls.hosts", "global", ",".join(hosts))
+        else:
+            hosts = almacen.hosts_globales()
+        return self.json(200, {"hosts_permitidos": hosts})
+
+    def _curl_pruebas(self, p: Pedido):
+        """Lista, crea, lee, reemplaza, borra y ejecuta en seco las pruebas curl de un objeto evaluado."""
+        from .curls import almacen
+        objeto, usuario = p.m[1], p.usuario["username"]
+        prueba = p.m[2] if p.m.re.groups >= 2 else None
+        accion = p.m[3] if p.m.re.groups >= 3 else None
+        try:
+            if prueba is None:
+                if self.command == "GET":
+                    return self.json(200, {"pruebas": almacen.listar(objeto)})
+                creada = almacen.guardar(objeto, self.json_body(300 * 1024).get("prueba"), usuario)
+                auth.audit(usuario, "curls.alta", creada["id"], objeto)
+                return self.json(201, creada)
+            if accion == "borrar":
+                almacen.borrar(objeto, prueba, usuario)
+                auth.audit(usuario, "curls.baja", prueba, objeto)
+                return self.json(200, {"ok": True})
+            if accion == "ejecutar":
+                if not almacen.puede_ejecutar(prueba):
+                    return self.fail(429, "Esperá unos segundos antes de volver a ejecutar esta prueba")
+                resultado = almacen.ejecutar(objeto, prueba)
+                auth.audit(usuario, "curls.ejecucion", prueba, objeto + " " + resultado["estado"])
+                return self.json(200, resultado)
+            if self.command == "GET":
+                return self.json(200, almacen.leer(objeto, prueba))
+            nueva = almacen.guardar(objeto, self.json_body(300 * 1024).get("prueba"), usuario, id_=prueba)
+            auth.audit(usuario, "curls.cambio", prueba, objeto + " rev " + str(nueva["revision"]))
+            return self.json(200, nueva)
+        except LookupError as exc:
+            return self.fail(404, str(exc))
 
     def _evaluaciones_v3(self, p: Pedido):
         return self.json(200, {"evaluations": data.list_display()})
@@ -1039,6 +1089,15 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/v3/controls", "ajustes", H._controles_guardar, "Guardar los controles por defecto"),
     Ruta("POST", PATH_CONTROL_TEST, "evaluar", H._control_comando, "Probar el comando editado de un control"),
     Ruta("POST", PATH_CONTROL_COMMAND, "ajustes", H._control_comando, "Guardar el comando editado de un control"),
+    Ruta("POST", "/api/curls/analizar", "ajustes", H._curl_analizar, "Analizar un curl pegado, sin guardarlo ni ejecutarlo"),
+    Ruta("GET", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Hosts permitidos globales de las pruebas curl"),
+    Ruta("POST", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Cambiar los hosts permitidos globales de las pruebas curl"),
+    Ruta("GET", PATH_CURLS, "leer", H._curl_pruebas, "Pruebas curl de un objeto evaluado"),
+    Ruta("POST", PATH_CURLS, "ajustes", H._curl_pruebas, "Crear una prueba curl"),
+    Ruta("GET", PATH_CURL, "leer", H._curl_pruebas, "Leer una prueba curl"),
+    Ruta("POST", PATH_CURL, "ajustes", H._curl_pruebas, "Reemplazar una prueba curl (revisión nueva)"),
+    Ruta("POST", PATH_CURL_BORRAR, "ajustes", H._curl_pruebas, "Borrar una prueba curl"),
+    Ruta("POST", PATH_CURL_EJECUTAR, "evaluar", H._curl_pruebas, "Ejecutar en seco una prueba curl"),
     Ruta("GET", "/api/v3/evaluations", "leer", H._evaluaciones_v3, "Evaluaciones para las pantallas de v3"),
     Ruta("GET", "/api/v3/overview", "leer", H._panel, "Panel general", ("days", "scope")),
     Ruta("POST", "/api/v3/dashboard", "leer", H._panel_datos, "Datos del tablero para una selección"),
