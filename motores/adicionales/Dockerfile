@@ -2,7 +2,7 @@ ARG TOOLS_IMAGE
 FROM ${TOOLS_IMAGE}
 USER 0
 ARG ENGINE
-RUN case "$ENGINE" in grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget) echo "$ENGINE" > /opt/omega-engine ;; *) exit 2 ;; esac
+RUN case "$ENGINE" in grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog) echo "$ENGINE" > /opt/omega-engine ;; *) exit 2 ;; esac
 # El binario usa /tmp/bearer-rules para sus paquetes de reglas predeterminados.
 COPY bearer_rules.py /opt/omega-build/bearer_rules.py
 RUN if [ "$ENGINE" = bearer ]; then \
