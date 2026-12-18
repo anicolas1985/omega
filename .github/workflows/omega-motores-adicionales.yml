@@ -6,9 +6,7 @@ on:
     paths:
       - 'motores/adicionales/**'
       - '.github/workflows/omega-motores-adicionales.yml'
-# El registro OCI se configura mediante OMEGA_REGISTRY y las credenciales de Actions.
-env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+# El registro OCI y su acceso se leen del archivo protegido del servidor.
 permissions:
   contents: read
 jobs:
@@ -25,11 +23,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Resolver la distribución histórica y verificar el motor sin red
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REGISTRY_USER: ${{ secrets.OMEGA_REGISTRY_USER }}
-          REGISTRY_PASSWORD: ${{ secrets.OMEGA_REGISTRY_PASSWORD }}
           OMEGA_FIXTURE_DIAGNOSTICS: "1"
           ENGINE: ${{ matrix.engine }}
         run: |

@@ -8,9 +8,6 @@ on:
       - 'motores/cdxgen/**'
       - '.github/workflows/omega-cdxgen-imagen.yml'
 
-env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
-
 permissions:
   contents: read
 
@@ -23,10 +20,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Construir, probar y publicar
         env:
-          REGISTRY_USER: ${{ secrets.OMEGA_REGISTRY_USER }}
-          REGISTRY_PASSWORD: ${{ secrets.OMEGA_REGISTRY_PASSWORD }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"

@@ -17,9 +17,7 @@ on:
       - '.github/workflows/omega-ci-cd.yml'
   workflow_dispatch:
 
-# Registro OCI privado configurado en OMEGA_REGISTRY. La publicación ocurre en el servidor OMEGA.
-env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+# El runner publica desde el servidor usando la configuración local creada por ops/instalar.sh.
 
 permissions:
   contents: read
@@ -31,6 +29,8 @@ concurrency:
 jobs:
   probar:
     runs-on: ubuntu-24.04
+    env:
+      REGISTRO_VARIABLE: omega-registry.invalid/omega
     timeout-minutes: 20
     permissions:
       contents: read
@@ -325,20 +325,18 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Verificar digest aprobado o preparar candidato por PR
         id: promocion
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REGISTRY_USER: ${{ secrets.OMEGA_REGISTRY_USER }}
-          REGISTRY_PASSWORD: ${{ secrets.OMEGA_REGISTRY_PASSWORD }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
-          [[ -n "$REGISTRY_USER" && -n "$REGISTRY_PASSWORD" ]] || {
-            echo "Faltan OMEGA_REGISTRY_USER y OMEGA_REGISTRY_PASSWORD del registro local" >&2; exit 2; }
           printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin >/dev/null
           trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
           rc=0

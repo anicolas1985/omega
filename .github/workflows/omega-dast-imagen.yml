@@ -10,9 +10,7 @@ on:
       - 'omega/dast_rutas.py'
       - 'omega/dependencias.py'
       - '.github/workflows/omega-dast-imagen.yml'
-# El registro OCI se configura mediante OMEGA_REGISTRY y las credenciales de Actions.
-env:
-  REGISTRO_VARIABLE: ${{ vars.OMEGA_REGISTRY }}
+# El registro OCI y su acceso se leen del archivo protegido del servidor.
 permissions:
   contents: read
 jobs:
@@ -24,13 +22,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Configuración local del registro OCI
+        uses: ./.github/actions/omega-registry-auth
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Construir, probar y publicar
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REGISTRY_USER: ${{ secrets.OMEGA_REGISTRY_USER }}
-          REGISTRY_PASSWORD: ${{ secrets.OMEGA_REGISTRY_PASSWORD }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"

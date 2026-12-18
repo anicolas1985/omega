@@ -18,15 +18,11 @@ merge a main → runner OMEGA en el servidor → build → registro OCI privado
 
 No usar `localhost` o `127.0.0.1` como host del registro: los nodos resuelven esos nombres hacia sí mismos y no necesariamente hacia el servidor del runner.
 
-## GitHub Actions
+## Configuración del servidor
 
-En Settings → Secrets and variables → Actions, configurar:
+Ejecutar `ops/instalar.sh` con el mismo usuario Linux que ejecuta el runner `omega`. El instalador guarda el endpoint y la cuenta de publicación en `~/.config/omega/registry.env`, fuera del checkout y con modo `0600`. La cuenta de solo lectura se guarda como `imagePullSecret` de Kubernetes. No hace falta cargar el endpoint ni las credenciales del registro en Settings → Secrets and variables → Actions.
 
-- Variable `OMEGA_REGISTRY`: host, puerto y namespace del registro local.
-- Secret `OMEGA_REGISTRY_USER`: usuario con permisos de publicación.
-- Secret `OMEGA_REGISTRY_PASSWORD`: clave/token de publicación.
-
-El runner `omega` debe instalarse en el servidor de OMEGA y tener Docker disponible, acceso de escritura al registro y permisos GitHub mínimos para abrir PRs GitOps. Restringirlo a este repositorio y evitar ejecutar jobs de pull request en él. Las pruebas de pull request siguen en runners alojados. Proteger `main` y requerir revisiones antes del merge.
+El runner `omega` debe tener Docker disponible, acceso de escritura al registro y permisos GitHub mínimos para abrir PRs GitOps. Restringirlo a este repositorio y evitar ejecutar jobs de pull request en él. Las pruebas de pull request siguen en runners alojados. Proteger `main` y requerir revisiones antes del merge.
 
 La publicación usa un tag candidato ligado al SHA de Git, obtiene el digest del registro y abre un PR que actualiza `infra/k8s/omega-system/deployment.yaml`. Ese PR pasa las validaciones normales. Una vez integrado, Argo CD sincroniza el estado. No actualizar un tag mutable para desplegar.
 

@@ -52,7 +52,7 @@ k -n argocd delete secret argocd-initial-admin-secret --ignore-not-found >/dev/n
 k -n argocd rollout restart deployment/argocd-server >/dev/null
 k -n argocd rollout status deployment/argocd-server --timeout=600s
 
-echo "2/4 Preparando credenciales de lectura del registro OCI"
+echo "2/4 Preparando acceso al registro OCI"
 for ns in omega-system omega-exec; do
   k create namespace "$ns" --dry-run=client -o yaml | k apply -f - >/dev/null
 done
@@ -61,19 +61,31 @@ k -n omega-system create secret tls omega-tls --cert="$OMEGA_TLS_CERT_FILE" --ke
   --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n omega-system get secret omega-tls -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); d["metadata"]["namespace"]="argocd"; [d["metadata"].pop(k,None) for k in ("resourceVersion","uid","creationTimestamp","managedFields")]; print(json.dumps(d))' \
   | k apply -f - >/dev/null
+REGISTRY_CONFIG_FILE="${OMEGA_REGISTRY_CONFIG:-$HOME/.config/omega/registry.env}"
+REGISTRY_OVERRIDE="${OMEGA_REGISTRY:-}"
+PUSH_USER_OVERRIDE="${OMEGA_REGISTRY_PUSH_USER:-}"
+PUSH_PASSWORD_OVERRIDE="${OMEGA_REGISTRY_PUSH_PASSWORD:-}"
+if [[ -r "$REGISTRY_CONFIG_FILE" ]]; then
+  # Configuración privada del servidor, creada por este instalador y leída por el runner local.
+  source "$REGISTRY_CONFIG_FILE"
+fi
+OMEGA_REGISTRY="${REGISTRY_OVERRIDE:-${OMEGA_REGISTRY:-}}"
+OMEGA_REGISTRY_PUSH_USER="${PUSH_USER_OVERRIDE:-${OMEGA_REGISTRY_PUSH_USER:-${REGISTRY_USER:-}}}"
+OMEGA_REGISTRY_PUSH_PASSWORD="${PUSH_PASSWORD_OVERRIDE:-${OMEGA_REGISTRY_PUSH_PASSWORD:-${REGISTRY_PASSWORD:-}}}"
+[[ -n "${OMEGA_REGISTRY:-}" ]] || read -r -p "Registro OCI privado (host:puerto/namespace): " OMEGA_REGISTRY
+[[ "$OMEGA_REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || die "OMEGA_REGISTRY debe ser host:puerto/namespace, sin protocolo."
+
 if ! k -n omega-system get secret omega-registry >/dev/null 2>&1 || ! k -n omega-exec get secret omega-registry >/dev/null 2>&1; then
-  [[ -n "${OMEGA_REGISTRY:-}" ]] || read -r -p "Registro OCI (host:puerto/namespace, el mismo de OMEGA_REGISTRY): " OMEGA_REGISTRY
-  [[ "$OMEGA_REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || die "OMEGA_REGISTRY debe ser host:puerto/namespace, sin protocolo."
-  [[ -n "${OMEGA_REGISTRY_USER:-}" ]] || read -r -p "Usuario de solo lectura del registro OCI: " OMEGA_REGISTRY_USER
-  if [[ -z "${OMEGA_REGISTRY_PASSWORD:-}" ]]; then
-    read -r -s -p "Clave/token de solo lectura del registro OCI: " OMEGA_REGISTRY_PASSWORD; echo
+  [[ -n "${OMEGA_REGISTRY_READ_USER:-}" ]] || read -r -p "Usuario de solo lectura del registro OCI: " OMEGA_REGISTRY_READ_USER
+  if [[ -z "${OMEGA_REGISTRY_READ_PASSWORD:-}" ]]; then
+    read -r -s -p "Clave/token de solo lectura del registro OCI: " OMEGA_REGISTRY_READ_PASSWORD; echo
   fi
-  [[ -n "$OMEGA_REGISTRY_USER" && -n "$OMEGA_REGISTRY_PASSWORD" ]] || die "faltan credenciales de lectura del registro OCI."
+  [[ -n "$OMEGA_REGISTRY_READ_USER" && -n "$OMEGA_REGISTRY_READ_PASSWORD" ]] || die "faltan credenciales de lectura del registro OCI."
   cred_tmp="$(mktemp)"
   trap '[[ -z "${cred_tmp:-}" ]] || { : > "$cred_tmp"; rm -f "$cred_tmp"; }' EXIT
-  OMEGA_REGISTRY="$OMEGA_REGISTRY" OMEGA_REGISTRY_USER="$OMEGA_REGISTRY_USER" OMEGA_REGISTRY_PASSWORD="$OMEGA_REGISTRY_PASSWORD" python3 - "$cred_tmp" <<'PY'
+  OMEGA_REGISTRY="$OMEGA_REGISTRY" OMEGA_REGISTRY_READ_USER="$OMEGA_REGISTRY_READ_USER" OMEGA_REGISTRY_READ_PASSWORD="$OMEGA_REGISTRY_READ_PASSWORD" python3 - "$cred_tmp" <<'PY'
 import base64, json, os, pathlib, sys
-auth = base64.b64encode(f"{os.environ['OMEGA_REGISTRY_USER']}:{os.environ['OMEGA_REGISTRY_PASSWORD']}".encode()).decode()
+auth = base64.b64encode(f"{os.environ['OMEGA_REGISTRY_READ_USER']}:{os.environ['OMEGA_REGISTRY_READ_PASSWORD']}".encode()).decode()
 host = os.environ["OMEGA_REGISTRY"].split("/", 1)[0]
 pathlib.Path(sys.argv[1]).write_text(json.dumps({"auths": {host: {"auth": auth}}}))
 PY
@@ -84,8 +96,30 @@ PY
       --dry-run=client -o yaml | k apply -f - >/dev/null
   done
   : > "$cred_tmp"; rm -f "$cred_tmp"; cred_tmp=""
-  unset OMEGA_REGISTRY_PASSWORD
 fi
+
+# GitHub Actions corre el build en este host. Sus credenciales no hacen falta en GitHub:
+# se guardan fuera del checkout para el runner local, mientras Kubernetes usa su cuenta de solo lectura.
+if [[ -z "${OMEGA_REGISTRY_PUSH_USER:-}" ]]; then
+  read -r -p "Usuario de publicación del runner OMEGA: " OMEGA_REGISTRY_PUSH_USER
+fi
+if [[ -z "${OMEGA_REGISTRY_PUSH_PASSWORD:-}" ]]; then
+  read -r -s -p "Clave/token de publicación del runner OMEGA: " OMEGA_REGISTRY_PUSH_PASSWORD; echo
+fi
+[[ -n "$OMEGA_REGISTRY_PUSH_USER" && -n "$OMEGA_REGISTRY_PUSH_PASSWORD" ]] || die "faltan credenciales de publicación del registro OCI."
+[[ "$OMEGA_REGISTRY_PUSH_USER" != "${OMEGA_REGISTRY_READ_USER:-}" ]] || die "usá usuarios distintos para lectura y publicación."
+config_dir="$(dirname "$REGISTRY_CONFIG_FILE")"
+mkdir -p "$config_dir"; chmod 700 "$config_dir"
+config_tmp="$(mktemp "$config_dir/.registry.env.XXXXXX")"
+{
+  printf 'OMEGA_REGISTRY=%q\n' "$OMEGA_REGISTRY"
+  printf 'REGISTRY_USER=%q\n' "$OMEGA_REGISTRY_PUSH_USER"
+  printf 'REGISTRY_PASSWORD=%q\n' "$OMEGA_REGISTRY_PUSH_PASSWORD"
+} > "$config_tmp"
+chmod 600 "$config_tmp"
+mv -f "$config_tmp" "$REGISTRY_CONFIG_FILE"
+echo "Configuración local del runner guardada en $REGISTRY_CONFIG_FILE (modo 0600)."
+unset OMEGA_REGISTRY_READ_PASSWORD OMEGA_REGISTRY_PUSH_PASSWORD REGISTRY_PASSWORD
 
 echo "3/4 Registrando la raíz GitOps"
 k apply -f "$ROOT/ops/argocd/root.yaml"
