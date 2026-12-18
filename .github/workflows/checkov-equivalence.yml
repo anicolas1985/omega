@@ -51,7 +51,7 @@ jobs:
       - name: Verificar procedencia y comparar evidencia
         env:
           PYTHONPATH: .
-        run: python ops/omega/compare-checkov.py
+        run: python3 ops/omega/compare-checkov.py
       - name: Resolver versión upstream verificada
         id: image
         run: python3 -c 'from omega.engines import CHECKOV_NATIVE_IMAGE; print("ref="+CHECKOV_NATIVE_IMAGE)' >> "$GITHUB_OUTPUT"
