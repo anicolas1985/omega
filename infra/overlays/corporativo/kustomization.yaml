@@ -102,6 +102,8 @@ replacements:
           kind: Ingress
           name: omega
         fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+        options:
+          create: true
   - source:
       kind: Deployment
       name: omega-v2-core

@@ -30,6 +30,9 @@ class GitOpsPromotionTests(unittest.TestCase):
         (self.repo / "omega/example.py").write_text("VERSION = 1\n")
         self.manifest = self.repo / "infra/k8s/omega-system/deployment.yaml"
         self.manifest.parent.mkdir(parents=True)
+        self.policy = self.repo / "infra/k8s/omega-exec/job-admission.yaml"
+        self.policy.parent.mkdir(parents=True)
+        self.policy.write_text(f'variables:\n- name: registry\n  expression: "\'{REGISTRY}\'"\n')
         self.set_digest("a" * 64)
         self.commit("source")
         self.env["FIXTURE_REVISION"] = self.git("rev-parse", "HEAD").stdout.strip()
