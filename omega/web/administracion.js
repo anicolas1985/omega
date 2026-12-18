@@ -241,10 +241,20 @@ const CURL_CONDICIONES = {
   cuerpo_contiene: { texto: "El cuerpo contiene", campos: ["valor"], ejemplo: "ok" },
   cuerpo_no_contiene: { texto: "El cuerpo no contiene", campos: ["valor"], ejemplo: "error" },
   cuerpo_regex: { texto: "El cuerpo coincide con la regex", campos: ["valor"], ejemplo: "^\\{.*\\}$" },
-  json_igual: { texto: "El campo JSON (ruta) es igual a", campos: ["nombre", "valor"], ejemplo: "$.estado" },
+  json_igual: { texto: "El campo JSON (ruta) es igual a", campos: ["nombre", "valor"], ejemplo: "$.estado", valor: '200, "texto", true o null' },
   tiempo_maximo: { texto: "Responde en menos de (ms)", campos: ["valor"], ejemplo: "1000" },
 };
 let curlEditando = null;
+let curlIdPaso = "paso1";
+
+// El valor de «igual» es JSON (200, "texto", true, null) para que editar y guardar no cambie su tipo.
+function curlValorJson(texto) {
+  try {
+    return JSON.parse(texto);
+  } catch (e) {
+    return texto;
+  }
+}
 
 function curlCriterio(tipo, nombre, valor) {
   const n = Number(valor);
@@ -256,14 +266,14 @@ function curlCriterio(tipo, nombre, valor) {
     case "cuerpo_contiene": return { tipo: "cuerpo", contiene: valor };
     case "cuerpo_no_contiene": return { tipo: "cuerpo", contiene: valor, negar: true };
     case "cuerpo_regex": return { tipo: "cuerpo", regex: valor };
-    case "json_igual": return { tipo: "json", ruta: nombre.trim(), igual: Number.isNaN(n) || valor.trim() === "" ? valor : n };
+    case "json_igual": return { tipo: "json", ruta: nombre.trim(), igual: curlValorJson(valor) };
     default: return { tipo: "tiempo_maximo", ms: n };
   }
 }
 
 // Inversa de curlCriterio: null si la condición no es de las que arma la pantalla (se edita por API).
 function curlCondicion(c) {
-  const claves = Object.keys(c).filter(k => k !== "descripcion");
+  const claves = Object.keys(c);
   const es = (...ks) => claves.length === ks.length && ks.every(k => k in c);
   if (c.tipo === "estado" && es("tipo", "igual")) return ["estado_igual", "", String(c.igual)];
   if (c.tipo === "estado" && es("tipo", "clase") && typeof c.clase === "string") return ["estado_clase", "", c.clase];
@@ -272,7 +282,7 @@ function curlCondicion(c) {
   if (c.tipo === "cuerpo" && es("tipo", "contiene")) return ["cuerpo_contiene", "", c.contiene];
   if (c.tipo === "cuerpo" && es("tipo", "contiene", "negar") && c.negar === true) return ["cuerpo_no_contiene", "", c.contiene];
   if (c.tipo === "cuerpo" && es("tipo", "regex")) return ["cuerpo_regex", "", c.regex];
-  if (c.tipo === "json" && es("tipo", "ruta", "igual")) return ["json_igual", c.ruta, String(c.igual)];
+  if (c.tipo === "json" && es("tipo", "ruta", "igual")) return ["json_igual", c.ruta, JSON.stringify(c.igual)];
   if (c.tipo === "tiempo_maximo" && es("tipo", "ms")) return ["tiempo_maximo", "", String(c.ms)];
   return null;
 }
@@ -301,7 +311,7 @@ function curlFilaCondicion(tipo = "estado_igual", nombre = "", valor = "") {
     campoNombre.hidden = !d.campos.includes("nombre");
     campoValor.hidden = !d.campos.includes("valor");
     campoNombre.placeholder = select.value === "json_igual" ? "$.estado" : "Nombre de la cabecera";
-    campoValor.placeholder = d.campos.includes("nombre") ? "Valor" : d.ejemplo;
+    campoValor.placeholder = d.valor || (d.campos.includes("nombre") ? "Valor" : d.ejemplo);
   };
   select.onchange = ajustar;
   ajustar();
@@ -318,6 +328,7 @@ function curlLineas(texto) {
 
 function curlLimpiarFormulario() {
   curlEditando = null;
+  curlIdPaso = "paso1";
   el("curl-form-title").textContent = "Nueva prueba";
   el("curl-name").value = "";
   el("curl-text").value = "";
@@ -376,13 +387,18 @@ async function renderCurlLista() {
 
 function curlEditable(paso) {
   const c = paso.criterio;
-  const lista = !c ? [] : c.tipo === "todas" ? (c.de || []) : [c];
-  return !paso.extraer?.length && !paso.limpieza && lista.every(x => curlCondicion(x));
+  const combinada = c?.tipo === "todas";
+  // El editor arma `todas` con solo `de`: negar, descripcion u otra clave se perderían al guardar.
+  if (combinada && !(Object.keys(c).length === 2 && Array.isArray(c.de))) return false;
+  const lista = !c ? [] : combinada ? c.de : [c];
+  return !paso.extraer?.length && !paso.limpieza && Object.keys(paso).every(k => ["id", "curl", "criterio", "continuar_si_falla"].includes(k)) &&
+    (paso.continuar_si_falla ?? "omitir") === "omitir" && lista.every(x => curlCondicion(x));
 }
 
 function editarCurl(p) {
   curlEditando = p.id;
   const paso = p.prueba.pasos[0];
+  curlIdPaso = paso.id;
   const c = paso.criterio;
   const lista = !c ? [] : c.tipo === "todas" ? c.de : [c];
   el("curl-form-title").textContent = "Editar prueba · revisión " + p.revision;
@@ -470,7 +486,7 @@ el("curl-analyze").onclick = async () => {
 el("curl-form").onsubmit = async event => {
   event.preventDefault();
   const condiciones = [...el("curl-conditions").querySelectorAll("[data-curl-fila]")].map(f => f.leer());
-  const paso = { id: "paso1", curl: el("curl-text").value };
+  const paso = { id: curlIdPaso, curl: el("curl-text").value };
   if (condiciones.length) paso.criterio = condiciones.length === 1 ? condiciones[0] : { tipo: "todas", de: condiciones };
   const prueba = { version: 1, nombre: el("curl-name").value.trim(), severidad: el("curl-severity").value,
     hosts_permitidos: curlLineas(el("curl-test-hosts").value), pasos: [paso] };
