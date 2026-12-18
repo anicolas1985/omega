@@ -25,7 +25,7 @@ spec:
     # el prefijo literal con startsWith y solo la parte final se valida con matches, así que ningún carácter del
     # registro actúa como metacarácter ni se aceptan prefijos arbitrarios.
     - name: registry
-      expression: "'omega-registry.invalid/omega'"
+      expression: "'omega-registry.home.arpa:5000/omega'"
     - name: imgPrefix
       expression: "variables.registry + '/omega-v2-'"
     - name: role
