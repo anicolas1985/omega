@@ -14,5 +14,6 @@ spec:
         protocol: TCP
         expose:
           default: true
-        tls:
-          enabled: true
+        http:
+          tls:
+            enabled: true   # HTTPS en el 8443, igual que websecure en el 443 (genera --entryPoints.desa.http.tls=true)
