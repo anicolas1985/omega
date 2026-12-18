@@ -437,6 +437,10 @@ jobs:
               echo "::warning::No se pudo crear el PR automaticamente. Usar el enlace del resumen."
             fi
           fi
+          # Promocion automatica: el PR se integra solo cuando pasan las pruebas obligatorias.
+          # Siempre con merge commit (no squash): validar-digest-gitops exige que el commit de origen de la imagen sea ancestro de main.
+          gh pr merge "$BRANCH" --auto --merge \
+            || echo "::warning::No se pudo activar el auto-merge; integrar el PR de promocion a mano."
 
   desplegar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.publicar.outputs.promoted == 'true'
