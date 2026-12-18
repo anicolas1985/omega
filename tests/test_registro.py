@@ -208,5 +208,15 @@ class Overlay(unittest.TestCase):
         self.assertIn("reg.example.com/acme/omega-v2-backend@sha256:", res.stdout)
 
 
+class SelectorDelBackend(unittest.TestCase):
+    def test_el_selector_del_overlay_coincide_con_la_imagen_base(self):
+        # Si no coincide, kustomize ignora `images` y el overlay hereda el backend fijado en el manifiesto base.
+        docs = yaml.safe_load_all((RAIZ / "infra/k8s/omega-system/deployment.yaml").read_text())
+        core = next(d for d in docs if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "omega-v2-core")
+        imagen = next(c["image"] for c in core["spec"]["template"]["spec"]["containers"] if c["name"] == "core")
+        overlay = yaml.safe_load((RAIZ / "infra/overlays/corporativo/kustomization.yaml").read_text())
+        self.assertIn(imagen.split("@")[0], {i["name"] for i in overlay["images"]})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -288,6 +288,10 @@ form, fieldset { min-width: 0; }
 :root:not([data-theme="dark"]) #omega-v3 button,:root:not([data-theme="dark"]) #omega-v3 .action,:root:not([data-theme="dark"]) #omega-v3 input,:root:not([data-theme="dark"]) #omega-v3 select,:root:not([data-theme="dark"]) #omega-v3 textarea{background:#ffffff}
 :root:not([data-theme="dark"]) #omega-v3 button:hover,:root:not([data-theme="dark"]) #omega-v3 .action:hover{border-color:var(--brand)}
 :root:not([data-theme="dark"]) #omega-v3 .primary{background:var(--brand);border-color:var(--brand);color:#fff}
+/* El fondo blanco de los botones en tema claro pisaba el de los estados: texto blanco sobre blanco. */
+:root:not([data-theme="dark"]) #omega-v3 .tabs button[aria-selected=true],:root:not([data-theme="dark"]) #settings-sections button[aria-pressed=true]{background:#6e1426;border-color:#b3203a;color:#fff}
+:root:not([data-theme="dark"]) #omega-v3 button.danger{background:#b3203a;border-color:#b3203a;color:#fff}
+:root:not([data-theme="dark"]) #omega-v3 button.danger:hover{background:#8c0a26}
 :root:not([data-theme="dark"]) #omega-v3 .tarjeta,:root:not([data-theme="dark"]) #omega-v3 .panel{background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.08)}
 :root:not([data-theme="dark"]) #omega-v3 #priority-panel{background:var(--surface);border-color:#e6d3d9}
 :root:not([data-theme="dark"]) #omega-v3 .metrics .tarjeta span{color:var(--muted)}

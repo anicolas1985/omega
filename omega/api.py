@@ -695,11 +695,12 @@ class Handler(BaseHTTPRequestHandler):
         from .control_commands import CambioConcurrente, guardar, parse
         obj = self.json_body(8192)
         try:
-            value = parse(control, obj.get("command"))
+            value = parse(control, obj.get("command"), prueba=action == "test")
             if action == "test":
                 eid = data.create("demo", "normal", source_name="Prueba de control · " + control,
                                   checks=[control], trial=(control, value))
-                auth.audit(user["username"], "evaluacion.alta", eid, "prueba de comando " + control)
+                auth.audit(user["username"], "evaluacion.alta", eid, "prueba de comando " + control +
+                           (": " + " ".join(value) if isinstance(value, list) else ""))
                 return self.json(201, {"id": eid})
             return self.json(200, guardar(control, value, obj.get("previous"), user["username"]))
         except CambioConcurrente as exc:
