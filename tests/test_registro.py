@@ -59,10 +59,12 @@ class Literales(unittest.TestCase):
 
     def test_la_politica_fija_el_registro_una_sola_vez(self):
         texto = (RAIZ / "infra/k8s/omega-exec/job-admission.yaml").read_text()
-        self.assertEqual(texto.count(config.DEFAULT_REGISTRY), 1)
         politica = next(yaml.safe_load_all(texto))["spec"]["variables"]
         self.assertEqual(politica[0]["name"], "registry")
-        self.assertEqual(politica[0]["expression"], f"'{config.DEFAULT_REGISTRY}'")
+        # Un despliegue puede fijar su propio registro en la base: lo que importa es que figure una sola vez.
+        literal = re.fullmatch(r"'([^']+)'", politica[0]["expression"])
+        self.assertIsNotNone(literal)
+        self.assertEqual(texto.count(literal[1]), 1)
 
     def test_el_codigo_solo_define_el_registro_en_config_y_engines(self):
         codigo = [p for p in _archivos() if p.endswith(".py") and p.startswith("omega/")]

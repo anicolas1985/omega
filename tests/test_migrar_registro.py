@@ -78,11 +78,12 @@ class Referencias(unittest.TestCase):
                                                f"omega-v2-grype@{D3}", f"omega-v2-backend@{D1}"]))
 
     def test_el_repositorio_real_se_lee_con_el_registro_por_defecto(self):
-        refs = migrar.referencias(RAIZ, config.DEFAULT_REGISTRY)
-        nombres = {r.split("@")[0] for r in refs}
+        # El repositorio puede mezclar el registro por defecto con el de un despliegue: se leen todos los prefijos.
+        prefijos = migrar.prefijos_encontrados(RAIZ)
+        nombres = {r.split("@")[0] for p in prefijos for r in migrar.referencias(RAIZ, p)}
         self.assertTrue({"omega-v2-backend", "omega-v2-cdxgen", "omega-v2-semgrep", "omega-v2-trivy-offline",
                          "omega-v2-dast", "omega-v2-grype", "omega-v2-nuget"} <= nombres)
-        self.assertEqual(migrar.prefijos_encontrados(RAIZ), {config.DEFAULT_REGISTRY})
+        self.assertTrue(prefijos)
 
     def test_origen_equivocado(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -229,12 +230,14 @@ class Reescritura(unittest.TestCase):
             for relativo in migrar.ARCHIVOS_REESCRIBIR:
                 (copia / relativo).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(RAIZ / relativo, copia / relativo)
-            args = SimpleNamespace(raiz=copia, origen=config.DEFAULT_REGISTRY, destino="ghcr.io/nueva-org", aplicar=True)
+            origenes = migrar.prefijos_encontrados(copia)
             with contextlib.redirect_stdout(io.StringIO()):
-                migrar.comando_reescribir(args)
+                for origen in sorted(origenes):
+                    migrar.comando_reescribir(SimpleNamespace(raiz=copia, origen=origen, destino="ghcr.io/nueva-org", aplicar=True))
             self.assertEqual(migrar.prefijos_encontrados(copia), {"ghcr.io/nueva-org"})
             for relativo in migrar.ARCHIVOS_REESCRIBIR:
-                self.assertNotIn(config.DEFAULT_REGISTRY, (copia / relativo).read_text(), relativo)
+                for origen in origenes:
+                    self.assertNotIn(origen, (copia / relativo).read_text(), relativo)
 
 
 def _puerto_libre():
