@@ -100,6 +100,45 @@ class Almacen(unittest.TestCase):
         finally:
             almacen.MAX_PRUEBAS_POR_OBJETO = original
 
+    def _con_regex(self, regex, curl="curl https://api.ejemplo.test/${ruta}?repo=${repo}"):
+        p = prueba(curl, variables={"ruta": "", "repo": ""})
+        p["pasos"][0]["criterio"] = {"tipo": "cuerpo", "regex": regex}
+        return almacen.guardar(self.repo, p, "ana")
+
+    @staticmethod
+    def _red(cuerpo, vistas=None):
+        def falso(pedido, hosts, **kw):
+            texto = kw["sustituir"](pedido["url"])
+            if vistas is not None:
+                vistas.append(texto)
+            return cliente.Respuesta(estado=200, razon="OK", cabeceras=[], cuerpo=cuerpo, truncado=False, url_final=texto)
+        return falso
+
+    def test_resultado_es_1_si_la_regex_coincide_y_0_si_no(self):
+        a = self._con_regex("Example Domain")
+        bien = almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"<h1>Example Domain</h1>"))
+        mal = almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"otra cosa"))
+        self.assertEqual((bien["estado"], bien["resultado"]), ("cumplida", 1))
+        self.assertEqual((mal["estado"], mal["resultado"]), ("incumplida", 0))
+
+    def test_las_variables_se_completan_con_repo_y_los_valores_dados(self):
+        a = self._con_regex("ok")
+        vistas = []
+        almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok", vistas), variables_dadas={"ruta": "salud"})
+        self.assertEqual(vistas, ["https://api.ejemplo.test/salud?repo=repo"])
+
+    def test_no_se_pueden_dar_valores_a_variables_que_la_prueba_no_declara(self):
+        a = self._con_regex("ok")
+        for malo in ({"otra": "x"}, {"ruta": 5}, ["ruta"]):
+            with self.assertRaises(EntradaInvalida):
+                almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok"), variables_dadas=malo)
+
+    def test_repo_no_se_puede_pisar_desde_afuera(self):
+        a = self._con_regex("ok")
+        vistas = []
+        almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok", vistas), variables_dadas={"repo": "falso"})
+        self.assertTrue(vistas[0].endswith("repo=repo"))
+
     def test_con_secretos_sin_cargar_no_abre_red(self):
         a = almacen.guardar(self.repo, prueba(), "ana")
 

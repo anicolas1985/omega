@@ -230,15 +230,33 @@ def puede_ejecutar(id_: str, ahora=None) -> bool:
     return True
 
 
-def ejecutar(objeto: str, id_: str, ejecutar_pedido=None) -> dict:
-    """Ejecución en seco. Sin almacén de secretos, una prueba que los usa se informa «no_ejecutada» sin abrir red."""
+def _con_valores(prueba: dict, objeto: str, valores) -> dict:
+    """Copia de la prueba con los valores de sus variables: «repo» lo pone OMEGA y el resto lo da quien ejecuta.
+    Solo se pueden dar valores a variables que la prueba declara."""
+    declaradas = prueba.get("variables") or {}
+    if valores is None:
+        valores = {}
+    if not isinstance(valores, dict) or any(k not in declaradas or not isinstance(v, str) for k, v in valores.items()):
+        raise EntradaInvalida("variables: solo valores de texto para las variables que declara la prueba")
+    nuevas = dict(declaradas)
+    if "repo" in nuevas:
+        nuevas["repo"] = catalog.one(objeto)["name"]
+    nuevas.update({k: v for k, v in valores.items() if k != "repo"})
+    return {**prueba, "variables": nuevas}
+
+
+def ejecutar(objeto: str, id_: str, ejecutar_pedido=None, variables_dadas=None) -> dict:
+    """Ejecución en seco. Sin almacén de secretos, una prueba que los usa se informa «no_ejecutada» sin abrir red.
+    «resultado» es 1 si la prueba se cumplió y 0 en cualquier otro caso (incumplida, con error o sin ejecutar)."""
     actual = leer(objeto, id_)
+    actual["prueba"] = _con_valores(actual["prueba"], objeto, variables_dadas)
     faltan = actual["secretos_requeridos"]
     if faltan:
-        return {"estado": "no_ejecutada", "pasos": [],
+        return {"estado": "no_ejecutada", "resultado": 0, "pasos": [],
                 "advertencias": ["Faltan los secretos " + ", ".join(faltan) + ": todavía no hay dónde cargarlos."],
                 "captura_hash": ""}
     resultado = variables.ejecutar_prueba(actual["prueba"], secretos={}, hosts_globales=hosts_globales(),
                                           ejecutar_pedido=ejecutar_pedido)
+    resultado["resultado"] = int(resultado["estado"] == "cumplida")
     resultado["captura_hash"] = captura.hash_captura(captura.generar(resultado, nombre=actual["prueba"]["nombre"]))
     return resultado

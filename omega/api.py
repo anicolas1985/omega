@@ -746,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
             if accion == "ejecutar":
                 if not almacen.puede_ejecutar(prueba):
                     return self.fail(429, "Esperá unos segundos antes de volver a ejecutar esta prueba")
-                resultado = almacen.ejecutar(objeto, prueba)
+                resultado = almacen.ejecutar(objeto, prueba, variables_dadas=self.json_body(16 * 1024).get("variables"))
                 auth.audit(usuario, "curls.ejecucion", prueba, objeto + " " + resultado["estado"])
                 return self.json(200, resultado)
             if self.command == "GET":
