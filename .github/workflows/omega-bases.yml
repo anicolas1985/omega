@@ -106,7 +106,9 @@ jobs:
           lock=json.loads(path.read_text())
           lock["schema"]=1
           lock["trivy"]={
-              "image":os.environ["IMAGE"],
+              # Prefijo neutro del repo (config.DEFAULT_REGISTRY): el código lo traduce al registro de cada instalación.
+              # Guardar el registro real rompería el CI alojado, que no lo conoce.
+              "image":os.environ["IMAGE"].replace(os.environ["REGISTRY"], "omega-registry.invalid/omega", 1),
               "source":os.environ["SOURCE"],
               "created":datetime.now(timezone.utc).isoformat(),
               "update_run":os.environ.get("GITHUB_RUN_ID","")
