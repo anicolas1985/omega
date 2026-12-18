@@ -42,6 +42,12 @@ class ReglasNegocio(unittest.TestCase):
             "csharp": CLASES + ("jwt-alg-none", "jwt-secreto-fijo"),
             "js": CLASES + ("jwt-alg-none", "jwt-secreto-fijo"),
             "ts": ("authz-ausente", "idor", "mass-assignment", "precio-cliente", "jwt-secreto-fijo"),
+            # python (Flask, FastAPI), go (Gin, GORM), kt (Spring en Kotlin), php (Laravel) y rb (Rails).
+            "py": CLASES + ("jwt-alg-none", "jwt-secreto-fijo"),
+            "go": CLASES + ("jwt-alg-none", "jwt-secreto-fijo"),
+            "kt": CLASES + ("jwt-alg-none", "jwt-secreto-fijo"),
+            "php": CLASES + ("jwt-alg-none", "jwt-secreto-fijo"),
+            "rb": CLASES + ("jwt-alg-none", "jwt-secreto-fijo"),
         }
         for prefijo, clases in requeridas.items():
             for clase in clases:

@@ -1,6 +1,6 @@
 # Reglas de lógica de negocio (heurística)
 
-OMEGA incluye 32 reglas propias de Semgrep para fallas de lógica de negocio en Spring, ASP.NET Core y Express/NestJS. Viven en `motores/semgrep/reglas.yml`, con el prefijo `omega-negocio-`, y son originales: no se copió ni adaptó ninguna regla del registro de Semgrep (licencia Semgrep Rules License). Usan solo Semgrep Community Edition.
+OMEGA incluye 74 reglas propias de Semgrep para fallas de lógica de negocio en Spring (Java y Kotlin), ASP.NET Core, Express/NestJS, Flask/FastAPI, Gin/GORM, Laravel y Rails. Viven en `motores/semgrep/reglas.yml`, con el prefijo `omega-negocio-`, y son originales: no se copió ni adaptó ninguna regla del registro de Semgrep (licencia Semgrep Rules License). Usan solo Semgrep Community Edition.
 
 ## Cobertura heurística
 
@@ -18,18 +18,18 @@ Si más adelante se necesita encenderlas y apagarlas por separado (por ejemplo p
 
 ## Reglas por clase y framework
 
-| Clase (CWE) | Spring (java) | ASP.NET Core (csharp) | Express (js, ts) | NestJS (ts) |
-| --- | --- | --- | --- | --- |
-| Autorización ausente (862) | `authz-ausente`, `permitall-sensible` | `authz-ausente` (MVC, Web API y Minimal APIs), `anonimo-sensible` | `authz-ausente` | `authz-ausente` |
-| IDOR/BOLA (639) | `idor` | `idor` | `idor` | `idor` |
-| Mass assignment (915) | `mass-assignment` | `mass-assignment` | `mass-assignment` | `mass-assignment` |
-| Precio o cantidad del cliente (472) | `precio-cliente`, `precio-cliente-cuerpo` | `precio-cliente` | `precio-cliente` | `precio-cliente` |
-| Carrera (362) | `carrera` | `carrera` | `carrera` | usa la de js |
-| Salto de estado (841) | `salto-estado` | `salto-estado` | `salto-estado` | usa la de js |
-| JWT alg none (347) | `jwt-alg-none` | `jwt-alg-none` | `jwt-alg-none` | |
-| JWT secreto fijo (798) | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` |
+| Clase (CWE) | Spring (java) | ASP.NET Core (csharp) | Express (js, ts) | NestJS (ts) | Flask/FastAPI (py) | Gin/GORM (go) | Spring en Kotlin (kt) | Laravel (php) | Rails (rb) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Autorización ausente (862) | `authz-ausente`, `permitall-sensible` | `authz-ausente` (MVC, Web API y Minimal APIs), `anonimo-sensible` | `authz-ausente` | `authz-ausente` | `authz-ausente` | `authz-ausente` | `authz-ausente`, `permitall-sensible` | `authz-ausente` | `authz-ausente` |
+| IDOR/BOLA (639) | `idor` | `idor` | `idor` | `idor` | `idor` | `idor` | `idor` | `idor` | `idor` |
+| Mass assignment (915) | `mass-assignment` | `mass-assignment` | `mass-assignment` | `mass-assignment` | `mass-assignment` | `mass-assignment` | `mass-assignment` | `mass-assignment` | `mass-assignment` |
+| Precio o cantidad del cliente (472) | `precio-cliente`, `precio-cliente-cuerpo` | `precio-cliente` | `precio-cliente` | `precio-cliente` | `precio-cliente` | `precio-cliente` | `precio-cliente`, `precio-cliente-cuerpo` | `precio-cliente` | `precio-cliente` |
+| Carrera (362) | `carrera` | `carrera` | `carrera` | usa la de js | `carrera` | `carrera` | `carrera` | `carrera` | `carrera` |
+| Salto de estado (841) | `salto-estado` | `salto-estado` | `salto-estado` | usa la de js | `salto-estado` | `salto-estado` | `salto-estado` | `salto-estado` | `salto-estado` |
+| JWT alg none (347) | `jwt-alg-none` | `jwt-alg-none` | `jwt-alg-none` | | `jwt-alg-none` | `jwt-alg-none` | `jwt-alg-none` | `jwt-alg-none` | `jwt-alg-none` |
+| JWT secreto fijo (798) | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` | `jwt-secreto-fijo` |
 
-Los ids completos son `omega-negocio-<prefijo>-<regla>` con prefijo `java`, `csharp`, `js` o `ts`. Total: 10 java, 9 csharp, 8 js (también aplican a TypeScript) y 5 ts (solo NestJS). La validación de firma deshabilitada en C# ya la cubre `omega-csharp-jwt-validacion-deshabilitada`.
+Los ids completos son `omega-negocio-<prefijo>-<regla>` con prefijo `java`, `csharp`, `js`, `ts`, `py`, `go`, `kt`, `php` o `rb`. Total: 10 java, 9 csharp, 8 js (también aplican a TypeScript), 5 ts (solo NestJS), 8 py, 8 go, 10 kt, 8 php y 8 rb. Kotlin suma `permitall-sensible` y `precio-cliente-cuerpo` igual que Java. Las reglas de Python, Go, Kotlin, PHP y Ruby se probaron solo con Semgrep: la segunda pasada con Opengrep usa las mismas reglas y se queda con lo que Semgrep encontró si alguna no se parsea. La validación de firma deshabilitada en C# ya la cubre `omega-csharp-jwt-validacion-deshabilitada`.
 
 ## Qué detecta cada regla
 
