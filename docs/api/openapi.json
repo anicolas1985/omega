@@ -1869,7 +1869,17 @@
               "pattern": "^cu-[a-f0-9]{20}$"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_prueba_ejecutarEntrada"
+              }
+            }
+          }
+        }
       }
     },
     "/api/oidc/callback": {
@@ -12118,6 +12128,22 @@
           "ok"
         ]
       },
+      "Post_api_objetos_repositorio_curls_prueba_ejecutarEntrada": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "variables"
+        ]
+      },
       "Post_api_objetos_repositorio_curls_prueba_ejecutarSalida200": {
         "type": "object",
         "properties": {
@@ -12205,6 +12231,11 @@
               "x-omega-datos": "operativo"
             }
           },
+          "resultado": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "1 si la prueba se cumplió; 0 si no, falló o no se ejecutó."
+          },
           "captura_hash": {
             "type": "string",
             "x-omega-datos": "operativo"
@@ -12215,6 +12246,7 @@
           "estado",
           "pasos",
           "advertencias",
+          "resultado",
           "captura_hash"
         ]
       },

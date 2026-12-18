@@ -246,6 +246,29 @@ const CURL_CONDICIONES = {
 };
 let curlEditando = null;
 let curlIdPaso = "paso1";
+let curlValoresPorDefecto = {};
+const curlUltimo = {};  // id de prueba -> último resultado (1 o 0) de esta sesión
+const CURL_EJEMPLO = { version: 1, nombre: "Ejemplo: example.com responde", hosts_permitidos: ["example.com"], severidad: "info",
+  pasos: [{ id: "paso1", curl: "curl -sS https://example.com/", criterio: { tipo: "cuerpo", regex: "Example Domain" } }] };
+
+// Variables ${nombre} del curl (sin ${SECRETO:...}); «repo» la completa OMEGA.
+function curlVariables(texto) {
+  return [...new Set([...texto.matchAll(/\$\{([a-z][a-z0-9_]{0,31})\}/g)].map(m => m[1]))];
+}
+
+function curlRenderVariables() {
+  for (const i of el("curl-vars").querySelectorAll("input")) curlValoresPorDefecto[i.dataset.variable] = i.value;
+  const campos = curlVariables(el("curl-text").value).filter(n => n !== "repo").map(nombre => {
+    const label = node("label", "Valor por defecto de ${" + nombre + "} (opcional)");
+    const entrada = node("input", "");
+    entrada.dataset.variable = nombre;
+    entrada.maxLength = 1000;
+    entrada.value = curlValoresPorDefecto[nombre] || "";
+    label.append(entrada);
+    return label;
+  });
+  el("curl-vars").replaceChildren(...campos);
+}
 
 // El valor de «igual» es JSON (200, "texto", true, null) para que editar y guardar no cambie su tipo.
 function curlValorJson(texto) {
@@ -329,15 +352,18 @@ function curlLineas(texto) {
 function curlLimpiarFormulario() {
   curlEditando = null;
   curlIdPaso = "paso1";
-  el("curl-form-title").textContent = "Nueva prueba";
+  el("curl-form-title").textContent = "Agregar nueva";
   el("curl-name").value = "";
   el("curl-text").value = "";
+  el("curl-regex").value = "";
+  curlValoresPorDefecto = {};
+  curlRenderVariables();
   el("curl-severity").value = "media";
-  el("curl-test-hosts").value = el("curl-hosts").value;
+  el("curl-test-hosts").value = "";
   el("curl-analysis").replaceChildren();
   el("curl-form-result").textContent = "";
   el("curl-cancel").hidden = true;
-  el("curl-conditions").replaceChildren(curlFilaCondicion());
+  el("curl-conditions").replaceChildren();
 }
 
 async function renderCurls() {
@@ -355,7 +381,7 @@ async function renderCurls() {
   } catch (e) {
     el("curl-hosts-result").textContent = e.message;
   }
-  if (!curlEditando && !el("curl-conditions").children.length) curlLimpiarFormulario();
+  if (!curlEditando && !el("curl-name").value && !el("curl-text").value) curlLimpiarFormulario();
   await renderCurlLista();
 }
 
@@ -375,10 +401,11 @@ async function renderCurlLista() {
         adminButton("Ejecutar", () => ejecutarCurl(p)),
         ...(editable ? [adminButton("Editar", () => editarCurl(p))] : []),
         adminButton("Borrar", () => borrarCurl(p), "mini danger"));
-      return [p.prueba.nombre, p.prueba.severidad || "media", String(p.prueba.pasos.length), String(p.revision),
-        p.secretos_requeridos.length ? p.secretos_requeridos.join(", ") : "—", acciones];
+      const vars = Object.keys(p.prueba.variables || {});
+      const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
+      return [p.prueba.nombre, vars.length ? vars.join(", ") : "—", resultado, acciones];
     });
-    salida.replaceChildren(filas.length ? table(["Prueba", "Severidad", "Pasos", "Revisión", "Secretos", "Acciones"], filas)
+    salida.replaceChildren(filas.length ? table(["Prueba", "Variables", "Último resultado", "Acciones"], filas)
       : node("p", "Este repositorio todavía no tiene pruebas curl."));
   } catch (e) {
     salida.replaceChildren(node("p", e.message));
@@ -406,10 +433,14 @@ function editarCurl(p) {
   el("curl-severity").value = p.prueba.severidad || "media";
   el("curl-test-hosts").value = p.prueba.hosts_permitidos.join("\n");
   el("curl-text").value = paso.curl;
+  const regex = lista.find(x => x.tipo === "cuerpo" && Object.keys(x).length === 2 && "regex" in x);
+  el("curl-regex").value = regex ? regex.regex : "";
+  curlValoresPorDefecto = { ...(p.prueba.variables || {}) };
+  curlRenderVariables();
   el("curl-analysis").replaceChildren();
   el("curl-form-result").textContent = "";
   el("curl-cancel").hidden = false;
-  el("curl-conditions").replaceChildren(...lista.map(x => curlFilaCondicion(...curlCondicion(x))));
+  el("curl-conditions").replaceChildren(...lista.filter(x => x !== regex).map(x => curlFilaCondicion(...curlCondicion(x))));
   el("curl-form").scrollIntoView();
 }
 
@@ -425,12 +456,22 @@ async function borrarCurl(p) {
 }
 
 async function ejecutarCurl(p) {
+  const valores = {};
+  for (const [nombre, defecto] of Object.entries(p.prueba.variables || {})) {
+    if (nombre === "repo") continue;
+    const dado = window.prompt("Valor de ${" + nombre + "} para «" + p.prueba.nombre + "»", defecto);
+    if (dado === null) return;
+    valores[nombre] = dado;
+  }
   el("curl-run-result").textContent = "Ejecutando «" + p.prueba.nombre + "»…";
   const salida = el("curl-run");
   salida.replaceChildren();
   try {
-    const r = await post("/api/objetos/" + el("curl-repo").value + "/curls/" + p.id + "/ejecutar", {});
-    el("curl-run-result").textContent = "«" + p.prueba.nombre + "»: " + r.estado.replace("_", " ");
+    const r = await post("/api/objetos/" + el("curl-repo").value + "/curls/" + p.id + "/ejecutar", { variables: valores });
+    curlUltimo[p.id] = r.resultado;
+    el("curl-run-result").textContent = "«" + p.prueba.nombre + "»: resultado " + r.resultado + (r.resultado ? " (bien)" : " (mal)") +
+      " · " + r.estado.replace("_", " ");
+    renderCurlLista();
     const avisos = r.advertencias.map(a => node("p", a));
     const filas = r.pasos.map(x => {
       const aserciones = node("ul", "");
@@ -458,6 +499,22 @@ el("curl-hosts-form").onsubmit = async event => {
 };
 
 el("curl-repo").onchange = renderCurlLista;
+el("curl-text").addEventListener("input", curlRenderVariables);
+// Crea la prueba de ejemplo; si example.com no está entre los hosts permitidos, lo agrega (el botón lo dice).
+el("curl-example").onclick = async () => {
+  try {
+    const { hosts_permitidos } = await api("/api/curls/ajustes");
+    if (!hosts_permitidos.includes("example.com")) {
+      if (!window.confirm("Para crear el ejemplo hay que permitir el host example.com en todas las pruebas. ¿Lo agrego?")) return;
+      const r = await post("/api/curls/ajustes", { hosts_permitidos: [...hosts_permitidos, "example.com"] });
+      el("curl-hosts").value = r.hosts_permitidos.join("\n");
+    }
+    await post("/api/objetos/" + el("curl-repo").value + "/curls", { prueba: CURL_EJEMPLO });
+    await renderCurlLista();
+  } catch (e) {
+    el("curl-run-result").textContent = e.message;
+  }
+};
 el("curl-add-condition").onclick = () => el("curl-conditions").append(curlFilaCondicion());
 el("curl-cancel").onclick = curlLimpiarFormulario;
 document.querySelector('#settings-sections [data-area="curls"]').addEventListener("click", () => { renderCurls(); });
@@ -486,10 +543,22 @@ el("curl-analyze").onclick = async () => {
 el("curl-form").onsubmit = async event => {
   event.preventDefault();
   const condiciones = [...el("curl-conditions").querySelectorAll("[data-curl-fila]")].map(f => f.leer());
+  const regex = el("curl-regex").value;
+  if (regex) condiciones.unshift({ tipo: "cuerpo", regex });
+  if (!condiciones.length) {
+    el("curl-form-result").textContent = "Escribí la regex que tiene que aparecer en la respuesta.";
+    return;
+  }
   const paso = { id: curlIdPaso, curl: el("curl-text").value };
-  if (condiciones.length) paso.criterio = condiciones.length === 1 ? condiciones[0] : { tipo: "todas", de: condiciones };
+  paso.criterio = condiciones.length === 1 ? condiciones[0] : { tipo: "todas", de: condiciones };
+  curlRenderVariables();
+  const variables = {};
+  for (const nombre of curlVariables(paso.curl)) variables[nombre] = nombre === "repo" ? "" : (curlValoresPorDefecto[nombre] || "");
+  let hosts = curlLineas(el("curl-test-hosts").value);
+  if (!hosts.length) hosts = [...new Set([...paso.curl.matchAll(/https?:\/\/([^\/\s'"?#]+)/g)].map(m => m[1].toLowerCase()))];
   const prueba = { version: 1, nombre: el("curl-name").value.trim(), severidad: el("curl-severity").value,
-    hosts_permitidos: curlLineas(el("curl-test-hosts").value), pasos: [paso] };
+    hosts_permitidos: hosts, pasos: [paso] };
+  if (Object.keys(variables).length) prueba.variables = variables;
   const base = "/api/objetos/" + el("curl-repo").value + "/curls";
   try {
     await post(curlEditando ? base + "/" + curlEditando : base, { prueba });

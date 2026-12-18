@@ -137,7 +137,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/objetos/{objeto}/curls/{prueba}` | leer | Leer una prueba curl |
 | POST | `/api/objetos/{objeto}/curls/{prueba}` | ajustes | Reemplazar una prueba curl (revisión nueva) |
 | POST | `/api/objetos/{objeto}/curls/{prueba}/borrar` | ajustes | Borrar una prueba curl |
-| POST | `/api/objetos/{objeto}/curls/{prueba}/ejecutar` | evaluar | Ejecutar en seco una prueba curl |
+| POST | `/api/objetos/{objeto}/curls/{prueba}/ejecutar` | evaluar | Ejecutar en seco una prueba curl. El cuerpo admite `variables` (valores para las que declara la prueba; `repo` la completa OMEGA). La respuesta incluye `resultado`: 1 si se cumplió, 0 si no |
 | POST | `/api/v3/inspect` | evaluar | Preparar una fuente desde un ZIP o tar.gz |
 | POST | `/api/v3/inspect-git` | evaluar | Preparar una fuente desde un repositorio Git |
 | POST | `/api/v3/revise-technologies` | evaluar | Corregir las tecnologías detectadas |

@@ -1369,6 +1369,7 @@ def _curls() -> dict:
             "advertencias": lista(cadena("operativo")), "evidencia": anulable(libre("hallazgo")),
         })),
         "advertencias": lista(cadena("operativo")),
+        "resultado": entero("operativo", description="1 si la prueba se cumplió; 0 si no, falló o no se ejecutó."),
         "captura_hash": cadena("operativo"),
     })
     ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
@@ -1388,7 +1389,7 @@ def _curls() -> dict:
         ("POST", base + "/{prueba}"): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
                                        "salida": {"200": guardada}},
         ("POST", base + "/{prueba}/borrar"): {"entrada": entrada(), "salida": {"200": ok}},
-        ("POST", base + "/{prueba}/ejecutar"): {"entrada": entrada(), "salida": {"200": resultado}},
+        ("POST", base + "/{prueba}/ejecutar"): {"entrada": entrada(objeto({"variables": mapa(cadena("configuracion"))})), "salida": {"200": resultado}},
     }
 
 

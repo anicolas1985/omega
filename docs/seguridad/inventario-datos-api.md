@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-93 operaciones, 1276 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+93 operaciones, 1278 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,8 +12,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 31 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 154 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 719 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 207 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 720 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 208 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -940,6 +940,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
+| entrada (cuerpo) | `variables.*` | string | configuracion | no |
 | salida 200 | `estado` | string | operativo | sí |
 | salida 200 | `pasos[].id` | string | operativo | sí |
 | salida 200 | `pasos[].estado` | string | operativo | sí |
@@ -951,6 +952,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 200 | `pasos[].advertencias[]` | string | operativo | sí |
 | salida 200 | `pasos[].evidencia` | object? | hallazgo | sí |
 | salida 200 | `advertencias[]` | string | operativo | sí |
+| salida 200 | `resultado` | integer | operativo | sí |
 | salida 200 | `captura_hash` | string | operativo | sí |
 
 ### `GET /api/oidc/callback`
