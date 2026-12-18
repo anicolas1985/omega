@@ -12,6 +12,7 @@ CATALOG = {
     "scorecard": ("OpenSSF Scorecard", "Prácticas"), "zizmor": ("zizmor", "Prácticas"),
     "guarddog": ("GuardDog", "Paquetes sospechosos"),
     "nuget": ("Paquetes NuGet sospechosos (experimental)", "Paquetes sospechosos"),
+    "gitleaks": ("Gitleaks", "Secretos"), "trufflehog": ("TruffleHog", "Secretos"),
 }
 LOCK = Path(__file__).with_name("extended_lock.json")
 

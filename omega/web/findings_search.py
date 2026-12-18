@@ -19,6 +19,8 @@ def origin_control(finding):
     capabilities = {
         ("trivy", "SCA"): "sca",
         ("trivy-fs", "Secretos"): "secrets",
+        ("gitleaks", "Secretos"): "gitleaks",
+        ("trufflehog", "Secretos"): "trufflehog",
         ("trivy-fs", "IaC"): "iac",
         ("semgrep", "SAST"): "sast",
         ("semgrep", "Datos sensibles"): "data-rules",

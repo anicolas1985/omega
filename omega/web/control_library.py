@@ -28,6 +28,7 @@ TECHNOLOGIES = {
     "osv": ["Manifiestos", "Lockfiles"], "data-rules": ["Texto"],
     "secrets": ["Archivos"], "iac": ["Dockerfile", "Kubernetes", "Terraform"],
     "presidio": ["Texto"], "zizmor": ["GitHub Actions"], "scorecard": ["Git"],
+    "gitleaks": ["Archivos"], "trufflehog": ["Archivos"],
     "dast": ["Aplicaciones web (Node, Python, Java)"],
 }
 
@@ -58,6 +59,8 @@ def applicability(check):
         "presidio":"Texto del repositorio",
         "zizmor":"Workflows de GitHub Actions",
         "scorecard":"Repositorio local y sus archivos de configuración",
+        "gitleaks":"Archivos del repositorio, con credenciales redactadas en el resultado",
+        "trufflehog":"Archivos del repositorio, sin verificación en servicios externos",
         "dast":"Hallazgos de reflexión (XSS) de Semgrep en una aplicación con ruta HTTP identificable",
     }[check]
 
