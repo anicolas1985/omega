@@ -46,9 +46,25 @@ def run(image, source, out, framework, rule):
     return passed, findings
 
 
+def imagen_disponible(image):
+    """True si la imagen está en el registro; False solo si el registro dice que no existe (otro error se propaga)."""
+    resultado = subprocess.run(["docker", "pull", "--quiet", image], capture_output=True, text=True)
+    if resultado.returncode == 0:
+        return True
+    salida = (resultado.stdout + resultado.stderr).lower()
+    if "not found" in salida or "manifest unknown" in salida or "name unknown" in salida:
+        return False
+    raise RuntimeError("No se pudo bajar " + image + ": " + resultado.stderr.strip()[:300])
+
+
 def main(candidate):
     verify_candidate(candidate)
-    current = engines.enabled_images()["checkov"]
+    current = engines.enabled_images().get("checkov")
+    if current is None or not imagen_disponible(current):
+        # El motor no está desplegado en este registro: no hay despliegue que comparar con la imagen oficial.
+        print("::warning::Comparación omitida: la imagen de Checkov de OMEGA no existe en el registro configurado "
+              "(" + str(current) + "). Publicala con omega-motores-adicionales para habilitar esta comprobación.", flush=True)
+        return
     rule = "CKV_DOCKER_3"
     print(json.dumps({"actual": current, "candidata": candidate}), flush=True)
     for name, user, should_fail in [("hallazgo", "", True), ("limpio", "USER 10001\n", False)]:
