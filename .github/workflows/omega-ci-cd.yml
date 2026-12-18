@@ -70,7 +70,10 @@ jobs:
           set -Eeuo pipefail
           python3 -m venv "$RUNNER_TEMP/cel"
           "$RUNNER_TEMP/cel/bin/pip" install --quiet 'cel-python==0.5.0' 'PyYAML==6.0.2'
-          "$RUNNER_TEMP/cel/bin/python" tests/politica_admision.py
+          # La política fija su propio registro y debe coincidir con el Core y el Worker de ese despliegue:
+          # los Jobs reales se generan con ese valor, no con la variable global del CI.
+          OMEGA_REGISTRY="$("$RUNNER_TEMP/cel/bin/python" -c 'import yaml; d = yaml.safe_load_all(open("infra/k8s/omega-exec/job-admission.yaml")); print(next(v["expression"] for p in d if p and p["kind"] == "ValidatingAdmissionPolicy" for v in p["spec"]["variables"] if v["name"] == "registry").strip("\x27"))')" \
+            "$RUNNER_TEMP/cel/bin/python" tests/politica_admision.py
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Construcción local del Core
