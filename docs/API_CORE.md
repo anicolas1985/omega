@@ -127,7 +127,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/v3/profiles` | ajustes | Guardar un perfil de escaneo |
 | GET | `/api/v3/controls` | leer | Biblioteca de controles |
 | POST | `/api/v3/controls` | ajustes | Guardar los controles por defecto |
-| POST | `/api/v3/controls/{control}/test` | evaluar | Probar el comando editado de un control |
+| POST | `/api/v3/controls/{control}/test` | evaluar | Probar el comando editado de un control. Para cdxgen, Semgrep, Trivy y Trivy fs acepta también un comando libre (2 a 40 palabras de `A-Za-z0-9_@%+=:,./-`) que debe empezar con el binario de la imagen del motor; solo vale en la prueba, no se guarda |
 | POST | `/api/v3/controls/{control}/command` | ajustes | Guardar el comando editado de un control |
 | POST | `/api/curls/analizar` | ajustes | Analizar un curl pegado, sin guardarlo ni ejecutarlo |
 | GET | `/api/curls/ajustes` | ajustes | Hosts permitidos globales de las pruebas curl |
