@@ -178,8 +178,13 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
+            if motor == "gitleaks" and artifact.get("history") != "completo":
+                issues.append("Gitleaks sin historial de Git: " + (
+                    "la imagen del motor no trae git" if artifact.get("history") == "sin_binario_git"
+                    else "la fuente no incluye la carpeta .git") + "; solo se revisaron los archivos actuales")
             for f in artifact["findings"]:
-                identity = json.dumps([motor,f["rule"],f["path"],f["line"],f.get("package"),f.get("installed")])
+                identity = json.dumps([motor,f["rule"],f["path"],f["line"],f.get("package"),f.get("installed")]
+                                      + ([f["commit"]] if f.get("commit") else []))
                 fid = hashlib.sha256(identity.encode()).hexdigest()[:24]
                 if fid not in seen:
                     seen.add(fid)
