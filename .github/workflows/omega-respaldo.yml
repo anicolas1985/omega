@@ -1,4 +1,4 @@
-name: OMEGA · respaldo del estado y prueba de restauración
+name: "omega · operación: respaldo y prueba de restauración"
 
 on:
   workflow_dispatch:
@@ -50,12 +50,14 @@ jobs:
         if: ${{ inputs.solo_espacio != true }}
         env:
           OMEGA_BACKUP_RESTORE_DIR: ${{ inputs.directorio_restauracion || vars.OMEGA_BACKUP_RESTORE_DIR }}
+          # El cron corre en la rama por defecto (desa); el respaldo programado usa siempre el código de main.
+          FUENTE: ${{ github.event_name == 'schedule' && 'main' || github.sha }}
         run: |
           set -Eeuo pipefail
-          git fetch --depth=1 origin "$GITHUB_SHA"
+          git fetch --depth=1 origin "$FUENTE"
           SNAP="$RUNNER_TEMP/omega-respaldo"
           rm -rf "$SNAP" && mkdir -p "$SNAP"
-          git archive "$GITHUB_SHA" omega ops/omega/respaldar-estado.sh | tar -x -C "$SNAP"
+          git archive FETCH_HEAD omega ops/omega/respaldar-estado.sh | tar -x -C "$SNAP"
           resultado=0
           bash "$SNAP/ops/omega/respaldar-estado.sh" "$SNAP" | tee "$RUNNER_TEMP/respaldo.log" || resultado=$?
           {

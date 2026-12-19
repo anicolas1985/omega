@@ -1,8 +1,10 @@
 """Inspección de paquetes con el detector de OMEGA v1, sin extracción en disco."""
+import gzip
 import io
 import shutil
 import tarfile
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 from .. import data, engines, extended
 from . import deteccion
@@ -29,7 +31,8 @@ def tar_to_zip(payload, target=None):
                 names.add(path)
                 with source.extractfile(item) as src, dest.open(str(path), "w", force_zip64=True) as out:
                     shutil.copyfileobj(src, out, 1024 * 1024)
-    except (tarfile.TarError, EOFError, OSError) as exc:
+    except (tarfile.TarError, EOFError, gzip.BadGzipFile, zlib.error) as exc:
+        # Otros OSError (disco lleno, permisos) no son culpa del archivo: siguen como error interno.
         raise EntradaInvalida("Archivo tar.gz inválido") from exc
     return output.getvalue() if target is None else target
 

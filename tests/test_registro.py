@@ -21,15 +21,13 @@ LITERAL = "anicolas1985"
 #  - engines.py y los lock: referencias por digest ya publicadas; migrar-registro las reescribe al migrar.
 #  - manifiestos y overlay: la copia explícita del valor por defecto, que el overlay reemplaza desde omega-entorno.
 #  - job-admission.yaml: la variable `registry`, único literal de la política.
-#  - Dockerfile, consolidar.py y su workflow: origen del repositorio actual (etiqueta OCI e inventario de ramas
-#    revisado, que solo vale para este repositorio).
+#  - Dockerfile: origen del repositorio actual (etiqueta OCI).
 #  - ops/argocd y ApplicationSet: repoURL actual, que se cambia con ops/omega/argocd-repo.sh.
 #  - README y docs: historia, ejemplos y la guía de migración.
 PERMITIDOS = {
     "omega/config.py", "omega/engines.py", "omega/engine_lock.json", "omega/extended_lock.json",
     "infra/k8s/omega-system/deployment.yaml", "infra/overlays/corporativo/kustomization.yaml",
     "infra/k8s/omega-exec/job-admission.yaml", "Dockerfile",
-    ".github/omega-consolidacion/consolidar.py", ".github/workflows/omega-consolidar-ramas.yml",
     "ops/omega/argocd-applicationset.yaml", "ops/argocd/root.yaml", "ops/argocd/apps/defectdojo.yaml",
     "ops/argocd/apps/defectdojo-db.yaml", "ops/argocd/apps/defectdojo-project.yaml", "ops/argocd/apps/omega-applicationset.yaml", "ops/argocd/apps/omega-desa.yaml",
     "README.md", "docker/README.md", "tests/test_registro.py",

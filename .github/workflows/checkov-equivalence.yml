@@ -1,4 +1,4 @@
-name: Comparar Checkov offline
+name: "omega · ci: equivalencia de checkov offline"
 on:
   pull_request:
     paths:

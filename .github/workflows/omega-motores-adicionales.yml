@@ -1,4 +1,4 @@
-name: OMEGA | construir y verificar motores adicionales
+name: "omega · imagen: motores adicionales"
 on:
   workflow_dispatch:
   push:

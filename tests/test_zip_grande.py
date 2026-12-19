@@ -151,3 +151,32 @@ class ZipGrande(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EntradasDudosas(unittest.TestCase):
+    def test_zip_con_entradas_duplicadas_se_rechaza(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z, patch("warnings.warn"):
+            z.writestr("app/a.py", "uno")
+            z.writestr("app/a.py", "dos")
+        with self.assertRaisesRegex(data.EntradaInvalida, "duplicadas"):
+            data.validate_zip(buffer.getvalue())
+
+    def _tar(self):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as t:
+            info = tarfile.TarInfo("app/a.py")
+            info.size = 3
+            t.addfile(info, io.BytesIO(b"uno"))
+        return buffer.getvalue()
+
+    def test_tar_gz_corrupto_es_entrada_invalida(self):
+        for malo in (b"no es gzip", self._tar()[:30]):
+            with self.subTest(largo=len(malo)), self.assertRaisesRegex(data.EntradaInvalida, "tar.gz inválido"):
+                source.tar_to_zip(malo)
+
+    def test_disco_lleno_no_se_disfraza_de_archivo_invalido(self):
+        with patch("shutil.copyfileobj", side_effect=OSError(28, "No space left on device")), \
+                self.assertRaises(OSError) as error:
+            source.tar_to_zip(self._tar())
+        self.assertNotIsInstance(error.exception, data.EntradaInvalida)

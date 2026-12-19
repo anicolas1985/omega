@@ -1,4 +1,4 @@
-name: Origen desa
+name: "omega · ci: main solo acepta prs desde desa"
 # Regla del repositorio: main solo recibe cambios que vienen de la rama desa.
 # El job "origen-desa" es un check obligatorio de main (protección de rama).
 on:

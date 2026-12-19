@@ -71,15 +71,23 @@ def normalizar_trufflehog(item):
             "severity": "alta" if item.get("Verified") is True else "media", "path": path, "line": line}
 
 
+BINARIOS = Path("/opt/omega-offline")
+
+
 def correr_motor_secretos(engine, temporary):
     """Corre binarios fijados en la imagen sin red y conserva solo hallazgos saneados."""
-    binary = Path("/opt/omega-offline") / engine / engine
+    binary = BINARIOS / engine / engine
     if not binary.is_file():
         raise RuntimeError("No está disponible el binario fijado de " + engine)
     raw_path = Path(temporary) / (engine + "-raw.json")
     if engine == "gitleaks":
-        command = [str(binary), "dir", "--no-banner", "--redact=100", "--report-format", "json",
-                   "--report-path", str(raw_path), "/repo"]
+        # Reglas propias de OMEGA: el .gitleaks.toml, el .gitleaksignore y los «gitleaks:allow» del repositorio
+        # escaneado no pueden ocultar hallazgos.
+        config = Path(temporary) / "gitleaks.toml"
+        config.write_text("[extend]\nuseDefault = true\n")
+        command = [str(binary), "dir", "--no-banner", "--redact=100", "--config", str(config),
+                   "--gitleaks-ignore-path", str(temporary), "--ignore-gitleaks-allow",
+                   "--report-format", "json", "--report-path", str(raw_path), "/repo"]
     elif engine == "trufflehog":
         command = [str(binary), "filesystem", "--no-update", "--no-verification", "--json", "/repo"]
     else:

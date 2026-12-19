@@ -1,4 +1,4 @@
-name: OMEGA | publicar imagen de Semgrep
+name: "omega · imagen: semgrep"
 on:
   workflow_dispatch:
   push:

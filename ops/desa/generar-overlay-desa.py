@@ -40,7 +40,7 @@ def transformar(texto):
     for g in GLOBALES:
         texto = texto.replace(g, g + "-dev")
     texto = texto.replace("omega-system", "omega-dev-system").replace("omega-exec", "omega-dev-exec")
-    marca = "- name: OMEGA_ENTORNO\n          value: produccion"
+    marca = "- name: OMEGA_ENTORNO\n          value: prod"
     assert texto.count(marca) == 1, "No se encontró OMEGA_ENTORNO en el Core"
     texto = texto.replace(marca, "- name: OMEGA_ENTORNO\n          value: desa")
     # El Ingress de desarrollo solo responde en el entrypoint "desa"; producción queda en websecure.

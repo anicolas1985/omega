@@ -4,7 +4,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
-  name: omega-v2-next
+  name: omega-prod
   namespace: argocd
 spec:
   description: OMEGA v2 por limite de confianza; sin permisos globales sobre workloads
@@ -30,7 +30,7 @@ spec:
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: omega-v2-next
+  name: omega-prod
   namespace: argocd
 spec:
   # Evitar borrado de recursos al cambiar o eliminar el ApplicationSet.
@@ -56,9 +56,9 @@ spec:
       name: "{{name}}"
       namespace: argocd
       labels:
-        app.kubernetes.io/part-of: omega-v2-next
+        app.kubernetes.io/part-of: omega-prod
     spec:
-      project: omega-v2-next
+      project: omega-prod
       source:
         repoURL: https://github.com/anicolas1985/omega.git
         targetRevision: main   # siempre la última versión de main

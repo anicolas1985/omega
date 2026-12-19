@@ -152,9 +152,13 @@ def validate_zip(source) -> None:
             members = z.infolist()
             if not members or len(members) > 10000:
                 raise EntradaInvalida("ZIP vacío o con demasiados archivos")
-            total = 0
+            total, names = 0, set()
             for member in members:
-                p = Path(member.filename.replace("\\", "/"))
+                name = member.filename.replace("\\", "/")
+                if name in names:  # al extraer, la segunda copia haría fallar a todos los motores
+                    raise EntradaInvalida("ZIP con entradas duplicadas")
+                names.add(name)
+                p = Path(name)
                 parts = p.parts
                 if not parts or p.is_absolute() or ".." in parts or ":" in parts[0]:
                     raise EntradaInvalida("Ruta no permitida en ZIP")

@@ -1,9 +1,9 @@
 # Entorno de desarrollo (rama desa), vigilado por omega-root.
 #
 # Separación lógica de producción:
-#  - Otro AppProject: solo puede desplegar en omega-dev-system y omega-dev-exec. Aunque la rama desa se rompa o se
+#  - Otro AppProject: solo puede desplegar en los namespaces de DESA. Aunque la rama desa se rompa o se
 #    manipule, Argo CD no puede tocar omega-system, omega-exec, omega-bases ni omega-hygiene.
-#  - Otro ApplicationSet: sigue la rama desa; el de producción (omega-v2-next) sigue main.
+#  - Otro ApplicationSet: sigue la rama desa; el de producción (omega-prod) sigue main.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -18,6 +18,11 @@ spec:
       server: https://kubernetes.default.svc
     - namespace: omega-dev-exec
       server: https://kubernetes.default.svc
+    # Nombres nuevos (ADR-001, fase 2). Los omega-dev-* se quitan cuando DESA termine de migrar.
+    - namespace: omega-system-desa
+      server: https://kubernetes.default.svc
+    - namespace: omega-exec-desa
+      server: https://kubernetes.default.svc
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -29,7 +34,7 @@ spec:
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: omega-v2-desa
+  name: omega-desa
   namespace: argocd
 spec:
   # Evitar borrado de recursos al cambiar o eliminar el ApplicationSet.
@@ -38,14 +43,14 @@ spec:
   generators:
     - list:
         elements:
-          - name: omega-dev
+          - name: omega-desa
             path: infra/overlays/desa
   template:
     metadata:
       name: "{{name}}"
       namespace: argocd
       labels:
-        app.kubernetes.io/part-of: omega-v2-desa
+        app.kubernetes.io/part-of: omega-desa
     spec:
       project: omega-desa
       source:
@@ -54,7 +59,7 @@ spec:
         path: "{{path}}"
       destination:
         server: https://kubernetes.default.svc
-        namespace: omega-dev-system
+        namespace: omega-system-desa
       syncPolicy:
         automated:
           prune: false
