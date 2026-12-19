@@ -1040,6 +1040,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(404, "Evaluación no encontrada")
         fmt = (p.query.get("format") or ["html"])[0]
         download = p.query.get("download") == ["1"]
+        if fmt == "openapi" and kind == "tecnico":
+            from .web import report
+            try:
+                document = report.openapi_evaluacion(result)
+            except ValueError:
+                return self.fail(409, "No se pudo generar OpenAPI: inventario de código no disponible")
+            return self.json(200, document, {"Content-Disposition": f'attachment; filename="omega-{eid}-openapi.json"'})
         if fmt == "json":
             headers = {"Content-Disposition": f'attachment; filename="omega-{eid}-{kind}.json"'} if download else None
             return self.json(200, result, headers)
