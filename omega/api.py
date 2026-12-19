@@ -1063,7 +1063,10 @@ class Handler(BaseHTTPRequestHandler):
                                "state": ev["state"], "artifacts": ev["artifacts"]})
 
     def _normalizado(self, p: Pedido):
-        result = analisis.analyze(p.m[1])
+        baseline_branch = ((p.query.get("baseline_branch") or [""])[0]).strip() or None
+        if baseline_branch is not None and (len(baseline_branch) > 120 or any(ord(c) < 32 for c in baseline_branch)):
+            return self.fail(400, "Rama base inválida")
+        result = analisis.analyze(p.m[1], baseline_branch=baseline_branch)
         return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
 
     def _informe(self, p: Pedido):
