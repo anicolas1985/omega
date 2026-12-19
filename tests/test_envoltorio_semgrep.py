@@ -104,6 +104,7 @@ class EscanearTest(unittest.TestCase):
             unido, salida = envoltorio.escanear(COMANDO)
         self.assertEqual(salida, "/salida/semgrep.sarif")
         self.assertEqual([r["ruleId"] for r in unido["runs"][0]["results"]], ["r.a", "omega-flujo-x"])
+        self.assertEqual(unido["runs"][0]["properties"]["omegaPasadas"], {"semgrep": "ok", "opengrep": "ok"})
         llamadas = [json.loads(l) for l in registro.read_text().splitlines()]
         self.assertEqual(len(llamadas), 2)
         self.assertIn("--enable-interfile", llamadas[1])
@@ -115,6 +116,7 @@ class EscanearTest(unittest.TestCase):
         with parche:
             unido, _ = envoltorio.escanear(COMANDO)
         self.assertEqual(len(unido["runs"][0]["results"]), 1)
+        self.assertEqual(unido["runs"][0]["properties"]["omegaPasadas"], {"semgrep": "ok", "opengrep": "failed"})
 
     def test_falla_semgrep_conserva_opengrep(self):
         parche, _ = self.preparar(None, sarif(("omega-flujo-x", 5)))
@@ -127,6 +129,7 @@ class EscanearTest(unittest.TestCase):
         with parche:
             unido, _ = envoltorio.escanear(COMANDO)
         self.assertEqual(len(unido["runs"][0]["results"]), 2)
+        self.assertEqual(unido["runs"][0]["properties"]["omegaPasadas"]["opengrep"], "partial")
 
     def test_fallan_las_dos(self):
         parche, _ = self.preparar(None, None, codigo_og=2)

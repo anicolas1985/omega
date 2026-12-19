@@ -104,25 +104,25 @@ def unir(principal, adicional):
 
 
 def _correr(nombre, comando, plazo, destino):
-    """Corre una pasada. Devuelve el SARIF o None; nunca propaga la falla."""
+    """Corre una pasada. Devuelve el SARIF y el estado de la pasada."""
     if plazo < 5:
         _aviso(f"sin tiempo para la pasada {nombre}")
-        return None
+        return None, "failed"
     try:
         proceso = subprocess.run(comando, timeout=plazo, stdin=subprocess.DEVNULL, check=False)
     except subprocess.TimeoutExpired:
         _aviso(f"la pasada {nombre} se paso de {int(plazo)} s y se descarta")
-        return None
+        return None, "failed"
     except OSError as error:
         _aviso(f"la pasada {nombre} no pudo arrancar: {error}")
-        return None
+        return None, "failed"
     sarif = leer_sarif(destino)
     if sarif is None:
         _aviso(f"la pasada {nombre} termino con codigo {proceso.returncode} sin SARIF valido")
     elif proceso.returncode:
         # Opengrep sale con 2 si alguna regla no parsea pero igual deja los hallazgos del resto.
         _aviso(f"la pasada {nombre} termino con codigo {proceso.returncode}; se usan sus resultados")
-    return sarif
+    return sarif, "failed" if sarif is None else ("partial" if proceso.returncode else "ok")
 
 
 def escanear(args, plazo_total=PLAZO_TOTAL):
@@ -134,14 +134,17 @@ def escanear(args, plazo_total=PLAZO_TOTAL):
     with tempfile.TemporaryDirectory(prefix="omega-semgrep-", dir=os.environ.get("TMPDIR", "/tmp")) as carpeta:
         uno = os.path.join(carpeta, "semgrep.sarif")
         dos = os.path.join(carpeta, "opengrep.sarif")
-        primero = _correr("semgrep", [SEMGREP, *limpio, "--metrics", "off", "--output", uno],
+        primero, estado_sg = _correr("semgrep", [SEMGREP, *limpio, "--metrics", "off", "--output", uno],
                           plazo_total * PLAZO_SEMGREP, uno)
         restante = plazo_total - (time.monotonic() - inicio)
-        segundo = _correr("opengrep-interfile", [OPENGREP, *argumentos_opengrep(limpio), "--output", dos],
+        segundo, estado_og = _correr("opengrep-interfile", [OPENGREP, *argumentos_opengrep(limpio), "--output", dos],
                           restante, dos)
         if primero is None and segundo is None:
             return None
         sarif = unir(primero, segundo) if primero is not None else segundo
+        sarif["runs"][0].setdefault("properties", {})["omegaPasadas"] = {
+            "semgrep": estado_sg, "opengrep": estado_og,
+        }
     return sarif, salida
 
 

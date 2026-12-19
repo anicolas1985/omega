@@ -3600,3 +3600,74 @@ rules:
     pattern-either:
     - pattern: JWT.encode($P, "...", ...)
     - pattern: JWT.decode($T, "...", ...)
+
+  # Señales de capacidades sensibles. Requieren corroborar uso y autorización.
+  - id: omega-indicio-py-cookies
+    languages: [python]
+    message: "Biblioteca con capacidad de lectura de cookies del navegador. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern: import browser_cookie3
+  - id: omega-indicio-js-cookies
+    languages: [javascript, typescript]
+    message: "Biblioteca con capacidad de lectura de cookies del navegador. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: require("chrome-cookies-secure")
+      - pattern: import $X from "chrome-cookies-secure"
+      - pattern: import "chrome-cookies-secure"
+  - id: omega-indicio-py-teclado
+    languages: [python]
+    message: "Biblioteca con capacidad de captura global de eventos de entrada. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern: import pynput.keyboard
+  - id: omega-indicio-js-teclado
+    languages: [javascript, typescript]
+    message: "Biblioteca con capacidad de captura global de eventos de entrada. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: require("iohook")
+      - pattern: import $X from "iohook"
+      - pattern: import "iohook"
+  - id: omega-indicio-py-portapapeles
+    languages: [python]
+    message: "Biblioteca con capacidad de acceso al portapapeles. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern: import pyperclip
+  - id: omega-indicio-js-portapapeles
+    languages: [javascript, typescript]
+    message: "Biblioteca con capacidad de acceso al portapapeles. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: require("clipboardy")
+      - pattern: import $X from "clipboardy"
+      - pattern: import "clipboardy"
+  - id: omega-indicio-py-pantalla
+    languages: [python]
+    message: "Biblioteca con capacidad de capturas de pantalla. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern: import mss
+  - id: omega-indicio-js-pantalla
+    languages: [javascript, typescript]
+    message: "Biblioteca con capacidad de capturas de pantalla. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: require("screenshot-desktop")
+      - pattern: import $X from "screenshot-desktop"
+      - pattern: import "screenshot-desktop"
+  - id: omega-indicio-js-mineria
+    languages: [javascript, typescript]
+    message: "Biblioteca con capacidad de minería de criptomonedas. Revisar finalidad, consentimiento y tratamiento de datos."
+    severity: INFO
+    metadata: {category: security, cobertura: heuristica, confidence: LOW}
+    pattern-either:
+      - pattern: require("coinhive")
+      - pattern: import $X from "coinhive"
+      - pattern: import "coinhive"
