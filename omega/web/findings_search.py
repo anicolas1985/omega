@@ -18,6 +18,7 @@ def origin_control(finding):
                      if value == framework), motor)
     capabilities = {
         ("trivy", "SCA"): "sca",
+        ("cdxgen", "Licencias"): "licenses",
         ("trivy-fs", "Secretos"): "secrets",
         ("gitleaks", "Secretos"): "gitleaks",
         ("trufflehog", "Secretos"): "trufflehog",
