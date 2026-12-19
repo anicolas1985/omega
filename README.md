@@ -114,7 +114,7 @@ kubectl kustomize infra/overlays/corporativo |
 
 - `omega-system` ejecuta Core y Worker como Deployments separados. El PVC `omega-v2-state` guarda la base y los resultados, y `omega-v2-inputs` guarda los ZIP de entrada.
 - `omega-exec`: para cada motor se crea un PVC independiente y tres Jobs: preparador confiable, scanner offline y recolector confiable. Los Pods scanner no reciben Secret ni token Kubernetes y quedan bajo `NetworkPolicy` deny-all.
-- `omega-bases`: namespace cerrado con `NetworkPolicy` deny-all. El actualizador de la base Trivy es el workflow `omega-bases.yml` (ver más abajo).
+- `omega-bases`: namespace cerrado con `NetworkPolicy` deny-all. Las bases offline se actualizan fuera del clúster en el servidor.
 - El namespace de demostración `omega-dast` pertenece exclusivamente al laboratorio.
 - `omega-hygiene`: CronJob cada 30 minutos que borra solo los Pods en fase `Failed` con más de 30 minutos. No toca Pods en ejecución, Secrets ni otros recursos.
 - `omega-exec` aplica además una `ValidatingAdmissionPolicy` (`infra/k8s/omega-exec/job-admission.yaml`) que fija imagen, comando, volúmenes y variables de cada Job. Se prueba con `tests/politica_admision.py`, que toma el registro de la propia política.
@@ -195,10 +195,8 @@ En una ejecución manual, activá `solo_espacio` para consultar el espacio de lo
 
 ## Actualización de bases en el laboratorio
 
-El workflow `.github/workflows/omega-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación.
-
-Hoy se lanza **a mano** desde Actions (`workflow_dispatch`). El disparo diario fue retirado porque fallaba al empujar el lock a `main`, que está protegida (`GH006`). Mientras no haya un camino por PR para ese cambio, la base se actualiza con la corrida manual. El Core no necesita un token de escritura para GitHub.
+Trivy, Grype y OSV usan [bases persistentes de actualización manual](docs/BASES_OFFLINE.md). El build y el despliegue no actualizan las bases. Las imágenes anteriores funcionan hasta activar el PVC.
 
 ## Límites pendientes
 
-Quedan pendientes la actualización automática de bases mediante PR, la validación del Ingress con la PKI corporativa, el histórico de hallazgos equivalente al de v1, un diagnóstico más detallado de las cancelaciones y las políticas de retención editables.
+Quedan pendientes la validación del Ingress con la PKI corporativa, el histórico de hallazgos equivalente al de v1, un diagnóstico más detallado de las cancelaciones y las políticas de retención editables.

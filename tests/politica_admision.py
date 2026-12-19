@@ -60,6 +60,16 @@ for motor in IMG:
         print("real", motor, stage, "->", status)
         errors += bool(f)
 
+for engine in ("trivy", "trivy-fs", "grype", "osv"):
+    job = job_spec(EID, engine, "scan", IMG[engine], BACK, offline_bases=True)
+    errors += bool(evaluate(job))
+    for key, value in (("readOnly", False), ("subPath", "current/otro"), ("mountPath", "/etc")):
+        bad = copy.deepcopy(job)
+        bad["spec"]["template"]["spec"]["containers"][0]["volumeMounts"][-1][key] = value
+        errors += not evaluate(bad)
+    job["spec"]["template"]["spec"]["volumes"][-1]["persistentVolumeClaim"]["readOnly"] = False
+    errors += not evaluate(job)
+
 for selection in (["checkov-terraform"], ["checkov-secrets", "checkov-kubernetes"]):
     failures = evaluate(job_spec(EID, "checkov", "scan", IMG["checkov"], BACK, selection))
     errors += bool(failures)

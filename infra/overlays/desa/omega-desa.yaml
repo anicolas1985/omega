@@ -616,7 +616,7 @@ spec:
     pods: "16"
     requests.cpu: "4"
     requests.memory: 8Gi
-    requests.storage: 16Gi
+    requests.storage: 32Gi
     secrets: "12"
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -786,6 +786,9 @@ spec:
       variables.pod.volumes.all(v,
 
         has(v.emptyDir) ||
+        (variables.role == 'scanner' && v.name == 'bases' &&
+         has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName == 'omega-bases-offline' &&
+         has(v.persistentVolumeClaim.readOnly) && v.persistentVolumeClaim.readOnly) ||
         (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName in [
           'omega-' + variables.suffix + '-cdxgen',
           'omega-' + variables.suffix + '-semgrep',
@@ -805,8 +808,19 @@ spec:
           'omega-' + variables.suffix + '-dast']) ||
         (variables.role == 'transfer' && has(v.secret) &&
          v.secret.secretName == 'omega-cred-' + variables.suffix))
-    message: Solo se montan el PVC y la credencial de la propia evaluación; los scanners
-      no reciben secretos.
+    message: Solo PVC y credencial de la evaluación o bases offline de solo lectura
+      para scanners.
+  - expression: |-
+      variables.pod.containers[0].volumeMounts.all(m,
+
+        m.name != 'bases' ||
+        (has(m.readOnly) && m.readOnly && has(m.subPath) && !has(m.subPathExpr) &&
+         ((m.subPath == 'current/trivy' && m.mountPath == '/opt/trivy-cache' &&
+           variables.pod.containers[0].image.startsWith(variables.imgPrefix + 'trivy-offline@')) ||
+          (m.subPath in ['current/grype','current/osv'] &&
+           m.mountPath == '/opt/omega-offline/' + m.subPath.substring(8) &&
+           variables.pod.containers[0].image.startsWith(variables.imgPrefix + m.subPath.substring(8) + '@')))))
+    message: Cada scanner accede solo a su base offline en lectura.
   - expression: |-
       variables.pod.containers.all(c,
 

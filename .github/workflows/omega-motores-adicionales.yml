@@ -43,12 +43,8 @@ jobs:
           cache="$RUNNER_TEMP/snapshots"
           mkdir -p "$cache"
           if [[ "$ENGINE" == grype || "$ENGINE" == osv ]]; then
-            mkdir -p "$cache/$ENGINE"
-            if [[ "$ENGINE" == grype ]]; then
-              docker run --rm --user "$(id -u):$(id -g)" -v "$cache/grype:/data" -e GRYPE_DB_CACHE_DIR=/data --entrypoint grype "$base" db update
-            else
-              docker run --rm --user "$(id -u):$(id -g)" -v "$cache/osv:/data" --entrypoint python3 "$base" /opt/secops/app/tareas/bases_osv.py /data
-            fi
+            cache=/var/lib/omega/bases/current
+            test -d "$cache/$ENGINE" || { echo "::error::Inicializá las bases en el servidor (docs/BASES_OFFLINE.md)"; exit 2; }
           fi
           if [[ "$ENGINE" == gitleaks ]]; then
             mkdir -p "$cache/gitleaks"

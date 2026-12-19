@@ -1,5 +1,6 @@
 """Validate the admitted Pods from the Omega smoke evaluation."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -32,7 +33,8 @@ def pod_controls(pod):
 
 
 evaluation, revision = sys.argv[1:]
-scope = "/api/v1/namespaces/omega-exec/pods"
+namespace = os.environ.get("EXEC_NS", "omega-exec")
+scope = f"/api/v1/namespaces/{namespace}/pods"
 url = f"{scope}?watch=true&resourceVersion={revision}&labelSelector=omega-evaluation%3D{evaluation}&timeoutSeconds=840"
 seen = set()
 admitted = {}

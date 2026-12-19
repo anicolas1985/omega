@@ -10294,7 +10294,7 @@
             "type": "string",
             "x-omega-datos": "publico",
             "nullable": true,
-            "description": "Fecha de las bases de Trivy; null si no hay."
+            "description": "Fecha del lock de imagen de Trivy, independiente del lote local de bases."
           }
         },
         "additionalProperties": false,

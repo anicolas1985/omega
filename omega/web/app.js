@@ -216,9 +216,9 @@ async function loadSettings(){
   el("intel-enabled").checked=intel.enabled;
   el("dojo-url").value=dojo.url||"";el("dojo-product-type").value=dojo.product_type||"";el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
-  el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato")+" · Versión "+(version.release||"sin dato");
+  el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Fecha de imagen Trivy: "+(version.trivy_snapshot||"sin dato")+" · Versión "+(version.release||"sin dato");
   pintarAlmacenamiento(storage);
-  el("bases-status").textContent=version.engines.includes("trivy")?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git.":"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
+  el("bases-status").textContent=version.engines.includes("trivy")?"Trivy habilitado. Consultá el lote activo en el servidor para conocer la fecha de las bases.":"Trivy no habilitado todavía. Verificá el registro de motores.";
   setProviders(git);settingsReady=true;
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
