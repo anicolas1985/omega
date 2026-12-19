@@ -98,7 +98,7 @@ form, fieldset { min-width: 0; }
 .priority-alert{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:6px 12px;padding:12px 0;border-top:1px solid var(--stroke)}
 .priority-alert a,.alert-meta span{overflow-wrap:anywhere}.alert-meta{grid-column:2/-1;display:flex;gap:4px 18px;flex-wrap:wrap;color:var(--muted);font-size:13px}
 .signal{color:var(--muted);font-size:13px}.signal.kev{color:#ff9ca4}.signal.epss{color:#ffcb80}
-@media(min-width:781px){#dash-panels .trend{grid-column:span 7}#dash-panels .coverage{grid-column:span 5}}
+@media(min-width:781px){#dash-panels .trend{grid-column:span 7}#dash-panels #remediacion-panel{grid-column:span 5}#dash-panels .coverage{grid-column:span 5}}
 @media(max-width:700px){.priority-alert{grid-template-columns:auto minmax(0,1fr)}.priority-alert .signal,.alert-meta{grid-column:2}.alert-meta{display:grid}}
 
 .execution-card{min-width:0;overflow-wrap:anywhere;margin:.6rem 0}.execution-card pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:.7rem;background:#0b1422;color:#e3eef8}.execution-card dt{font-weight:650}.execution-card dd{margin:0 0 .6rem}.workflow-track .step{min-width:0}

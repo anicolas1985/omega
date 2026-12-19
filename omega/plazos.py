@@ -6,7 +6,9 @@ el plazo empieza de nuevo. Sin repositorio del catálogo no hay historia: el pla
 """
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timedelta, timezone
+from statistics import median
 
 from . import data
 
@@ -79,10 +81,48 @@ def estado(f: dict, ahora: datetime) -> str | None:
     return "vencido" if transcurrido >= 1 else "por_vencer" if transcurrido >= POR_VENCER else "en_plazo"
 
 
-def anotar(evaluation: dict, engines: set, findings: list, ahora: datetime | None = None) -> dict:
+def metricas(historias: list[list[dict]], cortes: list[datetime], ahora: datetime | None = None) -> dict:
+    """Métricas de remediación sobre una historia por repositorio y rama.
+
+    Tiempo de resolución de los hallazgos que dejaron de aparecer, abiertos al final por severidad y por estado de
+    plazo, y la tendencia: abiertos en cada corte, sumando la última evaluación de cada historia hasta ese momento.
+    """
+    from .analisis import prioritize
+    ahora = ahora or datetime.now(timezone.utc)
+    resueltos, abiertos, puntos = [], [], []
+    for docs in historias:
+        for d in docs:
+            # El análisis sin enriquecer deja la prioridad pendiente; la resolución por prioridad la necesita.
+            if any(f.get("priority") not in PLAZO_DIAS for f in d["findings"]):
+                prioritize(d["findings"])
+        fotos, finales, res = recorrer(docs)
+        resueltos += res
+        abiertos += [{**f, "detectado": desde, "resuelto": None} for desde, f in finales.values()]
+        puntos.append(sorted((momento(d["created"]), len(fotos[d["id"]])) for d in docs))
+    dias = lambda filas: round(median(r["dias"] for r in filas), 1) if filas else None
+    estados = Counter(estado(f, ahora) for f in abiertos)
+    return {"resueltos": len(resueltos), "mediana_dias_resolucion": dias(resueltos),
+            "resolucion_por_prioridad": {p: {"resueltos": len(filas), "mediana_dias": dias(filas)}
+                                         for p in PLAZO_DIAS if (filas := [r for r in resueltos if r["priority"] == p])},
+            "abiertos": len(abiertos),
+            "abiertos_por_severidad": dict(Counter(f.get("severity") for f in abiertos)),
+            "plazos": {k: estados[k] for k in ("vencido", "por_vencer", "en_plazo", "exceptuado")},
+            "tendencia": [{"fecha": corte.isoformat(),
+                           "abiertos": sum(next((n for c, n in reversed(serie) if c <= corte), 0) for serie in puntos)}
+                          for corte in cortes]}
+
+
+def seguir(evaluation: dict, engines: set, findings: list, ahora: datetime | None = None) -> tuple[dict, dict]:
+    """Anota el plazo de cada hallazgo y calcula las métricas del repositorio y la rama hasta esta evaluación."""
+    conteo, docs = anotar(evaluation, engines, findings, ahora)
+    hasta = sorted((d for d in docs if d["created"] <= evaluation["created"]), key=lambda d: d["created"])
+    return conteo, metricas([hasta], [momento(d["created"]) for d in hasta[-6:]], ahora)
+
+
+def anotar(evaluation: dict, engines: set, findings: list, ahora: datetime | None = None) -> tuple[dict, list]:
     """Agrega a cada hallazgo detectado, due_days, vence, plazo_estado y, si se corrigió después, resuelto.
 
-    Devuelve el conteo por estado.
+    Devuelve el conteo por estado y las evaluaciones recorridas.
     """
     ahora = ahora or datetime.now(timezone.utc)
     actual = {"id": evaluation["id"], "created": evaluation["created"], "findings": findings, "engines": engines}
@@ -98,4 +138,4 @@ def anotar(evaluation: dict, engines: set, findings: list, ahora: datetime | Non
         f["plazo_estado"] = estado(f, ahora)
         if f["plazo_estado"]:
             conteo[f["plazo_estado"]] += 1
-    return conteo
+    return conteo, docs

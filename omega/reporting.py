@@ -77,6 +77,24 @@ def resumen_plazos(conteo: dict | None) -> str:
     return " · ".join(partes)
 
 
+def lineas_metricas(m: dict | None) -> list[str]:
+    """Métricas de remediación del repositorio y la rama, en frases para el informe ejecutivo."""
+    if not m:
+        return []
+    sev = ", ".join(k + " " + str(m["abiertos_por_severidad"][k]) for k in SEV_ORDER if m["abiertos_por_severidad"].get(k))
+    lineas = ["Hallazgos abiertos: " + str(m["abiertos"]) + (" (" + sev + ")" if sev else "")]
+    if m["resueltos"]:
+        lineas.append("Tiempo mediano de resolución: " + str(m["mediana_dias_resolucion"]).replace(".", ",") + " días, sobre " +
+                      str(m["resueltos"]) + " hallazgos resueltos (" + ", ".join(
+                          p + " " + str(v["mediana_dias"]).replace(".", ",") + " días" for p, v in m["resolucion_por_prioridad"].items()) + ")")
+    else:
+        lineas.append("Tiempo de resolución: sin hallazgos resueltos todavía en las evaluaciones de esta rama")
+    if len(m["tendencia"]) > 1:
+        lineas.append("Abiertos en las últimas evaluaciones: " + " → ".join(
+            dia(t["fecha"]) + ": " + str(t["abiertos"]) for t in m["tendencia"]))
+    return lineas
+
+
 def titulo(f: dict) -> str:
     """Lo que el lector entiende: el mensaje del motor; la regla queda como dato secundario."""
     texto = str(f.get("message") or "").strip()
@@ -124,7 +142,7 @@ def resumen_ejecutivo(base: dict) -> dict:
     return {"veredicto": texto, "decision": decision, "riesgo": base.get("risk_level") or "Sin dato",
             "motivo_riesgo": motivo_riesgo(base),
             "severidades": {s: conteo[s] for s in SEV_ORDER if conteo[s]}, "temas": temas(findings),
-            "plazos": base.get("plazos")}
+            "plazos": base.get("plazos"), "metricas": base.get("metricas")}
 
 
 def motivo_riesgo(item: dict) -> str:
@@ -206,6 +224,9 @@ def as_html(item: dict) -> bytes:
                      "</tr></tbody></table>" if summary["severidades"] else "<p>Sin hallazgos en lo evaluado.</p>")
         if resumen_plazos(summary.get("plazos")):
             parts.append("<p><strong>Plazos de remediación:</strong> " + esc(resumen_plazos(summary["plazos"])) + "</p>")
+        if lineas_metricas(summary.get("metricas")):
+            parts.append("<h2>Métricas de remediación</h2><ul>" + "".join(
+                "<li>" + esc(x) + "</li>" for x in lineas_metricas(summary["metricas"])) + "</ul>")
         if summary["temas"]:
             parts.append("<h2>Temas principales</h2><ol>" + "".join(
                 "<li><strong>" + esc(t["prioridad"]) + "</strong> · " + esc(t["tema"]) + "</li>" for t in summary["temas"]) + "</ol>")
@@ -400,6 +421,9 @@ def as_pdf(item: dict) -> bytes:
                                               or "sin hallazgos"))]
         if resumen_plazos(summary.get("plazos")):
             blocks.append(("p", "Plazos de remediación: " + resumen_plazos(summary["plazos"])))
+        if lineas_metricas(summary.get("metricas")):
+            blocks.append(("h2", "Métricas de remediación"))
+            blocks += [("p", x) for x in lineas_metricas(summary["metricas"])]
         if summary["temas"]:
             blocks.append(("h2", "Temas principales"))
             blocks += [("p", str(i) + ". " + t["prioridad"] + " · " + t["tema"]) for i, t in enumerate(summary["temas"], 1)]
