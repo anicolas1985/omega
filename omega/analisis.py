@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 
-from . import catalog, data, engines, excepciones, source_map
+from . import catalog, data, engines, excepciones, plazos, source_map
 
 SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
@@ -203,6 +203,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     previous = previous_ids(evaluation) if enrich else None
     for f in findings:
         f["nuevo"] = previous is not None and f["id"] not in previous
+    seguimiento = plazos.anotar(evaluation, validated, findings) if enrich else None
     missing = sorted(set(evaluation.get("motors",data.enabled_motors())) - validated)
     coverage = {}
     for capability, motors in engines.coverage_plan().items():
@@ -238,7 +239,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             "risk_level": risk_level(activos), "risk_reason": risk_reason(activos),
             "intelligence": intel, "previous_evaluation": previous is not None,
             "tools": tool_versions(evaluation),
-            "new_findings": sum(f["nuevo"] for f in findings),
+            "new_findings": sum(f["nuevo"] for f in findings), "plazos": seguimiento,
             "findings_count": len(findings), "components_count": len(components),
             "limitations": [
                 "Contenido generado automáticamente desde la evidencia de los motores; la aceptación de riesgo se gestiona en DefectDojo.",
