@@ -66,10 +66,9 @@ class Almacen(unittest.TestCase):
             almacen.guardar(self.repo, mala, "ana")
         self.assertIn("pasos[0].criterio.tipo", str(e.exception))
 
-    def test_objeto_inexistente_o_que_no_es_repositorio(self):
-        for falso in ("cat-" + "0" * 20, catalog.nodes()[0]["id"]):
-            with self.assertRaises(EntradaInvalida):
-                almacen.guardar(falso, prueba(), "ana")
+    def test_objeto_inexistente_se_rechaza(self):
+        with self.assertRaises(EntradaInvalida):
+            almacen.guardar("cat-" + "0" * 20, prueba(), "ana")
 
     def test_cada_cambio_es_una_revision_y_borrar_es_baja_logica(self):
         a = almacen.guardar(self.repo, prueba(), "ana")
@@ -132,6 +131,44 @@ class Almacen(unittest.TestCase):
         for malo in ({"otra": "x"}, {"ruta": 5}, ["ruta"]):
             with self.assertRaises(EntradaInvalida):
                 almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok"), variables_dadas=malo)
+
+    def test_prueba_del_producto_corre_en_sus_repositorios_con_variables_heredadas(self):
+        linea = almacen._linea(self.repo)
+        comp, prod, inst = (n["id"] for n in linea[1:])
+        almacen.guardar_variables_nodo(inst, {"ip": "10.0.0.1", "puerto": "443"})
+        almacen.guardar_variables_nodo(comp, {"ip": "10.0.0.9"})  # el más cercano al repositorio gana
+        p = prueba("curl https://api.ejemplo.test/${producto}/${ip}/${puerto}/${fija}",
+                   variables={"producto": "", "ip": "", "puerto": "", "fija": "v1"}, catalogo=["producto", "ip", "puerto"])
+        a = almacen.guardar(prod, p, "ana")
+        self.assertEqual([x["id"] for x in almacen.listar_todas()], [a["id"]])
+        vistas = []
+        almacen.ejecutar(prod, a["id"], ejecutar_pedido=self._red(b"ok", vistas), repo=self.repo)
+        self.assertEqual(vistas, ["https://api.ejemplo.test/Producto/10.0.0.9/443/v1"])
+        with self.assertRaises(EntradaInvalida):  # sin repositorio no hay de dónde sacar las variables
+            almacen.ejecutar(prod, a["id"], ejecutar_pedido=self._red(b"ok"))
+        otro = catalog.add("repository", "ajeno", catalog.add("component", "C2", prod)["id"])["id"]
+        almacen.guardar_variables_nodo(otro, {})
+        ajena = almacen.guardar(otro, prueba(), "ana")
+        with self.assertRaises(EntradaInvalida):  # un repositorio que no cuelga del nodo de la prueba
+            almacen.ejecutar(otro, ajena["id"], ejecutar_pedido=self._red(b"ok"), repo=self.repo)
+
+    def test_variable_del_catalogo_sin_valor_avisa_donde_cargarla(self):
+        p = prueba("curl https://api.ejemplo.test/${ip}", variables={"ip": ""}, catalogo=["ip"])
+        a = almacen.guardar(self.repo, p, "ana")
+        with self.assertRaises(EntradaInvalida) as e:
+            almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok"))
+        self.assertIn("${ip}", str(e.exception))
+
+    def test_variables_del_nodo_se_validan(self):
+        for malo in ({"repo": "x"}, {"Mal": "x"}, {"ip": "a\nb"}, {"ip": 3}, []):
+            with self.assertRaises(EntradaInvalida):
+                almacen.guardar_variables_nodo(self.repo, malo)
+        self.assertEqual(almacen.guardar_variables_nodo(self.repo, {"ip": "10.1.1.1"}), {"ip": "10.1.1.1"})
+        self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "ip"])
+
+    def test_catalogo_solo_nombra_variables_declaradas(self):
+        with self.assertRaises(EntradaInvalida):
+            almacen.guardar(self.repo, prueba(catalogo=["ip"]), "ana")
 
     def test_repo_no_se_puede_pisar_desde_afuera(self):
         a = self._con_regex("ok")

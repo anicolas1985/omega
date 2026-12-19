@@ -426,6 +426,46 @@
         }
       }
     },
+    "/api/curls": {
+      "get": {
+        "operationId": "get_api_curls",
+        "summary": "Todas las pruebas curl y los nombres de variables del catálogo",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_curlsSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer"
+      }
+    },
     "/api/curls/ajustes": {
       "get": {
         "operationId": "get_api_curls_ajustes",
@@ -1603,6 +1643,123 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Post_api_objetos_repositorio_curlsEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/objetos/{repositorio}/curls-variables": {
+      "get": {
+        "operationId": "get_api_objetos_repositorio_curls_variables",
+        "summary": "Variables del catálogo de un nodo",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_objetos_repositorio_curls_variablesSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "repositorio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cat-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_api_objetos_repositorio_curls_variables",
+        "summary": "Reemplazar las variables del catálogo de un nodo",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "repositorio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cat-[a-f0-9]{20}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesEntrada"
               }
             }
           }
@@ -5554,6 +5711,181 @@
           "production_branches"
         ]
       },
+      "Get_api_curlsSalida200": {
+        "type": "object",
+        "properties": {
+          "pruebas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "objeto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "revision": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "creada": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "creada_por": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                },
+                "prueba": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "nombre": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "maxLength": 120
+                    },
+                    "descripcion": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "maxLength": 1000
+                    },
+                    "hosts_permitidos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      }
+                    },
+                    "permitir_tls_inseguro": {
+                      "type": "boolean",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "severidad": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "critica",
+                        "alta",
+                        "media",
+                        "baja",
+                        "info"
+                      ]
+                    },
+                    "variables": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      }
+                    },
+                    "catalogo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "description": "Variables cuyo valor sale del catálogo del repositorio."
+                    },
+                    "pasos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "curl": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "maxLength": 16384
+                          },
+                          "extraer": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "x-omega-datos": "configuracion",
+                              "additionalProperties": true
+                            }
+                          },
+                          "criterio": {
+                            "type": "object",
+                            "x-omega-datos": "configuracion",
+                            "additionalProperties": true
+                          },
+                          "continuar_si_falla": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "enum": [
+                              "omitir",
+                              "continuar",
+                              "abortar"
+                            ]
+                          },
+                          "limpieza": {
+                            "type": "boolean",
+                            "x-omega-datos": "configuracion"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "curl"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "version",
+                    "nombre",
+                    "hosts_permitidos",
+                    "pasos"
+                  ]
+                },
+                "secretos_requeridos": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "x-omega-datos": "operativo"
+                  },
+                  "description": "Secretos ${SECRETO:...} que usa la prueba."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "objeto",
+                "revision",
+                "creada",
+                "creada_por",
+                "prueba",
+                "secretos_requeridos"
+              ]
+            }
+          },
+          "variables_catalogo": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "pruebas",
+          "variables_catalogo"
+        ]
+      },
       "Get_api_curls_ajustesSalida200": {
         "type": "object",
         "properties": {
@@ -7895,6 +8227,14 @@
                         "x-omega-datos": "configuracion"
                       }
                     },
+                    "catalogo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "description": "Variables cuyo valor sale del catálogo del repositorio."
+                    },
                     "pasos": {
                       "type": "array",
                       "items": {
@@ -8049,6 +8389,14 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
+              },
               "pasos": {
                 "type": "array",
                 "items": {
@@ -8124,6 +8472,23 @@
           "creada_por",
           "prueba",
           "secretos_requeridos"
+        ]
+      },
+      "Get_api_objetos_repositorio_curls_variablesSalida200": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Nombre a valor; se heredan hacia abajo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "variables"
         ]
       },
       "Get_api_oidc_statusSalida200": {
@@ -11754,6 +12119,14 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
+              },
               "pasos": {
                 "type": "array",
                 "items": {
@@ -11887,6 +12260,14 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
+              },
               "pasos": {
                 "type": "array",
                 "items": {
@@ -12012,6 +12393,14 @@
                   "type": "string",
                   "x-omega-datos": "configuracion"
                 }
+              },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
               },
               "pasos": {
                 "type": "array",
@@ -12146,6 +12535,14 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
+              },
               "pasos": {
                 "type": "array",
                 "items": {
@@ -12245,11 +12642,17 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "repositorio": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Repositorio contra el que corre si la prueba es de un nodo superior."
           }
         },
         "additionalProperties": false,
         "required": [
-          "variables"
+          "variables",
+          "repositorio"
         ]
       },
       "Post_api_objetos_repositorio_curls_prueba_ejecutarSalida200": {
@@ -12356,6 +12759,40 @@
           "advertencias",
           "resultado",
           "captura_hash"
+        ]
+      },
+      "Post_api_objetos_repositorio_curls_variablesEntrada": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Nombre a valor; se heredan hacia abajo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "variables"
+        ]
+      },
+      "Post_api_objetos_repositorio_curls_variablesSalida200": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Nombre a valor; se heredan hacia abajo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "variables"
         ]
       },
       "Post_api_sessionEntrada": {

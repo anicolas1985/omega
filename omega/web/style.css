@@ -134,7 +134,7 @@ form, fieldset { min-width: 0; }
 .run-badge[data-state=succeeded] {background:#193c36;color:#94efd1}
 .run-badge:is([data-state=failed],[data-state=partial],[data-state=timed_out]) {background:#503438;color:#ffd0b4}
 #omega #ajustes:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
-#ajustes>:is(h1,label,output,#catalogo,#controls-library,[data-setting="access"],[data-setting="audit"],#platform-status) {grid-column:1/-1}
+#ajustes>:is(h1,label,output,#catalogo,#controls-library,[data-setting="access"],[data-setting="audit"],#platform-status,[data-setting="curls"]) {grid-column:1/-1}
 #omega #ajustes>.tarjeta,#omega #ajustes>.panel {padding:clamp(20px,2.4vw,32px)}
 #ajustes form.row {padding-block:15px;border-top:1px solid var(--stroke);gap:16px}
 #ajustes>form button {justify-self:start}
@@ -402,3 +402,9 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega details.engine-detail>summary{cursor:pointer;font-weight:650;padding:4px 0}
 #omega details.engine-detail[open]>summary{margin-bottom:10px}
 #omega #run-outcome>button{align-self:flex-start}
+#omega .curl-barra{align-items:flex-end}
+#omega .curl-barra .grow{flex:1 1 16rem}
+#omega [data-setting="curls"] #curl-list td:last-child{width:1%;white-space:nowrap}
+#omega [data-setting="curls"] #curl-list td:last-child .row{flex-wrap:nowrap}
+#omega [data-setting="curls"] :is(input,select,textarea){max-width:100%;box-sizing:border-box}
+#omega #curl-var-rows [data-curl-var]{flex-wrap:nowrap}

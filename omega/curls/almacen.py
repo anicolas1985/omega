@@ -32,6 +32,8 @@ def initialize(con) -> None:
       creada TEXT NOT NULL, creada_por TEXT NOT NULL, borrada INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY(id, revision));
     CREATE INDEX IF NOT EXISTS ix_curl_pruebas_objeto ON curl_pruebas(objeto);
+    CREATE TABLE IF NOT EXISTS curl_variables(
+      objeto TEXT NOT NULL, nombre TEXT NOT NULL, valor TEXT NOT NULL, PRIMARY KEY(objeto, nombre));
     """)
 
 
@@ -127,10 +129,69 @@ def analizar_texto(texto, permitir_tls_inseguro: bool = False) -> dict:
 
 # ------------------------------------------------------------------------------------------------------- pruebas
 
-def _objeto(objeto: str) -> None:
+def _objeto(objeto: str) -> dict:
+    """Una prueba se define en cualquier nodo del catálogo y vale para los repositorios que cuelgan de él."""
     nodo = catalog.one(objeto)
-    if not nodo or nodo["kind"] != "repository":
-        raise EntradaInvalida("El objeto evaluado no existe")
+    if not nodo:
+        raise EntradaInvalida("El objeto del catálogo no existe")
+    return nodo
+
+
+def _linea(objeto: str) -> list[dict]:
+    """El nodo y sus ancestros, del más cercano a la raíz del catálogo."""
+    linea, nodo = [], catalog.one(objeto)
+    while nodo and len(linea) < 8:
+        linea.append(nodo)
+        nodo = catalog.one(nodo["parent_id"]) if nodo["parent_id"] else None
+    return linea
+
+
+# Variables que OMEGA completa sola con el nombre del nodo del catálogo.
+DEL_SISTEMA = {"repo": "repository", "componente": "component", "producto": "product", "institucion": "institution"}
+MAX_VARIABLES_NODO = 50
+
+
+def variables_nodo(objeto: str) -> dict:
+    _objeto(objeto)
+    with data.connect() as con:
+        return {f["nombre"]: f["valor"] for f in
+                con.execute("SELECT nombre, valor FROM curl_variables WHERE objeto=? ORDER BY nombre", (objeto,))}
+
+
+def guardar_variables_nodo(objeto: str, valores) -> dict:
+    """Reemplaza las variables propias del nodo. Se heredan hacia abajo; el nodo más cercano al repositorio gana."""
+    _objeto(objeto)
+    if not isinstance(valores, dict) or len(valores) > MAX_VARIABLES_NODO:
+        raise EntradaInvalida(f"variables: objeto de hasta {MAX_VARIABLES_NODO} variables")
+    for k, v in valores.items():
+        if not variables._RE_NOMBRE.match(str(k)) or k in DEL_SISTEMA:
+            raise EntradaInvalida(f"variables.{k}: nombre [a-z][a-z0-9_] que no sea {', '.join(DEL_SISTEMA)}")
+        if not isinstance(v, str) or len(v.encode()) > variables.MAX_VALOR or any(ord(c) < 32 for c in v):
+            raise EntradaInvalida(f"variables.{k}: texto de una línea de hasta {variables.MAX_VALOR // 1024} KiB")
+    with data.connect() as con:
+        con.execute("DELETE FROM curl_variables WHERE objeto=?", (objeto,))
+        con.executemany("INSERT INTO curl_variables(objeto,nombre,valor) VALUES(?,?,?)",
+                        [(objeto, k, v) for k, v in valores.items()])
+    return variables_nodo(objeto)
+
+
+def variables_catalogo(repo: str) -> dict:
+    """Lo que vale cada variable del catálogo para un repositorio: las del sistema y las propias heredadas."""
+    linea = _linea(repo)
+    valores = {}
+    with data.connect() as con:
+        for nodo in reversed(linea):  # de la raíz al repositorio: el más cercano pisa
+            valores.update({f["nombre"]: f["valor"] for f in
+                            con.execute("SELECT nombre, valor FROM curl_variables WHERE objeto=?", (nodo["id"],))})
+    valores.update({nombre: n["name"] for nombre, tipo in DEL_SISTEMA.items() for n in linea if n["kind"] == tipo})
+    return valores
+
+
+def nombres_catalogo() -> list[str]:
+    """Nombres disponibles para elegir en una prueba: los del sistema y los cargados en algún nodo."""
+    with data.connect() as con:
+        propios = [f["nombre"] for f in con.execute("SELECT DISTINCT nombre FROM curl_variables ORDER BY nombre")]
+    return list(DEL_SISTEMA) + [n for n in propios if n not in DEL_SISTEMA]
 
 
 def _validar(prueba) -> dict:
@@ -155,6 +216,15 @@ def _fila(f) -> dict:
     return {"id": f["id"], "objeto": f["objeto"], "revision": f["revision"], "creada": f["creada"],
             "creada_por": f["creada_por"], "prueba": prueba,
             "secretos_requeridos": sorted(variables.secretos_requeridos(prueba))}
+
+
+def listar_todas() -> list[dict]:
+    """Todas las pruebas vigentes, de cualquier nodo del catálogo."""
+    with data.connect() as con:
+        filas = con.execute(
+            "SELECT p.* FROM curl_pruebas p JOIN (SELECT id, MAX(revision) r FROM curl_pruebas GROUP BY id) u "
+            "ON u.id=p.id AND u.r=p.revision WHERE p.borrada=0 ORDER BY p.creada, p.id").fetchall()
+    return [_fila(f) for f in filas]
 
 
 def listar(objeto: str) -> list[dict]:
@@ -230,26 +300,43 @@ def puede_ejecutar(id_: str, ahora=None) -> bool:
     return True
 
 
-def _con_valores(prueba: dict, objeto: str, valores) -> dict:
-    """Copia de la prueba con los valores de sus variables: «repo» lo pone OMEGA y el resto lo da quien ejecuta.
-    Solo se pueden dar valores a variables que la prueba declara."""
+def _con_valores(prueba: dict, repo: str, valores) -> dict:
+    """Copia de la prueba con los valores de sus variables: las del catálogo salen del repositorio (y sus ancestros),
+    las fijas quedan como están y quien ejecuta puede pisar una fija. Solo variables que la prueba declara."""
     declaradas = prueba.get("variables") or {}
     if valores is None:
         valores = {}
     if not isinstance(valores, dict) or any(k not in declaradas or not isinstance(v, str) for k, v in valores.items()):
         raise EntradaInvalida("variables: solo valores de texto para las variables que declara la prueba")
     nuevas = dict(declaradas)
-    if "repo" in nuevas:
-        nuevas["repo"] = catalog.one(objeto)["name"]
-    nuevas.update({k: v for k, v in valores.items() if k != "repo"})
+    # «repo» siempre fue del catálogo, aunque la prueba sea anterior a la clave «catalogo».
+    del_catalogo = set(prueba.get("catalogo") or []) | ({"repo"} & set(declaradas))
+    if del_catalogo:
+        catalogo = variables_catalogo(repo)
+        faltan = sorted(n for n in del_catalogo if n not in catalogo)
+        if faltan:
+            raise EntradaInvalida("Falta el valor de " + ", ".join("${" + n + "}" for n in faltan) + " en el catálogo de "
+                                  + catalog.one(repo)["name"] + " (Ajustes → Pruebas curl → Variables del catálogo)")
+        nuevas.update({n: catalogo[n] for n in del_catalogo})
+    nuevas.update({k: v for k, v in valores.items() if k not in del_catalogo})
     return {**prueba, "variables": nuevas}
 
 
-def ejecutar(objeto: str, id_: str, ejecutar_pedido=None, variables_dadas=None) -> dict:
+def _repositorio(objeto: str, repo: str | None) -> str:
+    """El repositorio contra el que corre: el propio objeto, o uno que cuelgue de él."""
+    if catalog.one(objeto)["kind"] == "repository" and not repo:
+        return objeto
+    nodo = catalog.one(repo or "")
+    if not nodo or nodo["kind"] != "repository" or objeto not in {n["id"] for n in _linea(repo)}:
+        raise EntradaInvalida("repositorio: elegí un repositorio que cuelgue de donde está definida la prueba")
+    return repo
+
+
+def ejecutar(objeto: str, id_: str, ejecutar_pedido=None, variables_dadas=None, repo: str | None = None) -> dict:
     """Ejecución en seco. Sin almacén de secretos, una prueba que los usa se informa «no_ejecutada» sin abrir red.
     «resultado» es 1 si la prueba se cumplió y 0 en cualquier otro caso (incumplida, con error o sin ejecutar)."""
     actual = leer(objeto, id_)
-    actual["prueba"] = _con_valores(actual["prueba"], objeto, variables_dadas)
+    actual["prueba"] = _con_valores(actual["prueba"], _repositorio(objeto, repo), variables_dadas)
     faltan = actual["secretos_requeridos"]
     if faltan:
         return {"estado": "no_ejecutada", "resultado": 0, "pasos": [],

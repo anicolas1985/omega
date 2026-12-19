@@ -58,6 +58,7 @@ TABLAS = frozenset({
     "catalog_nodes",
     "control_commands",
     "curl_pruebas",
+    "curl_variables",
     "coverage_backlog",
     "dast_historial",
     "defectdojo_config",
