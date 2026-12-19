@@ -198,9 +198,12 @@ def scan_choices(profile, paths, enabled=None):
             continue
         if motor in ("cdxgen", "trivy") and not dependency_source:
             continue
+        if motor == "trivy-image" and "omega-imagen.tar" not in names:
+            continue
         reason = {"semgrep": "Reglas instaladas para " + ", ".join(code),
                   "cdxgen": "Inventario de componentes del repositorio",
                   "trivy": "Analiza dependencias e incluye el SBOM de cdxgen",
+                  "trivy-image": "Imagen exportada con docker save (omega-imagen.tar)",
                   "dast": "Control experimental de reflexión a partir de Semgrep",
                   "trivy-fs": "Secretos en archivos" + (" e infraestructura: " + ", ".join(profile.marcos_iac) if profile.marcos_iac else "")}
         choices.append({"motor": motor, "label": engines.CONTRACTS[motor]["label"], "reason": reason[motor]})

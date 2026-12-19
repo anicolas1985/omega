@@ -106,7 +106,7 @@ spec:
         variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
           c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
           c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
+          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
       message: "La transferencia solo ejecuta omega.transfer para su propia evaluación."
     - expression: >-
         variables.role != 'scanner' ||
@@ -138,6 +138,7 @@ spec:
             'omega-' + variables.suffix + '-semgrep',
             'omega-' + variables.suffix + '-trivy',
             'omega-' + variables.suffix + '-trivy-fs',
+            'omega-' + variables.suffix + '-trivy-image',
             'omega-' + variables.suffix + '-grype',
             'omega-' + variables.suffix + '-osv',
             'omega-' + variables.suffix + '-checkov',
