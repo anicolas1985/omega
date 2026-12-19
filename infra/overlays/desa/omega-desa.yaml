@@ -187,7 +187,7 @@ spec:
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:9c3b6b82b2ae24a2e5c5419ca3267a48cc1a7d5ff7a5a0baf92b94cf48a0f8a9
+        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
         livenessProbe:
           httpGet:
             path: /salud
@@ -338,10 +338,10 @@ spec:
         - name: OMEGA_REGISTRY
           value: omega-registry.home.arpa:5000/omega
         - name: OMEGA_IMAGE
-          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:9c3b6b82b2ae24a2e5c5419ca3267a48cc1a7d5ff7a5a0baf92b94cf48a0f8a9
+          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:9c3b6b82b2ae24a2e5c5419ca3267a48cc1a7d5ff7a5a0baf92b94cf48a0f8a9
+        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
         livenessProbe:
           exec:
             command:
@@ -883,7 +883,7 @@ spec:
 
         c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
         c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
+        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
     message: La transferencia solo ejecuta omega.transfer para su propia evaluación.
   - expression: |-
       variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
@@ -916,6 +916,7 @@ spec:
           'omega-' + variables.suffix + '-semgrep',
           'omega-' + variables.suffix + '-trivy',
           'omega-' + variables.suffix + '-trivy-fs',
+          'omega-' + variables.suffix + '-trivy-image',
           'omega-' + variables.suffix + '-grype',
           'omega-' + variables.suffix + '-osv',
           'omega-' + variables.suffix + '-checkov',

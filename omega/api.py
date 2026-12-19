@@ -40,6 +40,10 @@ PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
 PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconcile$")
 PATH_REPO_ARCH = re.compile(r"^/api/v3/repositories/(cat-[a-f0-9]{20})/(architecture|diagrams)$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
+PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
+PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
+PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
+PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
 PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
 PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/resumen$")
 PATH_DAST = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/dast$")
@@ -1086,6 +1090,49 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
         return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
 
+    def _versiones_listar(self, p: Pedido):
+        try:
+            return self.json(200, {"reports": informes_guardados.listing(
+                (p.query.get("evaluation") or [None])[0], (p.query.get("state") or [None])[0])})
+        except informes_guardados.ApprovalError as exc:
+            return self.fail(400, str(exc))
+
+    def _version_ver(self, p: Pedido):
+        item = informes_guardados.get(p.m[1], with_content=True)
+        return self.json(200, item) if item else self.fail(404, "Versión inexistente")
+
+    def _version_documento(self, p: Pedido):
+        item = informes_guardados.rendered(p.m[1])
+        if not item:
+            return self.fail(404, "Versión inexistente")
+        if p.m[2] == "pdf":
+            name = f"omega-{item['id']}-{item['report_type']}-v{item['approval_record']['version']}.pdf"
+            return self.reply(200, reporting.as_pdf(item), "application/pdf",
+                              {"Content-Disposition": 'attachment; filename="' + name + '"'})
+        return self.reply(200, reporting.as_html(item), "text/html; charset=utf-8")
+
+    def _version_borrador(self, p: Pedido):
+        try:
+            return self.json(201, informes_guardados.create_draft(p.usuario["username"], p.m[1], p.m[2]))
+        except informes_guardados.ApprovalError as exc:
+            return self.fail(409, str(exc))
+
+    def _version_accion(self, p: Pedido):
+        # Enviar a revisión es del analista; decidir y publicar, del revisor.
+        actor, rid, accion = p.usuario["username"], p.m[1], p.m[2]
+        if accion != "submit" and "aprobar" not in p.usuario["permissions"]:
+            return self.denegar(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción", "rol_sin_permiso", actor)
+        try:
+            if accion == "submit":
+                return self.json(200, informes_guardados.submit(actor, rid))
+            if accion == "publish":
+                return self.json(200, informes_guardados.publish(actor, rid))
+            obj = self.json_body(8192)
+            return self.json(200, informes_guardados.review(actor, rid, str(obj.get("decision", "")),
+                                                            obj.get("justification")))
+        except informes_guardados.ApprovalError as exc:
+            return self.fail(409, str(exc))
+
     def _evaluacion_ver(self, p: Pedido):
         result = data.get(p.m[1])
         if not result:
@@ -1226,6 +1273,12 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución y procedencia de la evaluación"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
+    Ruta("POST", PATH_DRAFT, "borrador", H._version_borrador, "Congelar una versión del informe como borrador"),
+    Ruta("GET", "/api/reports", "leer", H._versiones_listar, "Versiones de informe", ("evaluation", "state")),
+    Ruta("GET", PATH_VERSION, "leer", H._version_ver, "Versión de informe con su contenido congelado"),
+    Ruta("GET", PATH_VERSION_DOC, "leer", H._version_documento, "Versión de informe en HTML o PDF con su registro editorial"),
+    Ruta("POST", PATH_VERSION_ACTION, "borrador", H._version_accion,
+         "Enviar a revisión (analista), aprobar o rechazar con cuatro ojos, o publicar (revisor)"),
     Ruta("GET", PATH_EVAL, "leer", H._evaluacion_ver, "Detalle de una evaluación"),
     Ruta("GET", PATH_ART, "leer", H._artefacto, "Evidencia cruda de un motor"),
 )
