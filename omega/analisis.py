@@ -60,6 +60,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                     continue
                 rules_help = {}
                 rules_level = {}
+                rules_cwe = {}
                 rules_low = set()
                 for r in ((run.get("tool") or {}).get("driver") or {}).get("rules") or []:
                     if isinstance(r, dict) and r.get("id"):
@@ -71,8 +72,12 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                             rules_level[r["id"]] = str(config_level["level"])
                         # `metadata.confidence: LOW` de la regla llega como la etiqueta "LOW CONFIDENCE".
                         properties = r.get("properties")
-                        if isinstance(properties, dict) and "LOW CONFIDENCE" in (properties.get("tags") or []):
-                            rules_low.add(r["id"])
+                        if isinstance(properties, dict):
+                            if "LOW CONFIDENCE" in (properties.get("tags") or []):
+                                rules_low.add(r["id"])
+                            cwe = _extraer_cwe(properties.get("cwe"), properties.get("tags"))
+                            if cwe:
+                                rules_cwe[r["id"]] = cwe
                 for item in run.get("results", []):
                     if not isinstance(item, dict):
                         continue
@@ -101,6 +106,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                "path": path, "line": line, "message": message}
                     if item.get("ruleId") in rules_low:
                         finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
+                    if rule in rules_cwe:
+                        finding["cwe"] = rules_cwe[rule]
                     findings.append(finding)
         elif motor in ("trivy", "trivy-image"):
             capability = "SCA" if motor == "trivy" else "Imagen"
@@ -215,6 +222,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
     _controles_fallidos(evaluation, validated, findings)
     _identidad_estable(findings)
     findings = unir_sca(findings)
+    findings = unir_secretos(findings)
+    findings = unir_sast(findings)
     # Excepciones aprobadas (con vencimiento) quitan el hallazgo del riesgo; siguen listados, marcados.
     activos = excepciones.aplicar(findings, evaluation.get("repository_id"))
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
@@ -432,7 +441,46 @@ def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> Non
                          "remediation": "Revisar el diagnóstico de la ejecución, corregir la causa y repetir la evaluación."})
 
 
+CWE_RE = re.compile(r"CWE-\d{1,5}", re.IGNORECASE)
 SCA_MOTORES = frozenset({"trivy", "trivy-fs", "osv", "grype"})
+SAST_MOTORES = frozenset({"semgrep", "bearer"})
+
+
+def _normalizar_ruta(path: object) -> str:
+    ruta = str(path or "").strip().replace("\\", "/")
+    while ruta.startswith("./"):
+        ruta = ruta[2:]
+    if ruta.startswith("/repo/"):
+        ruta = ruta[6:]
+    return ruta.lstrip("/")
+
+
+def _extraer_cwe(*fuentes: object) -> str:
+    for fuente in fuentes:
+        if isinstance(fuente, (list, tuple)):
+            texto = " ".join(str(x) for x in fuente)
+        else:
+            texto = str(fuente or "")
+        m = CWE_RE.search(texto)
+        if m:
+            return m.group(0).upper()
+    return ""
+
+
+def _combinar_grupo(miembros: list[dict], prefijo: str, clave: tuple[str, ...]) -> dict:
+    miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), str(m.get("engine") or "")))
+    fila = dict(miembros[0])
+    fila["id"] = hashlib.sha256("\x00".join([prefijo, *clave]).encode("utf-8")).hexdigest()[:24]
+    motores = sorted({str(m["engine"]) for m in miembros if m.get("engine")})
+    if motores:
+        fila["engine"] = motores[0]
+        fila["motores"] = motores
+    reglas = sorted({str(m["rule"]) for m in miembros if m.get("rule")})
+    if len(reglas) > 1:
+        fila["reglas"] = reglas
+    fila["description"] = next((m["description"] for m in miembros if m.get("description")), fila.get("description", ""))
+    fila["remediation"] = next((m["remediation"] for m in miembros if m.get("remediation")), fila.get("remediation", ""))
+    return fila
 
 
 def unir_sca(findings: list) -> list:
@@ -452,16 +500,51 @@ def unir_sca(findings: list) -> list:
             resto.append(f)
     unidos = []
     for clave, miembros in grupos.items():
-        miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), m["engine"]))
-        fila = dict(miembros[0])
-        fila["id"] = hashlib.sha256("\x00".join(["sca", *clave]).encode("utf-8")).hexdigest()[:24]
-        motores = sorted({m["engine"] for m in miembros})
-        fila["engine"] = motores[0]
-        fila["motores"] = motores
+        fila = _combinar_grupo(miembros, "sca", clave)
         fila["rutas"] = sorted({m["path"] for m in miembros if m.get("path")})
         fila["path"] = fila["rutas"][0] if fila["rutas"] else fila.get("path", "")
         fila["fixed"] = next((m["fixed"] for m in miembros if m.get("fixed")), "")
-        fila["description"] = next((m["description"] for m in miembros if m.get("description")), "")
+        unidos.append(fila)
+    return resto + unidos
+
+
+def unir_secretos(findings: list) -> list:
+    """Una fila por secreto en la misma ubicación (ruta, línea y commit) entre motores distintos."""
+    grupos: dict[tuple, list] = {}
+    resto = []
+    for f in findings:
+        line = f.get("line")
+        ruta = _normalizar_ruta(f.get("path"))
+        if f.get("capability") == "Secretos" and isinstance(line, int) and line > 0 and ruta:
+            clave = (ruta, str(line), str(f.get("commit") or ""))
+            grupos.setdefault(clave, []).append(f)
+        else:
+            resto.append(f)
+    unidos = [_combinar_grupo(miembros, "secreto", clave) for clave, miembros in grupos.items()]
+    return resto + unidos
+
+
+def unir_sast(findings: list) -> list:
+    """Una fila cuando distintos motores SAST/flujo coinciden en ruta, línea y CWE."""
+    grupos: dict[tuple, list] = {}
+    resto = []
+    for f in findings:
+        line = f.get("line")
+        ruta = _normalizar_ruta(f.get("path"))
+        cwe = _extraer_cwe(f.get("cwe"), f.get("rule"), f.get("message"))
+        if (f.get("engine") in SAST_MOTORES
+                and f.get("capability") in ("SAST", "Flujo de datos")
+                and isinstance(line, int) and line > 0 and ruta and cwe):
+            clave = (ruta, str(line), cwe)
+            grupos.setdefault(clave, []).append(f)
+        else:
+            resto.append(f)
+    unidos = []
+    for clave, miembros in grupos.items():
+        fila = _combinar_grupo(miembros, "sast", clave)
+        fila["cwe"] = clave[2]
+        if any(m.get("capability") == "Flujo de datos" for m in miembros):
+            fila["capability"] = "Flujo de datos"
         unidos.append(fila)
     return resto + unidos
 
