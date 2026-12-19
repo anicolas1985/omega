@@ -90,7 +90,7 @@ nuevo: una búsqueda por `desa` no encuentra `omega-dev-*`.
 1. [x] AppProject y ApplicationSet `omega-v2-next` → `omega-prod`; ApplicationSet `omega-v2-desa` → `omega-desa`; app `omega-dev` → `omega-desa`.
 2. [x] `OMEGA_ENTORNO`: `produccion` → `prod`. El código solo compara contra `desa`, así que el valor viejo sigue funcionando.
 3. [x] Grupo de concurrencia `omega-v2-cleanbreak` → `omega-ci-cd`; nombres de workflows en minúscula.
-4. [ ] Al promover a main: borrar en Argo los ApplicationSet y el AppProject viejos (`omega-v2-next`, `omega-v2-desa`).
+4. [x] Al promover a main: borrar en Argo los ApplicationSet y el AppProject viejos (`omega-v2-next`, `omega-v2-desa`).
    Tienen `preserveResourcesOnDeletion: true` y las apps no tienen finalizers: se borran las Applications, no los recursos,
    y el ApplicationSet nuevo las vuelve a crear con el mismo nombre. Hasta borrarlos, los dos ApplicationSet reclaman las mismas apps.
 
@@ -102,7 +102,7 @@ nuevo: una búsqueda por `desa` no encuentra `omega-dev-*`.
 ### Fase 2: DESA con estado (ventana en DESA)
 1. [x] Namespaces `omega-dev-system` / `omega-dev-exec` → `omega-system-desa` / `omega-exec-desa`, con respaldo y restauración del estado.
 2. [x] Roles, cuotas y políticas `*-dev` → `*-desa`; overlay `omega-dev.yaml` → `omega-desa.yaml`.
-3. [ ] Volver a cargar el usuario admin de DESA si la restauración no lo conserva.
+3. [x] Volver a cargar el usuario admin de DESA si la restauración no lo conserva.
 
 ### Fase 3 (opcional): producción con estado
 1. [x] Deployments `omega-v2-core` / `omega-v2-worker` → `omega-core` / `omega-worker`; imagen `omega-v2-backend` → `omega-backend` (locks y `test_registro.py`).
