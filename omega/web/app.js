@@ -101,6 +101,7 @@ async function overview(){
   // Con menos de dos fechas con evidencia no hay tendencia que mostrar.
   document.querySelector(".trend").hidden=(d.series||[]).filter(p=>p.lanes).length<2;
   drawTrend(d.series);
+  drawRemediacion(d.remediacion);
   drawTodo(d,verHallazgos);
   el("all-alerts").onclick=()=>{findingsScope=filters;el("all-findings").reset();};
   const profile=el("risk-profile");
@@ -865,6 +866,8 @@ async function drawOutcome(e){
   out.replaceChildren(head,node("p",s.decision),conteo,node("p","Riesgo técnico: "+s.riesgo+(s.motivo_riesgo?" · "+s.motivo_riesgo:"")));
   const plazos=Object.entries(s.plazos||{}).filter(([k,n])=>n&&k!=="resuelto").map(([k,n])=>(PLAZO[k]?.[0]||k)+": "+n);
   if(plazos.length)out.append(node("p","Plazos de remediación: "+plazos.join(" · ")));
+  const m=s.metricas;
+  if(m?.resueltos)out.append(node("p","Tiempo mediano de resolución en esta rama: "+dias(m.mediana_dias_resolucion)+" ("+m.resueltos+" resueltos)"));
   if(s.temas?.length){
     const lista=node("ol","");lista.className="steps";
     for(const t of s.temas)lista.append(node("li",t.prioridad+" · "+t.tema+(t.hallazgos>1?" ("+t.hallazgos+" hallazgos)":"")));
@@ -1282,6 +1285,18 @@ function table(headers,rows){
   return t;
 }
 let trendPoints=[],trendCoords=[];
+// Métricas de remediación del alcance (omega/plazos.py): resolución, plazos y abiertos por período.
+const dias=n=>n==null?"—":String(n).replace(".",",")+" días";
+function drawRemediacion(m){
+  const out=el("remediacion");
+  if(!m){out.replaceChildren(node("p","Sin datos de remediación."));return;}
+  const p=m.plazos||{};
+  const filas=[["Abiertos",m.abiertos],["Vencidos",p.vencido||0],["Por vencer",p.por_vencer||0],
+    ["Tiempo mediano de resolución",m.resueltos?dias(m.mediana_dias_resolucion)+" ("+m.resueltos+" resueltos)":"Sin resueltos en el período"],
+    ...Object.entries(m.resolucion_por_prioridad||{}).map(([k,v])=>["Resolución "+k,dias(v.mediana_dias)+" ("+v.resueltos+")"])];
+  out.replaceChildren(table(["Métrica","Valor"],filas.map(([k,v])=>[k,String(v)])),
+    node("p","Un hallazgo se da por resuelto cuando una evaluación posterior de la misma rama, en la que corrió su motor, ya no lo trae. Los plazos se cuentan desde la primera detección."));
+}
 function drawTrend(points,hoverIdx=-1){
   if(points!==trendPoints){trendPoints=points;el("trend-tip").hidden=true;}
   const canvas=el("trend-chart"),ctx=canvas.getContext("2d"),dpr=window.devicePixelRatio||1;
@@ -1309,7 +1324,7 @@ function drawTrend(points,hoverIdx=-1){
   }
   el("trend-key").replaceChildren(...severities.map(([k,name])=>{const s=node("span",name);s.className=k;return s;}));
   if(!points.some(p=>p.lanes))el("trend-key").append(node("p","Sin evidencia en este período."));
-  el("trend-data").replaceChildren(table(["Fecha",...severities.map(x=>x[1])],points.map(p=>[dateLabel(p.date),...severities.map(([k])=>p.lanes?p.counts[k]||0:"—")])));
+  el("trend-data").replaceChildren(table(["Fecha",...severities.map(x=>x[1]),"Abiertos al cierre"],points.map(p=>[dateLabel(p.date),...severities.map(([k])=>p.lanes?p.counts[k]||0:"—"),p.abiertos??"—"])));
 }
 el("trend-chart").addEventListener("mousemove",e=>{
   const c=el("trend-chart"),tip=el("trend-tip"),rect=c.getBoundingClientRect();

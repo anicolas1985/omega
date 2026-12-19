@@ -369,6 +369,20 @@ def _conteo_plazos() -> dict:
                   description="Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.")
 
 
+def _metricas() -> dict:
+    """Métricas de remediación (omega/plazos.py): resolución, abiertos y tendencia."""
+    return objeto({
+        "resueltos": entero("hallazgo"),
+        "mediana_dias_resolucion": anulable(numero("hallazgo")),
+        "resolucion_por_prioridad": mapa(objeto({"resueltos": entero("hallazgo"),
+                                                 "mediana_dias": anulable(numero("hallazgo"))})),
+        "abiertos": entero("hallazgo"),
+        "abiertos_por_severidad": mapa(entero("hallazgo")),
+        "plazos": mapa(entero("hallazgo"), description="Abiertos por estado de plazo."),
+        "tendencia": lista(objeto({"fecha": cadena("operativo", format="date-time"), "abiertos": entero("hallazgo")})),
+    })
+
+
 def _hallazgo(**extra) -> dict:
     """Hallazgo normalizado. Cada motor suma campos propios, por eso el objeto admite propiedades extra."""
     return objeto({
@@ -449,6 +463,7 @@ def _analisis_normalizado() -> dict:
         })),
         "new_findings": entero("hallazgo"),
         "plazos": anulable(_conteo_plazos()),
+        "metricas": anulable(_metricas(), description="Del repositorio y la rama hasta esta evaluación; null sin enriquecer."),
         "findings_count": entero("hallazgo"),
         "components_count": entero("operativo"),
         "limitations": lista(cadena("operativo")),
@@ -651,6 +666,7 @@ def _informe() -> dict:
             "temas": lista(objeto({"tema": cadena("hallazgo"), "prioridad": cadena("hallazgo"),
                                    "hallazgos": entero("hallazgo")}), description="Hasta cinco causas, la más prioritaria primero."),
             "plazos": anulable(_conteo_plazos()),
+            "metricas": anulable(_metricas()),
         }, requeridas=("evaluaciones", "hallazgos_observados", "componentes_inventariados", "motores_con_evidencia",
                        "motores_no_evaluados", "mensaje", "veredicto", "decision", "riesgo", "motivo_riesgo",
                        "severidades", "temas"), description="Solo en el informe ejecutivo."),
@@ -700,7 +716,9 @@ def _informe() -> dict:
 
 def _paneles() -> dict:
     por_severidad = mapa(entero("hallazgo"), description="Cantidad de hallazgos por severidad; solo las que aparecen.")
-    punto = objeto({"date": cadena("operativo"), "counts": por_severidad, "lanes": entero("operativo")})
+    punto = objeto({"date": cadena("operativo"), "counts": por_severidad, "lanes": entero("operativo"),
+                    "abiertos": entero("hallazgo", description="Abiertos al cierre del período (solo el panel).")},
+                   requeridas=("date", "counts", "lanes"))
     evaluacion = _evaluacion_publica()
     return {
         ("GET", "/api/v3/overview"): {
@@ -747,6 +765,7 @@ def _paneles() -> dict:
                                        date=anulable(cadena("operativo")))),
                 "series": lista(punto),
                 "recent": lista(evaluacion),
+                "remediacion": _metricas(),
             })},
         },
         ("GET", "/api/avisos"): {

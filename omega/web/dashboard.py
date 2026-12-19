@@ -1,7 +1,7 @@
 """Resumen por conjunto de evaluaciones y fecha de inicio (Argentina)."""
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
-from .. import analisis, catalog, data, reporting
+from .. import analisis, catalog, data, plazos, reporting
 from ..errores import EntradaInvalida
 
 LOCAL = timezone(timedelta(hours=-3))
@@ -80,6 +80,7 @@ def dashboard(filters):
     repositories = set()
     incomplete = set()
     kev = 0
+    historias = {}
     for r, doc in evidence(runs, signatures):
         findings = doc["findings"]
         day = datetime.fromisoformat(r["created"]).astimezone(LOCAL).date()
@@ -88,6 +89,7 @@ def dashboard(filters):
         point["counts"].update(f["severity"] for f in findings)
         repo = repository_key(r)
         key = (repo, r["branch"] or "")
+        historias.setdefault(key, []).append(doc)
         if key in current:
             continue
         current.add(key)
@@ -107,4 +109,10 @@ def dashboard(filters):
         found.sort(key=alert_order)
         del found[10:]
     missing = {(repository_key(r), r["branch"] or "") for r in runs} - current
-    return {"repos":len(repositories),"kev":kev,"incomplete":len(incomplete | missing),"runs":len(runs),"with_evidence":with_evidence,"counts":counts,"latest":latest,"total":sum(counts.values()),"top":found[:10],"series":series,"recent":runs[:5]}
+    # Cada punto de la tendencia cierra donde empieza el siguiente; el último, al terminar su día.
+    cierres = [p["date"] for p in series[1:]] + [(last + timedelta(days=1)).isoformat()]
+    remediacion = plazos.metricas(list(historias.values()), [datetime.combine(date.fromisoformat(c), time.min, LOCAL)
+                                                             - timedelta(microseconds=1) for c in cierres])
+    for point, punto in zip(series, remediacion["tendencia"]):
+        point["abiertos"] = punto["abiertos"]
+    return {"repos":len(repositories),"kev":kev,"incomplete":len(incomplete | missing),"runs":len(runs),"with_evidence":with_evidence,"counts":counts,"latest":latest,"total":sum(counts.values()),"top":found[:10],"series":series,"recent":runs[:5],"remediacion":remediacion}

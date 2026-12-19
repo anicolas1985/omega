@@ -8161,6 +8161,95 @@
             ],
             "nullable": true
           },
+          "metricas": {
+            "type": "object",
+            "properties": {
+              "resueltos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "mediana_dias_resolucion": {
+                "type": "number",
+                "x-omega-datos": "hallazgo",
+                "nullable": true
+              },
+              "resolucion_por_prioridad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "resueltos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "mediana_dias": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "resueltos",
+                    "mediana_dias"
+                  ]
+                }
+              },
+              "abiertos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "abiertos_por_severidad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                }
+              },
+              "plazos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Abiertos por estado de plazo."
+              },
+              "tendencia": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fecha": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time"
+                    },
+                    "abiertos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "fecha",
+                    "abiertos"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "resueltos",
+              "mediana_dias_resolucion",
+              "resolucion_por_prioridad",
+              "abiertos",
+              "abiertos_por_severidad",
+              "plazos",
+              "tendencia"
+            ],
+            "nullable": true,
+            "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+          },
           "findings_count": {
             "type": "integer",
             "x-omega-datos": "hallazgo"
@@ -8201,6 +8290,7 @@
           "tools",
           "new_findings",
           "plazos",
+          "metricas",
           "findings_count",
           "components_count",
           "limitations"
@@ -8780,6 +8870,95 @@
             ],
             "nullable": true
           },
+          "metricas": {
+            "type": "object",
+            "properties": {
+              "resueltos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "mediana_dias_resolucion": {
+                "type": "number",
+                "x-omega-datos": "hallazgo",
+                "nullable": true
+              },
+              "resolucion_por_prioridad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "resueltos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "mediana_dias": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "resueltos",
+                    "mediana_dias"
+                  ]
+                }
+              },
+              "abiertos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "abiertos_por_severidad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                }
+              },
+              "plazos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Abiertos por estado de plazo."
+              },
+              "tendencia": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fecha": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time"
+                    },
+                    "abiertos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "fecha",
+                    "abiertos"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "resueltos",
+              "mediana_dias_resolucion",
+              "resolucion_por_prioridad",
+              "abiertos",
+              "abiertos_por_severidad",
+              "plazos",
+              "tendencia"
+            ],
+            "nullable": true,
+            "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+          },
           "findings_count": {
             "type": "integer",
             "x-omega-datos": "hallazgo"
@@ -8927,6 +9106,94 @@
                   "en_plazo",
                   "resuelto",
                   "exceptuado"
+                ],
+                "nullable": true
+              },
+              "metricas": {
+                "type": "object",
+                "properties": {
+                  "resueltos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "mediana_dias_resolucion": {
+                    "type": "number",
+                    "x-omega-datos": "hallazgo",
+                    "nullable": true
+                  },
+                  "resolucion_por_prioridad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "resueltos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "mediana_dias": {
+                          "type": "number",
+                          "x-omega-datos": "hallazgo",
+                          "nullable": true
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "resueltos",
+                        "mediana_dias"
+                      ]
+                    }
+                  },
+                  "abiertos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "abiertos_por_severidad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "plazos": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "description": "Abiertos por estado de plazo."
+                  },
+                  "tendencia": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fecha": {
+                          "type": "string",
+                          "x-omega-datos": "operativo",
+                          "format": "date-time"
+                        },
+                        "abiertos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "fecha",
+                        "abiertos"
+                      ]
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "resueltos",
+                  "mediana_dias_resolucion",
+                  "resolucion_por_prioridad",
+                  "abiertos",
+                  "abiertos_por_severidad",
+                  "plazos",
+                  "tendencia"
                 ],
                 "nullable": true
               }
@@ -9187,6 +9454,7 @@
           "tools",
           "new_findings",
           "plazos",
+          "metricas",
           "findings_count",
           "components_count",
           "limitations",
@@ -10363,6 +10631,95 @@
                 ],
                 "nullable": true
               },
+              "metricas": {
+                "type": "object",
+                "properties": {
+                  "resueltos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "mediana_dias_resolucion": {
+                    "type": "number",
+                    "x-omega-datos": "hallazgo",
+                    "nullable": true
+                  },
+                  "resolucion_por_prioridad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "resueltos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "mediana_dias": {
+                          "type": "number",
+                          "x-omega-datos": "hallazgo",
+                          "nullable": true
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "resueltos",
+                        "mediana_dias"
+                      ]
+                    }
+                  },
+                  "abiertos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "abiertos_por_severidad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "plazos": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "description": "Abiertos por estado de plazo."
+                  },
+                  "tendencia": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fecha": {
+                          "type": "string",
+                          "x-omega-datos": "operativo",
+                          "format": "date-time"
+                        },
+                        "abiertos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "fecha",
+                        "abiertos"
+                      ]
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "resueltos",
+                  "mediana_dias_resolucion",
+                  "resolucion_por_prioridad",
+                  "abiertos",
+                  "abiertos_por_severidad",
+                  "plazos",
+                  "tendencia"
+                ],
+                "nullable": true,
+                "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+              },
               "findings_count": {
                 "type": "integer",
                 "x-omega-datos": "hallazgo"
@@ -10510,6 +10867,94 @@
                       "en_plazo",
                       "resuelto",
                       "exceptuado"
+                    ],
+                    "nullable": true
+                  },
+                  "metricas": {
+                    "type": "object",
+                    "properties": {
+                      "resueltos": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "mediana_dias_resolucion": {
+                        "type": "number",
+                        "x-omega-datos": "hallazgo",
+                        "nullable": true
+                      },
+                      "resolucion_por_prioridad": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "resueltos": {
+                              "type": "integer",
+                              "x-omega-datos": "hallazgo"
+                            },
+                            "mediana_dias": {
+                              "type": "number",
+                              "x-omega-datos": "hallazgo",
+                              "nullable": true
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "resueltos",
+                            "mediana_dias"
+                          ]
+                        }
+                      },
+                      "abiertos": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "abiertos_por_severidad": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        }
+                      },
+                      "plazos": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "description": "Abiertos por estado de plazo."
+                      },
+                      "tendencia": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "fecha": {
+                              "type": "string",
+                              "x-omega-datos": "operativo",
+                              "format": "date-time"
+                            },
+                            "abiertos": {
+                              "type": "integer",
+                              "x-omega-datos": "hallazgo"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "fecha",
+                            "abiertos"
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "resueltos",
+                      "mediana_dias_resolucion",
+                      "resolucion_por_prioridad",
+                      "abiertos",
+                      "abiertos_por_severidad",
+                      "plazos",
+                      "tendencia"
                     ],
                     "nullable": true
                   }
@@ -10770,6 +11215,7 @@
               "tools",
               "new_findings",
               "plazos",
+              "metricas",
               "findings_count",
               "components_count",
               "limitations",
@@ -12274,6 +12720,11 @@
                 "lanes": {
                   "type": "integer",
                   "x-omega-datos": "operativo"
+                },
+                "abiertos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "description": "Abiertos al cierre del período (solo el panel)."
                 }
               },
               "additionalProperties": false,
@@ -17638,6 +18089,11 @@
                 "lanes": {
                   "type": "integer",
                   "x-omega-datos": "operativo"
+                },
+                "abiertos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "description": "Abiertos al cierre del período (solo el panel)."
                 }
               },
               "additionalProperties": false,
@@ -17748,6 +18204,93 @@
                 "branch"
               ]
             }
+          },
+          "remediacion": {
+            "type": "object",
+            "properties": {
+              "resueltos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "mediana_dias_resolucion": {
+                "type": "number",
+                "x-omega-datos": "hallazgo",
+                "nullable": true
+              },
+              "resolucion_por_prioridad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "resueltos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "mediana_dias": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "resueltos",
+                    "mediana_dias"
+                  ]
+                }
+              },
+              "abiertos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "abiertos_por_severidad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                }
+              },
+              "plazos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Abiertos por estado de plazo."
+              },
+              "tendencia": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fecha": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time"
+                    },
+                    "abiertos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "fecha",
+                    "abiertos"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "resueltos",
+              "mediana_dias_resolucion",
+              "resolucion_por_prioridad",
+              "abiertos",
+              "abiertos_por_severidad",
+              "plazos",
+              "tendencia"
+            ]
           }
         },
         "additionalProperties": false,
@@ -17762,7 +18305,8 @@
           "total",
           "top",
           "series",
-          "recent"
+          "recent",
+          "remediacion"
         ]
       },
       "Post_api_v3_git_providersEntrada": {

@@ -760,6 +760,15 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `plazos.en_plazo` | integer | hallazgo | sí |
 | salida 200 | `plazos.resuelto` | integer | hallazgo | sí |
 | salida 200 | `plazos.exceptuado` | integer | hallazgo | sí |
+| salida 200 | `metricas.resueltos` | integer | hallazgo | sí |
+| salida 200 | `metricas.mediana_dias_resolucion` | number? | hallazgo | sí |
+| salida 200 | `metricas.resolucion_por_prioridad.*.resueltos` | integer | hallazgo | sí |
+| salida 200 | `metricas.resolucion_por_prioridad.*.mediana_dias` | number? | hallazgo | sí |
+| salida 200 | `metricas.abiertos` | integer | hallazgo | sí |
+| salida 200 | `metricas.abiertos_por_severidad.*` | integer | hallazgo | no |
+| salida 200 | `metricas.plazos.*` | integer | hallazgo | no |
+| salida 200 | `metricas.tendencia[].fecha` | string | operativo | sí |
+| salida 200 | `metricas.tendencia[].abiertos` | integer | hallazgo | sí |
 | salida 200 | `findings_count` | integer | hallazgo | sí |
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
@@ -866,6 +875,15 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `plazos.en_plazo` | integer | hallazgo | sí |
 | salida 200 | `plazos.resuelto` | integer | hallazgo | sí |
 | salida 200 | `plazos.exceptuado` | integer | hallazgo | sí |
+| salida 200 | `metricas.resueltos` | integer | hallazgo | sí |
+| salida 200 | `metricas.mediana_dias_resolucion` | number? | hallazgo | sí |
+| salida 200 | `metricas.resolucion_por_prioridad.*.resueltos` | integer | hallazgo | sí |
+| salida 200 | `metricas.resolucion_por_prioridad.*.mediana_dias` | number? | hallazgo | sí |
+| salida 200 | `metricas.abiertos` | integer | hallazgo | sí |
+| salida 200 | `metricas.abiertos_por_severidad.*` | integer | hallazgo | no |
+| salida 200 | `metricas.plazos.*` | integer | hallazgo | no |
+| salida 200 | `metricas.tendencia[].fecha` | string | operativo | sí |
+| salida 200 | `metricas.tendencia[].abiertos` | integer | hallazgo | sí |
 | salida 200 | `findings_count` | integer | hallazgo | sí |
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
@@ -890,6 +908,15 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `summary.plazos.en_plazo` | integer | hallazgo | sí |
 | salida 200 | `summary.plazos.resuelto` | integer | hallazgo | sí |
 | salida 200 | `summary.plazos.exceptuado` | integer | hallazgo | sí |
+| salida 200 | `summary.metricas.resueltos` | integer | hallazgo | sí |
+| salida 200 | `summary.metricas.mediana_dias_resolucion` | number? | hallazgo | sí |
+| salida 200 | `summary.metricas.resolucion_por_prioridad.*.resueltos` | integer | hallazgo | sí |
+| salida 200 | `summary.metricas.resolucion_por_prioridad.*.mediana_dias` | number? | hallazgo | sí |
+| salida 200 | `summary.metricas.abiertos` | integer | hallazgo | sí |
+| salida 200 | `summary.metricas.abiertos_por_severidad.*` | integer | hallazgo | no |
+| salida 200 | `summary.metricas.plazos.*` | integer | hallazgo | no |
+| salida 200 | `summary.metricas.tendencia[].fecha` | string | operativo | sí |
+| salida 200 | `summary.metricas.tendencia[].abiertos` | integer | hallazgo | sí |
 | salida 200 | `fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.archivo` | string | codigo-fuente | sí |
@@ -1330,6 +1357,15 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.plazos.en_plazo` | integer | hallazgo | sí |
 | salida 200 | `content.plazos.resuelto` | integer | hallazgo | sí |
 | salida 200 | `content.plazos.exceptuado` | integer | hallazgo | sí |
+| salida 200 | `content.metricas.resueltos` | integer | hallazgo | sí |
+| salida 200 | `content.metricas.mediana_dias_resolucion` | number? | hallazgo | sí |
+| salida 200 | `content.metricas.resolucion_por_prioridad.*.resueltos` | integer | hallazgo | sí |
+| salida 200 | `content.metricas.resolucion_por_prioridad.*.mediana_dias` | number? | hallazgo | sí |
+| salida 200 | `content.metricas.abiertos` | integer | hallazgo | sí |
+| salida 200 | `content.metricas.abiertos_por_severidad.*` | integer | hallazgo | no |
+| salida 200 | `content.metricas.plazos.*` | integer | hallazgo | no |
+| salida 200 | `content.metricas.tendencia[].fecha` | string | operativo | sí |
+| salida 200 | `content.metricas.tendencia[].abiertos` | integer | hallazgo | sí |
 | salida 200 | `content.findings_count` | integer | hallazgo | sí |
 | salida 200 | `content.components_count` | integer | operativo | sí |
 | salida 200 | `content.limitations[]` | string | operativo | sí |
@@ -1354,6 +1390,15 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.summary.plazos.en_plazo` | integer | hallazgo | sí |
 | salida 200 | `content.summary.plazos.resuelto` | integer | hallazgo | sí |
 | salida 200 | `content.summary.plazos.exceptuado` | integer | hallazgo | sí |
+| salida 200 | `content.summary.metricas.resueltos` | integer | hallazgo | sí |
+| salida 200 | `content.summary.metricas.mediana_dias_resolucion` | number? | hallazgo | sí |
+| salida 200 | `content.summary.metricas.resolucion_por_prioridad.*.resueltos` | integer | hallazgo | sí |
+| salida 200 | `content.summary.metricas.resolucion_por_prioridad.*.mediana_dias` | number? | hallazgo | sí |
+| salida 200 | `content.summary.metricas.abiertos` | integer | hallazgo | sí |
+| salida 200 | `content.summary.metricas.abiertos_por_severidad.*` | integer | hallazgo | no |
+| salida 200 | `content.summary.metricas.plazos.*` | integer | hallazgo | no |
+| salida 200 | `content.summary.metricas.tendencia[].fecha` | string | operativo | sí |
+| salida 200 | `content.summary.metricas.tendencia[].abiertos` | integer | hallazgo | sí |
 | salida 200 | `content.fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.archivo` | string | codigo-fuente | sí |
@@ -2081,6 +2126,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `series[].date` | string | operativo | sí |
 | salida 200 | `series[].counts.*` | integer | hallazgo | no |
 | salida 200 | `series[].lanes` | integer | operativo | sí |
+| salida 200 | `series[].abiertos` | integer | hallazgo | no |
 | salida 200 | `recent[].id` | string | operativo | sí |
 | salida 200 | `recent[].input_id` | string | operativo | sí |
 | salida 200 | `recent[].priority` | string | operativo | sí |
@@ -2094,6 +2140,15 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `recent[].product` | string? | operativo | sí |
 | salida 200 | `recent[].source_name` | string | codigo-fuente | sí |
 | salida 200 | `recent[].branch` | string | codigo-fuente | sí |
+| salida 200 | `remediacion.resueltos` | integer | hallazgo | sí |
+| salida 200 | `remediacion.mediana_dias_resolucion` | number? | hallazgo | sí |
+| salida 200 | `remediacion.resolucion_por_prioridad.*.resueltos` | integer | hallazgo | sí |
+| salida 200 | `remediacion.resolucion_por_prioridad.*.mediana_dias` | number? | hallazgo | sí |
+| salida 200 | `remediacion.abiertos` | integer | hallazgo | sí |
+| salida 200 | `remediacion.abiertos_por_severidad.*` | integer | hallazgo | no |
+| salida 200 | `remediacion.plazos.*` | integer | hallazgo | no |
+| salida 200 | `remediacion.tendencia[].fecha` | string | operativo | sí |
+| salida 200 | `remediacion.tendencia[].abiertos` | integer | hallazgo | sí |
 
 ### `GET /api/v3/evaluations`
 
@@ -2303,6 +2358,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `series[].date` | string | operativo | sí |
 | salida 200 | `series[].counts.*` | integer | hallazgo | no |
 | salida 200 | `series[].lanes` | integer | operativo | sí |
+| salida 200 | `series[].abiertos` | integer | hallazgo | no |
 | salida 200 | `components_total` | integer | operativo | sí |
 | salida 200 | `repositories[].id` | string | operativo | sí |
 | salida 200 | `repositories[].name` | string | codigo-fuente | sí |

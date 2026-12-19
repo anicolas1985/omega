@@ -109,6 +109,19 @@ class EnLosInformes(unittest.TestCase):
         principal = self.evaluacion("2020-01-10T00:00:00+00:00", "CVE-2023-0001")
         self.assertEqual(reporting.analyze(principal)["findings"][0]["detectado"], "2020-01-01T00:00:00+00:00")
 
+    def test_panel_y_ejecutivo_con_metricas(self):
+        from omega.web.dashboard import dashboard
+        self.evaluacion("2020-01-01T00:00:00+00:00", "CVE-2023-0001", "CVE-2023-0002")
+        nueva = self.evaluacion("2020-01-11T00:00:00+00:00", "CVE-2023-0001")
+        d = dashboard({})
+        self.assertEqual((d["remediacion"]["resueltos"], d["remediacion"]["mediana_dias_resolucion"]), (1, 10.0))
+        self.assertEqual(d["series"][-1]["abiertos"], 1)
+        ejecutivo = reporting.report(nueva, "ejecutivo")
+        self.assertEqual(ejecutivo["summary"]["metricas"]["abiertos"], 1)
+        html = reporting.as_html(ejecutivo).decode()
+        self.assertIn("Tiempo mediano de resolución: 10,0 días, sobre 1 hallazgos resueltos (P2 10,0 días)", html)
+        self.assertIn("Métricas de remediación", html)
+
     def test_la_busqueda_de_una_evaluacion_trae_el_plazo(self):
         from omega.web.findings_search import search
         eid = self.evaluacion("2020-01-01T00:00:00+00:00", "CVE-2023-0001")
@@ -118,3 +131,20 @@ class EnLosInformes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Metricas(unittest.TestCase):
+    def test_resolucion_abiertos_plazos_y_tendencia(self):
+        a, b, c = (datetime(2026, 11, d, tzinfo=timezone.utc) for d in (1, 11, 21))
+        historia = [doc("a", a.isoformat(), [hallazgo("x"), hallazgo("y", "P3")]),
+                    doc("b", b.isoformat(), [hallazgo("y", "P3")]),
+                    doc("c", c.isoformat(), [hallazgo("z", "P1")])]
+        otra = [doc("o", a.isoformat(), [hallazgo("w")])]
+        m = plazos.metricas([historia, otra], [a, b, c], ahora=datetime(2026, 12, 1, tzinfo=timezone.utc))
+        self.assertEqual(m["resueltos"], 2)
+        self.assertEqual(m["mediana_dias_resolucion"], 15.0)
+        self.assertEqual(m["resolucion_por_prioridad"], {"P2": {"resueltos": 1, "mediana_dias": 10.0},
+                                                         "P3": {"resueltos": 1, "mediana_dias": 20.0}})
+        self.assertEqual(m["abiertos"], 2)
+        self.assertEqual(m["plazos"]["vencido"], 2)  # z (P1, 10 días) y w (P2, 30 días)
+        self.assertEqual([t["abiertos"] for t in m["tendencia"]], [3, 2, 2])
