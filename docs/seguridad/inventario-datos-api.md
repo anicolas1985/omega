@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-93 operaciones, 1278 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+93 operaciones, 1290 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -11,7 +11,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | credencial | 22 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 31 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 154 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| hallazgo | 166 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 720 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 208 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
@@ -743,6 +743,14 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `summary.motores_con_evidencia` | integer | operativo | sí |
 | salida 200 | `summary.motores_no_evaluados[]` | string | operativo | sí |
 | salida 200 | `summary.mensaje` | string | operativo | sí |
+| salida 200 | `summary.veredicto` | string | hallazgo | sí |
+| salida 200 | `summary.decision` | string | hallazgo | sí |
+| salida 200 | `summary.riesgo` | string | hallazgo | sí |
+| salida 200 | `summary.motivo_riesgo` | string | hallazgo | sí |
+| salida 200 | `summary.severidades.*` | integer | hallazgo | no |
+| salida 200 | `summary.temas[].tema` | string | hallazgo | sí |
+| salida 200 | `summary.temas[].prioridad` | string | hallazgo | sí |
+| salida 200 | `summary.temas[].hallazgos` | integer | hallazgo | sí |
 | salida 200 | `fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.archivo` | string | codigo-fuente | sí |
@@ -762,7 +770,11 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `actions[].location` | string | codigo-fuente | sí |
 | salida 200 | `actions[].line` | integer? | codigo-fuente | sí |
 | salida 200 | `actions[].severity` | string | hallazgo | sí |
+| salida 200 | `actions[].priority` | string | hallazgo | sí |
+| salida 200 | `actions[].title` | string | hallazgo | sí |
+| salida 200 | `actions[].group` | string | hallazgo | sí |
 | salida 200 | `actions[].treatment` | string | hallazgo | sí |
+| salida 200 | `actions[].due_days` | integer? | hallazgo | sí |
 
 ### `GET /api/evaluations/{evaluacion}/runtime-contract`
 

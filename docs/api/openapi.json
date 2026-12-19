@@ -7435,6 +7435,62 @@
               "mensaje": {
                 "type": "string",
                 "x-omega-datos": "operativo"
+              },
+              "veredicto": {
+                "type": "string",
+                "x-omega-datos": "hallazgo",
+                "enum": [
+                  "No apto",
+                  "Apto con condiciones",
+                  "Apto en lo evaluado"
+                ]
+              },
+              "decision": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "riesgo": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "motivo_riesgo": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "severidades": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Cantidad por severidad; solo las que aparecen."
+              },
+              "temas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tema": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "prioridad": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "hallazgos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "tema",
+                    "prioridad",
+                    "hallazgos"
+                  ]
+                },
+                "description": "Hasta cinco causas, la más prioritaria primero."
               }
             },
             "additionalProperties": false,
@@ -7445,7 +7501,13 @@
               "componentes_inventariados",
               "motores_con_evidencia",
               "motores_no_evaluados",
-              "mensaje"
+              "mensaje",
+              "veredicto",
+              "decision",
+              "riesgo",
+              "motivo_riesgo",
+              "severidades",
+              "temas"
             ]
           },
           "fragmentos": {
@@ -7593,9 +7655,28 @@
                   "type": "string",
                   "x-omega-datos": "hallazgo"
                 },
+                "priority": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "group": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo",
+                  "description": "Causa común: un trabajo resuelve todas las acciones del grupo."
+                },
                 "treatment": {
                   "type": "string",
                   "x-omega-datos": "hallazgo"
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo sugerido en días según la prioridad."
                 }
               },
               "additionalProperties": false,
@@ -7605,7 +7686,11 @@
                 "location",
                 "line",
                 "severity",
-                "treatment"
+                "priority",
+                "title",
+                "group",
+                "treatment",
+                "due_days"
               ]
             },
             "description": "Solo en el informe de remediación."

@@ -29,6 +29,7 @@ Este documento fija el diseño al que apunta OMEGA y el estado real de cada camb
 | 8 | Retención completa: resultados comprimidos, vencimiento y compactación de la base | Evita que el disco se llene a mediano plazo | Parcial: retención de fuentes (PR 179). Compresión, vencimiento de resultados y compactación pendientes |
 | 9 | Segunda etapa del catálogo: decidir el modelo de acceso y quitarlo | El catálogo está acoplado a alcance, programaciones y variantes | Pendiente (Productos ya no está en el menú) |
 | 10 | Pipeline: mover los tokens de CI antes de quitar la pestaña | Hoy los tokens viven en esa pestaña | Pendiente |
+| 11 | Aprobación de informes con control de cuatro ojos dentro de OMEGA | Requisito de trazabilidad; el circuito anterior se retiró y DefectDojo no lo cubre (decisión del 19/12/2026) | Pendiente |
 
 ## Crecimiento
 
@@ -39,5 +40,5 @@ Este documento fija el diseño al que apunta OMEGA y el estado real de cada camb
 ## Riesgos conocidos
 
 - Un solo nodo y un solo disco: sin HA, y cualquier falla de disco corta el servicio.
-- Dos generaciones de rutas y UI (`/v2`, `/v3`) y archivos grandes (`api.py`, `app.js`): difíciles de mantener y de probar.
+- Archivos grandes (`api.py`, `esquemas_api.py`, `web/app.js`): difíciles de mantener y de probar. `/v2` ya solo redirige a `/v3`.
 - Las pruebas de interfaz son frágiles y no reemplazan una prueba de integración contra un clúster real.
