@@ -507,7 +507,7 @@ jobs:
     needs: publicar
     if: github.ref == 'refs/heads/desa' && needs.publicar.outputs.promoted == 'false'
     runs-on: [self-hosted, linux, omega]
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     concurrency:
@@ -523,7 +523,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          for i in {1..48}; do
+          # El sondeo de Git de Argo CD tarda hasta ~3 min; se pide refresco y se espera hasta 6 min.
+          kubectl -n argocd annotate application omega-desa argocd.argoproj.io/refresh=normal --overwrite >/dev/null 2>&1 || true
+          for i in {1..72}; do
             images="$(kubectl -n omega-system-desa get deployment omega-core omega-worker -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{"\n"}{end}')"
             if [[ "$(grep -Fc "@$DIGEST" <<< "$images")" == 2 ]]; then exit 0; fi
             sleep 5
