@@ -1,4 +1,4 @@
-name: OMEGA | publicar imagen DAST
+name: "OMEGA · imagen: DAST"
 on:
   workflow_dispatch:
   push:

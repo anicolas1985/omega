@@ -1,4 +1,4 @@
-name: OMEGA | publicar imagen de cdxgen
+name: "OMEGA · imagen: cdxgen"
 
 on:
   workflow_dispatch:

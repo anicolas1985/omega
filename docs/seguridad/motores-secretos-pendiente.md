@@ -11,6 +11,6 @@ Estado: integración implementada; falta publicar las imágenes en el runner OME
 
 ## Activación pendiente
 
-El workflow `OMEGA | construir y verificar motores adicionales` publica motores desde `main` y genera artefactos `lock-gitleaks` y `lock-trufflehog`. Incorporar los dos digests de esos artefactos en `omega/extended_lock.json` y volver a publicar el backend para habilitar los controles.
+El workflow `OMEGA · imagen: motores adicionales` publica motores desde `main` y genera artefactos `lock-gitleaks` y `lock-trufflehog`. Incorporar los dos digests de esos artefactos en `omega/extended_lock.json` y volver a publicar el backend para habilitar los controles.
 
 La política CEL se actualizó, pero queda pendiente ejecutar `ops/omega/test-admission.sh` contra un clúster de prueba. La prueba CEL local no pudo arrancar en este entorno porque faltan `PyYAML` y `celpy`.

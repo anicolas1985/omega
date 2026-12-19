@@ -1,4 +1,4 @@
-name: Validar runtimes de GitHub Actions
+name: "OMEGA · CI: runtimes de GitHub Actions"
 on:
   pull_request:
   push:
