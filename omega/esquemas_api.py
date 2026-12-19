@@ -587,6 +587,13 @@ def _informe() -> dict:
             "motores_con_evidencia": entero("operativo"),
             "motores_no_evaluados": lista(cadena("operativo")),
             "mensaje": cadena("operativo"),
+            "veredicto": cadena("hallazgo", enum=["No apto", "Apto con condiciones", "Apto en lo evaluado"]),
+            "decision": cadena("hallazgo"),
+            "riesgo": cadena("hallazgo"),
+            "motivo_riesgo": cadena("hallazgo"),
+            "severidades": mapa(entero("hallazgo"), description="Cantidad por severidad; solo las que aparecen."),
+            "temas": lista(objeto({"tema": cadena("hallazgo"), "prioridad": cadena("hallazgo"),
+                                   "hallazgos": entero("hallazgo")}), description="Hasta cinco causas, la más prioritaria primero."),
         }, description="Solo en el informe ejecutivo."),
         "fragmentos": mapa(objeto({
             "lineas": lista(lista(cualquiera("codigo-fuente")), description="Pares [número de línea, texto]; los secretos van enmascarados."),
@@ -614,7 +621,11 @@ def _informe() -> dict:
             "location": cadena("codigo-fuente"),
             "line": anulable(entero("codigo-fuente")),
             "severity": cadena("hallazgo"),
+            "priority": cadena("hallazgo"),
+            "title": cadena("hallazgo"),
+            "group": cadena("hallazgo", description="Causa común: un trabajo resuelve todas las acciones del grupo."),
             "treatment": cadena("hallazgo"),
+            "due_days": anulable(entero("hallazgo"), description="Plazo sugerido en días según la prioridad."),
         }), description="Solo en el informe de remediación."),
     })
     # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).

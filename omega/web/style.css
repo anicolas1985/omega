@@ -64,7 +64,7 @@ form, fieldset { min-width: 0; }
 #omega details{border-color:var(--stroke)}#omega .origenes label:has(:checked){background:#30315c;color:white}#omega .origenes label{border-color:#465475}
 #login{width:min(100%,430px);margin:8vh auto}#error:empty{display:none}#omega #error{color:#ff98a6}
 @media(max-width:1100px){.trend{grid-column:span 7}.coverage{grid-column:span 5}.alerts,.context{grid-column:span 5}.recent{grid-column:span 7}.context{grid-column:span 12}.omega-bar{gap:16px}.metrics .tarjeta span{font-size:12px}#omega .metrics .tarjeta{padding-left:34px}.metrics .tarjeta:before{left:9px;font-size:16px}}
-@media(max-width:780px){#omega .app{display:block}.omega-bar{flex-wrap:wrap;gap:10px;padding:10px 14px}#omega .omega-brand{min-width:0}.workspaces{display:none}#global-search{width:auto;flex:1;min-width:150px}#identity{display:none}#omega .lateral{border-right:0;border-bottom:1px solid var(--stroke);padding:6px 10px}.lateral nav{display:flex;overflow-x:auto}.lateral .nav{white-space:nowrap}.lateral hr{display:none}#omega .metrics{grid-template-columns:repeat(2,1fr)}.dash-grid>*{grid-column:1/-1}.scopebar button{margin-left:0}.scopebar select{max-width:250px}#omega main{padding:15px}}
+@media(max-width:780px){#omega .app{display:block}.omega-bar{flex-wrap:wrap;gap:10px;padding:10px 14px}#omega .omega-brand{min-width:0}.workspaces{display:none}#global-search{width:auto;flex:1;min-width:150px}#identity{display:none}#omega .lateral{border-right:0;border-bottom:1px solid var(--stroke);padding:6px 10px}#omega .lateral nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}#omega .lateral .nav{flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;font-size:12px;text-align:center;min-width:0}.lateral hr{display:none}#omega .metrics{grid-template-columns:repeat(2,1fr)}.dash-grid>*{grid-column:1/-1}.scopebar button{margin-left:0}.scopebar select{max-width:250px}#omega main{padding:15px}}
 #omega .panel table{min-width:0}.card-head select{width:auto;min-width:80px;flex-shrink:0}
 #omega .trend .card-head h2{flex:1}.scopebar select{max-width:min(420px,80vw)}
 #omega .context .arch-row{display:grid;grid-template-columns:minmax(80px,1fr) 1.3fr;align-items:center;gap:12px;border-left:0;padding:4px 0}
@@ -167,7 +167,8 @@ form, fieldset { min-width: 0; }
 #nuevo fieldset{border:0;padding:0;margin:0}
 #nuevo legend{font-size:1.12rem;font-weight:650;margin-bottom:.9rem}
 #nuevo .origenes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
-#nuevo .origenes label{padding:.9rem;border:1px solid var(--stroke);border-radius:.65rem;cursor:pointer}
+#nuevo .origenes label{padding:.9rem;border:1px solid var(--stroke);border-radius:.65rem;cursor:pointer;display:flex;align-items:center;gap:.6rem}
+#nuevo .origenes input{width:auto;margin:0}
 #nuevo .origenes label:has(:checked){border-color:#aaa6ff;background:#29294d}
 #nuevo #plan{padding-top:1rem;border-top:1px solid var(--stroke)}
 

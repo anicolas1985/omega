@@ -1,0 +1,101 @@
+"""Informes que se leen sin conocer los motores: veredicto, temas, remediación agrupada y formato en español."""
+import unittest
+
+from omega import reporting
+
+
+def hallazgo(rule, severity="alta", priority="P2", capability="IaC", path="infra/main.tf", line=1, message="", **extra):
+    return {"id": rule, "rule": rule, "severity": severity, "priority": priority, "capability": capability,
+            "path": path, "line": line, "message": message, "engine": "checkov", **extra}
+
+
+S3 = [hallazgo("CKV_AWS_%d" % n, message="Ensure S3 control %d" % n) for n in (18, 20, 21)]
+SG = [hallazgo("CKV_AWS_24", line=6, message="Ensure no security groups allow ingress to port 22")]
+SAST = [hallazgo("omega.authz", "media", "P3", "SAST", "src/server.js", 31, "Falta control de autorización")]
+
+
+def item(kind, findings, **extra):
+    base = {"id": "ev-1", "report_type": kind, "created": "2026-12-19T12:39:05.714138+00:00", "state": "partial",
+            "status": "parcial", "findings_count": len(findings), "components_count": 0, "engines": ["checkov"],
+            "not_evaluated": ["semgrep"], "limitations": ["Una evaluación es una fotografía fechada."],
+            "risk_level": reporting.risk_level(findings), "risk_reason": reporting.risk_reason(findings),
+            "coverage": {}, "findings": findings, **extra}
+    return base
+
+
+class Veredicto(unittest.TestCase):
+    def test_kev_secreto_o_critico_no_es_apto(self):
+        for f in (hallazgo("a", priority="P0"), hallazgo("b", priority="P1"), hallazgo("c", "critica")):
+            self.assertEqual(reporting.veredicto([f], "completa")[0], "No apto")
+
+    def test_altos_o_cobertura_parcial_piden_condiciones(self):
+        self.assertEqual(reporting.veredicto(S3, "completa")[0], "Apto con condiciones")
+        self.assertEqual(reporting.veredicto([], "parcial")[0], "Apto con condiciones")
+        self.assertIn("cobertura pendiente", reporting.veredicto([], "parcial")[1])
+
+    def test_sin_hallazgos_y_cobertura_completa(self):
+        self.assertEqual(reporting.veredicto([hallazgo("x", "baja", "P4")], "completa")[0], "Apto en lo evaluado")
+
+
+class Remediacion(unittest.TestCase):
+    def test_iac_se_agrupa_por_recurso_y_el_resto_por_regla(self):
+        grupos = reporting.agrupar(S3 + SG + SAST)
+        self.assertEqual([len(g) for g in grupos.values()], [3, 1, 1])
+        self.assertIn("infra/main.tf:1", grupos)
+        self.assertEqual(list(grupos)[-1], "omega.authz · src/server.js")  # P3 después de P2
+
+    def test_usa_la_remediacion_del_motor_y_si_no_una_guia(self):
+        self.assertEqual(reporting.tratamiento(hallazgo("r", remediation="Rotar la clave.")), "Rotar la clave.")
+        guia = reporting.tratamiento(S3[0])
+        self.assertIn("Ensure S3 control 18", guia)
+        self.assertNotIn("Analizar, confirmar aplicabilidad", guia)
+
+    def test_html_agrupa_con_plazo_y_responsable(self):
+        acciones = [{"finding_id": f["id"], "rule": f["rule"], "location": f["path"], "line": f["line"],
+                     "severity": f["severity"], "priority": f["priority"], "title": reporting.titulo(f),
+                     "group": reporting.grupo(f), "treatment": reporting.tratamiento(f),
+                     "due_days": reporting.PLAZO_DIAS[f["priority"]]} for f in S3 + SAST]
+        html = reporting.as_html({**item("remediacion", []), "findings": None, "actions": acciones}).decode()
+        self.assertEqual(html.count("<h3>"), 2)
+        self.assertIn("plazo sugerido 30 días", html)
+        self.assertIn("Responsable", html)
+        self.assertIn("PLAN DE REMEDIACIÓN GENERADO POR OMEGA", html)
+
+
+class Ejecutivo(unittest.TestCase):
+    def test_resumen_con_veredicto_conteos_y_temas(self):
+        base = item("ejecutivo", S3 + SG + SAST)
+        resumen = reporting.resumen_ejecutivo(base)
+        self.assertEqual(resumen["veredicto"], "Apto con condiciones")
+        self.assertEqual(resumen["severidades"], {"alta": 4, "media": 1})
+        self.assertEqual(resumen["temas"][0], {"tema": "infra/main.tf:1 · 3 controles", "prioridad": "P2", "hallazgos": 3})
+        self.assertIn("ninguno con explotación conocida", resumen["motivo_riesgo"])
+        html = reporting.as_html({**base, "summary": resumen}).decode()
+        self.assertIn("Veredicto: Apto con condiciones", html)
+        self.assertIn("INFORME EJECUTIVO GENERADO POR OMEGA", html)
+        self.assertNotIn("TÉCNICO", html)
+        pdf = reporting.as_pdf({**base, "summary": resumen})
+        self.assertIn(b"Veredicto", pdf)
+
+
+class Formato(unittest.TestCase):
+    def test_estado_y_fecha_en_espanol(self):
+        self.assertEqual(reporting.estado("partial"), "Parcial")
+        self.assertEqual(reporting.fecha("2026-12-19T12:39:05.714138+00:00"), "19/12/2026 09:39 (AR)")
+        html = reporting.as_html(item("tecnico", S3)).decode()
+        self.assertIn("Estado: Parcial", html)
+        self.assertNotIn("partial", html.split("<h2>")[0])
+
+    def test_titulo_legible_y_regla_secundaria(self):
+        html = reporting.as_html(item("tecnico", S3)).decode()
+        self.assertIn("<strong>P2 · Ensure S3 control 18</strong>", html)
+        self.assertIn("Regla CKV_AWS_18", html)
+
+    def test_pdf_tecnico_trae_las_secciones_del_html(self):
+        pdf = reporting.as_pdf(item("tecnico", S3 + SAST))
+        for seccion in (b"Resumen de la evaluaci", b"Por prioridad", b"Lo primero a atender", b"Cobertura por capacidad"):
+            self.assertIn(seccion, pdf)
+
+
+if __name__ == "__main__":
+    unittest.main()
