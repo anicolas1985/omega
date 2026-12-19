@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from . import config
 from . import data
@@ -60,10 +61,13 @@ CONTRASENAS_COMUNES = frozenset({
     "omega1234567", "omega12345678", "omega-admin1", "omegaomegaomega", "secretsecret", "mypassword123",
     "mypassword1234", "temporal12345", "temporal1234!", "cambiame12345", "bienvenido123", "bienvenido1234",
     "argentina1234", "boca-river123", "mi-contrasena", "micontrasena1", "micontrasena123",
-})
+}) | frozenset(line for line in (Path(__file__).with_name("contrasenas_comunes.txt").read_text(encoding="utf-8").splitlines())
+               if line and not line.startswith("#"))
 USERNAME = re.compile(r"^[a-z][a-z0-9._-]{2,31}$")
 BOOTSTRAP_FILE = config.BOOTSTRAP_ADMIN_FILE
 COOKIE = "omega_sesion"
+# ASVS 5.0 V3.3.1 y V3.3.3: con Secure, el prefijo __Host- obliga a Path=/ sin Domain, así otro host no la pisa.
+COOKIE_SEGURA = "__Host-" + COOKIE
 
 
 _FALLOS_IP: dict[str, list[float]] = {}
@@ -598,22 +602,27 @@ def bootstrap_admin() -> None:
           "debe cambiar la contraseña en el primer ingreso", flush=True)
 
 
+def cookie_name(secure: bool = False) -> str:
+    return COOKIE_SEGURA if secure else COOKIE
+
+
 def cookie_header(token: str, secure: bool = False) -> str:
-    attrs = [COOKIE + "=" + token, "Path=/", "HttpOnly", "SameSite=Strict",
+    attrs = [cookie_name(secure) + "=" + token, "Path=/", "HttpOnly", "SameSite=Strict",
              "Max-Age=" + str(SESSION_HOURS * 3600)]
     if secure:
         attrs.append("Secure")
     return "; ".join(attrs)
 
 
-def clear_cookie_header() -> str:
-    return COOKIE + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+def clear_cookie_header(secure: bool = False) -> str:
+    return cookie_name(secure) + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" + ("; Secure" if secure else "")
 
 
-def token_from_cookie(header: str | None) -> str | None:
+def token_from_cookie(header: str | None, secure: bool = False) -> str | None:
+    """Solo se lee la cookie con el nombre del modo vigente: con Secure, una omega_sesion sin prefijo no cuenta."""
     for part in (header or "").split(";"):
         name, _, value = part.strip().partition("=")
-        if name == COOKIE and value:
+        if name == cookie_name(secure) and value:
             return value
     return None
 
