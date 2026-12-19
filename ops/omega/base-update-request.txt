@@ -1,3 +1,1 @@
-# La actualización de bases es independiente del build/deploy de OMEGA.
-# Una modificación de este archivo dispara el workflow de bases; no modificar en deploy normal.
-initial-20261122
+Archivo histórico sin disparador. Ver docs/BASES_OFFLINE.md para la actualización manual en servidor.

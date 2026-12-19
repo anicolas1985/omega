@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import config
@@ -59,6 +60,14 @@ class Kubernetes:
 
     def get(self, collection: str, name: str) -> dict:
         return self.request("GET", collection + "/" + name)
+
+    def offline_bases_ready(self) -> bool:
+        claim = self.get(PVC, "omega-bases-offline")
+        if claim.get("_missing"):
+            return False  # Compatibilidad con imágenes anteriores a la instalación local.
+        if claim.get("status", {}).get("phase") != "Bound" or claim.get("metadata", {}).get("deletionTimestamp"):
+            raise RuntimeError("El PVC de bases offline no está disponible")
+        return True
 
     def core_service_url(self) -> str:
         """Obtiene la dirección vigente del Service, independiente de DNS y del Pod del Core."""
@@ -118,17 +127,38 @@ class Kubernetes:
         return ""
 
     def exit_code(self, name: str) -> int | None:
-        """Código de salida del contenedor principal (no initContainers), si terminó."""
+        """Interfaz común con el ejecutor Docker."""
+        return self.pod_result(name)[0]
+
+    def pod_result(self, name: str) -> tuple[int | None, dict]:
+        """Mide hasta el instante observado. Startup incluye descarga, montaje e init."""
         try:
             pods = self.list(PODS, "batch.kubernetes.io/job-name=" + name)
         except Exception:
-            return None
-        for pod in pods[:1]:
-            for item in pod.get("status", {}).get("containerStatuses", []) or []:
-                terminated = (item.get("state") or {}).get("terminated") or (item.get("lastState") or {}).get("terminated")
-                if terminated and isinstance(terminated.get("exitCode"), int):
-                    return terminated["exitCode"]
-        return None
+            return None, {}
+        if not pods:
+            return None, {}
+        pod = pods[0]
+        status = pod.get("status", {})
+        scheduled = next((c.get("lastTransitionTime") for c in status.get("conditions") or []
+                          if c.get("type") == "PodScheduled" and c.get("status") == "True"), None)
+        state = ((status.get("containerStatuses") or [{}])[0].get("state") or {})
+        container = state.get("terminated") or state.get("running") or {}
+        code = container.get("exitCode")
+        now = datetime.now(timezone.utc)
+        timings = {}
+        for phase, begin, end in (
+            ("scheduling", pod.get("metadata", {}).get("creationTimestamp"), scheduled),
+            ("startup", scheduled, container.get("startedAt")),
+            ("running", container.get("startedAt"), container.get("finishedAt")),
+        ):
+            if begin and (end or not container.get("startedAt") or "running" in state):
+                try:
+                    seconds = ((datetime.fromisoformat(end) if end else now) - datetime.fromisoformat(begin)).total_seconds()
+                except (ValueError, TypeError):
+                    continue
+                timings[phase] = max(0, round(seconds, 2))
+        return code if isinstance(code, int) else None, timings
 
     def job_diagnostic(self, name: str) -> str:
         """Estado de Job y Pod; no recupera logs, mensajes arbitrarios ni secretos."""
@@ -146,6 +176,9 @@ class Kubernetes:
             return "; ".join(notes + ["pod_status_unavailable"])[:300]
         for pod in pods[:3]:
             status = pod.get("status", {})
+            if any(c.get("type") == "PodScheduled" and c.get("status") == "False"
+                   and c.get("reason") == "Unschedulable" for c in status.get("conditions") or []):
+                notes.append("pod:Unschedulable")
             statuses = (status.get("initContainerStatuses", []) or []) + (
                 status.get("containerStatuses", []) or [])
             for item in statuses:
@@ -154,6 +187,8 @@ class Kubernetes:
                                       ("last:", item.get("lastState") or {})):
                     waiting = state.get("waiting")
                     terminated = state.get("terminated")
+                    if "running" in state:
+                        notes.append(container + ":" + prefix + "running")
                     if waiting:
                         notes.append(container + ":" + prefix + "waiting:" +
                                      str(waiting.get("reason", "unknown"))[:40])
@@ -180,6 +215,7 @@ CAUSAS = (
     (":exit124", "Cortado por el plazo (timeout) del comando del control"),
     ("OOMKilled", "Sin memoria: superó el límite del contenedor"),
     ("DeadlineExceeded", "Superó el tiempo máximo del Job"),
+    ("Unschedulable", "No hay nodo apto para ejecutar el Pod"),
     ("ImagePull", "No se pudo descargar la imagen"),
 )
 
@@ -227,7 +263,7 @@ def secret_spec(eid: str, token: str) -> dict:
             "data": {"token": base64.b64encode(token.encode()).decode()}}
 
 
-def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, checks=None, *, core_url=None) -> dict:
+def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, checks=None, *, core_url=None, offline_bases=False) -> dict:
     if motor not in CONTRACTS or stage not in ("prepare", "deps", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
     if stage == "deps" and motor != "dast":
@@ -269,6 +305,12 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
             env.append({"name": "OMEGA_CORE_URL", "value": core_url})
     volumes = [{"name": "data", "persistentVolumeClaim": {"claimName": volume_name(eid,motor)}},
                {"name": "tmp", "emptyDir": {"sizeLimit": "512Mi"}}]
+    if offline_bases and stage == "scan" and motor in ("trivy", "trivy-fs", "trivy-image", "grype", "osv"):
+        db = "trivy" if motor.startswith("trivy") else motor
+        target = "/opt/trivy-cache" if db == "trivy" else "/opt/omega-offline/" + db
+        volumes.append({"name": "bases", "persistentVolumeClaim": {
+            "claimName": "omega-bases-offline", "readOnly": True}})
+        mounts.append({"name": "bases", "mountPath": target, "subPath": "current/" + db, "readOnly": True})
     if stage in ("prepare", "collect"):
         volumes.append({"name": "credential", "secret": {"secretName": credential_name(eid)}})
     return {
@@ -291,8 +333,9 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                                   "securityContext": {"allowPrivilegeEscalation": False,
                                                       "readOnlyRootFilesystem": True,
                                                       "capabilities": {"drop": ["ALL"]}},
+                                  # Raíz de solo lectura y /tmp con tope de 512Mi: pedir más deja Jobs sin nodo en servidores chicos.
                                   "resources": {
-                                      "requests": {"cpu": "250m", "memory": "512Mi", "ephemeral-storage": "2Gi"},
+                                      "requests": {"cpu": "250m", "memory": "512Mi", "ephemeral-storage": "768Mi"},
                                       "limits": {"cpu": "2", "memory": "3Gi", "ephemeral-storage": "8Gi"}},
                                   "volumeMounts": mounts}],
                               "volumes": volumes}}}}

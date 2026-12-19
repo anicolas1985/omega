@@ -48,7 +48,8 @@ BACK = REG + "/omega-backend@sha256:" + "c" * 64
 IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,
        "trivy": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
-       "trivy-fs": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64}
+       "trivy-fs": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
+       "trivy-image": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64}
 from omega.extended import CATALOG
 IMG.update({n:REG + "/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
 IMG["dast"] = REG + "/omega-v2-dast@sha256:" + "d" * 64
@@ -59,6 +60,16 @@ for motor in IMG:
         status = "PERMITIDO" if not f else "DENEGADO " + str(f)
         print("real", motor, stage, "->", status)
         errors += bool(f)
+
+for engine in ("trivy", "trivy-fs", "trivy-image", "grype", "osv"):
+    job = job_spec(EID, engine, "scan", IMG[engine], BACK, offline_bases=True)
+    errors += bool(evaluate(job))
+    for key, value in (("readOnly", False), ("subPath", "current/otro"), ("mountPath", "/etc")):
+        bad = copy.deepcopy(job)
+        bad["spec"]["template"]["spec"]["containers"][0]["volumeMounts"][-1][key] = value
+        errors += not evaluate(bad)
+    job["spec"]["template"]["spec"]["volumes"][-1]["persistentVolumeClaim"]["readOnly"] = False
+    errors += not evaluate(job)
 
 for selection in (["checkov-terraform"], ["checkov-secrets", "checkov-kubernetes"]):
     failures = evaluate(job_spec(EID, "checkov", "scan", IMG["checkov"], BACK, selection))

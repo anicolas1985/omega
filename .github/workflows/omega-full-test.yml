@@ -1,0 +1,35 @@
+name: "omega · full test manual"
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: full, rapido, integracion, nombre de motor o prueba individual
+        default: full
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: omega-smoke-desa
+  cancel-in-progress: false
+jobs:
+  pruebas:
+    if: github.ref == 'refs/heads/desa'
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Probar el entorno de desarrollo desplegado
+        env:
+          OMEGA_TARGET: desa
+          OMEGA_SMOKE_PROFILE: ${{ inputs.prueba }}
+          OMEGA_E2E_TIMINGS_FILE: ${{ runner.temp }}/omega-full-${{ github.run_id }}-${{ github.run_attempt }}.csv
+        run: bash ops/omega/smoke-cleanbreak.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: resultados-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/omega-full-${{ github.run_id }}-${{ github.run_attempt }}.csv
+          retention-days: 7

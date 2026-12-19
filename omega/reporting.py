@@ -11,9 +11,10 @@ import hashlib
 import html
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from . import catalog, data, engines, source_map
+from . import catalog, data, engines, plazos, source_map
+from .plazos import PLAZO_DIAS
 
 FILTER_SCRIPT = Path(__file__).with_name("findings-filter.js").read_text(encoding="utf-8")
 FILTER_HASH = base64.b64encode(hashlib.sha256(FILTER_SCRIPT.encode()).digest()).decode()
@@ -29,6 +30,128 @@ from .analisis import *  # noqa: F401,F403  (re-exporta el análisis para los ll
 from .analisis import (_controles_fallidos, _fragmentos, _identidad_estable, add_finding, analyze,
     previous_ids, prioritize, risk_level, risk_reason, tool_versions, SEV_ORDER,
     PRIORITY_RULES, RISK_RULES, PRIORITIES, CVE_RE, SEVERITIES)
+
+
+ESTADOS = {"queued": "En cola", "running": "En ejecución", "succeeded": "Finalizada", "partial": "Parcial",
+           "failed": "Fallida", "cancelled": "Cancelada", "blocked": "Bloqueada", "interrupted": "Interrumpida",
+           "cancelling": "Cancelando", "timed_out": "Tiempo agotado"}
+# shortcut: Argentina no tiene horario de verano; si OMEGA se usa en otra zona, tomarla de la configuración.
+HORA_LOCAL = timezone(timedelta(hours=-3))
+GUIA = {"IaC": "Ajustar la configuración del recurso para que cumpla el control: {message}",
+        "SAST": "Corregir el código señalado y agregar una prueba que cubra el caso: {message}",
+        "Flujo de datos": "Validar o sanear el dato antes de que llegue al destino señalado: {message}",
+        "SCA": "Actualizar la dependencia a una versión corregida o documentar por qué no es alcanzable.",
+        "Datos sensibles": "Quitar o enmascarar el dato y verificar que no quede en logs ni respaldos: {message}"}
+
+
+def estado(valor) -> str:
+    return ESTADOS.get(str(valor), str(valor))
+
+
+def fecha(valor) -> str:
+    try:
+        momento = datetime.fromisoformat(str(valor))
+    except ValueError:
+        return str(valor)
+    if momento.tzinfo is None:
+        momento = momento.replace(tzinfo=timezone.utc)
+    return momento.astimezone(HORA_LOCAL).strftime("%d/%m/%Y %H:%M") + " (AR)"
+
+
+def dia(valor) -> str:
+    return plazos.momento(valor).astimezone(HORA_LOCAL).strftime("%d/%m/%Y")
+
+
+def seguimiento(row: dict) -> str:
+    """Plazo de una acción del plan: vencimiento y estado al momento del informe."""
+    if row.get("resolved"):
+        return "Resuelto el " + dia(row["resolved"])
+    texto = plazos.ESTADOS.get(row.get("due_state") or "", "")
+    if row.get("due") and row.get("due_state") != "exceptuado":
+        return "Vence el " + dia(row["due"]) + (" · " + texto if texto else "")
+    return texto or "Sin plazo"
+
+
+def resumen_plazos(conteo: dict | None) -> str:
+    partes = [plazos.ESTADOS[k] + ": " + str(conteo[k]) for k in plazos.ESTADOS if conteo and conteo.get(k)]
+    return " · ".join(partes)
+
+
+def lineas_metricas(m: dict | None) -> list[str]:
+    """Métricas de remediación del repositorio y la rama, en frases para el informe ejecutivo."""
+    if not m:
+        return []
+    sev = ", ".join(k + " " + str(m["abiertos_por_severidad"][k]) for k in SEV_ORDER if m["abiertos_por_severidad"].get(k))
+    lineas = ["Hallazgos abiertos: " + str(m["abiertos"]) + (" (" + sev + ")" if sev else "")]
+    if m["resueltos"]:
+        lineas.append("Tiempo mediano de resolución: " + str(m["mediana_dias_resolucion"]).replace(".", ",") + " días, sobre " +
+                      str(m["resueltos"]) + " hallazgos resueltos (" + ", ".join(
+                          p + " " + str(v["mediana_dias"]).replace(".", ",") + " días" for p, v in m["resolucion_por_prioridad"].items()) + ")")
+    else:
+        lineas.append("Tiempo de resolución: sin hallazgos resueltos todavía en las evaluaciones de esta rama")
+    if len(m["tendencia"]) > 1:
+        lineas.append("Abiertos en las últimas evaluaciones: " + " → ".join(
+            dia(t["fecha"]) + ": " + str(t["abiertos"]) for t in m["tendencia"]))
+    return lineas
+
+
+def titulo(f: dict) -> str:
+    """Lo que el lector entiende: el mensaje del motor; la regla queda como dato secundario."""
+    texto = str(f.get("message") or "").strip()
+    return texto.split("\n", 1)[0][:200] if texto else str(f.get("rule", ""))
+
+
+def grupo(f: dict) -> str:
+    """Una causa, un trabajo: en IaC el recurso (archivo y línea de inicio); en el resto la regla en el archivo."""
+    if f.get("capability") == "IaC":
+        return str(f.get("path", "")) + (":" + str(f["line"]) if f.get("line") else "")
+    return str(f.get("rule", "")) + " · " + str(f.get("path", ""))
+
+
+def tratamiento(f: dict) -> str:
+    propia = str(f.get("remediation") or "").strip()
+    if propia:
+        return propia
+    guia = GUIA.get(f.get("capability"), "Confirmar que aplica y corregir: {message}")
+    return guia.format(message=titulo(f))
+
+
+def veredicto(findings: list, status: str) -> tuple[str, str]:
+    if any(f["priority"] in ("P0", "P1") or f["severity"] == "critica" for f in findings):
+        return "No apto", "Resolver los hallazgos P0, P1 y críticos antes de pasar a producción."
+    if any(f["severity"] in ("alta", "media") for f in findings) or status != "completa":
+        return "Apto con condiciones", ("Aceptar el pase solo con un plan de remediación con responsables y plazos"
+                                        + ("" if status == "completa" else ", y completar la cobertura pendiente") + ".")
+    return "Apto en lo evaluado", "Sin hallazgos que bloqueen en las capacidades evaluadas."
+
+
+def temas(findings: list, limite: int = 5) -> list[dict]:
+    grupos: dict[str, list] = {}
+    for f in findings:
+        grupos.setdefault(grupo(f), []).append(f)
+    orden = sorted(grupos.values(), key=lambda g: (min(PRIORITIES.index(f["priority"]) if f["priority"] in PRIORITIES
+                                                       else len(PRIORITIES) for f in g), -len(g)))
+    return [{"tema": titulo(g[0]) if len(g) == 1 else grupo(g[0]) + " · " + str(len(g)) + " controles",
+             "prioridad": g[0]["priority"], "hallazgos": len(g)} for g in orden[:limite]]
+
+
+def resumen_ejecutivo(base: dict) -> dict:
+    findings = base["findings"]
+    texto, decision = veredicto(findings, base.get("status", ""))
+    conteo = Counter(f["severity"] for f in findings)
+    return {"veredicto": texto, "decision": decision, "riesgo": base.get("risk_level") or "Sin dato",
+            "motivo_riesgo": motivo_riesgo(base),
+            "severidades": {s: conteo[s] for s in SEV_ORDER if conteo[s]}, "temas": temas(findings),
+            "plazos": base.get("plazos"), "metricas": base.get("metricas")}
+
+
+def motivo_riesgo(item: dict) -> str:
+    """El motivo, en el mismo renglón: aclara cuando el riesgo queda por debajo de la peor severidad."""
+    motivo = str(item.get("risk_reason") or "")
+    findings = item.get("findings") or []
+    if item.get("risk_level") == "Medio" and any(f["severity"] == "alta" for f in findings):
+        motivo += "; ninguno con explotación conocida (KEV), EPSS alto ni secreto expuesto"
+    return motivo
 
 
 def report(eid: str, kind: str) -> dict | None:
@@ -51,13 +174,16 @@ def report(eid: str, kind: str) -> dict | None:
             "componentes_inventariados": base["components_count"],
             "motores_con_evidencia": len(base["engines"]),
             "motores_no_evaluados": base["not_evaluated"],
-            "mensaje": "Resultado técnico; no constituye aceptación de riesgo, que se gestiona en DefectDojo."}
+            "mensaje": "Resultado técnico; no constituye aceptación de riesgo, que se gestiona en DefectDojo.",
+            **resumen_ejecutivo(base)}
         result.pop("findings")
     elif kind == "remediacion":
         result["actions"] = [
             {"finding_id": f["id"], "rule": f["rule"], "location": f["path"],
-             "line": f["line"], "severity": f["severity"],
-             "treatment": "Analizar, confirmar aplicabilidad y definir remediación con responsable."}
+             "line": f["line"], "severity": f["severity"], "priority": f["priority"],
+             "title": titulo(f), "group": grupo(f), "treatment": tratamiento(f),
+             "due_days": f.get("due_days", PLAZO_DIAS.get(f["priority"])), "detected": f.get("detectado"),
+             "due": f.get("vence"), "due_state": f.get("plazo_estado"), "resolved": f.get("resuelto")}
             for f in base["findings"]
         ]
         result.pop("findings")
@@ -76,20 +202,38 @@ def as_html(item: dict) -> bytes:
         "<title>OMEGA · " + esc(typ) + "</title>",
         "<style>" + REPORT_STYLE + "</style></head><body>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
-        "<p class='status'><strong>" + esc(LEYENDA) + "</strong> · " + esc(item["id"]) + "</p>",
+        "<p class='status'><strong>" + esc(estado_editorial(item)) + "</strong> · " + esc(item["id"]) + "</p>",
         "<p>" + esc(context_str if context else item.get("source_name") or "Fuente sin identificar") + "</p>",
         "<p>Rama declarada: " + esc(item.get("branch") or "Sin registrar") + "</p>",
-        "<p>Evaluación: " + esc(item["created"]) + " · Estado: " + esc(item["state"]) + "</p>",
+        "<p>Evaluación: " + esc(fecha(item["created"])) + " · Estado: " + esc(estado(item["state"])) + "</p>",
         "<p>Hallazgos únicos: " + esc(item["findings_count"]) + " · Componentes SBOM: " +
         esc(item["components_count"]) + "</p>",
         "<p>Motores con evidencia: " + esc(", ".join(item["engines"]) or "ninguno") + "</p>",
         "<p>Motores sin evidencia: " + esc(", ".join(item["not_evaluated"]) or "ninguno") + "</p>",
     ]
     rows = item.get("findings") or item.get("actions") or []
+    summary = item.get("summary") or {}
+    if summary.get("veredicto"):
+        parts.append("<h2>Veredicto: " + esc(summary["veredicto"]) + "</h2><p><strong>Decisión que se pide:</strong> " +
+                     esc(summary["decision"]) + "</p><p>Riesgo técnico: <strong>" + esc(summary["riesgo"]) +
+                     "</strong> · " + esc(summary["motivo_riesgo"]) + "</p><p>Cobertura: " +
+                     esc(item.get("status", "")) + " · " + str(len(item["engines"])) + " de " +
+                     str(len(item["engines"]) + len(item["not_evaluated"])) + " motores con evidencia</p>")
+        parts.append("<table><thead><tr>" + "".join("<th>" + esc(s) + "</th>" for s in summary["severidades"]) +
+                     "</tr></thead><tbody><tr>" + "".join("<td>" + str(n) + "</td>" for n in summary["severidades"].values()) +
+                     "</tr></tbody></table>" if summary["severidades"] else "<p>Sin hallazgos en lo evaluado.</p>")
+        if resumen_plazos(summary.get("plazos")):
+            parts.append("<p><strong>Plazos de remediación:</strong> " + esc(resumen_plazos(summary["plazos"])) + "</p>")
+        if lineas_metricas(summary.get("metricas")):
+            parts.append("<h2>Métricas de remediación</h2><ul>" + "".join(
+                "<li>" + esc(x) + "</li>" for x in lineas_metricas(summary["metricas"])) + "</ul>")
+        if summary["temas"]:
+            parts.append("<h2>Temas principales</h2><ol>" + "".join(
+                "<li><strong>" + esc(t["prioridad"]) + "</strong> · " + esc(t["tema"]) + "</li>" for t in summary["temas"]) + "</ol>")
     if item["report_type"] == "tecnico":
         parts.append("<h2>Resumen de la evaluación</h2><p>Riesgo técnico: <strong>" +
                      esc(item.get("risk_level") or "Sin dato") + "</strong> · " +
-                     esc(item.get("risk_reason") or "") + "</p>")
+                     esc(motivo_riesgo(item)) + "</p>")
         findings = item.get("findings", [])
         capabilities = sorted({f["capability"] for f in findings})
         for title, field, levels in (("Tipo de hallazgo por prioridad", "priority", PRIORITIES),
@@ -107,8 +251,8 @@ def as_html(item: dict) -> bytes:
         if findings:
             parts.append("<h2>Lo primero a atender</h2><ol>")
             for f in findings[:25]:
-                parts.append("<li><strong>"+esc(f["priority"])+" · "+esc(f["rule"])+"</strong> · "+
-                             esc(f["path"])+" · "+esc(f["engine"])+"</li>")
+                parts.append("<li><strong>"+esc(f["priority"])+" · "+esc(titulo(f))+"</strong> · "+
+                             esc(f["path"])+" · "+esc(f["rule"])+"</li>")
             parts.append("</ol>")
         parts.append("<h2>Cobertura por capacidad</h2><ul>")
         for cap, details in item.get("coverage", {}).items():
@@ -122,22 +266,30 @@ def as_html(item: dict) -> bytes:
             parts.append("<details class='finding-group'><summary>"+esc(priority)+" · "+str(len(group))+" hallazgos</summary><ul>")
             for f in group:
                 attrs=" ".join("data-"+key+"='"+esc(f.get(key,""))+"'" for key in ("priority","severity","engine"))
-                parts.append("<li "+attrs+"><strong>"+esc(f.get("rule",""))+"</strong> · "+esc(f.get("severity",""))+
+                parts.append("<li "+attrs+"><strong>"+esc(titulo(f))+"</strong> · "+esc(f.get("severity",""))+
                              " · "+esc(f.get("engine",""))+"<br>"+esc(f.get("path",""))+
-                             (":"+esc(f["line"]) if f.get("line") else "")+"<p>"+esc(f.get("message",""))+"</p>")
-                if f.get("remediation"):
+                             (":"+esc(f["line"]) if f.get("line") else "")+" · Regla "+esc(f.get("rule",""))+
+                             ("<p>"+esc(f["message"])+"</p>" if f.get("message") and titulo(f) != str(f["message"]).strip() else ""))
+                if f.get("remediation") and str(f["remediation"]).strip() != str(f.get("message","")).strip():
                     parts.append("<p>Remediación: "+esc(f["remediation"])+"</p>")
                 parts.append("</li>")
             parts.append("</ul></details>")
     elif rows:
-        parts.append("<h2>Hallazgos y acciones</h2><table><thead><tr>"
-                     "<th>Regla</th><th>Severidad</th><th>Ubicación</th><th>Acción</th></tr></thead><tbody>")
-        for f in rows:
-            parts.append("<tr><td>"+esc(f.get("rule",""))+"</td><td>"+esc(f.get("severity",""))
-                         +"</td><td>"+esc(f.get("path",f.get("location","")))+":"+
-                         esc(f.get("line") or "")+"</td><td>"+
-                         esc(f.get("message",f.get("treatment","Validación pendiente")))+"</td></tr>")
-        parts.append("</tbody></table>")
+        parts.append("<h2>Trabajos de remediación</h2><p>Agrupados por causa: un trabajo resuelve todas sus filas. "
+                     "El plazo es el sugerido por prioridad y corre desde la primera evaluación que detectó el hallazgo; "
+                     "el responsable lo asigna el equipo.</p>")
+        for nombre, filas in agrupar(rows).items():
+            primera = filas[0]
+            parts.append("<h3>"+esc(nombre)+" · "+esc(primera.get("priority",""))+" · plazo sugerido "+
+                         esc(plazo(primera))+"</h3><p>Responsable: ______________________</p><table><thead><tr>"
+                         "<th>Hallazgo</th><th>Severidad</th><th>Ubicación</th><th>Acción</th><th>Plazo</th></tr></thead><tbody>")
+            for f in filas:
+                parts.append("<tr><td>"+esc(f.get("title") or f.get("rule",""))+"<br><small>"+esc(f.get("rule",""))+
+                             "</small></td><td>"+esc(f.get("severity",""))+"</td><td>"+
+                             esc(f.get("path",f.get("location","")))+(":"+esc(f["line"]) if f.get("line") else "")+
+                             "</td><td>"+esc(f.get("treatment") or tratamiento(f))+"</td><td>"+
+                             esc(seguimiento(f))+"</td></tr>")
+            parts.append("</tbody></table>")
     if "source_inventory" in item:
         inventory = item["source_inventory"]
         parts.append("<h2>Partes del repositorio y endpoints</h2>")
@@ -214,6 +366,11 @@ def as_html(item: dict) -> bytes:
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
     parts.append("</ul></div>")
+    if item.get("approval_record"):
+        parts.append("<h2>Registro editorial</h2><table><tbody>")
+        for label, value in registro_editorial(item):
+            parts.append("<tr><th>" + esc(label) + "</th><td>" + esc(value) + "</td></tr>")
+        parts.append("</tbody></table>")
     parts.append("<p>" + esc(ACLARACION) + "</p>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<script>"+FILTER_SCRIPT+"</script>")
@@ -222,6 +379,54 @@ def as_html(item: dict) -> bytes:
 
 
 LEYENDA = "INFORME TÉCNICO GENERADO POR OMEGA"
+
+
+def leyenda(kind: str) -> str:
+    return {"ejecutivo": "INFORME EJECUTIVO GENERADO POR OMEGA",
+            "remediacion": "PLAN DE REMEDIACIÓN GENERADO POR OMEGA"}.get(kind, LEYENDA)
+
+
+ESTADOS_EDITORIALES = {"borrador": "BORRADOR VERSIONADO NO APROBADO", "en_revision": "EN REVISIÓN",
+                       "aprobado": "APROBADO CON CUATRO OJOS · PENDIENTE DE PUBLICACIÓN",
+                       "rechazado": "RECHAZADO EN REVISIÓN", "publicado": "APROBADO CON CUATRO OJOS Y PUBLICADO"}
+
+
+def estado_editorial(item: dict) -> str:
+    """Leyenda del encabezado: sin versión, el informe es solo técnico; versionado, dice su estado de aprobación."""
+    record = item.get("approval_record")
+    if not record:
+        return leyenda(item["report_type"])
+    text = ESTADOS_EDITORIALES.get(record["state"], "ESTADO DESCONOCIDO") + " · versión " + str(record["version"])
+    if not item.get("integrity_ok", True):
+        text += " · HUELLA SHA-256 NO COINCIDE: NO USAR"
+    return text
+
+
+def registro_editorial(item: dict) -> list[tuple[str, str]]:
+    r = item["approval_record"]
+    return [("Versión", str(r["version"])),
+            ("Huella SHA-256 del contenido", r["sha256"]),
+            ("Preparado por", f"{r['created_by']} · {r['created']}"),
+            ("Enviado a revisión", f"{r.get('submitted_by') or '-'} · {r.get('submitted') or '-'}"),
+            ("Decisión", f"{r.get('reviewed_by') or '-'} · {r.get('reviewed') or '-'}"),
+            ("Justificación", r.get("justification") or "-"),
+            ("Publicado", f"{r.get('published_by') or '-'} · {r.get('published') or '-'}"),
+            ("Resultado parcial", "sí" if r.get("partial") else "no")]
+
+
+def agrupar(rows: list) -> dict[str, list]:
+    """Agrupa acciones por causa, con los grupos de mayor prioridad primero."""
+    grupos: dict[str, list] = {}
+    for f in rows:
+        grupos.setdefault(f.get("group") or grupo(f), []).append(f)
+    clave = lambda g: min(PRIORITIES.index(f.get("priority")) if f.get("priority") in PRIORITIES else len(PRIORITIES)
+                          for f in g)
+    return dict(sorted(grupos.items(), key=lambda kv: clave(kv[1])))
+
+
+def plazo(f: dict) -> str:
+    dias = f.get("due_days") or PLAZO_DIAS.get(f.get("priority"))
+    return str(dias) + " días" if dias else "a definir"
 ACLARACION = ("Documento técnico generado por OMEGA. No constituye aceptación de riesgo: el tratamiento de cada "
               "hallazgo se gestiona en DefectDojo.")
 
@@ -229,10 +434,10 @@ ACLARACION = ("Documento técnico generado por OMEGA. No constituye aceptación 
 def as_pdf(item: dict) -> bytes:
     from . import pdf
     context = item.get("context") or {}
-    blocks = [("h1", "OMEGA | " + {"ejecutivo": "Informe Ejecutivo", "tecnico": "Evaluación Técnica",
-                                   "remediacion": "Plan de Remediación"}.get(item["report_type"], "Informe")),
-              ("warn", LEYENDA),
-              ("p", "Evaluación: " + item["id"] + " · " + str(item["created"]) + " · estado " + str(item["state"])),
+    kind = item["report_type"]
+    blocks = [("h1", "OMEGA | " + TITLES.get(kind, "Informe")),
+              ("warn", estado_editorial(item)),
+              ("p", "Evaluación: " + item["id"] + " · " + fecha(item["created"]) + " · estado " + estado(item["state"])),
               ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
                                              for x in ("institution", "product", "component", "repository"))),
               ("p", "Cobertura: " + str(item.get("status", ""))),
@@ -240,17 +445,56 @@ def as_pdf(item: dict) -> bytes:
               ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno")),
               ("p", "Hallazgos únicos: " + str(item["findings_count"]) +
                     " · Componentes SBOM: " + str(item["components_count"]))]
-    summary = item.get("summary")
-    if summary:
-        blocks.append(("h2", "Resumen"))
-        blocks.append(("p", str(summary.get("mensaje", ""))))
-    rows = item.get("findings") or item.get("actions") or []
-    if rows:
-        blocks.append(("h2", "Hallazgos" if item.get("findings") else "Acciones de remediación"))
-        for row in rows:
-            where = str(row.get("path", row.get("location", ""))) + (":" + str(row["line"]) if row.get("line") else "")
-            blocks.append(("p", "[" + str(row.get("severity", "")) + "] " + str(row.get("rule", "")) + " · " + where))
-            blocks.append(("small", str(row.get("message", row.get("treatment", "")))))
+    summary = item.get("summary") or {}
+    if summary.get("veredicto"):
+        blocks += [("h2", "Veredicto: " + summary["veredicto"]),
+                   ("p", "Decisión que se pide: " + summary["decision"]),
+                   ("p", "Riesgo técnico: " + summary["riesgo"] + " · " + summary["motivo_riesgo"]),
+                   ("p", "Por severidad: " + (", ".join(k + " " + str(v) for k, v in summary["severidades"].items())
+                                              or "sin hallazgos"))]
+        if resumen_plazos(summary.get("plazos")):
+            blocks.append(("p", "Plazos de remediación: " + resumen_plazos(summary["plazos"])))
+        if lineas_metricas(summary.get("metricas")):
+            blocks.append(("h2", "Métricas de remediación"))
+            blocks += [("p", x) for x in lineas_metricas(summary["metricas"])]
+        if summary["temas"]:
+            blocks.append(("h2", "Temas principales"))
+            blocks += [("p", str(i) + ". " + t["prioridad"] + " · " + t["tema"]) for i, t in enumerate(summary["temas"], 1)]
+    if summary.get("mensaje"):
+        blocks.append(("small", str(summary["mensaje"])))
+    findings = item.get("findings") or []
+    if kind == "tecnico":
+        blocks += [("h2", "Resumen de la evaluación"),
+                   ("p", "Riesgo técnico: " + str(item.get("risk_level") or "Sin dato") + " · " + motivo_riesgo(item))]
+        for title, field, levels in (("Por prioridad", "priority", PRIORITIES),
+                                     ("Por criticidad", "severity", tuple(SEV_ORDER))):
+            counts = Counter((f["capability"], f.get(field)) for f in findings)
+            blocks.append(("h2", title))
+            for cap in sorted({f["capability"] for f in findings}) or ["Sin hallazgos"]:
+                blocks.append(("p", cap + ": " + ", ".join(v + " " + str(counts[cap, v]) for v in levels if counts[cap, v])))
+        if findings:
+            blocks.append(("h2", "Lo primero a atender"))
+            blocks += [("p", str(i) + ". " + f["priority"] + " · " + titulo(f) + " · " + f["path"])
+                       for i, f in enumerate(findings[:25], 1)]
+        blocks.append(("h2", "Cobertura por capacidad"))
+        blocks += [("p", cap + " · " + d["estado"].replace("_", " ")) for cap, d in item.get("coverage", {}).items()]
+        if findings:
+            blocks.append(("h2", "Hallazgos"))
+            for row in findings:
+                where = str(row.get("path", "")) + (":" + str(row["line"]) if row.get("line") else "")
+                blocks.append(("p", "[" + str(row.get("severity", "")) + "] " + titulo(row) + " · " + where))
+                blocks.append(("small", "Regla " + str(row.get("rule", "")) +
+                               (" · Remediación: " + str(row["remediation"]) if row.get("remediation") else "")))
+    actions = item.get("actions") or []
+    if actions:
+        blocks.append(("h2", "Trabajos de remediación"))
+        for nombre, filas in agrupar(actions).items():
+            blocks.append(("p", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
+                           plazo(filas[0]) + " · responsable: ________"))
+            for row in filas:
+                where = str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else "")
+                blocks.append(("small", "[" + str(row.get("severity", "")) + "] " + str(row.get("title") or row.get("rule", "")) +
+                               " · " + where + " · " + str(row.get("treatment", "")) + " · " + seguimiento(row)))
     if item.get("tools"):
         blocks.append(("h2", "Herramientas y versiones"))
         for t in item["tools"]:
@@ -260,7 +504,10 @@ def as_pdf(item: dict) -> bytes:
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))
+    if item.get("approval_record"):
+        blocks.append(("h2", "Registro editorial"))
+        for label, value in registro_editorial(item):
+            blocks.append(("mono" if label.startswith("Huella") else "p", label + ": " + value))
     blocks.append(("p", ACLARACION))
-    footer = "OMEGA · " + LEYENDA
+    footer = "OMEGA · " + estado_editorial(item)
     return pdf.build(blocks, footer)
-

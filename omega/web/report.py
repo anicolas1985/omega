@@ -23,6 +23,8 @@ POLICY = ("default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancest
 
 # El id de la página le da a cada regla más peso que los estilos generales de la web (#omega p, #omega th…).
 AMBITO = "#omega .omega-diagramas"
+# Los colores del tema oscuro solo aplican con data-theme="dark"; el claro usa los del informe.
+OSCURO = ':root[data-theme="dark"] ' + AMBITO
 BASE_NEUTRA = AMBITO + " *{color:inherit;background-color:transparent;border-color:#E3E6EB;letter-spacing:normal}"
 
 
@@ -67,16 +69,16 @@ def _acotar_css(css: str) -> str:
 DARK_OVERRIDE = f"""
 {AMBITO} {{background:transparent;color:var(--fg)}}
 {AMBITO} .tarjeta,{AMBITO} .vista,{AMBITO} .lienzo,{AMBITO} .hz,{AMBITO} .ep,{AMBITO} .nodo,{AMBITO} .bloque,{AMBITO} .chip,{AMBITO} .req .r {{background:var(--surface);border-color:var(--stroke);color:var(--fg)}}
-{AMBITO} .vista.activo,{AMBITO} .leer,{AMBITO} .fila-dato.sel td {{background:#22284a;border-color:var(--accent);color:var(--fg)}}
-{AMBITO} .vista span,{AMBITO} .nota,{AMBITO} .sub,{AMBITO} .bajada-seccion,{AMBITO} .etapa-nombre,{AMBITO} .tipo,{AMBITO} .origen-ep,{AMBITO} th {{color:var(--muted)}}
-{AMBITO} .fila-dato:hover td,{AMBITO} .nodo:hover {{background:#182438}}
-{AMBITO} .cu-ok {{background:var(--surface);border-color:var(--stroke)}}
-{AMBITO} .s-nose,{AMBITO} .etiqueta {{background:#1f2c42;color:var(--fg)}}
-{AMBITO} .e-P0,{AMBITO} .e-critico,{AMBITO} .s-mal {{background:#471d24;color:#ff9aa6}}
-{AMBITO} .e-P1,{AMBITO} .e-alto {{background:#472c18;color:#ffba75}}
-{AMBITO} .e-P2,{AMBITO} .e-medio,{AMBITO} .s-aviso {{background:#423716;color:#f1d361}}
-{AMBITO} .e-bajo,{AMBITO} .e-ok,{AMBITO} .s-ok {{background:#14382c;color:#72e0b4}}
-{AMBITO} .e-info {{background:#1b2c4d;color:#8cc0ff}}
+{OSCURO} .vista.activo,{OSCURO} .leer,{OSCURO} .fila-dato.sel td {{background:#22284a;border-color:var(--accent);color:var(--fg)}}
+{OSCURO} .vista span,{OSCURO} .nota,{OSCURO} .sub,{OSCURO} .bajada-seccion,{OSCURO} .etapa-nombre,{OSCURO} .tipo,{OSCURO} .origen-ep,{OSCURO} th {{color:var(--muted)}}
+{OSCURO} .fila-dato:hover td,{OSCURO} .nodo:hover {{background:#182438}}
+{OSCURO} .cu-ok {{background:var(--surface);border-color:var(--stroke)}}
+{OSCURO} .s-nose,{OSCURO} .etiqueta {{background:#1f2c42;color:var(--fg)}}
+{OSCURO} .e-P0,{OSCURO} .e-critico,{OSCURO} .s-mal {{background:#471d24;color:#ff9aa6}}
+{OSCURO} .e-P1,{OSCURO} .e-alto {{background:#472c18;color:#ffba75}}
+{OSCURO} .e-P2,{OSCURO} .e-medio,{OSCURO} .s-aviso {{background:#423716;color:#f1d361}}
+{OSCURO} .e-bajo,{OSCURO} .e-ok,{OSCURO} .s-ok {{background:#14382c;color:#72e0b4}}
+{OSCURO} .e-info {{background:#1b2c4d;color:#8cc0ff}}
 """
 
 DIAGRAMAS_CSS = BASE_NEUTRA + "\n" + _acotar_css(STYLE) + "\n" + DARK_OVERRIDE
@@ -168,6 +170,15 @@ def diagramas(item):
     """Fragmento HTML con las cuatro vistas, para insertar en la web (sin documento ni script)."""
     base = preparar(item)
     return informe_completo.armar_diagramas(base["model"], base["repo"])
+
+def openapi_evaluacion(item):
+    """Contrato recuperable con la misma evidencia que usa el informe técnico."""
+    if item.get("source_inventory") is None:
+        raise ValueError("No hay inventario de código disponible para generar OpenAPI")
+    base = preparar(item)
+    document, _ = contrato.construir(base["repo"], "", base["eps"], base["hs"],
+                                     (base["layout"] or {}).get("campos"))
+    return document
 
 
 def render(item):

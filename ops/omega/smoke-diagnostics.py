@@ -32,7 +32,16 @@ def main():
         suffix = f" ({duration:g}s)" if isinstance(duration, (int, float)) else ""
         state = label(task.get("state"))
         detail = f"{label(task.get('motor'))}/{label(task.get('stage'))}={state}{suffix}"
-        log = (task.get("execution_details") or {}).get("log") or ""
+        execution = task.get("execution_details") or {}
+        timings = execution.get("pod_seconds") or {}
+        for key in ("scheduling", "startup", "running"):
+            if isinstance(timings.get(key), (float, int)):
+                detail += f" {key}={timings[key]:g}s"
+        for cause in ("Unschedulable", "ImagePullBackOff", "ErrImagePull", "OOMKilled",
+                      "DeadlineExceeded", "ContainerCreating", "PodInitializing", "CrashLoopBackOff"):
+            if cause in (task.get("detail") or ""):
+                detail += f" [{cause}]"
+        log = execution.get("log") or ""
         if "Temporary failure in name resolution" in log:
             detail += " [error DNS]"
         summary.append(detail)

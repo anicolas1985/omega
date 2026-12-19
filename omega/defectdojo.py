@@ -10,8 +10,8 @@
 - Trazabilidad en el test: rama (branch_tag), commit, versión declarada en el código (archivo VERSION),
   evaluación (build_id) y fecha; en el engagement, la URL del repositorio. Un ZIP sin Git no trae commit: la
   rama sale de lo declarado o del nombre «repositorio-rama.zip». Rama productiva declarada → ambiente Production.
-- DefectDojo es donde se gestionan la aceptación de riesgo y la aprobación: OMEGA no tiene excepciones ni
-  circuito editorial propio.
+- DefectDojo es donde se gestiona la aceptación de riesgo de cada hallazgo. La aprobación de informes con
+  cuatro ojos vive en OMEGA (informes_guardados.py) y es independiente de este envío.
 """
 from __future__ import annotations
 

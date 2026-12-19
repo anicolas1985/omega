@@ -7,7 +7,7 @@ Nada de esto se activa solo: Argo CD no vigila `ops/desa`.
 
 ## Archivos
 - `generar-overlay-desa.py`: genera `infra/overlays/desa/omega-desa.yaml` desde la base de producción
-  (renombra namespaces, también dentro de textos, y las políticas de admisión globales con sufijo `-dev`).
+  (renombra namespaces, también dentro de textos, y las políticas de admisión globales con sufijo `-desa`).
   Tras cambiar `infra/k8s/omega-system` o `omega-exec`, regenerar. `--verificar` falla si quedó desfasado.
 - `ops/argocd/apps/omega-desa.yaml`: AppProject `omega-desa` (solo puede tocar los namespaces de DESA) y ApplicationSet `omega-desa` (rama `desa`).
 - `ops/argocd/apps/traefik-desa.yaml`: abre el puerto 8443 (entrypoint `desa`). Los Ingress de producción están en `websecure` (443).
@@ -25,12 +25,12 @@ desarrollo está en `~/.config/omega/dev-admin-password`.
 3. `main` está protegida: exige PR, los checks `probar` y `origen-desa`, y no admite saltarse las reglas ni siquiera a
    administradores. `origen-desa` (`.github/workflows/origen-desa.yml`) falla si el PR no sale de `desa`.
 4. En `main` nunca se construye una imagen: si llegara código sin imagen promovida, `publicar` falla y pide pasar por `desa`.
-5. `omega-bases.yml` (actualización de la base de Trivy) también commitea en `desa`.
+5. Las [bases offline](../../docs/BASES_OFFLINE.md) se actualizan a mano en el servidor, sin commits.
 
 Emergencia: para saltarse las reglas hay que desactivar temporalmente la protección de `main` en GitHub
 (Settings > Branches) y volver a activarla después.
 
 ## Límites conocidos
 - Mismo nodo, mismo kernel y mismo registro que producción: separación lógica, no física.
-- Hasta que CI construya imágenes en `desa`, el overlay usa el mismo digest que producción.
+- El overlay usa la imagen que CI construye en `desa`; producción recibe el mismo digest con pass to main.
 - Disco: `/` tiene poco espacio libre; vigilarlo antes de activar.

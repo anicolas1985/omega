@@ -83,6 +83,14 @@ replacements:
         options:
           delimiter: "'"
           index: 1
+      - select:
+          kind: ValidatingAdmissionPolicy
+          name: omega-worker-bases-jobs
+        fieldPaths:
+          - spec.variables.[name=registry].expression
+        options:
+          delimiter: "'"
+          index: 1
   - source:
       kind: ConfigMap
       name: omega-entorno

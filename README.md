@@ -59,7 +59,7 @@ Ningún recurso de OMEGA debe desplegarse directamente con `kubectl apply`, Helm
 ### Preparar la configuración de Argo CD
 
 1. **Prepará el clúster.** En un destino independiente del laboratorio, creá `omega-system`, `omega-exec` y `omega-bases` con Pod Security `restricted`. La plantilla incluye el namespace `omega-hygiene`. Los nombres de las políticas de admisión son globales. Confirmá que no pertenezcan a otra instalación. El namespace de demostración `omega-dast` queda fuera de esta plantilla.
-2. **Prepará el registro y CI.** Aprovisioná en el servidor un registro OCI privado con TLS y cuentas separadas de lectura y publicación, usando un certificado confiable para todos los nodos. Ejecutá `ops/instalar.sh` como el mismo usuario Linux que ejecuta el runner `omega`; el instalador solicita la dirección y las dos credenciales y guarda las de publicación fuera del checkout, en `~/.config/omega/registry.env` con permisos `0600`. Las validaciones de pull requests corren en runners alojados; después de integrar a `main`, el servidor construye y publica las imágenes. CI actualiza el digest del backend y abre un PR GitOps. El digest de ceros del overlay de ejemplo impide usar accidentalmente una imagen sin aprobar. Ver [registro OCI privado](docs/MIGRAR_REGISTRO.md).
+2. **Prepará el registro y CI.** Aprovisioná en el servidor un registro OCI privado con TLS y cuentas separadas de lectura y publicación, usando un certificado confiable para todos los nodos. Ejecutá `ops/instalar.sh` como el mismo usuario Linux que ejecuta el runner `omega`; el instalador solicita la dirección y las dos credenciales y guarda las de publicación fuera del checkout, en `~/.config/omega/registry.env` con permisos `0600`. Las validaciones de pull requests corren en runners alojados; después de integrar a `desa`, el servidor construye y publica las imágenes y CI commitea el digest del backend en `desa`. Producción lo recibe con pass to main. El digest de ceros del overlay de ejemplo impide usar accidentalmente una imagen sin aprobar. Ver [registro OCI privado](docs/MIGRAR_REGISTRO.md).
 3. **Personalizá la configuración** con la tabla siguiente. Los cambios se revisan en Git. Nunca incluyas contraseñas, tokens o claves privadas en el repositorio.
 4. **Prepará los Secrets** antes de sincronizar. En `omega-system` hacen falta `omega-auth` con la clave `admin-password` para el alta inicial y `omega-tls` para el Ingress. En `omega-system` y `omega-exec`, aprovisioná `omega-registry` de solo lectura para el registro indicado en `OMEGA_REGISTRY`. Para Entra usá `omega-oidc` con la clave `client-secret`. La emisión de certificados queda a cargo de la PKI corporativa.
 5. **Configurá Argo CD.** El AppProject `omega-corporativo` debe permitir el repositorio, el destino y los cuatro namespaces. Revisá los permisos para Namespace, ValidatingAdmissionPolicy y ValidatingAdmissionPolicyBinding, además de los recursos locales y RBAC. En la Application reemplazá la URL GitOps, el servidor de destino y la revisión por el SHA completo del commit aprobado que contiene la configuración. El servidor predeterminado apunta al clúster donde corre Argo CD. Registrá la Application por separado en el repositorio de plataforma. La sincronización es manual y no habilita borrado automático.
@@ -114,13 +114,13 @@ kubectl kustomize infra/overlays/corporativo |
 
 - `omega-system` ejecuta Core y Worker como Deployments separados. El PVC `omega-v2-state` guarda la base y los resultados, y `omega-v2-inputs` guarda los ZIP de entrada.
 - `omega-exec`: para cada motor se crea un PVC independiente y tres Jobs: preparador confiable, scanner offline y recolector confiable. Los Pods scanner no reciben Secret ni token Kubernetes y quedan bajo `NetworkPolicy` deny-all.
-- `omega-bases`: namespace cerrado con `NetworkPolicy` deny-all. El actualizador de la base Trivy es el workflow `omega-bases.yml` (ver más abajo).
+- `omega-bases`: namespace cerrado con `NetworkPolicy` deny-all. Las bases offline se actualizan fuera del clúster en el servidor.
 - El namespace de demostración `omega-dast` pertenece exclusivamente al laboratorio.
 - `omega-hygiene`: CronJob cada 30 minutos que borra solo los Pods en fase `Failed` con más de 30 minutos. No toca Pods en ejecución, Secrets ni otros recursos.
 - `omega-exec` aplica además una `ValidatingAdmissionPolicy` (`infra/k8s/omega-exec/job-admission.yaml`) que fija imagen, comando, volúmenes y variables de cada Job. Se prueba con `tests/politica_admision.py`, que toma el registro de la propia política.
 - Cilium restringe la comunicación del Worker a Kubernetes y de los Jobs confiables al Core.
 - En el laboratorio, `local-path` mantiene el estado en el entorno de despliegue. En producción se usa la clase de almacenamiento configurada. Ningún perfil proporciona alta disponibilidad de SQLite.
-- El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker mantiene un límite de seguridad de hasta cuatro orquestaciones simultáneas.
+- El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker ejecuta por defecto dos evaluaciones simultáneas (`OMEGA_WORKER_MAX_EVALUACIONES`, de 1 a 4) y hasta tres motores por evaluación (`OMEGA_WORKER_MAX_MOTORES`).
 - Cancelación cooperativa, con separación de estado entre solicitud y confirmación. Se conservan resultados ya recibidos.
 
 ## Alcance de DAST
@@ -148,7 +148,15 @@ El cliente `ops/omega/omega-ci.py` evalúa la cobertura global del informe. Cuan
 
 ## Identidad e informes
 
-Para consultar evaluaciones, iniciá sesión con una cuenta que tenga permiso de lectura. OMEGA admite cinco roles (`lector`, `analista`, `revisor`, `admin` y `auditor`) y conserva un registro de auditoría de solo agregado. La aprobación de informes pasó a DefectDojo. OMEGA conserva las versiones históricas del circuito SAE.
+Para consultar evaluaciones, iniciá sesión con una cuenta que tenga permiso de lectura. OMEGA admite cinco roles (`lector`, `analista`, `revisor`, `admin` y `auditor`) y conserva un registro de auditoría de solo agregado. Los informes se aprueban dentro de OMEGA con control de cuatro ojos: el analista congela una versión con su huella SHA-256 y la envía, y la decide un revisor distinto de quien la preparó o envió (ver [identidad y aprobaciones](docs/IDENTIDAD_Y_APROBACIONES.md)). La aceptación de riesgo de cada hallazgo se sigue gestionando en DefectDojo.
+
+### Plazos de remediación
+
+Cada hallazgo tiene un plazo según su prioridad: P0 2 días, P1 7, P2 30, P3 90 y P4 180. Son valores iniciales; la política vigente la fija el comité y se cambia en un solo lugar, `PLAZO_DIAS` en `omega/plazos.py`.
+
+El plazo corre desde la primera evaluación del repositorio, en la misma rama, que detectó el hallazgo. Un hallazgo figura **por vencer** cuando pasó el 75 % del plazo (`POR_VENCER`), **vencido** cuando se cumplió, y **resuelto** cuando una evaluación posterior en la que corrió su motor ya no lo trae. Si reaparece, el plazo empieza de nuevo. Las evaluaciones sin repositorio del catálogo no tienen historia: el plazo corre desde la evaluación misma. Se ve en el resultado de la evaluación, en cada hallazgo, en el informe ejecutivo y en el plan de remediación.
+
+**Métricas.** El panel de Inicio suma un cuadro de Remediación (abiertos, vencidos, por vencer y tiempo mediano de resolución, también por prioridad) y la columna "Abiertos al cierre" en los datos por fecha. El informe ejecutivo trae lo mismo para el repositorio y la rama, con los abiertos de las últimas seis evaluaciones. El tiempo de resolución va de la primera detección a la evaluación que ya no trae el hallazgo, así que su precisión depende de la frecuencia de las evaluaciones.
 
 ### Consultar o descargar un informe
 
@@ -195,10 +203,8 @@ En una ejecución manual, activá `solo_espacio` para consultar el espacio de lo
 
 ## Actualización de bases en el laboratorio
 
-El workflow `.github/workflows/omega-bases.yml` refresca la imagen Trivy offline con DB y Java DB, fija en `omega/engine_lock.json` el digest publicado y dispara el deploy de OMEGA. Se ejecuta por separado, nunca durante una evaluación.
-
-Hoy se lanza **a mano** desde Actions (`workflow_dispatch`). El disparo diario fue retirado porque fallaba al empujar el lock a `main`, que está protegida (`GH006`). Mientras no haya un camino por PR para ese cambio, la base se actualiza con la corrida manual. El Core no necesita un token de escritura para GitHub.
+Trivy, Grype y OSV usan [bases persistentes de actualización manual](docs/BASES_OFFLINE.md). El build y el despliegue no actualizan las bases. Las imágenes anteriores funcionan hasta activar el PVC.
 
 ## Límites pendientes
 
-Quedan pendientes la actualización automática de bases mediante PR, la validación del Ingress con la PKI corporativa, el histórico de hallazgos equivalente al de v1, un diagnóstico más detallado de las cancelaciones y las políticas de retención editables.
+Quedan pendientes la validación del Ingress con la PKI corporativa, el histórico de hallazgos equivalente al de v1, un diagnóstico más detallado de las cancelaciones y las políticas de retención editables.

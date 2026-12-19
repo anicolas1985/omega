@@ -286,6 +286,101 @@
         "x-omega-acceso": "auditoria"
       }
     },
+    "/api/avisos": {
+      "get": {
+        "operationId": "get_api_avisos",
+        "summary": "Avisos de hallazgos críticos sin marcar como vistos",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_avisosSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer"
+      }
+    },
+    "/api/avisos/{evaluacion}/visto": {
+      "post": {
+        "operationId": "post_api_avisos_evaluacion_visto",
+        "summary": "Marcar como visto el aviso de hallazgos críticos de una evaluación",
+        "description": "Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_avisos_evaluacion_vistoSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "evaluar",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
     "/api/catalog": {
       "get": {
         "operationId": "get_api_catalog",
@@ -424,6 +519,46 @@
             }
           }
         }
+      }
+    },
+    "/api/curls": {
+      "get": {
+        "operationId": "get_api_curls",
+        "summary": "Todas las pruebas curl y los nombres de variables del catálogo",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_curlsSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer"
       }
     },
     "/api/curls/ajustes": {
@@ -784,6 +919,7 @@
                 "semgrep",
                 "trivy",
                 "trivy-fs",
+                "trivy-image",
                 "dast",
                 "grype",
                 "osv",
@@ -1341,6 +1477,60 @@
         ]
       }
     },
+    "/api/evaluations/{evaluacion}/report-versions": {
+      "get": {
+        "operationId": "get_api_evaluations_evaluacion_report_versions",
+        "summary": "Versiones de informe de una evaluación",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Evaluaciones e informes"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_evaluations_evaluacion_report_versionsSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
     "/api/evaluations/{evaluacion}/reports/{informe}": {
       "get": {
         "operationId": "get_api_evaluations_evaluacion_reports_informe",
@@ -1433,6 +1623,84 @@
                 "1"
               ],
               "x-omega-datos": "operativo"
+            }
+          }
+        ]
+      }
+    },
+    "/api/evaluations/{evaluacion}/reports/{informe}/drafts": {
+      "post": {
+        "operationId": "post_api_evaluations_evaluacion_reports_informe_drafts",
+        "summary": "Congelar una versión del informe como borrador",
+        "description": "Acceso: Sesión con el permiso «borrador» (roles: analista, revisor, admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Evaluaciones e informes"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_evaluations_evaluacion_reports_informe_draftsSalida201"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_evaluations_evaluacion_reports_informe_draftsSalida409"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "borrador",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          },
+          {
+            "name": "informe",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ejecutivo",
+                "tecnico",
+                "remediacion"
+              ]
             }
           }
         ]
@@ -1603,6 +1871,123 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Post_api_objetos_repositorio_curlsEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/objetos/{repositorio}/curls-variables": {
+      "get": {
+        "operationId": "get_api_objetos_repositorio_curls_variables",
+        "summary": "Variables del catálogo de un nodo",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_objetos_repositorio_curls_variablesSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "repositorio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cat-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_api_objetos_repositorio_curls_variables",
+        "summary": "Reemplazar las variables del catálogo de un nodo",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "repositorio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cat-[a-f0-9]{20}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesEntrada"
               }
             }
           }
@@ -2028,6 +2413,277 @@
           }
         },
         "x-omega-acceso": "ajustes"
+      }
+    },
+    "/api/reports": {
+      "get": {
+        "operationId": "get_api_reports",
+        "summary": "Versiones de informe",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_reportsSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluation",
+            "in": "query",
+            "required": false,
+            "description": "Evaluación de referencia.",
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$",
+              "x-omega-datos": "operativo"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Estado devuelto por Entra ID.",
+            "schema": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          }
+        ]
+      }
+    },
+    "/api/reports/{version}": {
+      "get": {
+        "operationId": "get_api_reports_version",
+        "summary": "Versión de informe con su contenido congelado",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_reports_versionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^inf-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/reports/{version}/{accion}": {
+      "post": {
+        "operationId": "post_api_reports_version_accion",
+        "summary": "Enviar a revisión (analista), aprobar o rechazar con cuatro ojos, o publicar (revisor)",
+        "description": "Acceso: Sesión con el permiso «borrador» (roles: analista, revisor, admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_reports_version_accionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_reports_version_accionSalida409"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "borrador",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^inf-[a-f0-9]{20}$"
+            }
+          },
+          {
+            "name": "accion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "submit",
+                "review",
+                "publish"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_reports_version_accionEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reports/{version}/{formato}": {
+      "get": {
+        "operationId": "get_api_reports_version_formato",
+        "summary": "Versión de informe en HTML o PDF con su registro editorial",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_reports_version_formatoSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^inf-[a-f0-9]{20}$"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "html",
+                "pdf"
+              ]
+            }
+          }
+        ]
       }
     },
     "/api/session": {
@@ -2464,6 +3120,186 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Post_api_settings_almacenamiento_limpiarEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/avisos": {
+      "get": {
+        "operationId": "get_api_settings_avisos",
+        "summary": "Canal de salida de los avisos críticos (sin la URL)",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_settings_avisosSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      },
+      "post": {
+        "operationId": "post_api_settings_avisos",
+        "summary": "Configurar o quitar el webhook de los avisos críticos",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_settings_avisosSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_settings_avisosEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/bases": {
+      "get": {
+        "operationId": "get_api_settings_bases",
+        "summary": "Estado de las bases offline de Trivy, Grype y OSV",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_settings_basesSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      }
+    },
+    "/api/settings/bases/actualizar": {
+      "post": {
+        "operationId": "post_api_settings_bases_actualizar",
+        "summary": "Actualizar la base offline de Trivy, Grype u OSV",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_settings_bases_actualizarSalida202"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_settings_bases_actualizarEntrada"
               }
             }
           }
@@ -3687,6 +4523,7 @@
                 "semgrep",
                 "trivy",
                 "trivy-fs",
+                "trivy-image",
                 "trufflehog",
                 "zizmor"
               ],
@@ -5074,6 +5911,7 @@
                 "semgrep",
                 "trivy",
                 "trivy-fs",
+                "trivy-image",
                 "dast",
                 "grype",
                 "osv",
@@ -5140,7 +5978,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "omega_sesion",
-        "description": "Sesión iniciada con POST /api/session o con Entra ID."
+        "description": "Sesión iniciada con POST /api/session o con Entra ID. Con OMEGA_COOKIE_SECURE=1 (perfil production) se llama «__Host-omega_sesion»."
       },
       "csrf": {
         "type": "apiKey",
@@ -5459,6 +6297,123 @@
           "events"
         ]
       },
+      "Get_api_avisosSalida200": {
+        "type": "object",
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "evaluation_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "criticos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "nuevos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "prioridades": {
+                  "type": "object",
+                  "properties": {
+                    "P0": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "P1": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "critica": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "P0",
+                    "P1",
+                    "critica"
+                  ]
+                },
+                "visto_por": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "visto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "canal": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "sin_canal",
+                    "enviado",
+                    "error"
+                  ]
+                },
+                "intentos": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "canal_detalle": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "source_name": {
+                  "type": "string",
+                  "x-omega-datos": "codigo-fuente",
+                  "nullable": true
+                },
+                "branch": {
+                  "type": "string",
+                  "x-omega-datos": "codigo-fuente",
+                  "nullable": true
+                },
+                "repository_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "evaluation_id",
+                "created",
+                "criticos",
+                "nuevos",
+                "prioridades",
+                "visto_por",
+                "visto",
+                "canal",
+                "intentos",
+                "canal_detalle",
+                "source_name",
+                "branch",
+                "repository_id"
+              ]
+            },
+            "description": "Hasta 50, los más recientes primero."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "avisos"
+        ]
+      },
       "Get_api_catalogSalida200": {
         "type": "object",
         "properties": {
@@ -5552,6 +6507,181 @@
           "nodes",
           "collections",
           "production_branches"
+        ]
+      },
+      "Get_api_curlsSalida200": {
+        "type": "object",
+        "properties": {
+          "pruebas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "objeto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "revision": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "creada": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "creada_por": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                },
+                "prueba": {
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "integer",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "nombre": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "maxLength": 120
+                    },
+                    "descripcion": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "maxLength": 1000
+                    },
+                    "hosts_permitidos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      }
+                    },
+                    "permitir_tls_inseguro": {
+                      "type": "boolean",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "severidad": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "critica",
+                        "alta",
+                        "media",
+                        "baja",
+                        "info"
+                      ]
+                    },
+                    "variables": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      }
+                    },
+                    "catalogo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "description": "Variables cuyo valor sale del catálogo del repositorio."
+                    },
+                    "pasos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "curl": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "maxLength": 16384
+                          },
+                          "extraer": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "x-omega-datos": "configuracion",
+                              "additionalProperties": true
+                            }
+                          },
+                          "criterio": {
+                            "type": "object",
+                            "x-omega-datos": "configuracion",
+                            "additionalProperties": true
+                          },
+                          "continuar_si_falla": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "enum": [
+                              "omitir",
+                              "continuar",
+                              "abortar"
+                            ]
+                          },
+                          "limpieza": {
+                            "type": "boolean",
+                            "x-omega-datos": "configuracion"
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "curl"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "version",
+                    "nombre",
+                    "hosts_permitidos",
+                    "pasos"
+                  ]
+                },
+                "secretos_requeridos": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "x-omega-datos": "operativo"
+                  },
+                  "description": "Secretos ${SECRETO:...} que usa la prueba."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "objeto",
+                "revision",
+                "creada",
+                "creada_por",
+                "prueba",
+                "secretos_requeridos"
+              ]
+            }
+          },
+          "variables_catalogo": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "pruebas",
+          "variables_catalogo"
         ]
       },
       "Get_api_curls_ajustesSalida200": {
@@ -6837,6 +7967,43 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
                 }
               },
               "additionalProperties": true,
@@ -6959,6 +8126,130 @@
             "type": "integer",
             "x-omega-datos": "hallazgo"
           },
+          "plazos": {
+            "type": "object",
+            "properties": {
+              "vencido": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "por_vencer": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "en_plazo": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "resuelto": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "exceptuado": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+            "required": [
+              "vencido",
+              "por_vencer",
+              "en_plazo",
+              "resuelto",
+              "exceptuado"
+            ],
+            "nullable": true
+          },
+          "metricas": {
+            "type": "object",
+            "properties": {
+              "resueltos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "mediana_dias_resolucion": {
+                "type": "number",
+                "x-omega-datos": "hallazgo",
+                "nullable": true
+              },
+              "resolucion_por_prioridad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "resueltos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "mediana_dias": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "resueltos",
+                    "mediana_dias"
+                  ]
+                }
+              },
+              "abiertos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "abiertos_por_severidad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                }
+              },
+              "plazos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Abiertos por estado de plazo."
+              },
+              "tendencia": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fecha": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time"
+                    },
+                    "abiertos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "fecha",
+                    "abiertos"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "resueltos",
+              "mediana_dias_resolucion",
+              "resolucion_por_prioridad",
+              "abiertos",
+              "abiertos_por_severidad",
+              "plazos",
+              "tendencia"
+            ],
+            "nullable": true,
+            "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+          },
           "findings_count": {
             "type": "integer",
             "x-omega-datos": "hallazgo"
@@ -6998,9 +8289,139 @@
           "previous_evaluation",
           "tools",
           "new_findings",
+          "plazos",
+          "metricas",
           "findings_count",
           "components_count",
           "limitations"
+        ]
+      },
+      "Get_api_evaluations_evaluacion_report_versionsSalida200": {
+        "type": "object",
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "evaluation_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "kind": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "ejecutivo",
+                    "tecnico",
+                    "remediacion"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "version": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "state": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "borrador",
+                    "en_revision",
+                    "aprobado",
+                    "rechazado",
+                    "publicado"
+                  ]
+                },
+                "partial": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "sha256": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "description": "Huella del contenido congelado."
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "submitted_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "submitted": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "reviewed_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "reviewed": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "justification": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "published_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "published": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "evaluation_id",
+                "kind",
+                "title",
+                "version",
+                "state",
+                "partial",
+                "sha256",
+                "created_by",
+                "created",
+                "submitted_by",
+                "submitted",
+                "reviewed_by",
+                "reviewed",
+                "justification",
+                "published_by",
+                "published"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reports"
         ]
       },
       "Get_api_evaluations_evaluacion_reports_informeSalida200": {
@@ -7255,6 +8676,43 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
                 }
               },
               "additionalProperties": true,
@@ -7377,6 +8835,130 @@
             "type": "integer",
             "x-omega-datos": "hallazgo"
           },
+          "plazos": {
+            "type": "object",
+            "properties": {
+              "vencido": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "por_vencer": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "en_plazo": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "resuelto": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "exceptuado": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+            "required": [
+              "vencido",
+              "por_vencer",
+              "en_plazo",
+              "resuelto",
+              "exceptuado"
+            ],
+            "nullable": true
+          },
+          "metricas": {
+            "type": "object",
+            "properties": {
+              "resueltos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "mediana_dias_resolucion": {
+                "type": "number",
+                "x-omega-datos": "hallazgo",
+                "nullable": true
+              },
+              "resolucion_por_prioridad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "resueltos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "mediana_dias": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "resueltos",
+                    "mediana_dias"
+                  ]
+                }
+              },
+              "abiertos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "abiertos_por_severidad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                }
+              },
+              "plazos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Abiertos por estado de plazo."
+              },
+              "tendencia": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fecha": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time"
+                    },
+                    "abiertos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "fecha",
+                    "abiertos"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "resueltos",
+              "mediana_dias_resolucion",
+              "resolucion_por_prioridad",
+              "abiertos",
+              "abiertos_por_severidad",
+              "plazos",
+              "tendencia"
+            ],
+            "nullable": true,
+            "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+          },
           "findings_count": {
             "type": "integer",
             "x-omega-datos": "hallazgo"
@@ -7435,6 +9017,185 @@
               "mensaje": {
                 "type": "string",
                 "x-omega-datos": "operativo"
+              },
+              "veredicto": {
+                "type": "string",
+                "x-omega-datos": "hallazgo",
+                "enum": [
+                  "No apto",
+                  "Apto con condiciones",
+                  "Apto en lo evaluado"
+                ]
+              },
+              "decision": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "riesgo": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "motivo_riesgo": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "severidades": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Cantidad por severidad; solo las que aparecen."
+              },
+              "temas": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tema": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "prioridad": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "hallazgos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "tema",
+                    "prioridad",
+                    "hallazgos"
+                  ]
+                },
+                "description": "Hasta cinco causas, la más prioritaria primero."
+              },
+              "plazos": {
+                "type": "object",
+                "properties": {
+                  "vencido": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "por_vencer": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "en_plazo": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "resuelto": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "exceptuado": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+                "required": [
+                  "vencido",
+                  "por_vencer",
+                  "en_plazo",
+                  "resuelto",
+                  "exceptuado"
+                ],
+                "nullable": true
+              },
+              "metricas": {
+                "type": "object",
+                "properties": {
+                  "resueltos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "mediana_dias_resolucion": {
+                    "type": "number",
+                    "x-omega-datos": "hallazgo",
+                    "nullable": true
+                  },
+                  "resolucion_por_prioridad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "resueltos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "mediana_dias": {
+                          "type": "number",
+                          "x-omega-datos": "hallazgo",
+                          "nullable": true
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "resueltos",
+                        "mediana_dias"
+                      ]
+                    }
+                  },
+                  "abiertos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "abiertos_por_severidad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "plazos": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "description": "Abiertos por estado de plazo."
+                  },
+                  "tendencia": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fecha": {
+                          "type": "string",
+                          "x-omega-datos": "operativo",
+                          "format": "date-time"
+                        },
+                        "abiertos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "fecha",
+                        "abiertos"
+                      ]
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "resueltos",
+                  "mediana_dias_resolucion",
+                  "resolucion_por_prioridad",
+                  "abiertos",
+                  "abiertos_por_severidad",
+                  "plazos",
+                  "tendencia"
+                ],
+                "nullable": true
               }
             },
             "additionalProperties": false,
@@ -7445,7 +9206,13 @@
               "componentes_inventariados",
               "motores_con_evidencia",
               "motores_no_evaluados",
-              "mensaje"
+              "mensaje",
+              "veredicto",
+              "decision",
+              "riesgo",
+              "motivo_riesgo",
+              "severidades",
+              "temas"
             ]
           },
           "fragmentos": {
@@ -7593,9 +9360,58 @@
                   "type": "string",
                   "x-omega-datos": "hallazgo"
                 },
+                "priority": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "group": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo",
+                  "description": "Causa común: un trabajo resuelve todas las acciones del grupo."
+                },
                 "treatment": {
                   "type": "string",
                   "x-omega-datos": "hallazgo"
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo sugerido en días según la prioridad."
+                },
+                "detected": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "due": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "due_state": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resolved": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
                 }
               },
               "additionalProperties": false,
@@ -7605,7 +9421,11 @@
                 "location",
                 "line",
                 "severity",
-                "treatment"
+                "priority",
+                "title",
+                "group",
+                "treatment",
+                "due_days"
               ]
             },
             "description": "Solo en el informe de remediación."
@@ -7633,6 +9453,8 @@
           "previous_evaluation",
           "tools",
           "new_findings",
+          "plazos",
+          "metricas",
           "findings_count",
           "components_count",
           "limitations",
@@ -7810,6 +9632,14 @@
                         "x-omega-datos": "configuracion"
                       }
                     },
+                    "catalogo": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "description": "Variables cuyo valor sale del catálogo del repositorio."
+                    },
                     "pasos": {
                       "type": "array",
                       "items": {
@@ -7964,6 +9794,14 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
+              },
               "pasos": {
                 "type": "array",
                 "items": {
@@ -8041,6 +9879,23 @@
           "secretos_requeridos"
         ]
       },
+      "Get_api_objetos_repositorio_curls_variablesSalida200": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Nombre a valor; se heredan hacia abajo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "variables"
+        ]
+      },
       "Get_api_oidc_statusSalida200": {
         "type": "object",
         "properties": {
@@ -8108,6 +9963,1294 @@
           "components"
         ]
       },
+      "Get_api_reportsSalida200": {
+        "type": "object",
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "evaluation_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "kind": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "ejecutivo",
+                    "tecnico",
+                    "remediacion"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "version": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "state": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "borrador",
+                    "en_revision",
+                    "aprobado",
+                    "rechazado",
+                    "publicado"
+                  ]
+                },
+                "partial": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "sha256": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "description": "Huella del contenido congelado."
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "submitted_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "submitted": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "reviewed_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "reviewed": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "justification": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "published_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "published": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "evaluation_id",
+                "kind",
+                "title",
+                "version",
+                "state",
+                "partial",
+                "sha256",
+                "created_by",
+                "created",
+                "submitted_by",
+                "submitted",
+                "reviewed_by",
+                "reviewed",
+                "justification",
+                "published_by",
+                "published"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reports"
+        ]
+      },
+      "Get_api_reports_versionSalida200": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "ejecutivo",
+              "tecnico",
+              "remediacion"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "version": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "state": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "borrador",
+              "en_revision",
+              "aprobado",
+              "rechazado",
+              "publicado"
+            ]
+          },
+          "partial": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "sha256": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Huella del contenido congelado."
+          },
+          "created_by": {
+            "type": "string",
+            "x-omega-datos": "personal"
+          },
+          "created": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time"
+          },
+          "submitted_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "submitted": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reviewed_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "reviewed": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "justification": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "published_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "published": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "created": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "format": "date-time"
+              },
+              "state": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "enum": [
+                  "queued",
+                  "running",
+                  "cancelling",
+                  "cancelled",
+                  "succeeded",
+                  "partial",
+                  "failed",
+                  "blocked",
+                  "timed_out",
+                  "interrupted"
+                ]
+              },
+              "artefactos_completos": {
+                "type": "boolean",
+                "x-omega-datos": "operativo"
+              },
+              "dast_motor": {
+                "type": "object",
+                "x-omega-datos": "hallazgo",
+                "additionalProperties": true,
+                "nullable": true
+              },
+              "status": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "enum": [
+                  "completa",
+                  "parcial"
+                ]
+              },
+              "context": {
+                "type": "object",
+                "x-omega-datos": "operativo",
+                "additionalProperties": true,
+                "nullable": true,
+                "description": "Linaje del repositorio en el catálogo; null sin repositorio."
+              },
+              "branch": {
+                "type": "string",
+                "x-omega-datos": "codigo-fuente"
+              },
+              "source_name": {
+                "type": "string",
+                "x-omega-datos": "codigo-fuente"
+              },
+              "engines": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                }
+              },
+              "not_evaluated": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                }
+              },
+              "artifacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "motor": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "created": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "motor",
+                    "sha256",
+                    "created"
+                  ]
+                }
+              },
+              "coverage": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "motores": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "estado": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "sin_cobertura",
+                        "cubierta",
+                        "sin_evidencia",
+                        "experimental"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "motores",
+                    "estado"
+                  ]
+                },
+                "description": "Capacidad (SBOM, SCA, SAST, ...) y su cobertura."
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "engine": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "capability": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "rule": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "message": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "severity": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo",
+                      "enum": [
+                        "critica",
+                        "alta",
+                        "media",
+                        "baja",
+                        "informativa",
+                        "indeterminada"
+                      ]
+                    },
+                    "priority": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo",
+                      "description": "P0 a P4, o «pendiente_contexto» antes de priorizar."
+                    },
+                    "path": {
+                      "type": "string",
+                      "x-omega-datos": "codigo-fuente"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "x-omega-datos": "codigo-fuente",
+                      "nullable": true
+                    },
+                    "framework": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "remediation": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "cve": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "package": {
+                      "type": "string",
+                      "x-omega-datos": "codigo-fuente"
+                    },
+                    "installed": {
+                      "type": "string",
+                      "x-omega-datos": "codigo-fuente"
+                    },
+                    "fixed": {
+                      "type": "string",
+                      "x-omega-datos": "codigo-fuente"
+                    },
+                    "description": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      }
+                    },
+                    "excepcion": {
+                      "type": "object",
+                      "x-omega-datos": "hallazgo",
+                      "additionalProperties": true,
+                      "nullable": true
+                    },
+                    "en_kev": {
+                      "type": "boolean",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "kev_fecha": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    },
+                    "ransomware": {
+                      "type": "boolean",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "epss": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    },
+                    "epss_percentil": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    },
+                    "nuevo": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "No estaba en la evaluación anterior del repositorio."
+                    },
+                    "detectado": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                    },
+                    "due_days": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true,
+                      "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                    },
+                    "vence": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "plazo_estado": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "vencido",
+                        "por_vencer",
+                        "en_plazo",
+                        "resuelto",
+                        "exceptuado"
+                      ],
+                      "nullable": true
+                    },
+                    "resuelto": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true,
+                      "description": "Evaluación posterior que ya no lo trae, si la hay."
+                    }
+                  },
+                  "additionalProperties": true,
+                  "required": [
+                    "id",
+                    "engine",
+                    "capability",
+                    "rule",
+                    "message",
+                    "severity",
+                    "priority",
+                    "path",
+                    "line"
+                  ]
+                }
+              },
+              "priority_counts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Cantidad de hallazgos activos por prioridad P0 a P4."
+              },
+              "risk_level": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "risk_reason": {
+                "type": "string",
+                "x-omega-datos": "hallazgo"
+              },
+              "intelligence": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "x-omega-datos": "configuracion"
+                  },
+                  "kev": {
+                    "type": "object",
+                    "x-omega-datos": "configuracion",
+                    "additionalProperties": true,
+                    "nullable": true
+                  },
+                  "epss": {
+                    "type": "object",
+                    "x-omega-datos": "configuracion",
+                    "additionalProperties": true,
+                    "nullable": true
+                  },
+                  "umbral_epss": {
+                    "type": "number",
+                    "x-omega-datos": "configuracion"
+                  },
+                  "fuentes": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "enabled",
+                  "kev",
+                  "epss"
+                ]
+              },
+              "previous_evaluation": {
+                "type": "boolean",
+                "x-omega-datos": "operativo"
+              },
+              "tools": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "motor": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "label": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "capabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "estado": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "bases": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "motor",
+                    "label",
+                    "capabilities",
+                    "image",
+                    "estado",
+                    "bases"
+                  ]
+                }
+              },
+              "new_findings": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "plazos": {
+                "type": "object",
+                "properties": {
+                  "vencido": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "por_vencer": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "en_plazo": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "resuelto": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "exceptuado": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+                "required": [
+                  "vencido",
+                  "por_vencer",
+                  "en_plazo",
+                  "resuelto",
+                  "exceptuado"
+                ],
+                "nullable": true
+              },
+              "metricas": {
+                "type": "object",
+                "properties": {
+                  "resueltos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "mediana_dias_resolucion": {
+                    "type": "number",
+                    "x-omega-datos": "hallazgo",
+                    "nullable": true
+                  },
+                  "resolucion_por_prioridad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "resueltos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "mediana_dias": {
+                          "type": "number",
+                          "x-omega-datos": "hallazgo",
+                          "nullable": true
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "resueltos",
+                        "mediana_dias"
+                      ]
+                    }
+                  },
+                  "abiertos": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "abiertos_por_severidad": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "plazos": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "description": "Abiertos por estado de plazo."
+                  },
+                  "tendencia": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "fecha": {
+                          "type": "string",
+                          "x-omega-datos": "operativo",
+                          "format": "date-time"
+                        },
+                        "abiertos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "fecha",
+                        "abiertos"
+                      ]
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "resueltos",
+                  "mediana_dias_resolucion",
+                  "resolucion_por_prioridad",
+                  "abiertos",
+                  "abiertos_por_severidad",
+                  "plazos",
+                  "tendencia"
+                ],
+                "nullable": true,
+                "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+              },
+              "findings_count": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "components_count": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                }
+              },
+              "report_type": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "enum": [
+                  "ejecutivo",
+                  "tecnico",
+                  "remediacion"
+                ]
+              },
+              "generated_at": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "format": "date-time"
+              },
+              "summary": {
+                "type": "object",
+                "properties": {
+                  "evaluaciones": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "hallazgos_observados": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "componentes_inventariados": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "motores_con_evidencia": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "motores_no_evaluados": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    }
+                  },
+                  "mensaje": {
+                    "type": "string",
+                    "x-omega-datos": "operativo"
+                  },
+                  "veredicto": {
+                    "type": "string",
+                    "x-omega-datos": "hallazgo",
+                    "enum": [
+                      "No apto",
+                      "Apto con condiciones",
+                      "Apto en lo evaluado"
+                    ]
+                  },
+                  "decision": {
+                    "type": "string",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "riesgo": {
+                    "type": "string",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "motivo_riesgo": {
+                    "type": "string",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "severidades": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "description": "Cantidad por severidad; solo las que aparecen."
+                  },
+                  "temas": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tema": {
+                          "type": "string",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "prioridad": {
+                          "type": "string",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "hallazgos": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "tema",
+                        "prioridad",
+                        "hallazgos"
+                      ]
+                    },
+                    "description": "Hasta cinco causas, la más prioritaria primero."
+                  },
+                  "plazos": {
+                    "type": "object",
+                    "properties": {
+                      "vencido": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "por_vencer": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "en_plazo": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "resuelto": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "exceptuado": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+                    "required": [
+                      "vencido",
+                      "por_vencer",
+                      "en_plazo",
+                      "resuelto",
+                      "exceptuado"
+                    ],
+                    "nullable": true
+                  },
+                  "metricas": {
+                    "type": "object",
+                    "properties": {
+                      "resueltos": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "mediana_dias_resolucion": {
+                        "type": "number",
+                        "x-omega-datos": "hallazgo",
+                        "nullable": true
+                      },
+                      "resolucion_por_prioridad": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "properties": {
+                            "resueltos": {
+                              "type": "integer",
+                              "x-omega-datos": "hallazgo"
+                            },
+                            "mediana_dias": {
+                              "type": "number",
+                              "x-omega-datos": "hallazgo",
+                              "nullable": true
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "resueltos",
+                            "mediana_dias"
+                          ]
+                        }
+                      },
+                      "abiertos": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "abiertos_por_severidad": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        }
+                      },
+                      "plazos": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer",
+                          "x-omega-datos": "hallazgo"
+                        },
+                        "description": "Abiertos por estado de plazo."
+                      },
+                      "tendencia": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "fecha": {
+                              "type": "string",
+                              "x-omega-datos": "operativo",
+                              "format": "date-time"
+                            },
+                            "abiertos": {
+                              "type": "integer",
+                              "x-omega-datos": "hallazgo"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "fecha",
+                            "abiertos"
+                          ]
+                        }
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "resueltos",
+                      "mediana_dias_resolucion",
+                      "resolucion_por_prioridad",
+                      "abiertos",
+                      "abiertos_por_severidad",
+                      "plazos",
+                      "tendencia"
+                    ],
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Solo en el informe ejecutivo.",
+                "required": [
+                  "evaluaciones",
+                  "hallazgos_observados",
+                  "componentes_inventariados",
+                  "motores_con_evidencia",
+                  "motores_no_evaluados",
+                  "mensaje",
+                  "veredicto",
+                  "decision",
+                  "riesgo",
+                  "motivo_riesgo",
+                  "severidades",
+                  "temas"
+                ]
+              },
+              "fragmentos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "lineas": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "x-omega-datos": "codigo-fuente"
+                        }
+                      },
+                      "description": "Pares [número de línea, texto]; los secretos van enmascarados."
+                    },
+                    "marcada": {
+                      "type": "integer",
+                      "x-omega-datos": "codigo-fuente"
+                    },
+                    "archivo": {
+                      "type": "string",
+                      "x-omega-datos": "codigo-fuente"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "lineas",
+                    "marcada",
+                    "archivo"
+                  ]
+                },
+                "description": "Solo en el informe técnico. Clave «archivo:línea»."
+              },
+              "source_inventory": {
+                "type": "object",
+                "properties": {
+                  "parts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "x-omega-datos": "operativo"
+                        },
+                        "carpeta": {
+                          "type": "string",
+                          "x-omega-datos": "codigo-fuente"
+                        },
+                        "lenguaje": {
+                          "type": "string",
+                          "x-omega-datos": "operativo"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "x-omega-datos": "operativo"
+                        },
+                        "nombre": {
+                          "type": "string",
+                          "x-omega-datos": "codigo-fuente"
+                        },
+                        "produccion": {
+                          "type": "boolean",
+                          "x-omega-datos": "operativo"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "carpeta",
+                        "lenguaje",
+                        "tipo",
+                        "nombre",
+                        "produccion"
+                      ]
+                    }
+                  },
+                  "endpoints": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "x-omega-datos": "codigo-fuente",
+                      "additionalProperties": true
+                    }
+                  },
+                  "skipped": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "hygiene": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "x-omega-datos": "codigo-fuente"
+                      }
+                    }
+                  },
+                  "destinations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "x-omega-datos": "codigo-fuente",
+                      "additionalProperties": true
+                    }
+                  },
+                  "crypto_files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "x-omega-datos": "codigo-fuente",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Solo en el informe técnico."
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "finding_id": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "rule": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "location": {
+                      "type": "string",
+                      "x-omega-datos": "codigo-fuente"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "x-omega-datos": "codigo-fuente",
+                      "nullable": true
+                    },
+                    "severity": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "priority": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "title": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "group": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo",
+                      "description": "Causa común: un trabajo resuelve todas las acciones del grupo."
+                    },
+                    "treatment": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "due_days": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true,
+                      "description": "Plazo sugerido en días según la prioridad."
+                    },
+                    "detected": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "due": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "due_state": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "vencido",
+                        "por_vencer",
+                        "en_plazo",
+                        "resuelto",
+                        "exceptuado"
+                      ],
+                      "nullable": true
+                    },
+                    "resolved": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "finding_id",
+                    "rule",
+                    "location",
+                    "line",
+                    "severity",
+                    "priority",
+                    "title",
+                    "group",
+                    "treatment",
+                    "due_days"
+                  ]
+                },
+                "description": "Solo en el informe de remediación."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "created",
+              "state",
+              "artefactos_completos",
+              "dast_motor",
+              "status",
+              "context",
+              "branch",
+              "source_name",
+              "engines",
+              "not_evaluated",
+              "artifacts",
+              "coverage",
+              "priority_counts",
+              "risk_level",
+              "risk_reason",
+              "intelligence",
+              "previous_evaluation",
+              "tools",
+              "new_findings",
+              "plazos",
+              "metricas",
+              "findings_count",
+              "components_count",
+              "limitations",
+              "report_type",
+              "generated_at"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "evaluation_id",
+          "kind",
+          "title",
+          "version",
+          "state",
+          "partial",
+          "sha256",
+          "created_by",
+          "created",
+          "submitted_by",
+          "submitted",
+          "reviewed_by",
+          "reviewed",
+          "justification",
+          "published_by",
+          "published",
+          "content"
+        ]
+      },
+      "Get_api_reports_version_formatoSalida200": {
+        "type": "string",
+        "x-omega-datos": "hallazgo",
+        "description": "Documento HTML o PDF con el registro editorial; no es JSON."
+      },
       "Get_api_sessionSalida200": {
         "type": "object",
         "properties": {
@@ -8164,6 +11307,28 @@
       "Get_api_settings_almacenamientoSalida200": {
         "type": "object",
         "properties": {
+          "lote_offline": {
+            "type": "object",
+            "properties": {
+              "fecha": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "format": "date-time"
+              },
+              "edad_minutos": {
+                "type": "integer",
+                "x-omega-datos": "operativo",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "fecha",
+              "edad_minutos"
+            ],
+            "nullable": true,
+            "description": "Lote offline informado por el servidor. Sin fecha comprobable se devuelve null."
+          },
           "dias_retencion": {
             "type": "integer",
             "x-omega-datos": "configuracion",
@@ -8194,12 +11359,334 @@
         },
         "additionalProperties": false,
         "required": [
+          "lote_offline",
           "dias_retencion",
           "archivos",
           "bytes",
           "vencidas_archivos",
           "vencidas_bytes",
           "en_uso"
+        ]
+      },
+      "Get_api_settings_avisosSalida200": {
+        "type": "object",
+        "properties": {
+          "webhook_configurado": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "webhook_host": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Solo el host: la URL completa nunca se devuelve."
+          },
+          "updated": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "webhook_configurado",
+          "webhook_host",
+          "updated",
+          "updated_by"
+        ]
+      },
+      "Get_api_settings_basesSalida200": {
+        "type": "object",
+        "properties": {
+          "motores": {
+            "type": "object",
+            "properties": {
+              "trivy": {
+                "type": "object",
+                "properties": {
+                  "ultimo": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "pattern": "^ba-[a-f0-9]{20}$"
+                      },
+                      "motor": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "trivy",
+                          "grype",
+                          "osv"
+                        ]
+                      },
+                      "estado": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "en_cola",
+                          "en_curso",
+                          "lista",
+                          "fallida"
+                        ]
+                      },
+                      "usuario": {
+                        "type": "string",
+                        "x-omega-datos": "personal"
+                      },
+                      "pedido": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time"
+                      },
+                      "fin": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time",
+                        "nullable": true
+                      },
+                      "nota": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "motor",
+                      "estado",
+                      "usuario",
+                      "pedido",
+                      "fin",
+                      "nota"
+                    ],
+                    "nullable": true
+                  },
+                  "actualizada": {
+                    "type": "string",
+                    "x-omega-datos": "operativo",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "ultimo",
+                  "actualizada"
+                ]
+              },
+              "grype": {
+                "type": "object",
+                "properties": {
+                  "ultimo": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "pattern": "^ba-[a-f0-9]{20}$"
+                      },
+                      "motor": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "trivy",
+                          "grype",
+                          "osv"
+                        ]
+                      },
+                      "estado": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "en_cola",
+                          "en_curso",
+                          "lista",
+                          "fallida"
+                        ]
+                      },
+                      "usuario": {
+                        "type": "string",
+                        "x-omega-datos": "personal"
+                      },
+                      "pedido": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time"
+                      },
+                      "fin": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time",
+                        "nullable": true
+                      },
+                      "nota": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "motor",
+                      "estado",
+                      "usuario",
+                      "pedido",
+                      "fin",
+                      "nota"
+                    ],
+                    "nullable": true
+                  },
+                  "actualizada": {
+                    "type": "string",
+                    "x-omega-datos": "operativo",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "ultimo",
+                  "actualizada"
+                ]
+              },
+              "osv": {
+                "type": "object",
+                "properties": {
+                  "ultimo": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "pattern": "^ba-[a-f0-9]{20}$"
+                      },
+                      "motor": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "trivy",
+                          "grype",
+                          "osv"
+                        ]
+                      },
+                      "estado": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "en_cola",
+                          "en_curso",
+                          "lista",
+                          "fallida"
+                        ]
+                      },
+                      "usuario": {
+                        "type": "string",
+                        "x-omega-datos": "personal"
+                      },
+                      "pedido": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time"
+                      },
+                      "fin": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time",
+                        "nullable": true
+                      },
+                      "nota": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "motor",
+                      "estado",
+                      "usuario",
+                      "pedido",
+                      "fin",
+                      "nota"
+                    ],
+                    "nullable": true
+                  },
+                  "actualizada": {
+                    "type": "string",
+                    "x-omega-datos": "operativo",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "ultimo",
+                  "actualizada"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "trivy",
+              "grype",
+              "osv"
+            ]
+          },
+          "en_curso": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "fecha_lote": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lote_offline": {
+            "type": "object",
+            "properties": {
+              "fecha": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "format": "date-time"
+              },
+              "edad_minutos": {
+                "type": "integer",
+                "x-omega-datos": "operativo",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "fecha",
+              "edad_minutos"
+            ],
+            "nullable": true,
+            "description": "Lote offline informado por el servidor. Sin fecha comprobable se devuelve null."
+          },
+          "ejecutor": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "kubernetes",
+              "docker"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "motores",
+          "en_curso",
+          "fecha_lote",
+          "lote_offline",
+          "ejecutor"
         ]
       },
       "Get_api_settings_defectdojoSalida200": {
@@ -9082,6 +12569,43 @@
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
                 },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
+                },
                 "control": {
                   "type": "string",
                   "x-omega-datos": "operativo"
@@ -9196,6 +12720,11 @@
                 "lanes": {
                   "type": "integer",
                   "x-omega-datos": "operativo"
+                },
+                "abiertos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "description": "Abiertos al cierre del período (solo el panel)."
                 }
               },
               "additionalProperties": false,
@@ -9407,6 +12936,43 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
                 },
                 "repo": {
                   "type": "string",
@@ -10294,7 +13860,7 @@
             "type": "string",
             "x-omega-datos": "publico",
             "nullable": true,
-            "description": "Fecha de las bases de Trivy; null si no hay."
+            "description": "Fecha del lock de imagen de Trivy, independiente del lote local de bases."
           }
         },
         "additionalProperties": false,
@@ -10910,6 +14476,92 @@
         "additionalProperties": false,
         "required": [
           "error"
+        ]
+      },
+      "Post_api_avisos_evaluacion_vistoSalida200": {
+        "type": "object",
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "created": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time"
+          },
+          "criticos": {
+            "type": "integer",
+            "x-omega-datos": "hallazgo"
+          },
+          "nuevos": {
+            "type": "integer",
+            "x-omega-datos": "hallazgo"
+          },
+          "prioridades": {
+            "type": "object",
+            "properties": {
+              "P0": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "P1": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "critica": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "P0",
+              "P1",
+              "critica"
+            ]
+          },
+          "visto_por": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "visto": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canal": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "sin_canal",
+              "enviado",
+              "error"
+            ]
+          },
+          "intentos": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "canal_detalle": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "evaluation_id",
+          "created",
+          "criticos",
+          "nuevos",
+          "prioridades",
+          "visto_por",
+          "visto",
+          "canal",
+          "intentos",
+          "canal_detalle"
         ]
       },
       "Post_api_catalogEntrada": {
@@ -11597,6 +15249,135 @@
           "error"
         ]
       },
+      "Post_api_evaluations_evaluacion_reports_informe_draftsSalida201": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "ejecutivo",
+              "tecnico",
+              "remediacion"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "version": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "state": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "borrador",
+              "en_revision",
+              "aprobado",
+              "rechazado",
+              "publicado"
+            ]
+          },
+          "partial": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "sha256": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Huella del contenido congelado."
+          },
+          "created_by": {
+            "type": "string",
+            "x-omega-datos": "personal"
+          },
+          "created": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time"
+          },
+          "submitted_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "submitted": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reviewed_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "reviewed": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "justification": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "published_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "published": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "evaluation_id",
+          "kind",
+          "title",
+          "version",
+          "state",
+          "partial",
+          "sha256",
+          "created_by",
+          "created",
+          "submitted_by",
+          "submitted",
+          "reviewed_by",
+          "reviewed",
+          "justification",
+          "published_by",
+          "published"
+        ]
+      },
+      "Post_api_evaluations_evaluacion_reports_informe_draftsSalida409": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      },
       "Post_api_objetos_repositorio_curlsEntrada": {
         "type": "object",
         "properties": {
@@ -11645,6 +15426,14 @@
                   "type": "string",
                   "x-omega-datos": "configuracion"
                 }
+              },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
               },
               "pasos": {
                 "type": "array",
@@ -11779,6 +15568,14 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
+              },
               "pasos": {
                 "type": "array",
                 "items": {
@@ -11904,6 +15701,14 @@
                   "type": "string",
                   "x-omega-datos": "configuracion"
                 }
+              },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
               },
               "pasos": {
                 "type": "array",
@@ -12038,6 +15843,14 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "catalogo": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "description": "Variables cuyo valor sale del catálogo del repositorio."
+              },
               "pasos": {
                 "type": "array",
                 "items": {
@@ -12137,11 +15950,17 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "repositorio": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Repositorio contra el que corre si la prueba es de un nodo superior."
           }
         },
         "additionalProperties": false,
         "required": [
-          "variables"
+          "variables",
+          "repositorio"
         ]
       },
       "Post_api_objetos_repositorio_curls_prueba_ejecutarSalida200": {
@@ -12248,6 +16067,192 @@
           "advertencias",
           "resultado",
           "captura_hash"
+        ]
+      },
+      "Post_api_objetos_repositorio_curls_variablesEntrada": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Nombre a valor; se heredan hacia abajo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "variables"
+        ]
+      },
+      "Post_api_objetos_repositorio_curls_variablesSalida200": {
+        "type": "object",
+        "properties": {
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Nombre a valor; se heredan hacia abajo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "variables"
+        ]
+      },
+      "Post_api_reports_version_accionEntrada": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "aprobar",
+              "rechazar"
+            ]
+          },
+          "justification": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "maxLength": 2000,
+            "description": "Obligatoria para rechazar (10+) y para aprobar un parcial (20+)."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "decision"
+        ]
+      },
+      "Post_api_reports_version_accionSalida200": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "ejecutivo",
+              "tecnico",
+              "remediacion"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "version": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "state": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "borrador",
+              "en_revision",
+              "aprobado",
+              "rechazado",
+              "publicado"
+            ]
+          },
+          "partial": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "sha256": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Huella del contenido congelado."
+          },
+          "created_by": {
+            "type": "string",
+            "x-omega-datos": "personal"
+          },
+          "created": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time"
+          },
+          "submitted_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "submitted": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reviewed_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "reviewed": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "justification": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "published_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "published": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "evaluation_id",
+          "kind",
+          "title",
+          "version",
+          "state",
+          "partial",
+          "sha256",
+          "created_by",
+          "created",
+          "submitted_by",
+          "submitted",
+          "reviewed_by",
+          "reviewed",
+          "justification",
+          "published_by",
+          "published"
+        ]
+      },
+      "Post_api_reports_version_accionSalida409": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_sessionEntrada": {
@@ -12645,6 +16650,117 @@
           "ejecutado",
           "borrados",
           "reporte"
+        ]
+      },
+      "Post_api_settings_avisosEntrada": {
+        "type": "object",
+        "properties": {
+          "webhook": {
+            "type": "string",
+            "x-omega-datos": "credencial",
+            "maxLength": 2048,
+            "description": "URL HTTPS del webhook (suele llevar un token); vacía para quitarlo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "webhook"
+        ]
+      },
+      "Post_api_settings_avisosSalida200": {
+        "type": "object",
+        "properties": {
+          "webhook_configurado": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "webhook_host": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Solo el host: la URL completa nunca se devuelve."
+          },
+          "updated": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "webhook_configurado",
+          "webhook_host",
+          "updated",
+          "updated_by"
+        ]
+      },
+      "Post_api_settings_bases_actualizarEntrada": {
+        "type": "object",
+        "properties": {
+          "motor": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "trivy",
+              "grype",
+              "osv"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "motor"
+        ]
+      },
+      "Post_api_settings_bases_actualizarSalida202": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "pattern": "^ba-[a-f0-9]{20}$"
+          },
+          "motor": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "trivy",
+              "grype",
+              "osv"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "en_cola",
+              "en_curso",
+              "lista",
+              "fallida"
+            ]
+          },
+          "usuario": {
+            "type": "string",
+            "x-omega-datos": "personal"
+          },
+          "pedido": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "motor",
+          "estado",
+          "usuario",
+          "pedido"
         ]
       },
       "Post_api_settings_defectdojoEntrada": {
@@ -13879,6 +17995,43 @@
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
                 },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
+                },
                 "run": {
                   "type": "string",
                   "x-omega-datos": "operativo"
@@ -13936,6 +18089,11 @@
                 "lanes": {
                   "type": "integer",
                   "x-omega-datos": "operativo"
+                },
+                "abiertos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "description": "Abiertos al cierre del período (solo el panel)."
                 }
               },
               "additionalProperties": false,
@@ -14046,6 +18204,93 @@
                 "branch"
               ]
             }
+          },
+          "remediacion": {
+            "type": "object",
+            "properties": {
+              "resueltos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "mediana_dias_resolucion": {
+                "type": "number",
+                "x-omega-datos": "hallazgo",
+                "nullable": true
+              },
+              "resolucion_por_prioridad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "resueltos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "mediana_dias": {
+                      "type": "number",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "resueltos",
+                    "mediana_dias"
+                  ]
+                }
+              },
+              "abiertos": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "abiertos_por_severidad": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                }
+              },
+              "plazos": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "description": "Abiertos por estado de plazo."
+              },
+              "tendencia": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "fecha": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time"
+                    },
+                    "abiertos": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "fecha",
+                    "abiertos"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "resueltos",
+              "mediana_dias_resolucion",
+              "resolucion_por_prioridad",
+              "abiertos",
+              "abiertos_por_severidad",
+              "plazos",
+              "tendencia"
+            ]
           }
         },
         "additionalProperties": false,
@@ -14060,7 +18305,8 @@
           "total",
           "top",
           "series",
-          "recent"
+          "recent",
+          "remediacion"
         ]
       },
       "Post_api_v3_git_providersEntrada": {
@@ -14330,6 +18576,11 @@
             "x-omega-datos": "credencial",
             "format": "password",
             "description": "Token de lectura opcional; no se guarda."
+          },
+          "history": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion",
+            "description": "Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."
           }
         },
         "additionalProperties": false,
@@ -14536,6 +18787,10 @@
             "type": "string",
             "x-omega-datos": "codigo-fuente",
             "pattern": "^[a-f0-9]{40}$"
+          },
+          "history": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
           }
         },
         "additionalProperties": false,
@@ -14754,6 +19009,11 @@
               "branch",
               "snapshot"
             ]
+          },
+          "motor": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Solo con «missing». Motor pendiente y sus dependencias. Si se omite, todos los pendientes."
           },
           "token": {
             "type": "string",

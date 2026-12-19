@@ -27,7 +27,11 @@ def publish(name,base,snapshots,fixture):
         assets=snapshots/name
         if name in ("osv","grype","gitleaks","trufflehog") and not assets.is_dir():
             raise ValueError("Falta snapshot offline para "+name)
-        if assets.is_dir():
+        mounts = []
+        if name in ("osv", "grype"):
+            mounts = ["--mount", f"type=bind,src={assets.resolve(strict=True)},dst=/opt/omega-offline/{name},readonly"]
+            (ctx/"snapshot").mkdir()
+        elif assets.is_dir():
             shutil.copytree(assets,ctx/"snapshot"/name)
         else:
             (ctx/"snapshot").mkdir()
@@ -39,7 +43,7 @@ def publish(name,base,snapshots,fixture):
                         "-t",tag,str(ctx)],check=True)
         subprocess.run(["docker","run","--rm","--network","none","--read-only","--user","10001:10001",
                         "--cap-drop","ALL","--security-opt","no-new-privileges","--tmpfs","/tmp:rw,mode=1777",
-                        "-e","OMEGA_FIXTURE_DIAGNOSTICS", "-v",str(fixture)+":/repo:ro","-v",str(output)+":/salida",tag,name],check=True)
+                        *mounts, "-e","OMEGA_FIXTURE_DIAGNOSTICS", "-v",str(fixture)+":/repo:ro","-v",str(output)+":/salida",tag,name],check=True)
         artifact=json.loads((output/(name+".json")).read_bytes())
         if artifact.get("engine")!=name or not isinstance(artifact.get("findings"),list):
             raise ValueError("El smoke no produjo un artefacto válido")

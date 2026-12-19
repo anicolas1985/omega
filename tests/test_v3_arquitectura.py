@@ -80,7 +80,7 @@ class Diagramas(unittest.TestCase):
 
     def test_estilos_acotados_al_contenedor(self):
         reglas = [r for r in report.DIAGRAMAS_CSS.split("\n") if r and not r.startswith("@media")]
-        self.assertTrue(all(r.startswith(report.AMBITO) for r in reglas))
+        self.assertTrue(all(r.startswith((report.AMBITO, report.OSCURO)) for r in reglas))
         self.assertNotIn("@page", report.DIAGRAMAS_CSS)
 
 

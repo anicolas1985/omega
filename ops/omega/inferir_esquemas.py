@@ -108,9 +108,9 @@ class CoreSembrado:
         with data.connect() as con:
             con.execute("UPDATE users SET must_change=0 WHERE username='admin'")
         informes_guardados.initialize()
-        from omega import alcance, defectdojo, inteligencia, oidc
+        from omega import alcance, avisos, defectdojo, inteligencia, oidc
         from omega.web import pipeline, schedules
-        for modulo in (alcance, inteligencia, defectdojo, oidc, pipeline, schedules):  # Igual que api.main().
+        for modulo in (alcance, inteligencia, defectdojo, avisos, oidc, pipeline, schedules):  # Igual que api.main().
             modulo.initialize()
         self.servidor = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
@@ -274,6 +274,37 @@ def recorrer(base: str, registrar) -> None:
         consulta={"format": "html"})
     uno(admin, "GET", "/api/evaluations/{evaluacion}/reports/{informe}", f"{ruta_ev}/reports/tecnico",
         consulta={"format": "pdf"})
+    # Aprobación con cuatro ojos: el analista prepara y envía, el revisor decide y publica.
+    # Sesiones nuevas: el cambio de rol y el de contraseña de arriba cerraron las anteriores.
+    analista, revisor = Cliente(base), Cliente(base)
+    analista.pedir("POST", "/api/session", {"username": "ana.lista", "password": "clave-nueva-de-ana-segura"})
+    revisor.pedir("POST", "/api/session", {"username": "rev.sae", "password": "clave-de-rev.sae-segura"})
+    borrador = uno(analista, "POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts", f"{ruta_ev}/reports/tecnico/drafts")
+    uno(analista, "POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts", "/api/evaluations/ev-" + "0" * 20 + "/reports/tecnico/drafts")
+    assert borrador.codigo == 201, borrador.contenido[:300]
+    ruta_inf = "/api/reports/" + borrador.json["id"]
+    uno(analista, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/submit")
+    uno(analista, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/submit")
+    uno(revisor, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/review",
+        cuerpo={"decision": "aprobar", "justification": "Se acepta sin SBOM: cdxgen falló en esta corrida."})
+    uno(revisor, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/publish")
+    uno(revisor, "GET", "/api/reports", consulta={"evaluation": eid})
+    uno(revisor, "GET", "/api/reports", consulta={"state": "otro"})
+    uno(revisor, "GET", "/api/reports/{version}", ruta_inf)
+    uno(revisor, "GET", "/api/evaluations/{evaluacion}/report-versions", ruta_ev + "/report-versions")
+    uno(revisor, "GET", "/api/reports/{version}", "/api/reports/inf-" + "0" * 20)
+    uno(revisor, "GET", "/api/reports/{version}/{formato}", ruta_inf + "/html")
+    # Avisos de hallazgos críticos: el escenario no siembra un crítico real (eso lo cubre test_avisos), así que el
+    # aviso se registra directo sobre la evaluación sembrada.
+    with data.connect() as con:
+        con.execute("INSERT INTO avisos_criticos(evaluation_id,created,criticos,nuevos,prioridades) VALUES(?,?,1,1,?)",
+                    (eid, data.now(), json.dumps({"P0": 0, "P1": 1, "critica": 0})))
+    uno(analista, "GET", "/api/avisos")
+    uno(analista, "POST", "/api/avisos/{evaluacion}/visto", f"/api/avisos/{eid}/visto")
+    uno(admin, "GET", "/api/settings/avisos")
+    uno(admin, "POST", "/api/settings/avisos", cuerpo={"webhook": "https://hooks.ejemplo.test/servicio/token-123"})
+    uno(admin, "POST", "/api/settings/avisos", cuerpo={"webhook": "http://sin-tls.ejemplo.test/x"})
+    uno(admin, "POST", "/api/settings/avisos", cuerpo={"webhook": ""})
     uno(admin, "GET", "/api/evaluations/{evaluacion}/artifacts/{motor}", f"{ruta_ev}/artifacts/semgrep")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/artifacts/{motor}", f"{ruta_ev}/artifacts/trivy")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/gate", ruta_ev + "/gate")
@@ -321,6 +352,10 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/settings/almacenamiento", cuerpo={"dias": -1})
     uno(admin, "POST", "/api/settings/almacenamiento/limpiar", cuerpo={})
     uno(admin, "POST", "/api/settings/almacenamiento/limpiar", cuerpo={"ejecutar": True})
+    uno(admin, "GET", "/api/settings/bases")
+    uno(admin, "POST", "/api/settings/bases/actualizar", cuerpo={"motor": "grype"})
+    uno(admin, "POST", "/api/settings/bases/actualizar", cuerpo={"motor": "otro"})
+    uno(admin, "GET", "/api/settings/bases")
     from omega import inteligencia
     uno(admin, "GET", "/api/settings/inteligencia")
     inteligencia._record("kev", True, "catalogo de prueba", 3)
@@ -361,6 +396,12 @@ def recorrer(base: str, registrar) -> None:
     creada = uno(admin, "POST", base_curls, ruta_curls, cuerpo={"prueba": prueba_curl}).json
     ruta_prueba = ruta_curls + "/" + creada["id"]
     uno(admin, "GET", base_curls, ruta_curls)
+    uno(admin, "GET", "/api/curls")
+    base_vars = "/api/objetos/{repositorio}/curls-variables"
+    ruta_vars = "/api/objetos/" + prod["id"] + "/curls-variables"
+    uno(admin, "POST", base_vars, ruta_vars, cuerpo={"variables": {"ip": "10.0.0.1"}})
+    uno(admin, "POST", base_vars, ruta_vars, cuerpo={"variables": {"repo": "x"}})
+    uno(admin, "GET", base_vars, ruta_vars)
     uno(admin, "GET", base_curls + "/{prueba}", ruta_prueba)
     uno(admin, "POST", base_curls + "/{prueba}", ruta_prueba, cuerpo={"prueba": {**prueba_curl, "nombre": "Prueba demo 2"}})
     uno(admin, "POST", base_curls + "/{prueba}/ejecutar", ruta_prueba + "/ejecutar", cuerpo={})

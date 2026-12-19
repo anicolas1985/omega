@@ -34,8 +34,8 @@ def prepare(datadir: Path, secret: Path) -> str:
     code = f"""
 import json, sys
 sys.path.insert(0, {str(ROOT)!r})
-from omega import data, auth, catalog, informes_guardados
-data.initialize(); auth.initialize(); informes_guardados.initialize()
+from omega import data, auth, avisos, catalog, informes_guardados
+data.initialize(); auth.initialize(); informes_guardados.initialize(); avisos.initialize()
 for name, (role, pw) in {USERS!r}.items():
     auth.create_user("e2e", name, name.title(), role, pw)
 auth.create_user("e2e", "ssh.local", "Acceso SSH", "admin", {ADMIN!r})
@@ -52,6 +52,12 @@ data.store_result(eid, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results": [
   "Misconfigurations": [{{"AVDID": "AVD-AWS-0086", "Title": "S3 público", "Message": "acl public-read", "Severity": "HIGH",
   "Status": "FAIL", "CauseMetadata": {{"StartLine": 3, "Resource": "aws_s3_bucket.comprobantes"}}}}]}}]}}).encode())
 data.set_state(eid, "partial", "semgrep: succeeded, trivy-fs: succeeded, cdxgen: failed")
+# Otra evaluación, con un hallazgo de severidad crítica: genera el aviso que se ve arriba de la pantalla.
+critica = data.create("demo", "alta", source_name="cobros-api", branch="main")
+data.store_result(critica, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results": [{{"Target": "infra/db.tf",
+  "Misconfigurations": [{{"AVDID": "AVD-AWS-0080", "Title": "RDS sin cifrar", "Message": "storage_encrypted false",
+  "Severity": "CRITICAL", "Status": "FAIL", "CauseMetadata": {{"StartLine": 2, "Resource": "aws_db_instance.cobros"}}}}]}}]}}).encode())
+data.set_state(critica, "succeeded", "trivy-fs: succeeded")
 print(eid)
 """
     env = dict(os.environ, OMEGA_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
@@ -134,8 +140,16 @@ def run(base, eid, datadir):
         page.fill("#login [name=password]", "clave-incorrecta-xx")
         page.click("#login button")
         expect(page.locator("#login .action-notice")).to_contain_text("incorrectos")
-        # Analista: ve sus evaluaciones y sus informes. La aprobación de informes está en DefectDojo.
+        # Analista: ve sus evaluaciones y sus informes, y prepara versiones para aprobar.
         login(page, base, "ana.lista", USERS["ana.lista"][1])
+        # Aviso de hallazgos críticos arriba de la pantalla, hasta que alguien lo marca como visto.
+        aviso = page.locator("#critical-notice")
+        page.reload()
+        expect(aviso).to_contain_text("Una evaluación terminó con hallazgos críticos")
+        expect(aviso).to_contain_text("cobros-api (main)")
+        shot(page, "01b-aviso-critico")
+        aviso.get_by_role("button", name="Marcar como visto").click()
+        expect(aviso).to_be_hidden()
         page.goto(base + "/v3#ajustes")
         expect(page.locator('#settings-sections button[data-area="audit"]')).to_be_hidden()
         expect(page.locator('#settings-sections button[data-area="access"]')).to_be_hidden()
@@ -145,6 +159,13 @@ def run(base, eid, datadir):
         assert page.request.get(base + "/api/openapi.json").status == 403
         page.goto(base + "/v3#live/" + eid)
         expect(page.locator("#live")).to_contain_text("pagos-api")
+        # Resumen: primero el resultado (veredicto del informe ejecutivo); el detalle por herramienta, plegado.
+        expect(page.locator("#run-outcome")).to_contain_text("Apto con condiciones")
+        expect(page.locator("#run-outcome")).to_contain_text("2 altas")
+        expect(page.get_by_role("button",name="Reintentar cdxgen",exact=True)).to_be_hidden()
+        page.locator("#run-summary details.engine-detail > summary").click()
+        expect(page.get_by_role("button",name="Reintentar cdxgen",exact=True)).to_be_visible()
+        expect(page.get_by_role("button",name="Reintentar Semgrep",exact=True)).to_have_count(0)
         page.locator("#run-tabs").get_by_role("tab", name="Hallazgos").click()
         expect(page.locator("#run-tabs").get_by_role("tab", name="Hallazgos")).to_have_attribute("aria-selected", "true")
         expect(page.locator("#run-tabs").get_by_role("tab", name="Resumen")).to_have_attribute("tabindex", "-1")
@@ -166,8 +187,13 @@ def run(base, eid, datadir):
         page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
         expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de las herramientas")
         expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
-        expect(page.locator("#run-reports").get_by_role("button", name="Crear borrador")).to_have_count(0)
-        expect(page.locator('#sidebar a[href="#revision"]')).to_have_count(0)
+        # Aprobación con cuatro ojos: el analista congela una versión y la envía; no puede decidirla.
+        page.locator("#run-reports").get_by_role("button", name="Crear versión para aprobar").click()
+        aprobacion = page.locator("#run-reports table", has_text="Evaluación Técnica v1")
+        expect(aprobacion).to_contain_text("Borrador")
+        aprobacion.get_by_role("button", name="Enviar a revisión").click()
+        expect(aprobacion).to_contain_text("En revisión")
+        expect(aprobacion.get_by_role("group")).to_have_count(0)  # sin «Decidir»: el analista no aprueba
         pdf_href = page.locator("#run-reports").get_by_role("link", name="Descargar PDF").get_attribute("href")
         assert page.request.get(base + pdf_href).body()[:5] == b"%PDF-"
         # Informe ejecutivo y plan de remediación, en HTML, PDF y JSON, desde la misma evaluación.
@@ -189,14 +215,28 @@ def run(base, eid, datadir):
         expect(page.locator("#arch-nodes")).to_contain_text("aws_s3_bucket.comprobantes")
         shot(page, "02b-arquitectura-reconciliada")
         logout(page)
-        # Revisor: abre el informe por evaluación; ya no hay circuito de aprobación en OMEGA.
+        # Revisor: decide la versión desde Aprobaciones (la dirección vieja #revision lleva ahí) y la publica.
         login(page, base, "rev.sae", USERS["rev.sae"][1])
         page.goto(base + "/v3#revision")
-        expect(page.locator("#historial")).to_be_visible()  # las direcciones viejas llevan a Evaluaciones
+        expect(page.locator("#aprobaciones")).to_be_visible()
+        fila = page.locator("#approvals-list tr", has_text="Evaluación Técnica v1")
+        fila.locator("summary", has_text="Decidir").click()
+        fila.get_by_label("Justificación de la decisión").fill("Se acepta sin SBOM: cdxgen falló en esta corrida.")
+        fila.get_by_role("button", name="Aprobar").click()
+        fila = page.locator("#approvals-list tr", has_text="Evaluación Técnica v1")
+        expect(fila).to_contain_text("Aprobado, sin publicar")
+        fila.get_by_role("button", name="Publicar").click()
+        expect(page.locator("#approvals-list")).not_to_contain_text("Evaluación Técnica v1")
+        shot(page, "03-aprobaciones")
+        page.goto(base + "/v3#live/" + eid + "/informes")
+        publicada = page.locator("#run-reports table", has_text="Evaluación Técnica v1")
+        expect(publicada).to_contain_text("Publicado")
+        version_href = publicada.get_by_role("link", name="Evaluación Técnica v1").get_attribute("href")
+        assert "APROBADO CON CUATRO OJOS Y PUBLICADO" in page.request.get(base + version_href).text()
         doc = browser.new_page()
         doc.context.add_cookies(page.context.cookies())
         doc.goto(base + "/api/evaluations/" + eid + "/reports/ejecutivo?format=html")
-        expect(doc.locator("body")).to_contain_text("INFORME TÉCNICO GENERADO POR OMEGA")
+        expect(doc.locator("body")).to_contain_text("INFORME EJECUTIVO GENERADO POR OMEGA")
         expect(doc.locator("body")).to_contain_text("se gestiona en DefectDojo")
         shot(doc, "04-informe-por-evaluacion")
         doc.close()
@@ -229,6 +269,9 @@ def run(base, eid, datadir):
         shot(page, "v3-tokens")
         nav.get_by_role("button", name="Priorización y servicio").click()
         expect(page.locator("#bases-status")).to_contain_text("Trivy")
+        page.get_by_role("button", name="Actualizar Grype").click()
+        expect(page.locator("#bases-motores")).to_contain_text("En cola")
+        expect(page.get_by_role("button", name="Actualizar Trivy")).to_be_disabled()
         shot(page, "05-administracion")
         shot(page, "05-admin-auditoria")
         # Panel de la API con Swagger UI: solo lectura, sin recursos externos ni violaciones de la CSP.
@@ -267,7 +310,7 @@ def run(base, eid, datadir):
         expect(page.locator("#todo li").first).to_be_visible()
         expect(page.locator("#risk-profile .risk-bar")).to_have_count(4)
         expect(page.locator('#sidebar a[href="#resumen"]')).to_contain_text("Inicio")
-        expect(page.locator("#trend-chart")).to_be_visible()
+        expect(page.locator("article.trend")).to_be_hidden()  # una sola fecha con evidencia: no hay tendencia
         expect(page.locator("#recent a").first).to_be_visible()
         page.locator("#metrics").get_by_role("button", name="Hallazgos altos").click()
         expect(page.locator("#filter-severity")).to_have_value("alta")
@@ -293,12 +336,37 @@ def run(base, eid, datadir):
         page.get_by_role("link", name="Ajustes", exact=True).click()
         expect(page).to_have_title(re.compile(r"· OMEGA$"))
         expect(page.locator("#service-status")).to_contain_text("Semgrep",ignore_case=True)
+        # Quien administra entra a Ajustes por el estado de la plataforma: qué está listo y qué falta.
+        expect(page.locator("#platform-status")).to_be_visible()
+        expect(page.locator("#platform-status")).to_contain_text("DefectDojo")
+        expect(page.locator("#platform-status")).to_contain_text("Falta el token")
         shot(page,"v3-ajustes")
+        page.locator("#platform-status").get_by_role("row", name=re.compile("DefectDojo")).get_by_role("button").click()
+        expect(page.locator("#dojo-settings")).to_be_visible()
+        page.locator('#settings-sections [data-area="controls"]').click()
         expect(page.locator("#controls-library")).to_be_visible()
         sca = page.locator("#control-list > details").filter(has=page.locator("summary",has_text="SCA ·"))
         expect(sca).to_contain_text("Grype")
         expect(sca).to_contain_text("OSV-Scanner")
         expect(sca).to_contain_text("CycloneDX")
+        page.get_by_role("button",name="Pruebas curl",exact=True).click()
+        expect(page.locator("#curl-form")).to_be_hidden()
+        page.once("dialog", lambda d: d.accept())
+        page.locator("#curl-example").click()
+        expect(page.locator("#curl-list")).to_contain_text("Ejemplo: example.com responde")
+        page.locator("#curl-vars-catalogo > summary").click()
+        page.locator("#curl-var-add").click()
+        fila = page.locator("#curl-var-rows [data-curl-var]").last
+        fila.get_by_label("Nombre de la variable").fill("ip")
+        fila.get_by_label("Valor").fill("10.0.0.15")
+        page.locator("#curl-var-save").click()
+        expect(page.locator("#curl-var-result")).to_have_text("Variables guardadas.")
+        page.locator("#curl-new").click()
+        expect(page.locator("#curl-form")).to_be_visible()
+        expect(page.locator("#curl-insert")).to_contain_text("ip")
+        shot(page,"v3-curls")
+        page.locator("#curl-cancel").click()
+        expect(page.locator("#curl-form")).to_be_hidden()
         page.get_by_role("button",name="Backlog de cobertura",exact=True).click()
         expect(page.locator("#backlog-rows")).not_to_be_empty()
         assert page.locator('a[href^="/v2"],script[src^="/v2"],link[href^="/v2"]').count()==0
@@ -442,7 +510,19 @@ def run(base, eid, datadir):
         page.locator("#search-input").fill("omega.secreto")
         page.locator("#results a").filter(has_text="todos los hallazgos").click()
         page.locator("#search-findings article a").first.click()
-        expect(page.locator("#run-results")).to_contain_text("app/config.py")
+        detail = page.locator("#run-results")
+        expect(detail).to_contain_text("app/config.py")
+        expect(detail.get_by_role("heading", name="Cómo remediarlo")).to_be_visible()
+        expect(detail.get_by_role("link", name="Plan de remediación")).to_have_attribute(
+            "href", re.compile(r"/reports/remediacion\?format=html$"))
+        expect(detail.get_by_role("link", name="Descargar evidencia")).to_have_attribute(
+            "href", re.compile(r"/artifacts/semgrep$"))
+        shot(page, "detalle-evidencia")
+        detail.get_by_role("link", name="Todos los hallazgos de esta evaluación").click()
+        expect(detail.get_by_role("heading", name="Hallazgos de la evaluación")).to_be_visible()
+        page.locator("#live-back").click()
+        expect(page.locator("#finding-term")).to_have_value("omega.secreto")
+        expect(page.locator("#search-findings article a").first).to_be_focused()
         page.goto(base + "/v3#live/" + newest)
         page.get_by_role("button",name="Repetir la misma revisión").click()
         expect(page.locator("#run-state")).to_have_text("En cola")

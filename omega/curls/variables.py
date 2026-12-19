@@ -31,7 +31,7 @@ POLITICAS = ("omitir", "continuar", "abortar")
 _RE_MARCA = re.compile(r"\$\{(SECRETO:)?([a-z][a-z0-9_]{0,31})\}")
 _RE_NOMBRE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _RE_ID = _RE_NOMBRE
-_CLAVES_PRUEBA = {"version", "nombre", "descripcion", "hosts_permitidos", "permitir_tls_inseguro", "variables",
+_CLAVES_PRUEBA = {"version", "nombre", "descripcion", "hosts_permitidos", "permitir_tls_inseguro", "variables", "catalogo",
                   "pasos", "severidad"}
 _CLAVES_PASO = {"id", "curl", "extraer", "criterio", "continuar_si_falla", "limpieza"}
 _CLAVES_EXTRACCION = {
@@ -288,6 +288,10 @@ def validar_prueba(prueba) -> list[str]:
             errores.append(f"variables.{k}: el nombre tiene que ser [a-z][a-z0-9_]{{0,31}}")
         if not isinstance(v, str) or len(v.encode("utf-8")) > MAX_VALOR:
             errores.append(f"variables.{k}: tiene que ser un texto de hasta {MAX_VALOR // L.KIB} KiB")
+    # «catalogo»: variables cuyo valor sale del catálogo del repositorio al ejecutar (repo, producto, ip...).
+    catalogo = prueba.get("catalogo", [])
+    if not (isinstance(catalogo, list) and all(isinstance(n, str) and n in fijas for n in catalogo)):
+        errores.append("catalogo: tiene que ser una lista de nombres declarados en variables")
     pasos = prueba.get("pasos")
     if not (isinstance(pasos, list) and 1 <= len(pasos) <= MAX_PASOS):
         errores.append(f"pasos: tiene que ser una lista de 1 a {MAX_PASOS} pasos")

@@ -9,8 +9,10 @@ INFO = {
     "sast":("SAST","Aplica reglas locales de código para JavaScript, TypeScript, Python, Java, Spring y C# (ASP.NET Core)."),
     "data-rules":("Datos sensibles","Ocho reglas de v1.5.6 para PAN, CBU, registros sensibles, tokens, HTTP, debug y CORS."),
     "dataflow":("Flujo de datos","Reglas de taint de Semgrep para C#: siguen el dato de la solicitud HTTP hasta SQL, comandos, archivos, redirecciones, respuestas, peticiones salientes y logs. El análisis es intra-función: cobertura parcial, no cruza métodos ni archivos."),
+    "licenses":("Licencias","Marca componentes del SBOM con licencias prohibidas por la política (OMEGA_LICENCIAS_PROHIBIDAS)."),
     "secrets":("Secretos","Busca credenciales y otros secretos en archivos."),
     "iac":("IaC","Revisa configuraciones de infraestructura compatibles con Trivy."),
+    "image":("Imagen","Busca vulnerabilidades en los paquetes de la imagen de contenedor exportada con docker save (omega-imagen.tar)."),
     "dast":("Validación dinámica","Control experimental para hallazgos de reflexión de Semgrep. Requiere revisión y está deshabilitado en producción."),
 }
 INFO.update({name:(cap,label) for name,(label,cap) in engines.extended.CATALOG.items()})
@@ -23,10 +25,11 @@ for key, framework in engines.CHECKOV_CHECKS.items():
 
 TECHNOLOGIES = {
     "sbom": ["npm", "Maven", "Go", "Cargo", "Python"],
-    "cbom": ["Código fuente", "Manifiestos"],
+    "cbom": ["Código fuente", "Manifiestos"], "licenses": ["CycloneDX"],
     "sca": ["CycloneDX"], "grype": ["Paquetes", "Manifiestos"],
     "osv": ["Manifiestos", "Lockfiles"], "data-rules": ["Texto"],
     "secrets": ["Archivos"], "iac": ["Dockerfile", "Kubernetes", "Terraform"],
+    "image": ["Imagen OCI/Docker"],
     "presidio": ["Texto"], "zizmor": ["GitHub Actions"], "scorecard": ["Git"],
     "gitleaks": ["Archivos"], "trufflehog": ["Archivos"],
     "dast": ["Aplicaciones web (Node, Python, Java)"],
@@ -50,12 +53,14 @@ def applicability(check):
     return {
         "sbom":"Código reconocido o manifiestos como package.json, pom.xml, go.mod, Cargo.toml o requirements.txt",
         "cbom":"Repositorios con código reconocido o manifiestos. El inventario depende del analizador de cdxgen.",
+        "licenses":"Licencias declaradas en el SBOM de cdxgen; sin red, los componentes sin licencia en sus manifiestos quedan sin evaluar",
         "sca":"SBOM CycloneDX generado por cdxgen desde código o manifiestos (npm, Maven, Go, Cargo, Python, entre otros)",
         "grype":"Se programa sobre el directorio del repo. Grype identifica los paquetes a partir de la evidencia presente.",
         "osv":"Se programa sobre el repo y busca manifiestos y archivos de bloqueo reconocidos por OSV-Scanner.",
         "data-rules":"Archivos de texto, reglas genéricas",
         "secrets":"Archivos del repositorio",
         "iac":"Archivos de configuración compatibles con Trivy, por ejemplo Dockerfile, Kubernetes y Terraform",
+        "image":"Fuentes que traen omega-imagen.tar (docker save) en cualquier carpeta",
         "presidio":"Texto del repositorio",
         "zizmor":"Workflows de GitHub Actions",
         "scorecard":"Repositorio local y sus archivos de configuración",

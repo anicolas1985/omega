@@ -33,7 +33,8 @@ DIGEST = r"sha256:[0-9a-f]{64}"
 ARCHIVOS_REFERENCIAS = ("omega/engines.py", "omega/engine_lock.json", "omega/extended_lock.json",
                         "infra/k8s/omega-system/deployment.yaml")
 ARCHIVOS_REESCRIBIR = ARCHIVOS_REFERENCIAS + (
-    "omega/config.py", "infra/overlays/corporativo/kustomization.yaml", "infra/k8s/omega-exec/job-admission.yaml")
+    "omega/config.py", "infra/overlays/corporativo/kustomization.yaml", "infra/k8s/omega-exec/job-admission.yaml",
+    "infra/k8s/omega-exec/bases-admission.yaml")
 AUTENTICACION = re.compile(r"unauthorized|denied|forbidden|\b40[13]\b|authentication required|requested access", re.I)
 
 

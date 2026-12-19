@@ -48,7 +48,7 @@ Si se necesita, se modela como un job aparte, en un pod sin red ni credenciales,
 | Resultados crudos de motores (SBOM, SARIF) | — | — | **Pendiente** (propuesta: comprimir y vencer a N días, dejando sha256 y resumen en SQLite) |
 | Evaluaciones e hallazgos en SQLite | Se conservan | — | Sin cambios |
 | Informes publicados y auditoría | Inmutables, sin borrado | — | Sin cambios; **archivado pendiente** |
-| Respaldos del host | Últimos 14. Incluyen `inputs/` | — | **Pendiente**: excluir `inputs/` por defecto (los ZIP git se reconstruyen desde el commit) |
+| Respaldos del host | Últimos 4 (`OMEGA_BACKUP_KEEP`). Incluyen `inputs/` | — | **Pendiente**: excluir `inputs/` por defecto (los ZIP git se reconstruyen desde el commit) |
 | Sesiones y pendientes de OIDC | Al vencer | — | Implementado |
 
 Los ZIP que vencen se liberan con `prune_inputs`, que nunca borra una fuente que todavía usa una evaluación en `queued`, `running`, `cancelling` o `interrupted`, ni una programación activa de copia fija.
@@ -70,14 +70,14 @@ Medido el 1 de diciembre de 2026 en `${KUBE_CONTEXT:-$(kubectl config current-co
 
 **Cambios ya aplicados:**
 - Core y Worker declaran `ephemeral-storage` (request 256 Mi, límite 1 Gi), en PR 183, mergeado en `f7870df`.
-- Paralelismo de motores por evaluación de 3 a 2, en PR 184.
-- `argocd-repo-server` tiene `ephemeral-storage` request 256 Mi, aplicado a mano con `kubectl patch`. **No está en el repo**: hay que llevarlo a `ops/` o al chart que lo gestiona, para que no se pierda en una reinstalación.
+- Paralelismo de motores por evaluación de 3 a 2, en PR 184. Luego volvió a 3 (`OMEGA_WORKER_MAX_MOTORES` en el Deployment del Worker).
+- `argocd-repo-server` tiene `ephemeral-storage` request 256 Mi, en `ops/argocd/argocd-repo-server-ephemeral.yaml`, aplicado por `ops/argocd/instalar-argocd.sh` (PR 187).
 
 **Pendiente:**
 1. **Umbrales de GC de imágenes del kubelet** en 90 % alto y 85 % bajo, para que las imágenes de motores queden en caché entre smoke tests. Requiere `/etc/rancher/k3s/config.yaml` dentro del contenedor del nodo y reiniciarlo (corte de unos minutos de todo el clúster). Hoy no existe ese archivo.
 2. **`ephemeral-storage` en Argo CD y DefectDojo**, que vienen de charts externos. Lo mismo para `argocd-redis`, `argocd-dex-server`, `argocd-applicationset-controller` y `defectdojo-valkey`/`postgres`.
 3. **Más capacidad de disco.** Es la solución de fondo: el grupo de volúmenes `ubuntu-vg` no tiene espacio libre, así que hace falta un disco nuevo o mover datos.
-4. **Limpieza de pods terminados** (`Evicted`, `Error`). No ocupan disco, pero acumulan ruido. Se resuelve con una tarea periódica fuera del repo.
+4. **Limpieza de pods terminados** (`Evicted`, `Error`) en `argocd` y `defectdojo`. En `omega-system` y `omega-exec` ya la hace el CronJob de `omega-hygiene`.
 
 ## 6. Pendientes y estado real (higiene)
 
@@ -85,8 +85,7 @@ Esto es lo que quedó a medias o fuera del repo. No se considera terminado hasta
 
 - **Catálogo (Productos):** sale del menú, pero el código sigue. Controla el alcance de acceso por producto (`omega/alcance.py`), las programaciones, las variantes y la arquitectura. Falta la segunda etapa: quitarlo del código con un mecanismo de acceso que no dependa del catálogo.
 - **Pipeline:** la pestaña «Integración CI» crea los tokens de CI por repositorio del catálogo. Falta mover esos tokens antes de quitar la sección.
-- **Pods viejos en el clúster:** `Error` y `Evicted` de despliegues anteriores, en `omega-system`, `argocd` y `defectdojo`. Se borran con `kubectl get pods -A --field-selector=status.phase=Failed` y luego `delete`. Falta una tarea periódica que lo haga sola.
+- **Pods viejos en el clúster:** `Error` y `Evicted` de despliegues anteriores, en `argocd` y `defectdojo`. Se borran con `kubectl get pods -A --field-selector=status.phase=Failed` y luego `delete`. En `omega-system` y `omega-exec` los borra el CronJob de `omega-hygiene` cada 30 minutos.
 - **Parche de Argo CD:** `ops/argocd/argocd-repo-server-ephemeral.yaml`, aplicado en `ops/argocd/instalar-argocd.sh`.
 - **Límite de disco:** el umbral de expulsión (5 % libre) se alcanza en ráfagas durante el smoke test. Falta más capacidad de disco o reducir el consumo de imágenes.
-- **Ramas en GitHub:** `fix/limites-ephemeral` y `ajuste/concurrencia-motores` quedaron del remoto por error y hay que borrarlas a mano.
 

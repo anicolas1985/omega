@@ -8,6 +8,13 @@ import tempfile
 from omega import data, engines
 
 
+def offline_mount(name, current=Path("/var/lib/omega/bases/current")):
+    if name not in ("grype", "osv") or not (current.exists() or current.is_symlink()):
+        return []
+    source = (current / name).resolve(strict=True)
+    return ["--mount", f"type=bind,src={source},dst=/opt/omega-offline/{name},readonly"]
+
+
 def verify(name):
     contract = engines.release_manifest()["engines"][name]
     with tempfile.TemporaryDirectory() as temp:
@@ -22,7 +29,7 @@ def verify(name):
                         "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777,size=512m",
                         "-e", "HOME=/tmp", "-e", "TMPDIR=/tmp", "-e", "SEMGREP_SEND_METRICS=off",
                         "-v", f"{source}:/repo:ro", "-v", f"{out}:/salida",
-                        "--entrypoint", executable, contract["image"], *args], check=True, timeout=900)
+                        *offline_mount(name), "--entrypoint", executable, contract["image"], *args], check=True, timeout=900)
         artifact = out / contract["output"]
         if artifact.is_symlink() or not artifact.is_file() or artifact.stat().st_size > data.MAX_RESULT:
             raise ValueError("Artefacto inválido de " + name)
@@ -48,6 +55,7 @@ def verify(name):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--matrix"]:
         # Los dos modos de Trivy tienen fixtures con aserciones específicas en omega-v2-cleanbreak.
-        print(json.dumps([m for m in engines.release_manifest()["engines"] if m not in {"trivy", "trivy-fs"}]))
+        # shortcut: trivy-image no tiene fixture (pide un docker save); sumarlo cuando haya una imagen chica de prueba.
+        print(json.dumps([m for m in engines.release_manifest()["engines"] if m not in {"trivy", "trivy-fs", "trivy-image"}]))
     else:
         verify(sys.argv[1])

@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (110 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (125 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -65,12 +65,16 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 |---|---|---|---|
 | GET | `/api/settings/defectdojo` | leer | Configuración del envío a DefectDojo, sin el token |
 | POST | `/api/settings/defectdojo` | ajustes | Guardar la configuración de DefectDojo |
+| GET | `/api/settings/avisos` | ajustes | Canal de salida de los avisos críticos (solo el host del webhook) |
+| POST | `/api/settings/avisos` | ajustes | Configurar o quitar el webhook de los avisos críticos |
 | POST | `/api/settings/defectdojo/token` | ajustes | Cargar o quitar el token de DefectDojo (Secret) |
 | GET | `/api/settings/git-tokens` | ajustes | Repositorios programados y si tienen token |
 | POST | `/api/settings/git-tokens` | ajustes | Cargar o quitar el token de lectura de un repositorio (Secret) |
 | GET | `/api/settings/inteligencia` | leer | Estado de las bases KEV y EPSS |
 | POST | `/api/settings/inteligencia` | ajustes | Activar o desactivar la inteligencia de explotación |
 | POST | `/api/settings/inteligencia/refresh` | ajustes | Actualizar ahora las bases KEV y EPSS |
+| GET | `/api/settings/bases` | ajustes | Estado de las bases offline de Trivy, Grype y OSV: último pedido por motor y fecha del lote |
+| POST | `/api/settings/bases/actualizar` | ajustes | Encolar la actualización de una base (`{"motor": "trivy"}`); la corre el Worker con Jobs aislados |
 | GET | `/api/settings/almacenamiento` | ajustes | Uso del volumen de fuentes y retención vigente |
 | POST | `/api/settings/almacenamiento` | ajustes | Cambiar los días de retención de las fuentes |
 | POST | `/api/settings/almacenamiento/limpiar` | ajustes | Simular (sin ejecutar) o liberar las fuentes vencidas |
@@ -101,6 +105,14 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/evaluations/{evaluacion}/delete` | ajustes | Eliminar una evaluación finalizada con confirmación |
 | GET | `/api/evaluations/{evaluacion}/normalized` | leer | Hallazgos normalizados y priorizados |
 | GET | `/api/evaluations/{evaluacion}/reports/{ejecutivo\|tecnico\|remediacion}` | leer | Informe en HTML, PDF o JSON |
+| GET | `/api/avisos` | leer | Avisos de hallazgos críticos sin marcar como vistos |
+| POST | `/api/avisos/{evaluacion}/visto` | evaluar | Marcar como visto el aviso de una evaluación |
+| POST | `/api/evaluations/{evaluacion}/reports/{ejecutivo\|tecnico\|remediacion}/drafts` | borrador | Congelar una versión del informe como borrador |
+| GET | `/api/reports` | leer | Versiones de informe (filtros `evaluation` y `state`) |
+| GET | `/api/evaluations/{evaluacion}/report-versions` | leer | Versiones de informe de una evaluación (respeta el alcance del lector) |
+| GET | `/api/reports/{version}` | leer | Versión con su contenido congelado y registro de aprobación |
+| GET | `/api/reports/{version}/{html\|pdf}` | leer | Versión en HTML o PDF con el registro editorial |
+| POST | `/api/reports/{version}/{submit\|review\|publish}` | borrador | Enviar a revisión (analista); aprobar o rechazar con cuatro ojos y publicar exigen `aprobar` |
 | GET | `/api/evaluations/{evaluacion}/artifacts/{motor}` | leer | Evidencia cruda de un motor |
 | GET | `/api/evaluations/{evaluacion}/runtime-contract` | leer | Contrato de ejecución y procedencia |
 | GET | `/api/evaluations/{evaluacion}/gate` | ci_o_leer | Resultado de la compuerta para el pipeline |
@@ -132,12 +144,15 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/curls/analizar` | ajustes | Analizar un curl pegado, sin guardarlo ni ejecutarlo |
 | GET | `/api/curls/ajustes` | ajustes | Hosts permitidos globales de las pruebas curl |
 | POST | `/api/curls/ajustes` | ajustes | Cambiar los hosts permitidos globales de las pruebas curl |
-| GET | `/api/objetos/{objeto}/curls` | leer | Pruebas curl de un objeto evaluado |
+| GET | `/api/curls` | leer | Todas las pruebas curl, de cualquier nodo del catálogo, y los nombres de variables del catálogo disponibles |
+| GET | `/api/objetos/{objeto}/curls-variables` | ajustes | Variables del catálogo propias de un nodo (por ejemplo `ip`); se heredan hacia sus repositorios |
+| POST | `/api/objetos/{objeto}/curls-variables` | ajustes | Reemplazar las variables del catálogo de un nodo |
+| GET | `/api/objetos/{objeto}/curls` | leer | Pruebas curl de un nodo del catálogo (institución, producto, componente o repositorio) |
 | POST | `/api/objetos/{objeto}/curls` | ajustes | Crear una prueba curl |
 | GET | `/api/objetos/{objeto}/curls/{prueba}` | leer | Leer una prueba curl |
 | POST | `/api/objetos/{objeto}/curls/{prueba}` | ajustes | Reemplazar una prueba curl (revisión nueva) |
 | POST | `/api/objetos/{objeto}/curls/{prueba}/borrar` | ajustes | Borrar una prueba curl |
-| POST | `/api/objetos/{objeto}/curls/{prueba}/ejecutar` | evaluar | Ejecutar en seco una prueba curl. El cuerpo admite `variables` (valores para las que declara la prueba; `repo` la completa OMEGA). La respuesta incluye `resultado`: 1 si se cumplió, 0 si no |
+| POST | `/api/objetos/{objeto}/curls/{prueba}/ejecutar` | evaluar | Ejecutar en seco una prueba curl. El cuerpo admite `repositorio` (obligatorio si la prueba es de un nodo superior: el repositorio contra el que corre) y `variables` (valores para las fijas que declara la prueba; las del catálogo las completa OMEGA). La respuesta incluye `resultado`: 1 si se cumplió, 0 si no |
 | POST | `/api/v3/inspect` | evaluar | Preparar una fuente desde un ZIP o tar.gz |
 | POST | `/api/v3/inspect-git` | evaluar | Preparar una fuente desde un repositorio Git |
 | POST | `/api/v3/revise-technologies` | evaluar | Corregir las tecnologías detectadas |

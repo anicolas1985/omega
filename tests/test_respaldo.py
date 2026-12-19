@@ -23,7 +23,7 @@ class RespaldoTest(unittest.TestCase):
         eid = data.create("demo", "normal")
         data.store_result(eid, "semgrep", json.dumps({"version": "2.1.0", "runs": []}).encode())
         data.set_state(eid, "partial", "semgrep: succeeded")
-        # Una versión de informe guardada por el circuito editorial (retirado): el respaldo verifica su huella.
+        # Una versión de informe guardada por la aprobación con cuatro ojos: el respaldo verifica su huella.
         contenido = json.dumps({"report_type": "tecnico", "id": eid}, sort_keys=True)
         self.rid = "inf-" + "c" * 20
         with data.connect() as con:

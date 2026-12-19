@@ -34,6 +34,7 @@ def enabled_motors() -> list[str]:
 PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
 MAX_ZIP = 600 * 1024 * 1024
 MAX_UNZIPPED = 2 * 1024 * 1024 * 1024
+MAX_ARCHIVOS_ZIP = 10000
 def _dias_retencion() -> int:
     """OMEGA_RETENCION_FUENTES_DIAS, entre 1 y 365. Un valor inválido deja el default de 7 días."""
     texto = os.getenv("OMEGA_RETENCION_FUENTES_DIAS", "").strip()
@@ -135,6 +136,8 @@ def initialize() -> None:
         """)
         from .curls import almacen as _curls
         _curls.initialize(con)
+        from . import bases as _bases
+        _bases.initialize(con)
         migraciones.aplicar(con)
 
 
@@ -150,7 +153,7 @@ def validate_zip(source) -> None:
     try:
         with _zip_file(source) as z:
             members = z.infolist()
-            if not members or len(members) > 10000:
+            if not members or len(members) > MAX_ARCHIVOS_ZIP:
                 raise EntradaInvalida("ZIP vacío o con demasiados archivos")
             total, names = 0, set()
             for member in members:
@@ -469,21 +472,28 @@ def get(eid: str) -> dict | None:
         return result
 
 
-def retry_missing(evaluation):
-    """Reejecuta la selección sin evidencia sobre la misma fuente; un hijo por intento."""
+def retry_missing(evaluation, motor=None):
+    """Un hijo por selección sin evidencia sobre la misma fuente, aun con solicitudes concurrentes."""
     parent = evaluation["id"]
     if evaluation["state"] not in {"partial", "failed", "timed_out", "interrupted"}:
         raise EntradaInvalida("La evaluación debe haber terminado con cobertura pendiente.")
+    pending = set(evaluation["motors"]) - {a["motor"] for a in evaluation["artifacts"]}
+    if not pending:
+        raise EntradaInvalida("Todos los motores ya entregaron evidencia.")
+    if motor is not None:
+        if not isinstance(motor, str) or motor not in pending:
+            raise EntradaInvalida("Seleccioná un motor pendiente de esta evaluación.")
+        # Con uno solo, el reintento colectivo y el individual son la misma solicitud.
+        if len(pending) > 1:
+            parent += ":" + motor
+        pending = {motor}
     with connect() as con:
         existing = con.execute("SELECT child_id FROM run_retries WHERE parent_id=?", (parent,)).fetchone()
-        plan = con.execute("SELECT commands,trial FROM run_commands WHERE evaluation_id=?", (parent,)).fetchone()
+        plan = con.execute("SELECT commands,trial FROM run_commands WHERE evaluation_id=?", (evaluation["id"],)).fetchone()
     if existing:
         return existing[0]
     if plan and plan["trial"]:
         raise EntradaInvalida("Repetí la prueba desde la ficha del control.")
-    pending = set(evaluation["motors"]) - {a["motor"] for a in evaluation["artifacts"]}
-    if not pending:
-        raise EntradaInvalida("Todos los motores ya entregaron evidencia.")
     checks = evaluation["checks"]
     selected = [c for c in checks or () if CHECKS[c][1] in pending]
     selection = {"checks": selected} if selected else {"motors": sorted(pending)}
@@ -586,7 +596,8 @@ def delete_evaluation(eid: str, actor: str) -> bool | None:
                           "artifacts", "engine_tasks", "evaluation_context", "run_commands",
                           "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled"):
                 con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
-            con.execute("DELETE FROM run_retries WHERE parent_id=? OR child_id=?", (eid, eid))
+            con.execute("DELETE FROM run_retries WHERE parent_id=? OR parent_id LIKE ? OR child_id=?",
+                        (eid, eid + ":%", eid))
             con.execute("UPDATE schedules SET last_run=NULL WHERE last_run=?", (eid,))
             con.execute("DELETE FROM evaluations WHERE id=?", (eid,))
             con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
@@ -697,7 +708,7 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
         if obj.get("version") != 1:
             raise EntradaInvalida("Resultado DAST no válido")
         validaciones_dinamicas.validar(obj)
-    if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
+    if motor in ("trivy", "trivy-fs", "trivy-image") and (not isinstance(obj.get("SchemaVersion"), int)
                                            or not isinstance(obj.get("Results") or [], list)):
         raise EntradaInvalida("Resultado Trivy no válido")
     from . import extended

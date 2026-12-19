@@ -29,7 +29,7 @@ _TRIVY_OFFLINE = ["--skip-db-update", "--skip-java-db-update", "--skip-version-c
 
 # Capacidades que SAE espera cubrir. Las que ningún motor habilitado aporta se informan
 # explícitamente como «sin cobertura»; nunca se infieren.
-CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos", "Prácticas", "Paquetes sospechosos")
+CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos", "Prácticas", "Paquetes sospechosos", "Licencias", "Imagen")
 
 CONTRACTS: dict[str, dict] = {
     "cdxgen": {
@@ -54,6 +54,12 @@ CONTRACTS: dict[str, dict] = {
         "command": ["trivy", "fs", "--scanners", "secret,misconfig", "--offline-scan",
                     "--skip-check-update", *_TRIVY_OFFLINE,
                     "--output", "/salida/trivy-fs.json", "/repo"]},
+    # Imagen de contenedor exportada con «docker save» dentro de la fuente: sin red ni registry.
+    "trivy-image": {
+        "label": "Trivy imagen de contenedor", "capabilities": ["Imagen"], "depends": [],
+        "output": "trivy-image.json",
+        "command": ["trivy", "image", "--input", "/repo/omega-imagen.tar", "--scanners", "vuln",
+                    "--offline-scan", *_TRIVY_OFFLINE, "--output", "/salida/trivy-image.json"]},
 }
 
 # DAST: valida dinámicamente los hallazgos de Semgrep levantando la app en el pod efímero (correr.py).
@@ -85,6 +91,7 @@ def enabled_images() -> dict[str, str]:
         if isinstance(image, str) and TRIVY_PATTERN.fullmatch(image):
             result["trivy"] = image
             result["trivy-fs"] = image
+            result["trivy-image"] = image
     dast = manifest().get("dast")
     # El origen declarado de la imagen DAST todavía no acredita el contrato actual.
     # En Docker local no hay salida filtrada a registros para la etapa deps: DAST queda fuera.
@@ -140,12 +147,14 @@ if __name__ == "__main__":
 CHECKS = {
     "sbom": ("Inventario de dependencias (SBOM)", "cdxgen"),
     "cbom": ("Inventario criptográfico (CBOM)", "cdxgen"),
+    "licenses": ("Política de licencias", "cdxgen"),
     "sca": ("Vulnerabilidades en dependencias (SCA)", "trivy"),
     "sast": ("Análisis de código (SAST)", "semgrep"),
     "data-rules": ("Datos sensibles y prácticas de seguridad · reglas v1.5.6", "semgrep"),
     "dataflow": ("Flujo de datos · taint de Semgrep (C#)", "semgrep"),
     "secrets": ("Secretos expuestos", "trivy-fs"),
     "iac": ("Configuraciones inseguras (IaC)", "trivy-fs"),
+    "image": ("Vulnerabilidades en la imagen de contenedor", "trivy-image"),
 }
 
 CHECKS.update({name:(label,name) for name,(label,_) in extended.CATALOG.items()})
@@ -199,4 +208,6 @@ def capabilities_for(motor, checks):
                                                   ("dataflow","Flujo de datos")) if check in checks]
     if motor == "trivy-fs":
         return [cap for check,cap in (("secrets","Secretos"),("iac","IaC")) if check in checks]
-    return caps + (["CBOM"] if motor == "cdxgen" and "cbom" in checks else [])
+    if motor == "cdxgen":
+        caps += [cap for check, cap in (("cbom", "CBOM"), ("licenses", "Licencias")) if check in checks]
+    return caps

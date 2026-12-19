@@ -18,6 +18,11 @@ spec:
     - name: omega-worker-only
       expression: >-
         request.userInfo.username == 'system:serviceaccount:omega-system:omega-worker'
+    # Los Jobs de actualización de bases tienen su propia política (bases-admission.yaml).
+    - name: no-bases
+      expression: >-
+        !has(object.metadata.labels) || !('omega-role' in object.metadata.labels) ||
+        !(object.metadata.labels['omega-role'] in ['bases', 'bases-red'])
   variables:
     # Único lugar donde la política fija el registro (host y espacio de nombres) de las imágenes de OMEGA. Debe
     # coincidir con OMEGA_REGISTRY del Core y del Worker. El overlay corporativo lo reemplaza desde el ConfigMap
@@ -101,7 +106,7 @@ spec:
         variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
           c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
           c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
+          c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
       message: "La transferencia solo ejecuta omega.transfer para su propia evaluación."
     - expression: >-
         variables.role != 'scanner' ||
@@ -125,11 +130,15 @@ spec:
     - expression: >-
         variables.pod.volumes.all(v,
           has(v.emptyDir) ||
+          (variables.role == 'scanner' && v.name == 'bases' &&
+           has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName == 'omega-bases-offline' &&
+           has(v.persistentVolumeClaim.readOnly) && v.persistentVolumeClaim.readOnly) ||
           (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName in [
             'omega-' + variables.suffix + '-cdxgen',
             'omega-' + variables.suffix + '-semgrep',
             'omega-' + variables.suffix + '-trivy',
             'omega-' + variables.suffix + '-trivy-fs',
+            'omega-' + variables.suffix + '-trivy-image',
             'omega-' + variables.suffix + '-grype',
             'omega-' + variables.suffix + '-osv',
             'omega-' + variables.suffix + '-checkov',
@@ -144,7 +153,17 @@ spec:
             'omega-' + variables.suffix + '-dast']) ||
           (variables.role == 'transfer' && has(v.secret) &&
            v.secret.secretName == 'omega-cred-' + variables.suffix))
-      message: "Solo se montan el PVC y la credencial de la propia evaluación; los scanners no reciben secretos."
+      message: "Solo PVC y credencial de la evaluación o bases offline de solo lectura para scanners."
+    - expression: >-
+        variables.pod.containers[0].volumeMounts.all(m,
+          m.name != 'bases' ||
+          (has(m.readOnly) && m.readOnly && has(m.subPath) && !has(m.subPathExpr) &&
+           ((m.subPath == 'current/trivy' && m.mountPath == '/opt/trivy-cache' &&
+             variables.pod.containers[0].image.startsWith(variables.imgPrefix + 'trivy-offline@')) ||
+            (m.subPath in ['current/grype','current/osv'] &&
+             m.mountPath == '/opt/omega-offline/' + m.subPath.substring(8) &&
+             variables.pod.containers[0].image.startsWith(variables.imgPrefix + m.subPath.substring(8) + '@')))))
+      message: "Cada scanner accede solo a su base offline en lectura."
     - expression: >-
         variables.pod.containers.all(c,
           (!has(c.envFrom) || c.envFrom.size() == 0) &&

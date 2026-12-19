@@ -14,3 +14,21 @@ Estado: integración implementada; falta publicar las imágenes en el runner OME
 El workflow `omega · imagen: motores adicionales` publica motores desde `main` y genera artefactos `lock-gitleaks` y `lock-trufflehog`. Incorporar los dos digests de esos artefactos en `omega/extended_lock.json` y volver a publicar el backend para habilitar los controles.
 
 La política CEL se actualizó, pero queda pendiente ejecutar `ops/omega/test-admission.sh` contra un clúster de prueba. La prueba CEL local no pudo arrancar en este entorno porque faltan `PyYAML` y `celpy`.
+
+## Historial completo de Git (Gitleaks)
+
+- Si la fuente trae la carpeta `.git` (en la raíz del ZIP o dentro de su única carpeta raíz), el motor Gitleaks
+  corre además `gitleaks git --log-opts=--all` sobre el repositorio de solo lectura, sin red y con las mismas
+  reglas propias de OMEGA. Cada hallazgo del historial guarda el commit (SHA de 40 caracteres), nunca el valor.
+- El artefacto declara `history`: `completo`, `sin_git` (la fuente no trae `.git`) o `sin_binario_git` (la imagen
+  no trae `git`). Si no es `completo`, el informe lo dice en sus limitaciones.
+- Dos formas de traer el historial (decisión de Gaby, 19/12/2026: las dos):
+  - **ZIP con `.git`**: conviene `git gc` antes de comprimir (el ZIP admite hasta 10.000 archivos).
+  - **Fuente Git con «Incluir el historial de Git»** (`history: true` en `/api/v3/inspect-git`): el Core corre
+    `git clone --single-branch` (historial completo de la rama), fija el commit que confirmó la API y empaqueta árbol
+    y `.git` en la entrada ZIP. El token viaja por `GIT_CONFIG_*` (no en argumentos), sin redirecciones, solo https
+    y sin hooks. Límites: 600 MiB comprimidos, 10.000 archivos y 10 minutos. En GitHub se rechaza antes de clonar si
+    el tamaño declarado supera el máximo. Requiere `git` en la imagen del backend y egress del Core a `github.com`.
+  - Sin la casilla, la fuente Git sigue bajando como zipball (sin historial). Las programaciones no la usan todavía.
+- No agrega Jobs ni almacenamiento: corre dentro del Job de Gitleaks y el reporte bruto vive en `/tmp`.
+- TruffleHog sigue en modo `filesystem`: su modo `git` clona en `/tmp` y podría superar el tope de 512 MiB.

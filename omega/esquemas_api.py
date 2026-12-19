@@ -14,6 +14,8 @@ valida cada respuesta real contra su esquema.
 """
 from __future__ import annotations
 
+from .plazos import ESTADOS as PLAZO_ESTADOS
+
 # Vocabulario cerrado de `x-omega-datos`. Se define solo acá.
 DATOS = {
     "credencial": "Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación.",
@@ -362,6 +364,25 @@ def _plan_de_analisis(**extra) -> dict:
     }, requeridas=("coverage_gaps", "checks", "profile", "dependencies", "scans", "opciones"))
 
 
+def _conteo_plazos() -> dict:
+    return objeto({k: entero("hallazgo") for k in PLAZO_ESTADOS},
+                  description="Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.")
+
+
+def _metricas() -> dict:
+    """Métricas de remediación (omega/plazos.py): resolución, abiertos y tendencia."""
+    return objeto({
+        "resueltos": entero("hallazgo"),
+        "mediana_dias_resolucion": anulable(numero("hallazgo")),
+        "resolucion_por_prioridad": mapa(objeto({"resueltos": entero("hallazgo"),
+                                                 "mediana_dias": anulable(numero("hallazgo"))})),
+        "abiertos": entero("hallazgo"),
+        "abiertos_por_severidad": mapa(entero("hallazgo")),
+        "plazos": mapa(entero("hallazgo"), description="Abiertos por estado de plazo."),
+        "tendencia": lista(objeto({"fecha": cadena("operativo", format="date-time"), "abiertos": entero("hallazgo")})),
+    })
+
+
 def _hallazgo(**extra) -> dict:
     """Hallazgo normalizado. Cada motor suma campos propios, por eso el objeto admite propiedades extra."""
     return objeto({
@@ -389,6 +410,13 @@ def _hallazgo(**extra) -> dict:
         "epss": anulable(numero("hallazgo")),
         "epss_percentil": anulable(numero("hallazgo")),
         "nuevo": booleano("operativo", description="No estaba en la evaluación anterior del repositorio."),
+        "detectado": cadena("operativo", format="date-time",
+                            description="Primera evaluación del repositorio, sin cortes, en la que apareció."),
+        "due_days": anulable(entero("hallazgo"), description="Plazo en días según la prioridad (omega/plazos.py)."),
+        "vence": anulable(cadena("operativo", format="date-time")),
+        "plazo_estado": anulable(cadena("operativo", enum=list(PLAZO_ESTADOS))),
+        "resuelto": anulable(cadena("operativo", format="date-time"),
+                             description="Evaluación posterior que ya no lo trae, si la hay."),
         **extra,
     }, requeridas=("id", "engine", "capability", "rule", "message", "severity", "priority", "path", "line"),
         additionalProperties=True)
@@ -434,6 +462,8 @@ def _analisis_normalizado() -> dict:
             "bases": cadena("configuracion"),
         })),
         "new_findings": entero("hallazgo"),
+        "plazos": anulable(_conteo_plazos()),
+        "metricas": anulable(_metricas(), description="Del repositorio y la rama hasta esta evaluación; null sin enriquecer."),
         "findings_count": entero("hallazgo"),
         "components_count": entero("operativo"),
         "limitations": lista(cadena("operativo")),
@@ -539,11 +569,13 @@ def _evaluaciones() -> dict:
                 "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
                 "branch": cadena("codigo-fuente", maxLength=160),
                 "token": cadena("credencial", format="password", description="Token de lectura opcional; no se guarda."),
+                "history": booleano("configuracion", description="Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."),
             }, requeridas=("provider", "project"))),
             "salida": {"201": _plan_de_analisis(
                 input_id=cadena("operativo"),
                 repository=cadena("codigo-fuente"),
-                commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"))},
+                commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"),
+                history=booleano("configuracion"))},
         },
         ("POST", "/api/v3/revise-technologies"): {
             "entrada": entrada(objeto({
@@ -573,6 +605,45 @@ def _evaluaciones() -> dict:
 
 # --------------------------------------------------------------------------- informes, paneles y búsqueda
 
+def _aviso(**extra) -> dict:
+    """Aviso de hallazgos críticos de una evaluación (prioridad P0/P1 o severidad crítica, sin excepciones)."""
+    return objeto({
+        "evaluation_id": cadena("operativo"), "created": cadena("operativo", format="date-time"),
+        "criticos": entero("hallazgo"), "nuevos": entero("hallazgo"),
+        "prioridades": objeto({"P0": entero("hallazgo"), "P1": entero("hallazgo"), "critica": entero("hallazgo")}),
+        "visto_por": anulable(cadena("personal")), "visto": anulable(cadena("operativo", format="date-time")),
+        "canal": cadena("operativo", enum=["sin_canal", "enviado", "error"]),
+        "intentos": entero("operativo"), "canal_detalle": cadena("operativo"), **extra})
+
+
+def _avisos_ajustes() -> dict:
+    return objeto({
+        "webhook_configurado": booleano("configuracion"),
+        "webhook_host": cadena("configuracion", description="Solo el host: la URL completa nunca se devuelve."),
+        "updated": anulable(cadena("operativo", format="date-time")),
+        "updated_by": anulable(cadena("personal")),
+    })
+
+
+def _version_informe(con_contenido: bool = False) -> dict:
+    """Versión congelada de un informe con su registro de aprobación (cuatro ojos)."""
+    from . import informes_guardados
+    persona = lambda: anulable(cadena("personal"))
+    momento = lambda: anulable(cadena("operativo", format="date-time"))
+    propiedades = {
+        "id": cadena("operativo"), "evaluation_id": cadena("operativo"),
+        "kind": cadena("operativo", enum=list(informes_guardados.KINDS)), "title": cadena("operativo"),
+        "version": entero("operativo"), "state": cadena("operativo", enum=list(informes_guardados.STATES)),
+        "partial": booleano("operativo"), "sha256": cadena("operativo", description="Huella del contenido congelado."),
+        "created_by": cadena("personal"), "created": cadena("operativo", format="date-time"),
+        "submitted_by": persona(), "submitted": momento(), "reviewed_by": persona(), "reviewed": momento(),
+        "justification": cadena("operativo"), "published_by": persona(), "published": momento(),
+    }
+    if con_contenido:
+        propiedades["content"] = _informe()
+    return objeto(propiedades)
+
+
 def _informe() -> dict:
     """Informe en JSON: el análisis normalizado más lo propio de cada tipo (ejecutivo, técnico, remediación)."""
     base = _analisis_normalizado()
@@ -587,7 +658,18 @@ def _informe() -> dict:
             "motores_con_evidencia": entero("operativo"),
             "motores_no_evaluados": lista(cadena("operativo")),
             "mensaje": cadena("operativo"),
-        }, description="Solo en el informe ejecutivo."),
+            "veredicto": cadena("hallazgo", enum=["No apto", "Apto con condiciones", "Apto en lo evaluado"]),
+            "decision": cadena("hallazgo"),
+            "riesgo": cadena("hallazgo"),
+            "motivo_riesgo": cadena("hallazgo"),
+            "severidades": mapa(entero("hallazgo"), description="Cantidad por severidad; solo las que aparecen."),
+            "temas": lista(objeto({"tema": cadena("hallazgo"), "prioridad": cadena("hallazgo"),
+                                   "hallazgos": entero("hallazgo")}), description="Hasta cinco causas, la más prioritaria primero."),
+            "plazos": anulable(_conteo_plazos()),
+            "metricas": anulable(_metricas()),
+        }, requeridas=("evaluaciones", "hallazgos_observados", "componentes_inventariados", "motores_con_evidencia",
+                       "motores_no_evaluados", "mensaje", "veredicto", "decision", "riesgo", "motivo_riesgo",
+                       "severidades", "temas"), description="Solo en el informe ejecutivo."),
         "fragmentos": mapa(objeto({
             "lineas": lista(lista(cualquiera("codigo-fuente")), description="Pares [número de línea, texto]; los secretos van enmascarados."),
             "marcada": entero("codigo-fuente"),
@@ -614,8 +696,17 @@ def _informe() -> dict:
             "location": cadena("codigo-fuente"),
             "line": anulable(entero("codigo-fuente")),
             "severity": cadena("hallazgo"),
+            "priority": cadena("hallazgo"),
+            "title": cadena("hallazgo"),
+            "group": cadena("hallazgo", description="Causa común: un trabajo resuelve todas las acciones del grupo."),
             "treatment": cadena("hallazgo"),
-        }), description="Solo en el informe de remediación."),
+            "due_days": anulable(entero("hallazgo"), description="Plazo sugerido en días según la prioridad."),
+            "detected": anulable(cadena("operativo", format="date-time")),
+            "due": anulable(cadena("operativo", format="date-time")),
+            "due_state": anulable(cadena("operativo", enum=list(PLAZO_ESTADOS))),
+            "resolved": anulable(cadena("operativo", format="date-time")),
+        }, requeridas=("finding_id", "rule", "location", "line", "severity", "priority", "title", "group",
+                       "treatment", "due_days")), description="Solo en el informe de remediación."),
     })
     # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).
     opcionales = {"summary", "fragmentos", "source_inventory", "actions", "findings"}
@@ -625,7 +716,9 @@ def _informe() -> dict:
 
 def _paneles() -> dict:
     por_severidad = mapa(entero("hallazgo"), description="Cantidad de hallazgos por severidad; solo las que aparecen.")
-    punto = objeto({"date": cadena("operativo"), "counts": por_severidad, "lanes": entero("operativo")})
+    punto = objeto({"date": cadena("operativo"), "counts": por_severidad, "lanes": entero("operativo"),
+                    "abiertos": entero("hallazgo", description="Abiertos al cierre del período (solo el panel).")},
+                   requeridas=("date", "counts", "lanes"))
     evaluacion = _evaluacion_publica()
     return {
         ("GET", "/api/v3/overview"): {
@@ -672,7 +765,44 @@ def _paneles() -> dict:
                                        date=anulable(cadena("operativo")))),
                 "series": lista(punto),
                 "recent": lista(evaluacion),
+                "remediacion": _metricas(),
             })},
+        },
+        ("GET", "/api/avisos"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"avisos": lista(_aviso(
+                source_name=anulable(cadena("codigo-fuente")), branch=anulable(cadena("codigo-fuente")),
+                repository_id=anulable(cadena("operativo"))), description="Hasta 50, los más recientes primero.")})},
+        },
+        ("POST", "/api/avisos/{evaluacion}/visto"): {"entrada": entrada(), "salida": {"200": _aviso()}},
+        ("GET", "/api/settings/avisos"): {"entrada": entrada(), "salida": {"200": _avisos_ajustes()}},
+        ("POST", "/api/settings/avisos"): {
+            "entrada": entrada(objeto({"webhook": cadena(
+                "credencial", maxLength=2048, description="URL HTTPS del webhook (suele llevar un token); vacía para quitarlo.")})),
+            "salida": {"200": _avisos_ajustes()},
+        },
+        ("POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts"): {
+            "entrada": entrada(), "salida": {"201": _version_informe(), "409": ERROR},
+        },
+        ("GET", "/api/reports"): {
+            "entrada": entrada(consulta={"evaluation": "operativo", "state": "operativo"}),
+            "salida": {"200": objeto({"reports": lista(_version_informe())})},
+        },
+        ("GET", "/api/evaluations/{evaluacion}/report-versions"): {
+            "entrada": entrada(), "salida": {"200": objeto({"reports": lista(_version_informe())})},
+        },
+        ("GET", "/api/reports/{version}"): {"entrada": entrada(), "salida": {"200": _version_informe(True)}},
+        ("GET", "/api/reports/{version}/{formato}"): {
+            "entrada": entrada(),
+            "salida": {"200": cadena("hallazgo", description="Documento HTML o PDF con el registro editorial; no es JSON.")},
+        },
+        ("POST", "/api/reports/{version}/{accion}"): {
+            "entrada": entrada(objeto({
+                "decision": cadena("operativo", enum=["aprobar", "rechazar"]),
+                "justification": cadena("operativo", maxLength=2000,
+                                        description="Obligatoria para rechazar (10+) y para aprobar un parcial (20+)."),
+            }, requeridas=("decision",))),
+            "salida": {"200": _version_informe(), "409": ERROR},
         },
         ("GET", "/api/evaluations/{evaluacion}/reports/{informe}"): {
             "entrada": entrada(consulta={"format": "operativo", "download": "operativo"}),
@@ -790,12 +920,37 @@ def _programaciones() -> dict:
             "entrada": entrada(objeto({
                 "id": cadena("operativo", pattern=ID_EVALUACION),
                 "policy": cadena("configuracion", enum=["missing", "branch", "snapshot"]),
+                "motor": cadena("operativo", description="Solo con «missing». Motor pendiente y sus dependencias. Si se omite, todos los pendientes."),
                 "token": cadena("credencial", format="password", description="Token de lectura Git opcional, con «branch»."),
             }, requeridas=("id", "policy"))),
             "salida": {"200": objeto({"id": cadena("operativo")}, description="Con la política «missing»."),
                        "201": objeto({"id": cadena("operativo")}, description="Con «branch» o «snapshot».")},
         },
     }
+
+
+def _pedido_bases() -> dict:
+    return objeto({
+        "id": cadena("operativo", pattern="^ba-[a-f0-9]{20}$"),
+        "motor": cadena("operativo", enum=["trivy", "grype", "osv"]),
+        "estado": cadena("operativo", enum=["en_cola", "en_curso", "lista", "fallida"]),
+        "usuario": cadena("personal"),
+        "pedido": cadena("operativo", format="date-time"),
+    })
+
+
+def _bases() -> dict:
+    ultimo = anulable(objeto({**_pedido_bases()["properties"],
+                              "fin": anulable(cadena("operativo", format="date-time")),
+                              "nota": cadena("operativo")}))
+    motor = objeto({"ultimo": ultimo, "actualizada": anulable(cadena("operativo", format="date-time"))})
+    return objeto({
+        "motores": objeto({m: motor for m in ("trivy", "grype", "osv")}),
+        "en_curso": booleano("operativo"),
+        "fecha_lote": anulable(cadena("operativo", format="date-time")),
+        "lote_offline": _almacenamiento(con_lote=True)["properties"]["lote_offline"],
+        "ejecutor": cadena("configuracion", enum=["kubernetes", "docker"]),
+    })
 
 
 def _nodo_catalogo() -> dict:
@@ -942,8 +1097,15 @@ def _catalogo() -> dict:
 ESTADOS_DAST = ["validado", "descartado", "no_probado", "inconcluso", "no_aplicable", "error_tecnico"]
 
 
-def _almacenamiento() -> dict:
+def _almacenamiento(*, con_lote=False) -> dict:
+    campos = {}
+    if con_lote:
+        campos["lote_offline"] = anulable(objeto({
+            "fecha": cadena("operativo", format="date-time"),
+            "edad_minutos": entero("operativo", minimum=0),
+        }), description="Lote offline informado por el servidor. Sin fecha comprobable se devuelve null.")
     return objeto({
+        **campos,
         "dias_retencion": entero("configuracion", minimum=1, maximum=365),
         "archivos": entero("operativo"),
         "bytes": entero("operativo"),
@@ -1254,7 +1416,7 @@ def _ajustes() -> dict:
                 "faltantes": lista(cadena("operativo")),
             }), "409": ERROR},
         },
-        ("GET", "/api/settings/almacenamiento"): {"entrada": entrada(), "salida": {"200": _almacenamiento()}},
+        ("GET", "/api/settings/almacenamiento"): {"entrada": entrada(), "salida": {"200": _almacenamiento(con_lote=True)}},
         ("POST", "/api/settings/almacenamiento"): {
             "entrada": entrada(objeto({"dias": entero("configuracion", minimum=1, maximum=365)})),
             "salida": {"200": _almacenamiento()},
@@ -1275,6 +1437,11 @@ def _ajustes() -> dict:
             "salida": {"200": inteligencia},
         },
         ("POST", "/api/settings/inteligencia/refresh"): {"entrada": entrada(), "salida": {"200": inteligencia}},
+        ("GET", "/api/settings/bases"): {"entrada": entrada(), "salida": {"200": _bases()}},
+        ("POST", "/api/settings/bases/actualizar"): {
+            "entrada": entrada(objeto({"motor": cadena("configuracion", enum=["trivy", "grype", "osv"])})),
+            "salida": {"202": _pedido_bases()},
+        },
         ("GET", "/api/v3/git-providers"): {
             "entrada": entrada(),
             "salida": {"200": objeto({
@@ -1301,7 +1468,7 @@ def _diagnostico() -> dict:
                 "release": cadena("publico"),
                 "ui": cadena("publico"),
                 "engines": lista(cadena("publico"), description="Motores habilitados."),
-                "trivy_snapshot": anulable(cadena("publico"), description="Fecha de las bases de Trivy; null si no hay."),
+                "trivy_snapshot": anulable(cadena("publico"), description="Fecha del lock de imagen de Trivy, independiente del lote local de bases."),
             })},
         },
         ("GET", "/internal/artifact/{evaluacion}/{motor}"): {
@@ -1351,6 +1518,7 @@ def _curls() -> dict:
             "permitir_tls_inseguro": booleano("configuracion"),
             "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "info"]),
             "variables": mapa(cadena("configuracion")),
+            "catalogo": lista(cadena("configuracion"), description="Variables cuyo valor sale del catálogo del repositorio."),
             "pasos": lista(paso(texto)),
         }, requeridas=("version", "nombre", "hosts_permitidos", "pasos"))
 
@@ -1373,6 +1541,7 @@ def _curls() -> dict:
         "captura_hash": cadena("operativo"),
     })
     ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
+    variables_nodo = objeto({"variables": mapa(cadena("configuracion"), description="Nombre a valor; se heredan hacia abajo.")})
     ok = objeto({"ok": booleano("operativo")})
     base = "/api/objetos/{repositorio}/curls"
     return {
@@ -1389,7 +1558,15 @@ def _curls() -> dict:
         ("POST", base + "/{prueba}"): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
                                        "salida": {"200": guardada}},
         ("POST", base + "/{prueba}/borrar"): {"entrada": entrada(), "salida": {"200": ok}},
-        ("POST", base + "/{prueba}/ejecutar"): {"entrada": entrada(objeto({"variables": mapa(cadena("configuracion"))})), "salida": {"200": resultado}},
+        ("POST", base + "/{prueba}/ejecutar"): {"entrada": entrada(objeto({
+            "variables": mapa(cadena("configuracion")),
+            "repositorio": cadena("operativo", description="Repositorio contra el que corre si la prueba es de un nodo superior.")})),
+            "salida": {"200": resultado}},
+        ("GET", "/api/curls"): {"entrada": entrada(), "salida": {"200": objeto({
+            "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion"))})}},
+        ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},
+        ("POST", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(variables_nodo),
+                                                                 "salida": {"200": variables_nodo}},
     }
 
 

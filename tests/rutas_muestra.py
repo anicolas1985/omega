@@ -27,6 +27,7 @@ FOTO = RAIZ / "foto_rutas.json"
 EV = "ev-" + "0" * 20
 CAT = "cat-" + "0" * 20
 CU = "cu-" + "0" * 20
+INF = "inf-" + "0" * 20
 USUARIO = "usuario.prueba"
 CLAVE_ADMIN = "clave-inicial-de-foto-2026"
 
@@ -38,14 +39,15 @@ GET = [
     f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen", f"/internal/artifact/{EV}/semgrep",
     "/api/session", "/api/oidc/status", "/api/oidc/login", "/api/oidc/callback", "/api/settings/sso",
     "/api/users", "/api/settings/defectdojo", "/api/settings/git-tokens", f"/api/evaluations/{EV}/defectdojo",
-    f"/api/evaluations/{EV}/defectdojo/resumen", f"/api/evaluations/{EV}/dast", "/api/settings/inteligencia", "/api/audit", "/api/openapi.json",
+    f"/api/evaluations/{EV}/defectdojo/resumen", f"/api/evaluations/{EV}/dast", "/api/settings/inteligencia", "/api/settings/bases", "/api/audit", "/api/openapi.json",
     f"/api/evaluations/{EV}/gate",
     "/api/v3/pipeline", "/api/v3/variants", "/api/v3/git-providers", "/api/v3/schedules", "/api/v3/backlog",
     "/api/v3/findings-search", "/api/v3/controls", "/api/v3/evaluations", "/api/v3/overview",
     "/api/catalog", f"/api/v3/repositories/{CAT}/architecture", f"/api/v3/repositories/{CAT}/diagrams",
-    f"/api/architectures/{CAT}", "/api/curls/ajustes", f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}",
+    f"/api/architectures/{CAT}", "/api/curls/ajustes", "/api/curls", f"/api/objetos/{CAT}/curls-variables", f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}",
     "/api/evaluations", f"/api/evaluations/{EV}/runtime-contract", f"/api/evaluations/{EV}/normalized",
     f"/api/evaluations/{EV}/reports/tecnico", f"/api/evaluations/{EV}", f"/api/evaluations/{EV}/artifacts/cdxgen",
+    "/api/reports", f"/api/evaluations/{EV}/report-versions", f"/api/reports/{INF}", f"/api/reports/{INF}/html", "/api/avisos", "/api/settings/avisos",
     # Rutas inexistentes: el rechazo tiene que seguir siendo el mismo.
     "/api/no-existe", "/v3/no-existe.js", "/internal/no-existe",
 ]
@@ -55,17 +57,19 @@ POST = [
     f"/internal/result/{EV}/cdxgen",
     "/api/session", "/api/users", f"/api/users/{USUARIO}",
     "/api/settings/sso", "/api/settings/defectdojo", "/api/settings/defectdojo/token", "/api/settings/git-tokens",
-    f"/api/evaluations/{EV}/defectdojo", "/api/settings/inteligencia", "/api/settings/inteligencia/refresh", "/api/settings/almacenamiento", "/api/settings/almacenamiento/limpiar",
+    f"/api/evaluations/{EV}/defectdojo", "/api/settings/inteligencia", "/api/settings/inteligencia/refresh", "/api/settings/bases/actualizar", "/api/settings/almacenamiento", "/api/settings/almacenamiento/limpiar",
     "/api/v3/git-providers", "/api/v3/dashboard", "/api/v3/controls/sast/test", "/api/v3/controls/sast/command",
     "/api/v3/schedules", "/api/v3/schedule-pause", "/api/v3/schedule-resume", "/api/v3/schedule-delete",
     "/api/v3/repeat", "/api/v3/controls", "/api/v3/inspect-git", "/api/v3/inspect",
     f"/api/architectures/{CAT}", f"/api/architectures/{CAT}/reconcile", "/api/v3/production-branch",
     "/api/catalog/collections", "/api/catalog", "/api/curls/analizar", "/api/curls/ajustes",
     f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}", f"/api/objetos/{CAT}/curls/{CU}/ejecutar",
-    f"/api/objetos/{CAT}/curls/{CU}/borrar",
+    f"/api/objetos/{CAT}/curls/{CU}/borrar", f"/api/objetos/{CAT}/curls-variables",
     "/api/v3/pipeline-token", "/api/v3/revise-technologies", "/api/v3/variant-preview", "/api/v3/variants",
     "/api/v3/profiles", "/api/v3/launch",
     "/api/evaluations", f"/api/evaluations/{EV}/cancel", f"/api/evaluations/{EV}/delete",
+    f"/api/avisos/{EV}/visto", "/api/settings/avisos",
+    f"/api/evaluations/{EV}/reports/tecnico/drafts", f"/api/reports/{INF}/submit", f"/api/reports/{INF}/review",
     f"/api/v3/users/{USUARIO}/scope",
     "/api/no-existe",
     "/api/session/password", "/api/session/mfa/setup", "/api/session/mfa/enable", "/api/session/mfa/disable",
@@ -128,7 +132,7 @@ def clase(codigo: int, cuerpo: bytes) -> str:
 
 
 def sacar_foto() -> dict[str, str]:
-    from omega import alcance, api, auth, data, defectdojo, informes_guardados, inteligencia, oidc
+    from omega import alcance, api, auth, avisos, data, defectdojo, informes_guardados, inteligencia, oidc
     from omega.web import pipeline, schedules
     from auth_apoyo import aceptar_clave_inicial
 
@@ -143,7 +147,7 @@ def sacar_foto() -> dict[str, str]:
     inteligencia.refresh_all = lambda **_: {"actualizada": False}  # sin red en la foto
     servidor = None
     try:
-        for modulo in (data, auth, informes_guardados, alcance, inteligencia, defectdojo, oidc, pipeline, schedules):
+        for modulo in (data, auth, informes_guardados, alcance, inteligencia, defectdojo, avisos, oidc, pipeline, schedules):
             modulo.initialize()
         aceptar_clave_inicial()
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)

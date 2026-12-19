@@ -13,5 +13,5 @@ spec:
     limits.cpu: "32"
     limits.memory: 48Gi
     persistentvolumeclaims: "16"
-    requests.storage: 16Gi
+    requests.storage: 32Gi  # 16 Gi de trabajo + 16 Gi del PVC local de bases
     secrets: "12"

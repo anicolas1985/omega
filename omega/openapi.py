@@ -59,7 +59,8 @@ CONSULTA = {
 
 ESQUEMAS_DE_SEGURIDAD = {
     "sesion": {"type": "apiKey", "in": "cookie", "name": auth.COOKIE,
-               "description": "Sesión iniciada con POST /api/session o con Entra ID."},
+               "description": "Sesión iniciada con POST /api/session o con Entra ID. Con OMEGA_COOKIE_SECURE=1 "
+                              "(perfil production) se llama «" + auth.COOKIE_SEGURA + "»."},
     "csrf": {"type": "apiKey", "in": "header", "name": "X-OMEGA-CSRF",
              "description": "Valor «1». Obligatoria en todo POST, salvo el resultado interno de un motor."},
     "ci": {"type": "http", "scheme": "bearer",
@@ -104,6 +105,8 @@ def _parametro(contenido: str) -> tuple[str, dict]:
         return "evaluacion", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("cat-"):
         return "repositorio", {"type": "string", "pattern": "^" + contenido + "$"}
+    if contenido.startswith("inf-"):
+        return "version", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("cu-"):
         return "prueba", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("[a-z][a-z0-9._-]"):
@@ -115,6 +118,10 @@ def _parametro(contenido: str) -> tuple[str, dict]:
         return "motor", {"type": "string", "enum": opciones}
     if set(opciones) == {"ejecutivo", "tecnico", "remediacion"}:
         return "informe", {"type": "string", "enum": opciones}
+    if set(opciones) == {"html", "pdf"}:
+        return "formato", {"type": "string", "enum": opciones}
+    if set(opciones) == {"submit", "review", "publish"}:
+        return "accion", {"type": "string", "enum": opciones}
     if set(opciones) == {"architecture", "diagrams"}:
         return "vista", {"type": "string", "enum": opciones}
     return "valor", {"type": "string", "enum": opciones}

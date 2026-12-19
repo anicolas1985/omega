@@ -120,7 +120,7 @@ def revise(obj):
 ECOSISTEMAS = {"package.json": "npm", "pom.xml": "Maven", "build.gradle": "Gradle", "build.gradle.kts": "Gradle",
                "go.mod": "Go", "cargo.toml": "Cargo", "requirements.txt": "Python", "pyproject.toml": "Python",
                "composer.json": "PHP", "gemfile": "Ruby"}
-INVENTARIOS = {"sbom", "sca", "cbom", "grype", "osv"}
+INVENTARIOS = {"sbom", "sca", "cbom", "licenses", "grype", "osv"}
 
 
 def detectado(key, result, paths):
@@ -167,6 +167,7 @@ def plan(result, paths, desired):
         if source not in available:
             continue
         reason = {"cbom":"cdxgen con inventario criptográfico habilitado",
+                  "licenses":"Licencias del SBOM contra la política de la organización",
                   "secrets":"Detección de secretos en archivos del repositorio",
                   "iac":"Configuraciones reconocidas por Trivy"}.get(key,available[source])
         checks.append({"id":key,"label":label,"motor":motor,"reason":reason,"detectado":detectado(key, result, paths)})
@@ -197,9 +198,12 @@ def scan_choices(profile, paths, enabled=None):
             continue
         if motor in ("cdxgen", "trivy") and not dependency_source:
             continue
+        if motor == "trivy-image" and "omega-imagen.tar" not in names:
+            continue
         reason = {"semgrep": "Reglas instaladas para " + ", ".join(code),
                   "cdxgen": "Inventario de componentes del repositorio",
                   "trivy": "Analiza dependencias e incluye el SBOM de cdxgen",
+                  "trivy-image": "Imagen exportada con docker save (omega-imagen.tar)",
                   "dast": "Control experimental de reflexión a partir de Semgrep",
                   "trivy-fs": "Secretos en archivos" + (" e infraestructura: " + ", ".join(profile.marcos_iac) if profile.marcos_iac else "")}
         choices.append({"motor": motor, "label": engines.CONTRACTS[motor]["label"], "reason": reason[motor]})

@@ -13,13 +13,14 @@ import re
 import secrets
 import traceback
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, analisis, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
+from . import alcance, analisis, avisos, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
 from .errores import EntradaInvalida
 
 HERE = Path(__file__).parent
@@ -39,6 +40,12 @@ PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
 PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconcile$")
 PATH_REPO_ARCH = re.compile(r"^/api/v3/repositories/(cat-[a-f0-9]{20})/(architecture|diagrams)$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
+PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
+PATH_EVAL_VERSIONS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/report-versions$")
+PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
+PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
+PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
+PATH_AVISO = re.compile(r"^/api/avisos/(ev-[a-f0-9]{20})/visto$")
 PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
 PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/resumen$")
 PATH_DAST = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/dast$")
@@ -48,6 +55,7 @@ PATH_CURLS = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls$")
 PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})$")
 PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
 PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
+PATH_CURL_VARIABLES = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-variables$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
 PATH_CONTROL_COMMAND = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(command)$")
 PATH_V2 = re.compile(r"^/v2/.*$")
@@ -118,6 +126,31 @@ class Pedido(NamedTuple):
     alcance_ci: str | None = None
 
 
+def lote_offline(archivo=Path("/run/omega-lote/fecha"), ahora=None):
+    """Solo la fecha informada por el operador. El Core no monta el volumen de bases."""
+    try:
+        with archivo.open("rb") as handle:
+            valor = handle.read(21).decode("ascii")
+        if len(valor) != 20:
+            return None
+        fecha = datetime.strptime(valor, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (OSError, ValueError):
+        return None
+    minutos = ((ahora or datetime.now(timezone.utc)) - fecha).total_seconds() // 60
+    return {"fecha": valor, "edad_minutos": int(minutos)} if minutos >= 0 else None
+
+
+def lote_vigente():
+    """La fecha más reciente entre la que informó el operador y la del último lote activado desde Ajustes."""
+    from . import bases
+    desde_omega = bases.estado()["fecha_lote"]
+    operador = lote_offline()
+    if desde_omega and (not operador or desde_omega > operador["fecha"]):
+        fecha = datetime.strptime(desde_omega, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return {"fecha": desde_omega, "edad_minutos": int((datetime.now(timezone.utc) - fecha).total_seconds() // 60)}
+    return operador
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "OMEGA"
     sys_version = ""
@@ -154,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), headers=headers)
 
     def session_token(self) -> str | None:
-        return auth.token_from_cookie(self.headers.get("Cookie"))
+        return auth.token_from_cookie(self.headers.get("Cookie"), config.COOKIE_SECURE)
 
     def client_ip(self) -> str:
         """IP del cliente: la del socket, o la de X-Forwarded-For solo si viene de un proxy configurado."""
@@ -439,7 +472,9 @@ class Handler(BaseHTTPRequestHandler):
     def _sesion_salir(self, p: Pedido):
         user = self.current_user()
         auth.logout(self.session_token(), user["username"] if user else "-")
-        return self.json(200, {"closed": True}, {"Set-Cookie": auth.clear_cookie_header()})
+        # ASVS 5.0 V14.3.1: el navegador borra caché y almacenamiento del origen al cerrar la sesión.
+        return self.json(200, {"closed": True}, {"Set-Cookie": auth.clear_cookie_header(config.COOKIE_SECURE),
+                                                 "Clear-Site-Data": '"cache", "storage"'})
 
     def _sesion_propia(self) -> dict | None:
         """Usuario de la sesión para las acciones sobre la propia cuenta, sin permiso de rol ni alcance."""
@@ -503,15 +538,21 @@ class Handler(BaseHTTPRequestHandler):
         except oidc.OidcError as exc:
             return self.sso_page(str(exc))
         state = parse_qs(urlsplit(target).query)["state"][0]
-        secure = "; Secure" if urlsplit(oidc.config()["redirect_base"]).scheme == "https" else ""
-        return self._redirigir(target, (f"omega_oidc_state={state}; Path=/api/oidc/callback; HttpOnly; "
+        secure = "; Secure" if self._estado_oidc() != "omega_oidc_state" else ""
+        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path=/api/oidc/callback; HttpOnly; "
                                         f"SameSite=Lax; Max-Age=600{secure}",))
+
+    @staticmethod
+    def _estado_oidc() -> str:
+        """Cookie del state: con HTTPS lleva el prefijo __Secure- (ASVS 5.0 V3.3.1; __Host- exigiría Path=/)."""
+        https = urlsplit(oidc.config()["redirect_base"]).scheme == "https"
+        return "__Secure-omega_oidc_state" if https else "omega_oidc_state"
 
     def _oidc_regreso(self, p: Pedido):
         query = p.query
         state = (query.get("state") or [""])[0]
         cookies = [part.strip().partition("=")[2] for part in self.headers.get("Cookie", "").split(";")
-                   if part.strip().partition("=")[0] == "omega_oidc_state"]
+                   if part.strip().partition("=")[0] == self._estado_oidc()]
         if len(cookies) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{32}", state) or not hmac.compare_digest(cookies[0].encode(), state.encode()):
             return self.sso_page("La solicitud de ingreso no corresponde a esta sesión")
         if "error" in query:
@@ -521,7 +562,8 @@ class Handler(BaseHTTPRequestHandler):
         except (oidc.OidcError, OSError, ValueError) as exc:
             message = str(exc) if isinstance(exc, oidc.OidcError) else "No se pudo completar el ingreso con Entra ID"
             return self.sso_page(message)
-        return self._redirigir("/v3", ("omega_oidc_state=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0",
+        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0"
+                                       + ("; Secure" if self._estado_oidc() != "omega_oidc_state" else ""),
                                        auth.cookie_header(token, config.COOKIE_SECURE)))
 
     # ---------------------------------------------------------------- usuarios, ajustes y auditoría
@@ -624,7 +666,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(409, str(exc))
 
     def _almacenamiento_ver(self, p: Pedido):
-        return self.json(200, data.storage_report())
+        return self.json(200, {**data.storage_report(), "lote_offline": lote_vigente()})
 
     def _almacenamiento_guardar(self, p: Pedido):
         actor = p.usuario["username"]
@@ -655,6 +697,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(400, "Valor inválido")
         inteligencia.set_enabled(actor, obj["enabled"])
         return self.json(200, inteligencia.status())
+
+    def _bases_ver(self, p: Pedido):
+        from . import bases
+        return self.json(200, {**bases.estado(), "lote_offline": lote_vigente(), "ejecutor": config.EJECUTOR})
+
+    def _bases_actualizar(self, p: Pedido):
+        from . import bases
+        obj = self.json_body(256)
+        if config.EJECUTOR != "kubernetes":
+            return self.fail(409, "La actualización con un click necesita el ejecutor de Kubernetes")
+        pedido = bases.pedir(obj.get("motor"), p.usuario["username"])
+        auth.audit(p.usuario["username"], "ajustes.bases", "actualizar " + pedido["motor"])
+        return self.json(202, pedido)
 
     def _proveedores_ver(self, p: Pedido):
         from .web.git_source import PROVIDERS, allowed_providers
@@ -749,6 +804,21 @@ class Handler(BaseHTTPRequestHandler):
             hosts = almacen.hosts_globales()
         return self.json(200, {"hosts_permitidos": hosts})
 
+    def _curl_todas(self, p: Pedido):
+        from .curls import almacen
+        return self.json(200, {"pruebas": almacen.listar_todas(), "variables_catalogo": almacen.nombres_catalogo()})
+
+    def _curl_variables(self, p: Pedido):
+        """Variables propias de un nodo del catálogo (por ejemplo la IP); se heredan hacia sus repositorios."""
+        from .curls import almacen
+        objeto = p.m[1]
+        if self.command == "POST":
+            valores = almacen.guardar_variables_nodo(objeto, self.json_body(64 * 1024).get("variables"))
+            auth.audit(p.usuario["username"], "curls.variables", objeto, ",".join(valores))
+        else:
+            valores = almacen.variables_nodo(objeto)
+        return self.json(200, {"variables": valores})
+
     def _curl_pruebas(self, p: Pedido):
         """Lista, crea, lee, reemplaza, borra y ejecuta en seco las pruebas curl de un objeto evaluado."""
         from .curls import almacen
@@ -769,7 +839,9 @@ class Handler(BaseHTTPRequestHandler):
             if accion == "ejecutar":
                 if not almacen.puede_ejecutar(prueba):
                     return self.fail(429, "Esperá unos segundos antes de volver a ejecutar esta prueba")
-                resultado = almacen.ejecutar(objeto, prueba, variables_dadas=self.json_body(16 * 1024).get("variables"))
+                cuerpo = self.json_body(16 * 1024)
+                resultado = almacen.ejecutar(objeto, prueba, variables_dadas=cuerpo.get("variables"),
+                                             repo=cuerpo.get("repositorio"))
                 auth.audit(usuario, "curls.ejecucion", prueba, objeto + " " + resultado["estado"])
                 return self.json(200, resultado)
             if self.command == "GET":
@@ -815,8 +887,10 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(user["username"], "programacion.pausa", obj["id"])
                 return self.json(200, {"paused": True})
             ev = data.get(str(obj.get("id", "")))
+            if "motor" in obj and (obj.get("policy") != "missing" or not isinstance(obj["motor"], str)):
+                raise EntradaInvalida("El motor solo se indica al reintentar una herramienta pendiente.")
             if ev and obj.get("policy") == "missing":
-                child = data.retry_missing(ev)
+                child = data.retry_missing(ev, obj.get("motor"))
                 auth.audit(user["username"], "evaluacion.reintento", child, "Origen " + ev["id"])
                 return self.json(200, {"id": child})
             if not ev or obj.get("policy") not in ("branch", "snapshot"):
@@ -1005,6 +1079,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(404, "Evaluación no encontrada")
         fmt = (p.query.get("format") or ["html"])[0]
         download = p.query.get("download") == ["1"]
+        if fmt == "openapi" and kind == "tecnico":
+            from .web import report
+            try:
+                document = report.openapi_evaluacion(result)
+            except ValueError:
+                return self.fail(409, "No se pudo generar OpenAPI: inventario de código no disponible")
+            return self.json(200, document, {"Content-Disposition": f'attachment; filename="omega-{eid}-openapi.json"'})
         if fmt == "json":
             headers = {"Content-Disposition": f'attachment; filename="omega-{eid}-{kind}.json"'} if download else None
             return self.json(200, result, headers)
@@ -1020,13 +1101,73 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
         return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
 
+    def _avisos_listar(self, p: Pedido):
+        return self.json(200, {"avisos": avisos.pendientes()})
+
+    def _aviso_visto(self, p: Pedido):
+        return self.json(200, avisos.marcar_visto(p.usuario["username"], p.m[1]))
+
+    def _avisos_ajustes_ver(self, p: Pedido):
+        return self.json(200, avisos.configuracion())
+
+    def _avisos_ajustes_guardar(self, p: Pedido):
+        return self.json(200, avisos.guardar(p.usuario["username"], self.json_body(4096)))
+
+    def _versiones_listar(self, p: Pedido):
+        try:
+            return self.json(200, {"reports": informes_guardados.listing(
+                (p.query.get("evaluation") or [None])[0], (p.query.get("state") or [None])[0])})
+        except informes_guardados.ApprovalError as exc:
+            return self.fail(400, str(exc))
+
+    def _versiones_de_evaluacion(self, p: Pedido):
+        # Acotada por camino: el alcance del lector la habilita igual que al resto de la evaluación.
+        return self.json(200, {"reports": informes_guardados.listing(p.m[1])})
+
+    def _version_ver(self, p: Pedido):
+        item = informes_guardados.get(p.m[1], with_content=True)
+        return self.json(200, item) if item else self.fail(404, "Versión inexistente")
+
+    def _version_documento(self, p: Pedido):
+        item = informes_guardados.rendered(p.m[1])
+        if not item:
+            return self.fail(404, "Versión inexistente")
+        if p.m[2] == "pdf":
+            name = f"omega-{item['id']}-{item['report_type']}-v{item['approval_record']['version']}.pdf"
+            return self.reply(200, reporting.as_pdf(item), "application/pdf",
+                              {"Content-Disposition": 'attachment; filename="' + name + '"'})
+        return self.reply(200, reporting.as_html(item), "text/html; charset=utf-8")
+
+    def _version_borrador(self, p: Pedido):
+        try:
+            return self.json(201, informes_guardados.create_draft(p.usuario["username"], p.m[1], p.m[2]))
+        except informes_guardados.ApprovalError as exc:
+            return self.fail(409, str(exc))
+
+    def _version_accion(self, p: Pedido):
+        # Enviar a revisión es del analista; decidir y publicar, del revisor.
+        actor, rid, accion = p.usuario["username"], p.m[1], p.m[2]
+        if accion != "submit" and "aprobar" not in p.usuario["permissions"]:
+            return self.denegar(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción", "rol_sin_permiso", actor)
+        try:
+            if accion == "submit":
+                return self.json(200, informes_guardados.submit(actor, rid))
+            if accion == "publish":
+                return self.json(200, informes_guardados.publish(actor, rid))
+            obj = self.json_body(8192)
+            return self.json(200, informes_guardados.review(actor, rid, str(obj.get("decision", "")),
+                                                            obj.get("justification")))
+        except informes_guardados.ApprovalError as exc:
+            return self.fail(409, str(exc))
+
     def _evaluacion_ver(self, p: Pedido):
         result = data.get(p.m[1])
         if not result:
             return self.fail(404, "Evaluación no encontrada")
         from .web.schedules import source_info
         result["revision"] = source_info(result["input_id"])
-        result["requested_by"] = auth.primer_actor(p.m[1], "evaluacion.alta")
+        result["requested_by"] = (auth.primer_actor(p.m[1], "evaluacion.alta")
+                                  or auth.primer_actor(p.m[1], "evaluacion.reintento"))
         return self.json(200, result)
 
     def _artefacto(self, p: Pedido):
@@ -1095,6 +1236,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/settings/inteligencia", "leer", H._inteligencia_ver, "Estado de las bases KEV y EPSS"),
     Ruta("POST", "/api/settings/inteligencia", "ajustes", H._inteligencia_guardar, "Activar o desactivar la inteligencia de explotación"),
     Ruta("POST", "/api/settings/inteligencia/refresh", "ajustes", H._inteligencia_guardar, "Actualizar ahora las bases KEV y EPSS"),
+    Ruta("GET", "/api/settings/bases", "ajustes", H._bases_ver, "Estado de las bases offline de Trivy, Grype y OSV"),
+    Ruta("POST", "/api/settings/bases/actualizar", "ajustes", H._bases_actualizar, "Actualizar la base offline de Trivy, Grype u OSV"),
     Ruta("GET", "/api/v3/git-providers", "leer", H._proveedores_ver, "Proveedores Git habilitados"),
     Ruta("POST", "/api/v3/git-providers", "ajustes", H._proveedores_guardar, "Elegir los proveedores Git habilitados"),
     # Compuerta y pipeline.
@@ -1115,6 +1258,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/curls/analizar", "ajustes", H._curl_analizar, "Analizar un curl pegado, sin guardarlo ni ejecutarlo"),
     Ruta("GET", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Hosts permitidos globales de las pruebas curl"),
     Ruta("POST", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Cambiar los hosts permitidos globales de las pruebas curl"),
+    Ruta("GET", "/api/curls", "leer", H._curl_todas, "Todas las pruebas curl y los nombres de variables del catálogo"),
+    Ruta("GET", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Variables del catálogo de un nodo"),
+    Ruta("POST", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Reemplazar las variables del catálogo de un nodo"),
     Ruta("GET", PATH_CURLS, "leer", H._curl_pruebas, "Pruebas curl de un objeto evaluado"),
     Ruta("POST", PATH_CURLS, "ajustes", H._curl_pruebas, "Crear una prueba curl"),
     Ruta("GET", PATH_CURL, "leer", H._curl_pruebas, "Leer una prueba curl"),
@@ -1154,6 +1300,17 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución y procedencia de la evaluación"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
+    Ruta("GET", "/api/avisos", "leer", H._avisos_listar, "Avisos de hallazgos críticos sin marcar como vistos"),
+    Ruta("POST", PATH_AVISO, "evaluar", H._aviso_visto, "Marcar como visto el aviso de hallazgos críticos de una evaluación"),
+    Ruta("GET", "/api/settings/avisos", "ajustes", H._avisos_ajustes_ver, "Canal de salida de los avisos críticos (sin la URL)"),
+    Ruta("POST", "/api/settings/avisos", "ajustes", H._avisos_ajustes_guardar, "Configurar o quitar el webhook de los avisos críticos"),
+    Ruta("POST", PATH_DRAFT, "borrador", H._version_borrador, "Congelar una versión del informe como borrador"),
+    Ruta("GET", "/api/reports", "leer", H._versiones_listar, "Versiones de informe", ("evaluation", "state")),
+    Ruta("GET", PATH_EVAL_VERSIONS, "leer", H._versiones_de_evaluacion, "Versiones de informe de una evaluación"),
+    Ruta("GET", PATH_VERSION, "leer", H._version_ver, "Versión de informe con su contenido congelado"),
+    Ruta("GET", PATH_VERSION_DOC, "leer", H._version_documento, "Versión de informe en HTML o PDF con su registro editorial"),
+    Ruta("POST", PATH_VERSION_ACTION, "borrador", H._version_accion,
+         "Enviar a revisión (analista), aprobar o rechazar con cuatro ojos, o publicar (revisor)"),
     Ruta("GET", PATH_EVAL, "leer", H._evaluacion_ver, "Detalle de una evaluación"),
     Ruta("GET", PATH_ART, "leer", H._artefacto, "Evidencia cruda de un motor"),
 )
@@ -1180,6 +1337,7 @@ def main() -> None:
     alcance.initialize()
     inteligencia.initialize()
     defectdojo.initialize()
+    avisos.initialize()
     oidc.initialize()
     import threading
     stop = threading.Event()
@@ -1191,6 +1349,7 @@ def main() -> None:
     if config.INTELIGENCIA_FONDO:
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
+    threading.Thread(target=avisos.background, args=(stop,), daemon=True, name="avisos").start()
     server = ThreadingHTTPServer(("0.0.0.0", config.PORT), Handler)
     print("OMEGA Core: acceso local con identidad y roles", flush=True)
     try:

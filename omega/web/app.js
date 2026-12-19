@@ -33,6 +33,7 @@ const post=(url,body)=>api(url,{method:"POST",headers:{"Content-Type":"applicati
 const report=id=>"/api/evaluations/"+encodeURIComponent(id)+"/reports/tecnico?format=v3";
 let catalogData;
 let findingsScope = {};
+let searchOrigin=null, searchOffset=0;
 function fullName(id){
   const names=[];
   for(let n=catalogData.nodes.find(x=>x.id===id);n;n=catalogData.nodes.find(x=>x.id===n.parent_id))names.unshift(n.name);
@@ -57,6 +58,8 @@ function filterDates(){
   const today=new Date(Date.now()-3*3600000).toISOString().slice(0,10);
   return {to:today,from:new Date(Date.parse(today)-(Number(period)-1)*86400000).toISOString().slice(0,10)};
 }
+// Lo que el lector entiende primero es el mensaje; la regla queda como dato secundario.
+const findingTitle=f=>String(f.message||"").split("\n")[0].slice(0,160)||f.rule||"Hallazgo";
 function alertContext(f){
   const observed=f.date?new Date(f.date).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"})+" (AR)":"Sin fecha registrada";
   return ["Producto · "+(f.product||"Sin asignar"),"Rama · "+(f.branch||"Sin registrar"),"Fuente · "+f.source,"Detectado · "+observed];
@@ -95,7 +98,10 @@ async function overview(){
   summary=[note,...stats.map(([k,v])=>k+" · "+v)].join("\n");
   for(const [k,v,fn] of stats){const box=action(k,fn);box.replaceChildren();box.className="tarjeta compacta";box.append(node("span",k),node("h2",v));el("metrics").append(box);}
   el("copy").disabled=!d.runs;
+  // Con menos de dos fechas con evidencia no hay tendencia que mostrar.
+  document.querySelector(".trend").hidden=(d.series||[]).filter(p=>p.lanes).length<2;
   drawTrend(d.series);
+  drawRemediacion(d.remediacion);
   drawTodo(d,verHallazgos);
   el("all-alerts").onclick=()=>{findingsScope=filters;el("all-findings").reset();};
   const profile=el("risk-profile");
@@ -110,7 +116,7 @@ async function overview(){
     line.append(node("span",name),node("strong",d.with_evidence?count:"—"),bar);profile.append(line);
   }
   el("alerts").replaceChildren();
-  for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
+  for(const f of d.top){const title=f.priority+" · "+findingTitle(f),detail=node("details","");
     detail.append(node("summary",title),...(exploitSignal(f)?[node("p",exploitSignal(f))]:[]),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Ver evidencia",evidenceUrl(f)));
     el("findings").append(detail);
     if(el("alerts").childElementCount<5){
@@ -118,8 +124,8 @@ async function overview(){
       row.className="priority-alert";row.dataset.severity=f.severity;
       signal.className=f.en_kev?"signal kev":f.epss!=null?"signal epss":"signal";
       const meta=node("div","");meta.className="alert-meta";
-      meta.append(...alertContext(f).map(value=>node("span",value)));
-      row.append(node("b",f.priority),link(f.rule,evidenceUrl(f)),...(signal.textContent?[signal]:[]),meta);
+      meta.append(...alertContext(f).map(value=>node("span",value)),node("span","Regla · "+f.rule));
+      row.append(node("b",f.priority),link(findingTitle(f),evidenceUrl(f)),...(signal.textContent?[signal]:[]),meta);
       el("alerts").append(row);
       summary+="\n"+[title,signal.textContent,...alertContext(f)].filter(Boolean).join(" | ");
     }
@@ -197,7 +203,7 @@ el("history-kind").onchange=()=>{historyLimit=20;filterHistory();};
 el("history-more").onclick=()=>{historyLimit+=20;filterHistory();};
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
-let canScan=false,canConfigure=false,canApprove=false,settingsReady=false;
+let canScan=false,canConfigure=false,canApprove=false,canDraft=false,settingsReady=false;
 function setProviders({providers:allowed,hosts}){
   if(hosts){
     el("gitlab-host").textContent=hosts.gitlab;
@@ -212,24 +218,59 @@ function setProviders({providers:allowed,hosts}){
 async function loadSettings(){
   settingsReady=false;el("settings-result").textContent="";
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=true;
-  const [intel,dojo,version,git,storage]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers"),api("/api/settings/almacenamiento")]);
+  const [intel,dojo,version,git,storage,alerts]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers"),api("/api/settings/almacenamiento"),api("/api/settings/avisos")]);
+  pintarAvisosAjustes(alerts);
   el("intel-enabled").checked=intel.enabled;
   el("dojo-url").value=dojo.url||"";el("dojo-product-type").value=dojo.product_type||"";el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
-  el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Base Trivy: "+(version.trivy_snapshot||"sin dato")+" · Versión "+(version.release||"sin dato");
+  el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Fecha de imagen Trivy: "+(version.trivy_snapshot||"sin dato")+" · Versión "+(version.release||"sin dato");
   pintarAlmacenamiento(storage);
-  el("bases-status").textContent=version.engines.includes("trivy")?"Trivy habilitado por digest; la fecha del snapshot figura en el lock de Git.":"Trivy no habilitado todavía. Ejecutá el workflow de bases para publicar el snapshot.";
+  pintarBases();
   setProviders(git);settingsReady=true;
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
+function pintarLote(lote){
+  const minutos=lote?.edad_minutos;
+  if(lote && Number.isInteger(minutos) && minutos>=0 && Number.isFinite(Date.parse(lote.fecha))){
+    const dias=Math.floor(minutos/1440);
+    const edad=dias ? dias+(dias===1?" día":" días") : minutos>=60 ? Math.floor(minutos/60)+" h" : minutos ? minutos+" min" : "menos de un minuto";
+    const fecha=new Date(lote.fecha).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"});
+    el("bases-status").textContent="Trivy, Grype y OSV · Lote generado hace "+edad+" · "+fecha+" (AR).";
+  }else{
+    el("bases-status").textContent="Trivy, Grype y OSV · Sin fecha de lote confirmada. Actualizá una base para generar un lote nuevo.";
+  }
+}
+const BASES={trivy:"Trivy",grype:"Grype",osv:"OSV"};let basesTimer=0;
+const ESTADO_BASE={en_cola:"En cola…",en_curso:"Actualizando…",fallida:"Falló",lista:"Lista"};
+async function pintarBases(){
+  clearTimeout(basesTimer);
+  let b;try{b=await api("/api/settings/bases")}catch(e){el("bases-motores").replaceChildren();return}
+  pintarLote(b.lote_offline);
+  el("bases-motores").replaceChildren(...Object.entries(BASES).map(([m,nombre])=>{
+    const info=b.motores[m],u=info.ultimo,tr=document.createElement("tr");
+    const ultima=info.actualizada?localTime(info.actualizada):"Sin actualizaciones desde OMEGA";
+    const estado=u&&u.estado!=="lista"?ESTADO_BASE[u.estado]+(u.estado==="fallida"&&u.nota?" · "+u.nota:""):"";
+    const boton=document.createElement("button");boton.type="button";boton.textContent="Actualizar "+nombre;
+    boton.disabled=b.en_curso||b.ejecutor!=="kubernetes";
+    boton.onclick=async()=>{boton.disabled=true;try{await post("/api/settings/bases/actualizar",{motor:m});el("bases-result").textContent="Actualización de "+nombre+" pedida.";}catch(e){el("bases-result").textContent=e.message}pintarBases()};
+    const c=[document.createElement("th"),document.createElement("td"),document.createElement("td")];
+    c[0].scope="row";c[0].textContent=nombre;c[1].textContent=ultima+(estado?" · "+estado:"");c[2].append(boton);
+    tr.append(...c);return tr;
+  }));
+  if(b.en_curso)basesTimer=setTimeout(pintarBases,5000);
+  else if(el("bases-result").textContent.endsWith("pedida."))el("bases-result").textContent="";
+}
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
-  const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",aprobaciones:"historial",publicaciones:"historial",revision:"historial"})[hash]||hash;
+  const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",publicaciones:"aprobaciones",revision:"aprobaciones"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
+  const notFound="No encontramos la página «";
+  if(hash&&view!==requested)el("error").textContent=notFound+hash+"». Te mostramos el Inicio.";
+  else if(el("error").textContent.startsWith(notFound))el("error").textContent="";
   if(view==="nuevo" && currentView!=="nuevo")clearNewEvaluation();
   if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
   currentHash=location.hash;
@@ -239,6 +280,7 @@ function showView(){
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
   const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
+  if(view==="aprobaciones")loadApprovals().catch(error);
   if(view==="arquitectura")openArchitecture().catch(error);
   else archRoute="";
   if(view==="dast")openDast().catch(err=>{el("dast-message").textContent=err.message;});
@@ -248,11 +290,13 @@ function showView(){
   if(view==="live" && authenticatedRoute!==location.hash){authenticatedRoute=location.hash;loadRunRoute();}
   if(view!=="live")authenticatedRoute="";
   if(view==="hallazgos"){
-    if(location.hash.includes("/")){
+    const origin=returnView==="live" && searchOrigin?.route===location.hash ? searchOrigin : null;
+    searchOrigin=null;
+    if(!origin && location.hash.includes("/")){
       findingsScope={};el("all-findings").reset();
       el("finding-term").value=decodeURIComponent(location.hash.split("/").slice(1).join("/"));
     }
-    browseFindings().catch(error);
+    browseFindings(origin?.offset||0,origin?.href).catch(error);
   }
 
   if(view==="ajustes"){
@@ -321,6 +365,34 @@ settingsForm("git-settings",async()=>{
   setProviders(await post("/api/v3/git-providers",{providers}));
 });
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
+function pintarAvisosAjustes(a){
+  el("avisos-webhook").value="";
+  el("avisos-estado").textContent=a.webhook_configurado?"Webhook configurado: "+a.webhook_host+(a.updated_by?" · lo cargó "+a.updated_by:""):"Sin webhook: los avisos se ven solo en OMEGA.";
+}
+settingsForm("avisos-settings",async()=>{
+  const url=el("avisos-webhook").value.trim();
+  if(!url)throw new Error("Pegá la URL del webhook, o usá «Quitar webhook».");
+  pintarAvisosAjustes(await post("/api/settings/avisos",{webhook:url}));
+});
+el("avisos-quitar").onclick=async()=>{try{pintarAvisosAjustes(await post("/api/settings/avisos",{webhook:""}));}catch(err){error(err);}};
+// Aviso de hallazgos críticos arriba de todo, hasta que alguien con permiso de evaluar lo marca como visto.
+async function loadCriticalNotice(){
+  const box=el("critical-notice");
+  let lista;
+  try{({avisos:lista}=await api("/api/avisos"));}catch{box.hidden=true;return;}  // p. ej. lector sin listados
+  if(!lista.length){box.hidden=true;return;}
+  const total=lista.length;
+  box.replaceChildren(node("strong",total===1?"Una evaluación terminó con hallazgos críticos":total+" evaluaciones terminaron con hallazgos críticos"));
+  for(const a of lista.slice(0,3)){
+    const row=node("div","");row.className="row";
+    const p=a.prioridades,partes=[p.P0&&p.P0+" P0",p.P1&&p.P1+" P1",p.critica&&p.critica+" de severidad crítica"].filter(Boolean).join(", ");
+    row.append(link((a.source_name||a.evaluation_id)+(a.branch?" ("+a.branch+")":""),"#live/"+a.evaluation_id),node("span",a.criticos+(a.criticos===1?" crítico: ":" críticos: ")+partes+(a.nuevos?" · "+a.nuevos+" nuevos":"")));
+    if(canScan)row.append(action("Marcar como visto",async()=>{await post("/api/avisos/"+a.evaluation_id+"/visto",{});await loadCriticalNotice();}));
+    box.append(row);
+  }
+  if(total>3)box.append(node("p","Y "+(total-3)+" más."));
+  box.hidden=false;
+}
 settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-product-type").value.trim(),mode:el("dojo-mode").value}));
 async function start(user){
   if(user.must_change_password){
@@ -331,10 +403,12 @@ async function start(user){
   el("password-form").hidden=true;
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  canApprove=user.permissions.includes("aprobar");setArchitecturePermissions(user.permissions);
+  canApprove=user.permissions.includes("aprobar");canDraft=user.permissions.includes("borrador");setArchitecturePermissions(user.permissions);
+  el("approvals-nav").hidden=!canDraft;
   el("new-history").hidden=el("agenda-side").hidden=!canScan;el("settings-nav").hidden=false;
-  el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
+  el("identity").textContent=user.display||user.username;el("identity").dataset.user=user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
+  loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);
   setProviders(await api("/api/v3/git-providers"));
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   renderAccount(user);
@@ -356,14 +430,20 @@ function wizard(step){
   el("technology-step").hidden=step!=="tech";
   el("control-step").hidden=step!==2;
   el("confirmation").hidden=step!==3;
+  if(step!==1)el("plan").querySelector(":scope > :not([hidden]) h2").focus();
 }
 el("change-source").onclick=()=>wizard("tech");
-el("change-controls").onclick=()=>{wizard(2);el("confirm-step").focus();};
-el("confirm-step").onclick=()=>{wizard(3);el("run-priority").focus();};
-function resetPlan(){wizard(1);inspectSequence++;input=null;}
+el("change-controls").onclick=()=>wizard(2);
+el("review-checks").onclick=el("confirm-step").onclick=()=>wizard(3);
+function resetPlan(){
+  wizard(1);inspectSequence++;input=null;
+  for(const notice of el("nuevo").querySelectorAll(".action-notice"))notice.textContent="";
+  el("inspect-source").disabled=false;el("inspect-source").textContent="Analizar contenido";
+}
 function clearNewEvaluation(){
   resetPlan();
   el("prepare").reset();
+  el("run-priority").value="normal";el("run-dojo").checked=false;
   for(const id of ["project","branch","token","file"])el(id).value="";
   el("repo").value="";delete el("repo").dataset.auto;
   el("plan").hidden=true;el("error").textContent="";
@@ -378,7 +458,7 @@ function changeOrigin(){
   el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
   el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://"+el("gitlab-host").textContent+"/grupo/subgrupo/repositorio";
   el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
   el("token").value="";
 };
 for(const box of origins)box.onchange=changeOrigin;
@@ -390,22 +470,31 @@ function archivoDemasiadoPesado(file){
   return "«"+file.name+"» pesa "+mib(file.size)+" y supera el máximo de "+mib(MAX_ARCHIVO)+". Elegí un archivo de hasta "+mib(MAX_ARCHIVO)+" para continuar.";
 }
 el("file").onchange=()=>{
-  input=null;el("plan").hidden=true;el("file-error").textContent="";
+  resetPlan();el("file-error").textContent="";
   const file=el("file").files[0];
   if(!file)return;
+  if(!file.size || !/\.(zip|tgz|tar\.gz)$/i.test(file.name)){
+    el("file-error").textContent=!file.size?"El archivo está vacío. Elegí un ZIP o tar.gz con código.":"Formato no admitido. Elegí un archivo ZIP, tar.gz o tgz.";
+    el("file").value="";el("file").focus();return;
+  }
   if(file.size>MAX_ARCHIVO){
     // Se descarta la selección: con el campo vacío y obligatorio el formulario no avanza hasta elegir otro archivo.
     el("file-error").textContent=archivoDemasiadoPesado(file);
-    el("file").value="";
+    el("file").value="";el("file").focus();
     return;
   }
   el("prepare").requestSubmit(el("prepare").querySelector("button"));
 };
-el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=providerValue(),file=el("file").files[0],button=e.submitter;
+el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=providerValue(),file=el("file").files[0],button=el("inspect-source");
+  if(provider!=="archivo"&&!el("project").value.trim().includes("/")){
+    error(Error("Ingresá la URL HTTPS completa del repositorio, incluido el grupo y el nombre."),el("project"));
+    el("project").focus();return;
+  }
+  button.textContent="Detectando tecnologías…";
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
   try{if(provider==="archivo" && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
     if(provider==="archivo" && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
-    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
+    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
@@ -419,22 +508,26 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
       for(const value of (d.opciones||{})[key]||[])entry.append(new Option(value,value));
       area.append(node("legend",title),chips);chips.className="technology-tags";chips.dataset.field=key;
       const add=value=>{value=value.trim();if(!value||[...chips.children].some(b=>b.dataset.value===value))return;
-        const button=action(value+" ×",()=>button.remove());button.dataset.value=value;chips.append(button);};
+        const button=action(value+" ×",()=>{button.remove();entry.focus();});button.setAttribute("aria-label","Quitar "+value);button.dataset.value=value;chips.append(button);};
       for(const value of p[key])add(value);
       area.append(field("Agregar tecnología",entry),action("Agregar",()=>{if(entry.value)add(entry.value);entry.value="";}));fields.append(area);
     }
     el("use-technologies").onclick=async()=>{
+      const next=el("use-technologies");
+      next.disabled=true;next.textContent="Buscando controles…";
       try{
         const changes=Object.fromEntries([...fields.querySelectorAll("[data-field]")].map(chips=>[chips.dataset.field,[...chips.children].map(b=>b.dataset.value)]));
         const updated=await post("/api/v3/revise-technologies",{...changes,input_id:input});
         if(seq!==inspectSequence)return;
         await renderScanChoices(updated,seq);
-        wizard(2);updateRequestSummary();
-      }catch(err){error(err,el("use-technologies"));}
+        if(seq===inspectSequence){wizard(2);updateRequestSummary();}
+      }catch(err){if(seq===inspectSequence)error(err,next);}
+      finally{next.disabled=false;next.textContent="Elegir controles";}
     };
-    fields.append(action("Volver al origen",()=>wizard(1)));
+    fields.append(action("Volver al origen",()=>{resetPlan();origins.find(box=>box.checked)?.focus();}));
     wizard("tech");
-  }catch(err){error(err,button);}finally{button.disabled=false;}
+  }catch(err){if(seq===inspectSequence)error(err,button);}
+  finally{if(seq===inspectSequence){button.disabled=false;button.textContent="Analizar contenido";}}
 };
 const GROUP_HELP={
   "SBOM":"Lista los componentes y dependencias del código. Es un inventario: no encuentra problemas.",
@@ -456,6 +549,7 @@ async function renderScanChoices(d,seq){
     const controls=await api(controlsUrl(product?.id));if(seq!==inspectSequence)return;
     const defaults=new Set(controls.controls.filter(c=>c.default).map(c=>c.id));
     preparedDependencies = d.dependencies || {};
+    el("profile").querySelector("strong")?.remove();
     el("profile").append(node("strong","Perfil: "+(product?.name||"General")));
     const controlsById = new Map(controls.controls.map(c => [c.id, c]));
     const groups = new Map();
@@ -477,7 +571,10 @@ async function renderScanChoices(d,seq){
       groups.get(cap.group).append(field);
     }
     el("run").disabled=!d.checks.length;
-    variantLibrary=await api("/api/v3/variants");addScanVariants();
+    const library=await api("/api/v3/variants");if(seq!==inspectSequence)return;
+    variantLibrary=library;addScanVariants();
+    for(const box of el("motors").querySelectorAll("input[type=checkbox]"))box.defaultChecked=box.checked;
+    el("filter-checks").value="";filterChecks();
     const available=new Set(d.checks.map(c=>c.id));
     const notApplicable=controls.controls.filter(c=>!available.has(c.id));
     el("not-applicable").querySelector("summary").textContent="No aplican a este código · "+notApplicable.length;
@@ -490,8 +587,10 @@ el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disab
   wizard(1);monitor(ev.id,true);
 }catch(err){error(err,el("run"));}finally{el("run").textContent=etiqueta;updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
-const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado por la política",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
-const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep",dast:"DAST · validación experimental"};
+const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
+const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos","trivy-image":"Trivy · imagen",semgrep:"Semgrep",dast:"DAST · validación experimental",
+  // Mismas etiquetas que omega/extended.py CATALOG.
+  grype:"Grype",osv:"OSV-Scanner",bearer:"Bearer y Dataflow",presidio:"Microsoft Presidio",scorecard:"OpenSSF Scorecard",zizmor:"zizmor",guarddog:"GuardDog",nuget:"Paquetes NuGet sospechosos (experimental)",gitleaks:"Gitleaks",trufflehog:"TruffleHog"};
 const FAILED_STATES=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
 const closedFailureLogs=new Set();
 const SVG_NS="http://www.w3.org/2000/svg";
@@ -654,21 +753,42 @@ for(const b of el("run-tabs").querySelectorAll("button"))b.onclick=()=>{
   selectRunTab(b.dataset.tab);
   if(b.dataset.tab==="hallazgos"&&currentRun&&!el("run-results").querySelector("h2"))showEvidence(currentRun).catch(error);
 };
+function motorCause(task){
+  const detail=task.detail||"",timing=task.execution_details?.pod_seconds;
+  if(detail.includes("Unschedulable"))return "Kubernetes no encontró un nodo disponible. Revisá la capacidad y los requisitos del pod.";
+  if(detail.includes("ImagePull"))return "No se pudo descargar la imagen. Revisá su disponibilidad y el acceso al registro.";
+  if(detail.includes("OOMKilled"))return "El contenedor agotó la memoria. Revisá el límite antes de reintentar.";
+  if(task.state==="blocked")return "Falta el resultado de una dependencia o se canceló la evaluación.";
+  if(task.state==="timed_out"){
+    if(timing?.running!=null)return "Se agotó el plazo del Job. El contenedor estuvo activo "+timing.running+" s.";
+    if(timing?.startup!=null)return "Se agotó el plazo mientras arrancaba el contenedor. Revisá la imagen y los volúmenes.";
+    return "Se agotó el plazo del Job. No se registró cuánto tiempo estuvo activo el contenedor.";
+  }
+  if(task.state==="cleanup_failed")return "No se confirmó la eliminación de los recursos temporales.";
+  return "";
+}
 function motorRows(e){
+  const live=ACTIVE.includes(e.state);
   return (e.motors||[]).map(m=>{
     const ts=(e.tasks||[]).filter(t=>t.motor===m),bad=ts.find(t=>FAILED.includes(t.state));
-    const state=(e.artifacts||[]).some(a=>a.motor===m)?"succeeded":bad?bad.state:ts.some(t=>t.state==="running")?"running":ACTIVE.includes(e.state)?"queued":"omitted";
-    return {motor:m,state,seconds:Math.round(ts.reduce((s,t)=>s+(t.duration_s||0),0)*10)/10,deps:e.dependencies?.[m]||[],
-            functions:e.functions?.[m]||[],reason:bad?[etapas[bad.stage]||bad.stage,FAILED_TEXT[bad.state]||bad.state,
-            bad.exit_code!=null?"código de salida "+bad.exit_code:"",bad.detail].filter(Boolean).join(" · "):"",log:bad?.execution_details?.log||""};
+    const running=live&&ts.find(t=>t.state==="running"),received=(e.artifacts||[]).some(a=>a.motor===m);
+    const state=bad?bad.state:running?"running":received?"succeeded":live?"queued":"omitted";
+    const start=Date.parse(running?.started),activeSeconds=Number.isFinite(start)?Math.max(0,(Date.now()-start)/1000):0;
+    const seconds=ts.reduce((s,t)=>s+(t.duration_s??(t===running?activeSeconds:0)),0);
+    const stage=(bad||running)?.stage;
+    return {motor:m,state,received,stage:etapas[stage]||stage,seconds:Math.round(seconds*10)/10,deps:e.dependencies?.[m]||[],
+            functions:e.functions?.[m]||[],reason:bad?[motorCause(bad),bad.exit_code!=null?"Código de salida "+bad.exit_code:"",bad.detail].filter(Boolean).join(" · "):"",log:bad?.execution_details?.log||""};
   });
+}
+function retryableRun(e){
+  return canScan&&["partial","failed","timed_out","interrupted"].includes(e.state);
 }
 function elapsed(e){
   const end=ACTIVE.includes(e.state)?Date.now():Date.parse(e.updated||e.created);
   const s=Math.max(0,Math.round((end-Date.parse(e.created))/1000));
   return s<60?s+" s":Math.floor(s/60)+" min "+(s%60)+" s";
 }
-const etapas={prepare:"preparando la fuente",scan:"analizando",collect:"recogiendo evidencia",cleanup:"liberando recursos"};
+const etapas={prepare:"preparando la fuente",deps:"preparando dependencias",scan:"analizando",collect:"recogiendo evidencia",cleanup:"liberando recursos"};
 function estimate(e,rows){
   const hechas=rows.filter(r=>r.state==="succeeded"&&r.seconds>0),restantes=rows.filter(r=>!(r.state==="succeeded"||FAILED.includes(r.state)||r.state==="omitted"));
   if(!ACTIVE.includes(e.state)||!hechas.length||!restantes.length)return "";
@@ -678,9 +798,9 @@ function estimate(e,rows){
 }
 function drawProgress(e,rows){
   const ok=rows.filter(r=>r.state==="succeeded").length,fallidas=rows.filter(r=>FAILED.includes(r.state)).length,sin=rows.filter(r=>r.state==="omitted").length,box=el("run-progress");
-  const bar=document.createElement("progress");bar.max=Math.max(rows.length,1);bar.value=ok+fallidas;
+  const bar=document.createElement("progress");bar.max=Math.max(rows.length,1);bar.value=ok+fallidas+sin;bar.setAttribute("aria-label","Herramientas finalizadas");
   const ahora=(e.tasks||[]).filter(t=>t.state==="running").map(t=>(motorNames[t.motor]||t.motor)+" · "+(etapas[t.stage]||t.stage));
-  const partes=[ok+" de "+rows.length+" herramientas con resultado",fallidas&&fallidas+(fallidas===1?" falló":" fallaron"),sin&&sin+" sin ejecutar"].filter(Boolean).join(" · ");
+  const partes=[rows.filter(r=>r.received).length+" de "+rows.length+" herramientas con resultado",fallidas&&fallidas+(fallidas===1?" falló":" fallaron"),sin&&sin+" sin ejecutar"].filter(Boolean).join(" · ");
   box.replaceChildren(node("strong",partes),bar,node("span",ACTIVE.includes(e.state)?"En curso hace "+elapsed(e):"Duración total "+elapsed(e)));
   if(ACTIVE.includes(e.state)){
     box.append(node("span",ahora.length?"Ahora: "+ahora.join(" · "):"Esperando un lugar para ejecutar…"));
@@ -693,20 +813,67 @@ function drawProgress(e,rows){
 }
 function drawSummary(e,rows){
   const out=el("run-summary");
-  out.replaceChildren(node("h2","Herramientas"),table(["Herramienta","Función","Estado","Duración","Depende de"],rows.map(r=>{
+  const summary=table(["Herramienta","Función","Estado y etapa","Duración","Depende de"],rows.map(r=>{
+    const name=motorNames[r.motor]||r.motor;
+    const status=node("div","");status.className="engine-status";
     const badge=node("span",states[r.state]||({omitted:"Sin ejecutar"})[r.state]||r.state);badge.className="run-badge";badge.dataset.state=r.state;
-    return [motorNames[r.motor]||r.motor,r.functions.join(" · ")||"—",badge,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
-  })));
+    status.append(badge);
+    if(r.stage)status.append(node("small",r.stage));
+    if(r.received&&FAILED.includes(r.state))status.append(node("small","Evidencia disponible"));
+    if(retryableRun(e)&&!r.received){
+      const retry=action("Reintentar "+name,()=>repeatRun(e.id,"missing",r.motor));
+      status.append(retry);
+      if(r.deps.length)status.append(node("small","Incluye sus dependencias"));
+    }
+    return [name,r.functions.join(" · ")||"—",status,r.seconds?r.seconds+" s":"—",r.deps.map(d=>motorNames[d]||d).join(", ")||"—"];
+  }));
+  const wrap=node("div","");wrap.className="engine-overview";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Progreso por herramienta");wrap.append(summary);
+  const previous=out.querySelector(".engine-overview"),scroll=previous?.scrollLeft||0,focused=document.activeElement===previous;
+  // El detalle por herramienta queda plegado cuando ya hay resultado: primero el veredicto, después la mecánica.
+  const prev=out.querySelector("details.engine-detail");
+  const detail=node("details","");detail.className="engine-detail";
+  detail.open=prev?prev.open:ACTIVE.includes(e.state)||!["succeeded","partial"].includes(e.state);
+  const con=rows.filter(r=>r.received).length;
+  detail.append(node("summary","Detalle por herramienta · "+con+" de "+rows.length+" con resultado"),wrap);
+  out.replaceChildren(detail);
+  wrap.scrollLeft=scroll;
+  if(focused)wrap.focus({preventScroll:true});
   for(const r of rows.filter(r=>FAILED.includes(r.state))){
-    out.append(node("p","Falló "+(motorNames[r.motor]||r.motor)+(r.functions.length?" ("+r.functions.join(" · ")+")":"")+": "+(r.reason||"sin detalle")+". El registro completo no se guarda; abajo, las últimas líneas si se pudieron leer."));
-    if(r.log){const box=node("details","");box.append(node("summary","Últimas líneas del registro de "+(motorNames[r.motor]||r.motor)),node("pre",r.log));out.append(box);}
+    detail.append(node("p",(motorNames[r.motor]||r.motor)+" · "+[r.stage,FAILED_TEXT[r.state],r.reason].filter(Boolean).join(" · ")));
+    if(r.log){const box=node("details","");box.append(node("summary","Últimas líneas del registro de "+(motorNames[r.motor]||r.motor)),node("pre",r.log));detail.append(box);}
   }
-  const pending=rows.filter(r=>FAILED.includes(r.state)||(e.state==="partial"&&r.state!=="succeeded"));
-  const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||e.note||"Evaluación parcial");
-  if(pending.length||e.note||e.state==="partial")out.append(node("p",coverage));
+  const pending=rows.filter(r=>!r.received&&(FAILED.includes(r.state)||!ACTIVE.includes(e.state)));
+  const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||"Evaluación parcial");
+  if(pending.length||e.state==="partial")detail.append(node("p",coverage));
+  if(e.note&&e.state!=="succeeded")detail.append(node("small",e.note));
   const hallazgos=el("run-results");hallazgos.querySelector("[data-coverage]")?.remove();
-  if(pending.length||e.note||e.state==="partial"){const alert=node("p",coverage);alert.dataset.coverage="1";alert.className="aviso";hallazgos.prepend(alert);}
+  if(pending.length||e.state==="partial"){const alert=node("p",coverage);alert.dataset.coverage="1";alert.className="aviso";hallazgos.prepend(alert);}
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by+" · "+localTime(e.created)));
+}
+// Resultado de la evaluación: el mismo veredicto y temas del informe ejecutivo, arriba del detalle técnico.
+const SEV_NOMBRE={critica:"Críticas",alta:"Altas",media:"Medias",baja:"Bajas",info:"Informativas"};
+async function drawOutcome(e){
+  const out=el("run-outcome");
+  if(!["succeeded","partial"].includes(e.state)&&!(e.artifacts||[]).length){out.replaceChildren();return;}
+  const r=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/reports/ejecutivo?format=json");
+  const s=r.summary||{};
+  if(currentRun!==e.id||!s.veredicto)return;
+  const chip=node("span",s.veredicto);chip.className="run-badge";
+  chip.dataset.state=s.veredicto==="No apto"?"failed":s.veredicto.startsWith("Apto con")?"partial":"succeeded";
+  const head=node("div","");head.className="card-head";head.append(node("h2","Resultado"),chip);
+  const sev=Object.entries(s.severidades||{});
+  const conteo=node("p",sev.length?sev.map(([k,n])=>n+" "+(SEV_NOMBRE[k]||k).toLowerCase()).join(" · "):"Sin hallazgos en lo evaluado.");
+  out.replaceChildren(head,node("p",s.decision),conteo,node("p","Riesgo técnico: "+s.riesgo+(s.motivo_riesgo?" · "+s.motivo_riesgo:"")));
+  const plazos=Object.entries(s.plazos||{}).filter(([k,n])=>n&&k!=="resuelto").map(([k,n])=>(PLAZO[k]?.[0]||k)+": "+n);
+  if(plazos.length)out.append(node("p","Plazos de remediación: "+plazos.join(" · ")));
+  const m=s.metricas;
+  if(m?.resueltos)out.append(node("p","Tiempo mediano de resolución en esta rama: "+dias(m.mediana_dias_resolucion)+" ("+m.resueltos+" resueltos)"));
+  if(s.temas?.length){
+    const lista=node("ol","");lista.className="steps";
+    for(const t of s.temas)lista.append(node("li",t.prioridad+" · "+t.tema+(t.hallazgos>1?" ("+t.hallazgos+" hallazgos)":"")));
+    out.append(node("h3","Temas principales"),lista);
+  }
+  out.append(action("Ver todos los hallazgos",()=>el("run-tabs").querySelector('[data-tab="hallazgos"]').click()));
 }
 async function drawRawEvidence(e,out){
   try{
@@ -716,6 +883,18 @@ async function drawRawEvidence(e,out){
     for(const art of ev.artifacts||[]){
       const a=link(art.motor+" · Artefacto JSON original · SHA-256 "+art.sha256,"/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/"+art.motor);
       a.download=e.id+"-"+art.motor+".json";a.className="artifact-link";box.append(a);
+      if(art.motor==="semgrep"){
+        const status=node("p","Consultando ejecución de Semgrep y OpenGrep…");
+        status.setAttribute("role","status");box.append(status);
+        try{
+          const sarif=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/semgrep");
+          const passes=sarif.runs?.[0]?.properties?.omegaPasadas;
+          const names={ok:"completado",partial:"parcial",failed:"falló"};
+          status.textContent=passes
+            ? ["semgrep","opengrep"].map(key=>(key==="semgrep"?"Semgrep":"OpenGrep")+": "+(names[passes[key]]||"sin información")).join(" · ")
+            : "Semgrep: sin información de ejecución · OpenGrep: sin información de ejecución. La evidencia no registra el estado de cada pasada.";
+        }catch(err){status.textContent="No se pudo consultar el estado de Semgrep y OpenGrep: "+err.message;}
+      }
     }
     out.append(box);
   }catch(err){out.append(node("p",err.message));}
@@ -733,6 +912,7 @@ async function drawReports(e){
   if(!["succeeded","partial"].includes(e.state))out.append(node("p","La evaluación terminó sin completarse: el informe es parcial e incluye solo las herramientas que entregaron evidencia."));
   const links=node("div","");links.className="row";
   links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato de ejecución","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
+  links.append(link("Descargar OpenAPI inferido", "/api/evaluations/"+encodeURIComponent(e.id)+"/reports/tecnico?format=openapi"));
   if(e.repository_id)links.append(link("Arquitectura del componente","#arquitectura/"+e.repository_id+"/"+e.id+"/"+e.id));
   out.append(links);
   // Informe ejecutivo y plan de remediación de la evaluación, en HTML, PDF y JSON (antes solo desde la Revisión SAE).
@@ -742,6 +922,7 @@ async function drawReports(e){
     row.append(node("span",title+":"),link("HTML",base+kind+"?format=html"),link("PDF",base+kind+"?format=pdf"),link("JSON",base+kind+"?format=json"));
     out.append(row);
   }
+  await drawApprovalBox(e,out);
   await drawRawEvidence(e,out);
   if(!canApprove)return;
   try{
@@ -758,18 +939,66 @@ async function drawReports(e){
     }));
   }catch(err){out.append(node("p",err.message));}
 }
+// Aprobación con cuatro ojos: quien prepara o envía una versión no puede decidirla (lo controla el Core).
+const versionStates={borrador:"Borrador",en_revision:"En revisión",aprobado:"Aprobado, sin publicar",rechazado:"Rechazado",publicado:"Publicado"};
+function versionActions(r,me,redraw){
+  const box=node("div","");box.className="row";
+  if(r.state==="borrador"&&canDraft)box.append(action("Enviar a revisión",async()=>{await post("/api/reports/"+r.id+"/submit",{});await redraw();}));
+  if(r.state==="aprobado"&&canApprove)box.append(action("Publicar",async()=>{await post("/api/reports/"+r.id+"/publish",{});await redraw();}));
+  if(r.state==="en_revision"&&!canApprove)box.append(node("span","Espera la decisión de un revisor."));
+  if(r.state==="en_revision"&&canApprove){
+    if([r.created_by,r.submitted_by].includes(me))box.append(node("span","La decide otra persona: vos la preparaste o la enviaste."));
+    else{
+      const form=node("details",""),reason=document.createElement("textarea");
+      reason.setAttribute("aria-label","Justificación de la decisión");
+      form.append(node("summary","Decidir"),node("p",r.partial?"Cobertura parcial: para aprobar justificá las limitaciones que aceptás (20 caracteres o más).":"Abrí el documento antes de decidir. Rechazar exige motivo."),reason);
+      for(const decision of ["aprobar","rechazar"])form.append(action(decision==="aprobar"?"Aprobar":"Rechazar",async()=>{
+        await post("/api/reports/"+r.id+"/review",{decision,justification:reason.value});await redraw();}));
+      box.append(form);
+    }
+  }
+  return box;
+}
+function versionRow(r,me,redraw,withEvaluation){
+  const doc=link(r.title+" v"+r.version,"/api/reports/"+r.id+"/html");
+  const row=[doc,versionStates[r.state]||r.state,r.created_by+(r.reviewed_by?" · decidió "+r.reviewed_by:""),versionActions(r,me,redraw)];
+  if(withEvaluation)row.splice(1,0,link("Ver evaluación","#live/"+r.evaluation_id+"/informes"));
+  return row;
+}
+async function drawApprovalBox(e,out){
+  const box=node("div","");box.className="stack";out.append(box);
+  const me=el("identity").dataset.user;
+  async function paint(){
+    const {reports}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/report-versions");
+    box.replaceChildren(node("h3","Aprobación (cuatro ojos)"));
+    box.append(reports.length?table(["Versión","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,paint,false))):node("p","Sin versiones aprobables. Una versión congela el informe con su huella; la aprueba alguien distinto de quien la preparó."));
+    if(!canDraft)return;
+    const select=node("select","");select.setAttribute("aria-label","Tipo de informe");
+    for(const [value,title] of [["tecnico","Evaluación técnica"],["ejecutivo","Informe ejecutivo"],["remediacion","Plan de remediación"]]){const o=node("option",title);o.value=value;select.append(o);}
+    const row=node("div","");row.className="row";
+    row.append(select,action("Crear versión para aprobar",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/reports/"+select.value+"/drafts",{});await paint();}));
+    box.append(row);
+  }
+  try{await paint();}catch(err){box.append(node("p",err.message));}
+}
+async function loadApprovals(){
+  const me=el("identity").dataset.user,out=el("approvals-list");
+  const lists=await Promise.all(["en_revision","aprobado","borrador"].map(state=>api("/api/reports?state="+state)));
+  const reports=lists.flatMap(d=>d.reports);
+  out.replaceChildren(reports.length?table(["Versión","Evaluación","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,loadApprovals,true))):node("p","No hay informes pendientes de revisión ni de publicación."));
+}
 function drawActions(e,id){
   const actions=el("run-actions");actions.replaceChildren();
   if(ACTIVE.includes(e.state))return;
   if(["succeeded","partial"].includes(e.state)){
-    const html=link("Descargar informe HTML",report(id)+"&download=1");html.download=id+".html";
     const ver=link("Ver informe",report(id));ver.className="primary action";
-    actions.append(ver,html);
+    // Descargas y otros tipos de informe: en la pestaña Informes, no repetidos acá.
+    actions.append(ver,action("Otros informes y descargas",()=>el("run-tabs").querySelector('[data-tab="informes"]').click()));
   }
   if(!canScan)return;
   const list=actions;
   const received=new Set(e.artifacts.map(a=>a.motor));
-  if(["partial","failed","timed_out","interrupted"].includes(e.state)&&e.motors.some(m=>!received.has(m)))list.append(action("Reintentar motores sin evidencia",()=>repeatRun(id,"missing")));
+  if(retryableRun(e)&&e.motors.filter(m=>!received.has(m)).length>1)list.append(action("Reintentar motores sin evidencia",()=>repeatRun(id,"missing")));
   list.append(action("Repetir la misma revisión",()=>repeatRun(id,"snapshot")));
   if(e.revision)list.append(action("Evaluar último commit",()=>repeatRun(id,"branch")));
   if(e.checks?.length)list.append(action("Crear programación",()=>scheduleDialog(e,Boolean(e.revision))));
@@ -780,9 +1009,9 @@ function loadRunRoute(){
   const watch=++watching,route=location.hash;
   clearTimeout(timer);
   const changed=id!==currentRun;
-  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
-  selectRunTab(path[0]==="#evidencia"?"hallazgos":changed?"resumen":runTab);
-  let reportsDrawn=false;
+  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-outcome","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
+  selectRunTab(path[0]==="#evidencia"?"hallazgos":path[2]==="informes"?"informes":changed?"resumen":runTab);
+  let reportsDrawn=false, evidenceDrawn=false;
   async function poll(){
     try{
       const e=await api("/api/evaluations/"+encodeURIComponent(id));
@@ -792,11 +1021,14 @@ function loadRunRoute(){
       el("run-state").hidden=false;el("run-state").textContent=states[e.state]||e.state;el("run-state").dataset.state=e.state;
       el("run-context").textContent=[e.product,e.component,e.branch,e.revision&&"commit "+e.revision.revision.slice(0,12),localTime(e.created)].filter(Boolean).join(" · ");
       drawProgress(e,rows);drawSummary(e,rows);drawWorkflow(e);
+      if(path[0]==="#evidencia"&&!evidenceDrawn){
+        evidenceDrawn=true;
+        showEvidence(id,path[2]||"").catch(error);
+      }
       if(!active){
         if(id===followedRun)followedRun="";
         drawActions(e,id);
-        if(!reportsDrawn){reportsDrawn=true;await drawReports(e);}
-        if(path[0]==="#evidencia")await showEvidence(id,path[2]);
+        if(!reportsDrawn){reportsDrawn=true;drawOutcome(e).catch(()=>{});await drawReports(e);}
         return;
       }
       drawActions(e,id);drawPartialReport(e);
@@ -804,14 +1036,35 @@ function loadRunRoute(){
     }catch(err){if(route===location.hash)error(err);}
   }poll();
 }
-async function repeatRun(id,policy){const ev=await post("/api/v3/repeat",{id,policy});monitor(ev.id);}
-function findingRows(container,d,more){
+async function repeatRun(id,policy,motor){const ev=await post("/api/v3/repeat",{id,policy,motor});monitor(ev.id);}
+// Plazo de remediación del hallazgo (omega/plazos.py): corre desde la primera evaluación que lo detectó.
+const PLAZO={vencido:["Vencido","failed"],por_vencer:["Por vencer","partial"],en_plazo:["En plazo","succeeded"],resuelto:["Resuelto","succeeded"],exceptuado:["Con excepción vigente",""]};
+const localDay=v=>new Date(v).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});
+function plazoChip(f){
+  const [texto,state]=PLAZO[f.plazo_estado]||[f.plazo_estado,""];
+  const chip=node("span",texto);chip.className="run-badge";if(state)chip.dataset.state=state;
+  const detalle=f.resuelto?"Corregido el "+localDay(f.resuelto):f.vence&&f.plazo_estado!=="exceptuado"?"Vence el "+localDay(f.vence)+" ("+f.due_days+" días desde el "+localDay(f.detectado)+")":"";
+  const p=node("p","");p.append(chip,...(detalle?[" "+detalle]:[]));return p;
+}
+function findingRows(container,d,more,detail=false){
   for(const f of d.items){
     const article=node("article","");article.className="tarjeta";
-    article.append(link(f.rule||f.message,evidenceUrl(f)),node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")),node("p",f.message||""));
+    article.classList.add("finding-card");
+    const title=findingTitle(f);
+    const heading=node("h3",detail?title:"");
+    if(!detail){
+      const open=link(title,evidenceUrl(f));
+      if(container.id==="search-findings")open.onclick=()=>{
+        searchOrigin={route:location.hash,offset:searchOffset,href:open.hash};
+      };
+      heading.append(open);
+    }
+    article.append(heading,node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")));
+    article.append(node("p",f.message && f.message!==title?f.message:"Regla · "+f.rule));
     const ubicacion=[f.path,f.line].filter(Boolean).join(":");
     if(ubicacion){const p=node("p","");p.append(node("code",ubicacion));article.append(p);}
     if(f.control)article.append(node("small","Control: "+f.control));
+    if(f.plazo_estado)article.append(plazoChip(f));
     if (f.sources) {
       const evidence = node("details", "");
       evidence.append(node("summary", f.sources.length + " evidencias de motores"));
@@ -823,26 +1076,57 @@ function findingRows(container,d,more){
       }
       article.append(evidence);
     }
-    if(f.remediation)article.append(node("p",f.remediation));
+    if(detail){
+      const base="/api/evaluations/"+encodeURIComponent(f.run);
+      const actions=node("div","");actions.className="row";
+      if(f.engine && f.rule!=="control-no-ejecutado"){
+        const raw=link("Descargar evidencia de "+(motorNames[f.engine]||f.engine),base+"/artifacts/"+encodeURIComponent(f.engine));
+        raw.download=f.run+"-"+f.engine+".json";
+        actions.append(raw);
+      }
+      actions.append(link("Plan de remediación de la evaluación",base+"/reports/remediacion?format=html"));
+      const remedy=node("section","");remedy.className="finding-remedy";
+      article.append(remedy);
+      remedy.append(node("h3","Cómo remediarlo"),
+        node("p",f.remediation||"El motor no indicó una corrección específica. Revisá la ubicación y la evidencia con el equipo responsable."),actions);
+    }else if(f.remediation)article.append(node("p",f.remediation));
     container.append(article);
   }
   if(more)container.append(more);
 }
 async function showEvidence(id,fid="",offset=0){
   const route=location.hash,out=el("run-results");
-  const d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset,group:"1"}));
+  const notice=out.querySelector("[data-coverage]");
+  if(!offset){
+    const loading=node("p","Consultando hallazgos…");loading.setAttribute("role","status");
+    out.replaceChildren(loading);
+    if(notice)out.prepend(notice);
+  }
+  let d;
+  try{d=await api("/api/v3/findings-search?"+new URLSearchParams({run:id,finding:fid,offset,group:"1"}));}
+  catch(err){
+    if(location.hash!==route)return;
+    if(offset)throw err;
+    out.replaceChildren(node("p",err.message),action("Volver a consultar",()=>showEvidence(id,fid)));
+    if(notice)out.prepend(notice);
+    return;
+  }
   if(location.hash!==route)return;
   if(!offset){
-    const notice=out.querySelector("[data-coverage]");
-    out.replaceChildren(node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación"));
+    const heading=node("h2",fid?"Evidencia del hallazgo":"Hallazgos de la evaluación");
+    out.replaceChildren(heading);
+    if(fid)out.append(link("Todos los hallazgos de esta evaluación","#evidencia/"+encodeURIComponent(id)));
     if(notice)out.prepend(notice);
   }
   if(!d.total)out.append(node("p",fid?"Este hallazgo no está disponible.":"Sin hallazgos en los artefactos recibidos."));
-  findingRows(out,d,offset+30<d.total?action("Ver más hallazgos",async e=>{e.currentTarget.remove();await showEvidence(id,fid,offset+30);}):null);
-  out.scrollIntoView({block:"nearest"});
+  findingRows(out,d,offset+30<d.total?action("Ver más hallazgos",async e=>{const button=e.currentTarget;await showEvidence(id,fid,offset+30);button.remove();}):null,Boolean(fid));
+  if(!offset && route.startsWith("#evidencia/") && runTab==="hallazgos"){
+    const heading=out.querySelector("h2");heading.tabIndex=-1;heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:"center"});
+  }
 }
 let searchGeneration=0;
-async function browseFindings(offset=0){
+async function browseFindings(offset=0,restoreHref=""){
   const seq=++searchGeneration,out=el("search-findings"),q=el("finding-term").value.trim();
   const params=new URLSearchParams({q,offset,current:location.hash.startsWith("#hallazgos/")?"0":"1"});
   for(const key of ["scope","from","to"])if(findingsScope[key])params.set(key,findingsScope[key]);
@@ -852,12 +1136,55 @@ async function browseFindings(offset=0){
   if(el("filter-kev").checked)params.set("kev","1");
   const d=await api("/api/v3/findings-search?"+params);
   if(seq!==searchGeneration)return;
+  if(offset && offset>=d.total)return browseFindings();
+  searchOffset=offset;
   out.replaceChildren(node("h2",d.total+" coincidencias"));
   findingRows(out,d,null);
+  if(!d.total)out.append(node("p","Probá con menos filtros o con otra regla, ruta o herramienta."));
+  if(restoreHref && currentView==="hallazgos"){
+    const target=[...out.querySelectorAll("a")].find(a=>a.hash===restoreHref)||el("finding-term");
+    target.focus();
+  }
   if(offset)out.append(action("Anteriores",()=>browseFindings(Math.max(0,offset-30))));
   if(offset+30<d.total)out.append(action("Siguientes",()=>browseFindings(offset+30)));
 }
-el("all-findings").onsubmit=e=>{e.preventDefault();history.replaceState(null,"","#hallazgos");browseFindings().catch(error);};
+el("all-findings").onsubmit=e=>{e.preventDefault();history.replaceState(null,"","#hallazgos");currentHash=location.hash;browseFindings().catch(error);};
+function filterChecks(){
+  const term=el("filter-checks").value.trim().toLowerCase();
+  let count=0;
+  for(const group of el("motors").querySelectorAll("fieldset")){
+    const category=group.querySelector("legend").textContent;
+    let matches=0;
+    for(const box of group.querySelectorAll("input[type=checkbox]")){
+      const label=box.closest("label");
+      const visible=[category,box.value,box.dataset.motor,label.textContent].join(" ").toLowerCase().includes(term);
+      label.hidden=!visible;
+      const override=label.nextElementSibling;
+      if(override?.querySelector("select[data-variant]"))override.hidden=!visible;
+      if(visible)matches++;
+    }
+    group.hidden=!matches;
+    count+=matches;
+  }
+  el("filter-result").textContent=!term?"":count?count+" coincidencias. El filtro conserva tu selección.":"Sin coincidencias. Cambiá el texto o presioná Escape para ver todos.";
+}
+el("filter-checks").oninput=filterChecks;
+el("filter-checks").onkeydown=event=>{
+  if(event.key==="Escape"){el("filter-checks").value="";filterChecks();}
+};
+el("clear-checks").onclick=()=>{
+  for(const box of el("motors").querySelectorAll("input:checked"))box.checked=false;
+  updateRequestSummary();
+};
+function restoreProductChecks(){
+  if(el("scan-profile").value)return;
+  for(const box of el("motors").querySelectorAll("input[type=checkbox]"))box.checked=box.defaultChecked;
+  for(const choice of el("motors").querySelectorAll("select[data-variant]"))choice.value="";
+  updateRequestSummary();
+}
+el("scan-profile").addEventListener("change",restoreProductChecks);
+el("restore-checks").onclick=()=>el("scan-profile").dispatchEvent(new Event("change"));
+
 function preparedRequest(){
   const selected=[...el("motors").querySelectorAll("input:checked")];
   const checks=[...new Set(selected.map(x=>x.dataset.template||x.value))];
@@ -896,7 +1223,11 @@ function updateRequestSummary(){
   } else {
     summary.append(node("p", "Elegí al menos un control para ejecutar o programar la evaluación."));
   }
-  el("confirm-step").disabled = el("run").disabled = el("plan-schedule").disabled = !selected.length;
+  const available=el("motors").querySelectorAll("input[type=checkbox]:enabled").length;
+  el("selection-help").textContent=!available?"No hay controles activos. Revisá las tecnologías o elegí otro origen.":
+    selected.length?selected.length+" de "+available+" controles seleccionados en total.":"Elegí al menos un control o restaurá el perfil para continuar.";
+  el("clear-checks").disabled=!selected.length;
+  el("review-checks").disabled = el("confirm-step").disabled = el("run").disabled = el("plan-schedule").disabled = !selected.length;
 }
 el("motors").onchange=updateRequestSummary;
 let scheduleInput=null,scheduleRow=null;
@@ -954,6 +1285,18 @@ function table(headers,rows){
   return t;
 }
 let trendPoints=[],trendCoords=[];
+// Métricas de remediación del alcance (omega/plazos.py): resolución, plazos y abiertos por período.
+const dias=n=>n==null?"—":String(n).replace(".",",")+" días";
+function drawRemediacion(m){
+  const out=el("remediacion");
+  if(!m){out.replaceChildren(node("p","Sin datos de remediación."));return;}
+  const p=m.plazos||{};
+  const filas=[["Abiertos",m.abiertos],["Vencidos",p.vencido||0],["Por vencer",p.por_vencer||0],
+    ["Tiempo mediano de resolución",m.resueltos?dias(m.mediana_dias_resolucion)+" ("+m.resueltos+" resueltos)":"Sin resueltos en el período"],
+    ...Object.entries(m.resolucion_por_prioridad||{}).map(([k,v])=>["Resolución "+k,dias(v.mediana_dias)+" ("+v.resueltos+")"])];
+  out.replaceChildren(table(["Métrica","Valor"],filas.map(([k,v])=>[k,String(v)])),
+    node("p","Un hallazgo se da por resuelto cuando una evaluación posterior de la misma rama, en la que corrió su motor, ya no lo trae. Los plazos se cuentan desde la primera detección."));
+}
 function drawTrend(points,hoverIdx=-1){
   if(points!==trendPoints){trendPoints=points;el("trend-tip").hidden=true;}
   const canvas=el("trend-chart"),ctx=canvas.getContext("2d"),dpr=window.devicePixelRatio||1;
@@ -981,7 +1324,7 @@ function drawTrend(points,hoverIdx=-1){
   }
   el("trend-key").replaceChildren(...severities.map(([k,name])=>{const s=node("span",name);s.className=k;return s;}));
   if(!points.some(p=>p.lanes))el("trend-key").append(node("p","Sin evidencia en este período."));
-  el("trend-data").replaceChildren(table(["Fecha",...severities.map(x=>x[1])],points.map(p=>[dateLabel(p.date),...severities.map(([k])=>p.lanes?p.counts[k]||0:"—")])));
+  el("trend-data").replaceChildren(table(["Fecha",...severities.map(x=>x[1]),"Abiertos al cierre"],points.map(p=>[dateLabel(p.date),...severities.map(([k])=>p.lanes?p.counts[k]||0:"—"),p.abiertos??"—"])));
 }
 el("trend-chart").addEventListener("mousemove",e=>{
   const c=el("trend-chart"),tip=el("trend-tip"),rect=c.getBoundingClientRect();
@@ -1200,6 +1543,7 @@ function filterSettings(){
     if(visible){
       count++;
       if(block.id==="coverage-backlog"&&!el("backlog-rows").childElementCount)loadBacklog();
+      if(block.id==="platform-status"&&!q)renderPlatformStatus();
     }
   }
   for(const group of el("control-list").querySelectorAll(":scope > details")){

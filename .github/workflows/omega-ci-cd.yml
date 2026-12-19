@@ -75,6 +75,7 @@ jobs:
           # los Jobs reales se generan con ese valor, no con la variable global del CI.
           OMEGA_REGISTRY="$("$RUNNER_TEMP/cel/bin/python" -c 'import yaml; d = yaml.safe_load_all(open("infra/k8s/omega-exec/job-admission.yaml")); print(next(v["expression"] for p in d if p and p["kind"] == "ValidatingAdmissionPolicy" for v in p["spec"]["variables"] if v["name"] == "registry").strip("\x27"))')" \
             "$RUNNER_TEMP/cel/bin/python" tests/politica_admision.py
+          "$RUNNER_TEMP/cel/bin/python" tests/politica_bases.py
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Construcción local del Core
@@ -174,6 +175,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ui"
           "$RUNNER_TEMP/ui/bin/pip" install --quiet 'playwright==1.63.0'
           test -x /usr/bin/google-chrome
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_nueva_evaluacion.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
       - name: Capturas de la E2E de interfaz
         if: always()
@@ -208,6 +210,11 @@ jobs:
           IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
           python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
           docker pull --quiet "$IMAGE"
+          DB=()
+          if [[ -e /var/lib/omega/bases/current || -L /var/lib/omega/bases/current ]]; then
+            test -s /var/lib/omega/bases/current/trivy/db/trivy.db
+            DB=(--mount type=bind,src=/var/lib/omega/bases/current/trivy,dst=/opt/trivy-cache,readonly)
+          fi
           W="$RUNNER_TEMP/trivy-ro"
           mkdir -p "$W/repo" "$W/out"
           chmod 777 "$W/out"
@@ -228,7 +235,7 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
             -v "$W/repo:/repo:ro" -v "$W/out:/salida" \
-            --entrypoint trivy "$IMAGE" "${ARGS[@]:1}"
+            "${DB[@]}" --entrypoint trivy "$IMAGE" "${ARGS[@]:1}"
           python3 - "$W/out/trivy.json" <<'PY'
           import json, sys
           report = json.load(open(sys.argv[1]))
@@ -245,7 +252,7 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=512m -e HOME=/tmp -e TMPDIR=/tmp \
             -v "$PWD/prueba/repo-demo:/repo:ro" -v "$W/out:/salida" \
-            --entrypoint trivy "$IMAGE" "${FS_ARGS[@]:1}"
+            "${DB[@]}" --entrypoint trivy "$IMAGE" "${FS_ARGS[@]:1}"
           python3 - "$W/out/trivy-fs.json" <<'PY'
           import json, sys
           report = json.load(open(sys.argv[1]))
@@ -262,6 +269,11 @@ jobs:
           IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
           python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
           docker pull --quiet "$IMAGE"
+          DB=()
+          if [[ -e /var/lib/omega/bases/current || -L /var/lib/omega/bases/current ]]; then
+            test -s /var/lib/omega/bases/current/trivy/db/trivy.db
+            DB=(--mount type=bind,src=/var/lib/omega/bases/current/trivy,dst=/opt/trivy-cache,readonly)
+          fi
           W="$RUNNER_TEMP/trivy-cadena"
           mkdir -p "$W/in" "$W/out"
           chmod 777 "$W/out"
@@ -288,7 +300,7 @@ jobs:
               --cap-drop ALL --security-opt no-new-privileges \
               --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=2g -e HOME=/tmp -e TMPDIR=/tmp \
               -v "$W/in:/repo:ro" -v "$W/out:/salida" \
-              --entrypoint trivy "$IMAGE" "$@"
+              "${DB[@]}" --entrypoint trivy "$IMAGE" "$@"
           }
           OFFLINE=(--skip-db-update --skip-java-db-update --skip-version-check --disable-telemetry
                    --cache-dir /opt/trivy-cache --cache-backend memory --offline-scan --format json)
@@ -456,7 +468,7 @@ jobs:
             echo "main avanzo despues de la validacion; no desplegar esta ejecucion" >&2; exit 2; }
           mkdir -p "$RUNNER_TEMP/omega-v2-cleanbreak"
           git archive "$COMMIT" ops/omega/bootstrap-cleanbreak.sh ops/omega/activar-core-local.sh ops/omega/acceso-ssh.py \
-            ops/omega/smoke-cleanbreak.sh ops/omega/smoke-diagnostics.py ops/omega/check-ephemeral-pods.py ops/omega/test-admission.sh ops/omega/argocd-applicationset.yaml \
+            ops/omega/smoke-cleanbreak.sh ops/omega/smoke-plan.py ops/omega/smoke-diagnostics.py ops/omega/check-ephemeral-pods.py ops/omega/test-admission.sh ops/omega/argocd-applicationset.yaml \
             infra/k8s/omega-system infra/k8s/omega-exec infra/k8s/omega-bases \
             | tar -x -C "$RUNNER_TEMP/omega-v2-cleanbreak"
           grep -q "$SHA256" "$RUNNER_TEMP/omega-v2-cleanbreak/infra/k8s/omega-system/deployment.yaml"
@@ -470,9 +482,11 @@ jobs:
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/activar-core-local.sh"
       - name: Validar admisión de Jobs en Kubernetes
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/test-admission.sh"
-      - name: Prueba E2E real con motores sin red
+      - name: Smoke paralelo con Gitleaks y aislamiento de red
+        timeout-minutes: 5
         id: smoke
         env:
+          OMEGA_SMOKE_PROFILE: rapido
           OMEGA_E2E_TIMINGS_FILE: ${{ runner.temp }}/omega-e2e-${{ github.run_id }}-${{ github.run_attempt }}.csv
         run: bash "$RUNNER_TEMP/omega-v2-cleanbreak/ops/omega/smoke-cleanbreak.sh"
       - name: Resumen
@@ -482,10 +496,46 @@ jobs:
           echo "- E2E: fuente demo, motores offline, resultados en Core." >> "$GITHUB_STEP_SUMMARY"
           echo "- Acceso local: http://127.0.0.1:8085/v3 (no expuesto en Internet)." >> "$GITHUB_STEP_SUMMARY"
       - name: Publicar tiempos del E2E
-        if: ${{ !cancelled() && steps.smoke.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: omega-e2e-tiempos-${{ github.run_attempt }}
           path: ${{ runner.temp }}/omega-e2e-${{ github.run_id }}-${{ github.run_attempt }}.csv
           retention-days: 7
           if-no-files-found: error
+
+  smoke-desa:
+    needs: publicar
+    if: github.ref == 'refs/heads/desa' && needs.publicar.outputs.promoted == 'false'
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: omega-smoke-desa
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Esperar el digest publicado en desa
+        env:
+          DIGEST: ${{ needs.publicar.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          # El sondeo de Git de Argo CD tarda hasta ~3 min; se pide refresco y se espera hasta 6 min.
+          kubectl -n argocd annotate application omega-desa argocd.argoproj.io/refresh=normal --overwrite >/dev/null 2>&1 || true
+          for i in {1..72}; do
+            images="$(kubectl -n omega-system-desa get deployment omega-core omega-worker -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{"\n"}{end}')"
+            if [[ "$(grep -Fc "@$DIGEST" <<< "$images")" == 2 ]]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Argo CD no sincronizó el digest de desa a tiempo"
+          exit 2
+      - name: Smoke paralelo de desa
+        timeout-minutes: 5
+        env:
+          OMEGA_TARGET: desa
+          OMEGA_SMOKE_PROFILE: rapido
+        run: bash ops/omega/smoke-cleanbreak.sh
