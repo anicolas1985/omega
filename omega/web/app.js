@@ -65,7 +65,7 @@ function exploitSignal(f){
   const signals=[];
   if(f.en_kev)signals.push("Explotación conocida · CISA KEV");
   if(f.epss!=null)signals.push("EPSS "+new Intl.NumberFormat("es-AR",{style:"percent",maximumFractionDigits:3}).format(f.epss));
-  return signals.join(" · ")||"Explotabilidad sin evaluar";
+  return signals.join(" · ");
 }
 async function overview(){
   const scope=el("view-scope").value,seq=++generation,dates=filterDates();
@@ -79,41 +79,39 @@ async function overview(){
   let d;
   const filters={scope,ids:selected,production:el("only-production").checked,...dates};
   try{d=await post("/api/v3/dashboard",filters);}
-  catch(err){if(seq!==generation)return;el("scope").textContent=err.message;el("metrics").replaceChildren();el("latest-scan").hidden=true;el("priority-panel").hidden=true;el("dash-panels").hidden=true;el("findings").replaceChildren();return;}
+  catch(err){if(seq!==generation)return;el("scope").textContent=err.message;el("metrics").replaceChildren();el("priority-panel").hidden=true;el("dash-panels").hidden=true;el("findings").replaceChildren();return;}
   if(seq!==generation)return;
   el("priority-panel").hidden=false;el("dash-panels").hidden=false;
   el("scope").textContent=note+". Última evaluación con evidencia por repositorio y rama.";
   el("findings-scope").textContent=note;
   el("metrics").replaceChildren();el("findings").replaceChildren();
-  const stats=[["Repos evaluados",d.repos],["KEV",d.kev],["Hallazgos críticos",d.with_evidence?d.counts.critica||0:"—"],["Hallazgos altos",d.with_evidence?d.counts.alta||0:"—"]];
-  summary=[note,...stats.map(([k,v])=>k+" · "+v)].join("\n");
-  for(const [k,v] of stats){const box=action(k,()=>{
+  const verHallazgos=(severity,kev)=>{
     findingsScope=filters;
     for(const id of ["severity","priority","repo","product","engine"])el("filter-"+id).value="";
-    el("filter-severity").value=({"Hallazgos críticos":"critica","Hallazgos altos":"alta"})[k]||"";
-    el("filter-kev").checked=k==="KEV";el("finding-term").value="";
+    el("filter-severity").value=severity;el("filter-kev").checked=kev;el("finding-term").value="";
     location.hash="hallazgos";browseFindings().catch(error);
-  });box.replaceChildren();box.className="tarjeta compacta";box.append(node("span",k),node("h2",v));el("metrics").append(box);}
+  };
+  const stats=[["Repos evaluados",d.repos,()=>verHallazgos("",false)],["Hallazgos críticos",d.with_evidence?d.counts.critica||0:"—",()=>verHallazgos("critica",false)],["Hallazgos altos",d.with_evidence?d.counts.alta||0:"—",()=>verHallazgos("alta",false)],["Explotación conocida (KEV)",d.kev,()=>verHallazgos("",true)]];
+  summary=[note,...stats.map(([k,v])=>k+" · "+v)].join("\n");
+  for(const [k,v,fn] of stats){const box=action(k,fn);box.replaceChildren();box.className="tarjeta compacta";box.append(node("span",k),node("h2",v));el("metrics").append(box);}
   el("copy").disabled=!d.runs;
   drawTrend(d.series);
-  el("coverage-percent").textContent=String(d.incomplete);
-  el("cover-label").textContent="Combinaciones de repositorio y rama con evidencia parcial o sin evidencia.";
+  drawTodo(d,verHallazgos);
   el("all-alerts").onclick=()=>{findingsScope=filters;el("all-findings").reset();};
-  const latest=d.latest||d.recent[0],latestBox=el("latest-scan");latestBox.hidden=!latest;
-  if(latest){latestBox.replaceChildren(node("h2",d.latest?"Última evaluación con evidencia":"Última evaluación del alcance"),node("strong",label(latest)),node("p",states[latest.state]||latest.state));
-    latestBox.append(["succeeded","partial"].includes(latest.state)?link("Abrir informe técnico →",report(latest.id)):link("Ver evaluación","#live/"+latest.id));latestBox.append(link("Contrato de ejecución","/api/evaluations/"+encodeURIComponent(latest.id)+"/runtime-contract"));}
   const profile=el("risk-profile");
-  profile.replaceChildren(node("h3","Hallazgos por severidad"));
+  profile.replaceChildren(node("h3","Por severidad"));
   const total=severities.reduce((sum,[key])=>sum+(d.counts[key]||0),0);
   for(const [key,name] of severities){
-    const count=d.counts[key]||0, line=node("div",""), bar=document.createElement("meter");
-    line.className="risk-band "+key;bar.min=0;bar.max=Math.max(total,1);bar.value=count;
-    bar.setAttribute("aria-label",name);bar.setAttribute("aria-valuetext",d.with_evidence?count+" de "+total:"Sin evidencia");
+    // Barra propia: un <meter> vacío se dibuja lleno en algunos navegadores.
+    const count=d.counts[key]||0, line=node("div",""), bar=node("span",""), fill=node("i","");
+    line.className="risk-band "+key;bar.className="risk-bar";bar.setAttribute("role","img");
+    bar.setAttribute("aria-label",name+": "+(d.with_evidence?count+" de "+total:"sin evidencia"));
+    fill.style.width=(total?Math.round(count*100/total):0)+"%";bar.append(fill);
     line.append(node("span",name),node("strong",d.with_evidence?count:"—"),bar);profile.append(line);
   }
   el("alerts").replaceChildren();
   for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
-    detail.append(node("summary",title),node("p",exploitSignal(f)),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Ver evidencia",evidenceUrl(f)));
+    detail.append(node("summary",title),...(exploitSignal(f)?[node("p",exploitSignal(f))]:[]),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Ver evidencia",evidenceUrl(f)));
     el("findings").append(detail);
     if(el("alerts").childElementCount<5){
       const row=node("div",""),signal=node("strong",exploitSignal(f));
@@ -121,14 +119,34 @@ async function overview(){
       signal.className=f.en_kev?"signal kev":f.epss!=null?"signal epss":"signal";
       const meta=node("div","");meta.className="alert-meta";
       meta.append(...alertContext(f).map(value=>node("span",value)));
-      row.append(node("b",f.priority),link(f.rule,evidenceUrl(f)),signal,meta);
+      row.append(node("b",f.priority),link(f.rule,evidenceUrl(f)),...(signal.textContent?[signal]:[]),meta);
       el("alerts").append(row);
-      summary+="\n"+[title,signal.textContent,...alertContext(f)].join(" | ");
+      summary+="\n"+[title,signal.textContent,...alertContext(f)].filter(Boolean).join(" | ");
     }
   }
   if(!d.top.length){const msg=d.with_evidence?"Sin hallazgos en la evidencia del alcance.":d.runs?"Las evaluaciones seleccionadas todavía no tienen evidencia finalizada.":"No hay evaluaciones para esta selección.";
     el("alerts").textContent=el("findings").textContent=msg;}
   el("recent").replaceChildren(d.recent.length?table(["Repositorio","Estado","Fecha"],d.recent.map(e=>[link(e.repository||e.source_name,"#live/"+e.id),states[e.state]||e.state,dateLabel(e.created)])):node("p","Sin evaluaciones en el alcance."));
+}
+function drawTodo(d,verHallazgos){
+  // En curso y con fallas miran todas las evaluaciones; los hallazgos siguen el filtro de abajo.
+  const ultimas=new Map();
+  for(const e of runs){const key=(e.repository||e.source_name||e.id)+"\u0000"+(e.branch||"");if(!ultimas.has(key))ultimas.set(key,e);}
+  const enCurso=runs.filter(e=>ACTIVE.includes(e.state)).length;
+  const conFallas=[...ultimas.values()].filter(e=>FAILED.includes(e.state)).length;
+  const historial=kind=>()=>{el("history-query").value="";el("history-kind").value=kind;historyLimit=20;filterHistory();location.hash="historial";};
+  const criticas=d.with_evidence?d.counts.critica||0:0,altas=d.with_evidence?d.counts.alta||0:0;
+  const items=[
+    [conFallas,conFallas===1?"evaluación fallida (la última de su repositorio y rama)":"evaluaciones fallidas (la última de su repositorio y rama)","Ver y reintentar",historial("failed")],
+    [criticas,criticas===1?"hallazgo crítico":"hallazgos críticos","Revisar",()=>verHallazgos("critica",false)],
+    [d.kev,d.kev===1?"hallazgo con explotación conocida (KEV)":"hallazgos con explotación conocida (KEV)","Revisar",()=>verHallazgos("",true)],
+    [altas,altas===1?"hallazgo alto":"hallazgos altos","Revisar",()=>verHallazgos("alta",false)],
+    [d.incomplete,d.incomplete===1?"repositorio y rama sin evidencia completa: alguna herramienta no terminó":"repositorios y ramas sin evidencia completa: alguna herramienta no terminó","Ver evaluaciones",historial("failed")],
+    [enCurso,enCurso===1?"evaluación en curso":"evaluaciones en curso","Seguir",historial("active")],
+  ].filter(([n])=>n>0);
+  const list=el("todo");list.replaceChildren();
+  for(const [n,texto,boton,fn] of items){const li=node("li","");li.append(node("strong",String(n)),node("span",texto),action(boton,fn));list.append(li);}
+  if(!items.length)list.append(node("li",runs.length?"Nada pendiente: no hay evaluaciones fallidas ni en curso, ni hallazgos críticos o altos en el alcance elegido.":"Todavía no hay evaluaciones. Empezá con «Nueva evaluación»."));
 }
 el("view-scope").onchange=()=>overview().catch(error);
 el("repo").onchange=()=>{delete el("repo").dataset.auto;resetPlan();el("branch").value=catalogData.production_branches[el("repo").value]||"";};
@@ -145,13 +163,14 @@ async function refresh(){
     if(["succeeded","partial"].includes(e.state))actions.append(link("Informe técnico",report(e.id)));
     if(["running","queued","cancelling"].includes(e.state)){const live=node("button","Seguir en vivo");live.onclick=()=>monitor(e.id,false);actions.append(live);}
     if(canConfigure&&["succeeded","partial","failed","cancelled","blocked","timed_out"].includes(e.state)){
-      actions.append(action("Eliminar evaluación",async()=>{
+      const borrar=action("Eliminar",async()=>{
         if(!await confirmar("¿Eliminar la evaluación de "+(e.repository||e.source_name||e.id)+(e.branch?" · "+e.branch:"")+" y sus resultados? Esta acción es definitiva.","Eliminar evaluación",true))return;
         const result=await post("/api/evaluations/"+encodeURIComponent(e.id)+"/delete",{confirm:true});
         if(sessionStorage.getItem("omega-live")===e.id)sessionStorage.removeItem("omega-live");
         await refresh();
         if(result.cleanup_pending)avisar("La evaluación se eliminó. Los archivos pendientes se limpiarán automáticamente.");
-      }));
+      });
+      borrar.className="quiet-danger";borrar.setAttribute("aria-label","Eliminar evaluación de "+(e.repository||e.source_name||e.id));actions.append(borrar);
     }
     el("history").append(row);}
   filterHistory();
@@ -515,7 +534,7 @@ function metroMap(e,tasks,motors){
     phases.forEach(([key,label],k)=>{
       const state=stateOf(m,key),cx=sx(m,k),cy=y(m);
       const g=svgEl("g",{class:"station st-"+lineKind(state)+(state==="failed"||FAILED_STATES.includes(state)?" is-failed":""),tabindex:"0","data-log-key":m+"-"+key});
-      g.append(svgEl("title",{},label+" · "+(states[state]||FAILED_TEXT[state]||state)));
+      g.append(svgEl("title",{},label+" · "+(states[state]||FAILED_TEXT[state]||({pending:"Pendiente",omitted:"Sin ejecutar"})[state]||state)));
       g.append(svgEl("circle",{cx,cy,r:R}));
       const tt=tasks.find(t=>t.motor===m&&t.stage===key);
       if(tt?.duration_s!=null)g.append(svgEl("text",{x:cx,y:cy-R-6,class:"metro-dur"},tt.duration_s+" s"));
@@ -554,9 +573,12 @@ function failureLogs(tasks){
 function drawWorkflow(e){
   const out=el("progress"),tasks=e.tasks||[],motors=e.motors||[];
   const active=tasks.filter(t=>t.state==="running");
-  out.replaceChildren(node("h3",states[e.state]||e.state),node("p",active.length?active.length+" carril(es) en ejecución":"Evaluación "+e.id));
-  if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by));
-  out.append(metroMap(e,tasks,motors));
+  const vivo=ACTIVE.includes(e.state),conTareas=motors.filter(m=>tasks.some(t=>t.motor===m)||(e.artifacts||[]).some(x=>x.motor===m));
+  out.replaceChildren(node("p",active.length?active.length+(active.length===1?" herramienta ejecutándose":" herramientas ejecutándose"):"Etapas de cada herramienta: preparar, analizar, recoger evidencia y liberar recursos."));
+  // Terminada, solo se dibujan las herramientas que llegaron a correr.
+  if(!vivo&&!conTareas.length)out.append(node("p","Ninguna herramienta llegó a ejecutarse."));
+  else out.append(metroMap(e,tasks,vivo?motors:conTareas));
+  if(!vivo&&conTareas.length<motors.length)out.append(node("p","Sin ejecutar: "+motors.filter(m=>!conTareas.includes(m)).map(m=>motorNames[m]||m).join(", ")+"."));
   const logs=failureLogs(tasks);
   if(logs)out.append(logs);
 }
@@ -655,10 +677,11 @@ function estimate(e,rows){
   return "Tiempo restante aprox. "+min+" min";
 }
 function drawProgress(e,rows){
-  const done=rows.filter(r=>r.state==="succeeded"||FAILED.includes(r.state)||r.state==="omitted").length,box=el("run-progress");
-  const bar=document.createElement("progress");bar.max=Math.max(rows.length,1);bar.value=done;
+  const ok=rows.filter(r=>r.state==="succeeded").length,fallidas=rows.filter(r=>FAILED.includes(r.state)).length,sin=rows.filter(r=>r.state==="omitted").length,box=el("run-progress");
+  const bar=document.createElement("progress");bar.max=Math.max(rows.length,1);bar.value=ok+fallidas;
   const ahora=(e.tasks||[]).filter(t=>t.state==="running").map(t=>(motorNames[t.motor]||t.motor)+" · "+(etapas[t.stage]||t.stage));
-  box.replaceChildren(node("strong",done+" de "+rows.length+" herramientas listas"),bar,node("span",(ACTIVE.includes(e.state)?"En curso hace ":"Duración total ")+elapsed(e)));
+  const partes=[ok+" de "+rows.length+" herramientas con resultado",fallidas&&fallidas+(fallidas===1?" falló":" fallaron"),sin&&sin+" sin ejecutar"].filter(Boolean).join(" · ");
+  box.replaceChildren(node("strong",partes),bar,node("span",ACTIVE.includes(e.state)?"En curso hace "+elapsed(e):"Duración total "+elapsed(e)));
   if(ACTIVE.includes(e.state)){
     box.append(node("span",ahora.length?"Ahora: "+ahora.join(" · "):"Esperando un lugar para ejecutar…"));
     const tiempo=estimate(e,rows);if(tiempo)box.append(node("span",tiempo));
@@ -738,12 +761,10 @@ async function drawReports(e){
 function drawActions(e,id){
   const actions=el("run-actions");actions.replaceChildren();
   if(ACTIVE.includes(e.state))return;
-  if(e.artifacts.length){
-    const main=action("Ver hallazgos",async()=>{selectRunTab("hallazgos");await showEvidence(id);});main.classList.add("primary");actions.append(main);
-  }
   if(["succeeded","partial"].includes(e.state)){
     const html=link("Descargar informe HTML",report(id)+"&download=1");html.download=id+".html";
-    actions.append(link("Ver informe",report(id)),html);
+    const ver=link("Ver informe",report(id));ver.className="primary action";
+    actions.append(ver,html);
   }
   if(!canScan)return;
   const list=actions;
@@ -767,9 +788,9 @@ function loadRunRoute(){
       const e=await api("/api/evaluations/"+encodeURIComponent(id));
       if(watch!==watching||route!==location.hash)return;
       const active=ACTIVE.includes(e.state),rows=motorRows(e);
-      el("run-title").textContent=states[e.state]||e.state;
-      el("run-state").hidden=true;
-      el("run-context").textContent=[e.repository||e.source_name||"Evaluación",e.product,e.component,e.branch,e.revision&&"commit "+e.revision.revision.slice(0,12),localTime(e.created)].filter(Boolean).join(" · ");
+      el("run-title").textContent=e.repository||e.source_name||"Evaluación";
+      el("run-state").hidden=false;el("run-state").textContent=states[e.state]||e.state;el("run-state").dataset.state=e.state;
+      el("run-context").textContent=[e.product,e.component,e.branch,e.revision&&"commit "+e.revision.revision.slice(0,12),localTime(e.created)].filter(Boolean).join(" · ");
       drawProgress(e,rows);drawSummary(e,rows);drawWorkflow(e);
       if(!active){
         if(id===followedRun)followedRun="";
@@ -787,8 +808,10 @@ async function repeatRun(id,policy){const ev=await post("/api/v3/repeat",{id,pol
 function findingRows(container,d,more){
   for(const f of d.items){
     const article=node("article","");article.className="tarjeta";
-    article.append(link(f.rule||f.message,evidenceUrl(f)),node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")),node("p",f.message||""),node("code",[f.path,f.line].filter(Boolean).join(":")));
-    article.append(node("small","Control: "+f.control+" · Política de bloqueo sin registrar en esta evaluación"));
+    article.append(link(f.rule||f.message,evidenceUrl(f)),node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")),node("p",f.message||""));
+    const ubicacion=[f.path,f.line].filter(Boolean).join(":");
+    if(ubicacion){const p=node("p","");p.append(node("code",ubicacion));article.append(p);}
+    if(f.control)article.append(node("small","Control: "+f.control));
     if (f.sources) {
       const evidence = node("details", "");
       evidence.append(node("summary", f.sources.length + " evidencias de motores"));
@@ -911,7 +934,7 @@ el("agenda-form").onsubmit=async e=>{
 };
 async function loadAgenda(){
   const d=await api("/api/v3/schedules"),out=el("agenda-list");out.replaceChildren();
-  if(!d.items.length)out.append(node("p","Todavía no tenés evaluaciones programadas."),link("Nueva evaluación","#nuevo"));
+  if(!d.items.length)out.append(node("p","Todavía no hay evaluaciones programadas."),link("Ir a Evaluaciones","#historial"));
   for(const r of d.items){const box=node("article","");box.className="tarjeta";
     box.append(node("h2",r.payload.source_name),node("p",[{once:"Una vez",weekly:"Semanal",daily:"Diaria",biweekly:"Cada 14 días",monthly:"Mensual"}[r.cadence],new Date(r.due).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"})+" (AR)",{active:"Activa",paused:"Pausada",done:"Finalizada"}[r.state],r.note].filter(Boolean).join(" · ")),
     action("Reprogramar",()=>scheduleDialog(r.payload,r.payload.source_policy==="branch",r)));
@@ -1113,13 +1136,12 @@ el("controls-form").onsubmit=async e=>{
   try{await post("/api/v3/controls",{product:el("control-product").value,defaults:[...el("control-list").querySelectorAll(":checked")].map(x=>x.value)});el("control-result").textContent="Selección guardada para nuevas evaluaciones.";}
   catch(err){el("control-result").textContent=err.message;}finally{b.disabled=false;}
 };
-el("coverage-backlog").ontoggle=async()=>{
-  if(!el("coverage-backlog").open)return;
+async function loadBacklog(){
   try {
     const {items}=await api("/api/v3/backlog");
     el("backlog-rows").replaceChildren(items.length?table(["Función","Tecnología","Evaluación","Rama","Fecha"],items.map(r=>[r.capability,r.technology,link(r.repository||r.source_name||r.evaluation_id,"#live/"+r.evaluation_id),r.branch||"—",dateLabel(r.created)])):node("p","Sin brechas registradas en las nuevas evaluaciones."));
   } catch(e){error(e);}
-};
+}
 el("period").onchange=()=>overview().catch(error);
 function search(){
   const box=el("results"),q=el("search-input").value.trim().toLocaleLowerCase("es");
@@ -1171,12 +1193,13 @@ function filterSettings(){
     button.hidden=!!button.dataset.area && !settingAllowed(button.dataset.area);
     button.setAttribute("aria-pressed",String(!q && settingsArea===button.dataset.area));
   }
+  for(const group of el("settings-sections").querySelectorAll(".settings-group"))group.hidden=![...group.querySelectorAll("button")].some(b=>!b.hidden);
   for(const block of el("ajustes").querySelectorAll(":scope > [data-setting]")){
     const visible=!block.hidden && (q?matches(block):block.dataset.setting===settingsArea);
     block.classList.toggle("filter-miss",!visible);
     if(visible){
       count++;
-      if(block.tagName==="DETAILS")block.open=true;
+      if(block.id==="coverage-backlog"&&!el("backlog-rows").childElementCount)loadBacklog();
     }
   }
   for(const group of el("control-list").querySelectorAll(":scope > details")){
@@ -1197,7 +1220,7 @@ Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).cat
 // Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
 fetch("/api/version").then(r=>r.json()).then(v=>{
   const el=document.getElementById("release");
-  if(el&&v.release){el.textContent="build "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
+  if(el&&/^[0-9a-f]{7,40}$/i.test(v.release||"")){el.textContent="versión "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
 }).catch(()=>{});
 
 el("skip").onclick=e=>{e.preventDefault();const m=document.querySelector("main");m.tabIndex=-1;m.focus();};

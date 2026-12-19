@@ -75,8 +75,10 @@ async function showPipelineResult(){
   el("pipeline-profile").textContent=row?.profile?"Perfil: "+row.profile:"";
   outcome.removeAttribute("data-gate");
   controls.replaceChildren();
-  outcome.replaceChildren(node("p",row?"Consultando evidencia…":"Todavía no hay evaluaciones con política registrada."));
-  if(!row)return;
+  el("pipeline-selectors").hidden=!pipelineRows.length;
+  for(const k of ["pipeline-controls","pipeline-history"])el(k).closest("article").hidden=!row;
+  outcome.replaceChildren(node("p",row?"Consultando evidencia…":"Todavía no hay resultados: aparecen cuando una evaluación lanzada desde el CI (o con un perfil que define qué bloquea) termina."));
+  if(!row){outcome.append(action("Conectar el CI",()=>showPipelineTab(true)));return;}
   const gate=await api("/api/evaluations/"+id+"/gate");
   if(version!==pipelineVersion)return;
   outcome.dataset.gate=gate.status;

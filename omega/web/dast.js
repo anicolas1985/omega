@@ -70,7 +70,7 @@ async function openDast(){
   dastMessage("");
   const evaluaciones=(await api("/api/v3/evaluations")).evaluations;
   if(version!==dastVersion)return;
-  const opciones=evaluaciones.map(e=>[(e.repository||e.source_name||e.id)+" · "+(e.created||""),e.id]);
+  const opciones=evaluaciones.map(e=>[(e.repository||e.source_name||e.id)+(e.branch?" · "+e.branch:"")+" · "+localTime(e.created),e.id]);
   setOptions("dast-evaluation",opciones);
   await loadDast();
 }
