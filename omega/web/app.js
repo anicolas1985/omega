@@ -774,20 +774,47 @@ function drawSummary(e,rows){
   }));
   const wrap=node("div","");wrap.className="engine-overview";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Progreso por herramienta");wrap.append(summary);
   const previous=out.querySelector(".engine-overview"),scroll=previous?.scrollLeft||0,focused=document.activeElement===previous;
-  out.replaceChildren(node("h2","Herramientas"),wrap);
+  // El detalle por herramienta queda plegado cuando ya hay resultado: primero el veredicto, después la mecánica.
+  const prev=out.querySelector("details.engine-detail");
+  const detail=node("details","");detail.className="engine-detail";
+  detail.open=prev?prev.open:ACTIVE.includes(e.state)||!["succeeded","partial"].includes(e.state);
+  const con=rows.filter(r=>r.received).length;
+  detail.append(node("summary","Detalle por herramienta · "+con+" de "+rows.length+" con resultado"),wrap);
+  out.replaceChildren(detail);
   wrap.scrollLeft=scroll;
   if(focused)wrap.focus({preventScroll:true});
   for(const r of rows.filter(r=>FAILED.includes(r.state))){
-    out.append(node("p",(motorNames[r.motor]||r.motor)+" · "+[r.stage,FAILED_TEXT[r.state],r.reason].filter(Boolean).join(" · ")));
-    if(r.log){const box=node("details","");box.append(node("summary","Últimas líneas del registro de "+(motorNames[r.motor]||r.motor)),node("pre",r.log));out.append(box);}
+    detail.append(node("p",(motorNames[r.motor]||r.motor)+" · "+[r.stage,FAILED_TEXT[r.state],r.reason].filter(Boolean).join(" · ")));
+    if(r.log){const box=node("details","");box.append(node("summary","Últimas líneas del registro de "+(motorNames[r.motor]||r.motor)),node("pre",r.log));detail.append(box);}
   }
   const pending=rows.filter(r=>!r.received&&(FAILED.includes(r.state)||!ACTIVE.includes(e.state)));
   const coverage="Cobertura pendiente: "+(pending.map(r=>motorNames[r.motor]||r.motor).join(", ")||"Evaluación parcial");
-  if(pending.length||e.state==="partial")out.append(node("p",coverage));
-  if(e.note&&e.state!=="succeeded")out.append(node("small",e.note));
+  if(pending.length||e.state==="partial")detail.append(node("p",coverage));
+  if(e.note&&e.state!=="succeeded")detail.append(node("small",e.note));
   const hallazgos=el("run-results");hallazgos.querySelector("[data-coverage]")?.remove();
   if(pending.length||e.state==="partial"){const alert=node("p",coverage);alert.dataset.coverage="1";alert.className="aviso";hallazgos.prepend(alert);}
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by+" · "+localTime(e.created)));
+}
+// Resultado de la evaluación: el mismo veredicto y temas del informe ejecutivo, arriba del detalle técnico.
+const SEV_NOMBRE={critica:"Críticas",alta:"Altas",media:"Medias",baja:"Bajas",info:"Informativas"};
+async function drawOutcome(e){
+  const out=el("run-outcome");
+  if(!["succeeded","partial"].includes(e.state)&&!(e.artifacts||[]).length){out.replaceChildren();return;}
+  const r=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/reports/ejecutivo?format=json");
+  const s=r.summary||{};
+  if(currentRun!==e.id||!s.veredicto)return;
+  const chip=node("span",s.veredicto);chip.className="run-badge";
+  chip.dataset.state=s.veredicto==="No apto"?"failed":s.veredicto.startsWith("Apto con")?"partial":"succeeded";
+  const head=node("div","");head.className="card-head";head.append(node("h2","Resultado"),chip);
+  const sev=Object.entries(s.severidades||{});
+  const conteo=node("p",sev.length?sev.map(([k,n])=>n+" "+(SEV_NOMBRE[k]||k).toLowerCase()).join(" · "):"Sin hallazgos en lo evaluado.");
+  out.replaceChildren(head,node("p",s.decision),conteo,node("p","Riesgo técnico: "+s.riesgo+(s.motivo_riesgo?" · "+s.motivo_riesgo:"")));
+  if(s.temas?.length){
+    const lista=node("ol","");lista.className="steps";
+    for(const t of s.temas)lista.append(node("li",t.prioridad+" · "+t.tema+(t.hallazgos>1?" ("+t.hallazgos+" hallazgos)":"")));
+    out.append(node("h3","Temas principales"),lista);
+  }
+  out.append(action("Ver todos los hallazgos",()=>el("run-tabs").querySelector('[data-tab="hallazgos"]').click()));
 }
 async function drawRawEvidence(e,out){
   try{
@@ -843,9 +870,9 @@ function drawActions(e,id){
   const actions=el("run-actions");actions.replaceChildren();
   if(ACTIVE.includes(e.state))return;
   if(["succeeded","partial"].includes(e.state)){
-    const html=link("Descargar informe HTML",report(id)+"&download=1");html.download=id+".html";
     const ver=link("Ver informe",report(id));ver.className="primary action";
-    actions.append(ver,html);
+    // Descargas y otros tipos de informe: en la pestaña Informes, no repetidos acá.
+    actions.append(ver,action("Otros informes y descargas",()=>el("run-tabs").querySelector('[data-tab="informes"]').click()));
   }
   if(!canScan)return;
   const list=actions;
@@ -861,7 +888,7 @@ function loadRunRoute(){
   const watch=++watching,route=location.hash;
   clearTimeout(timer);
   const changed=id!==currentRun;
-  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
+  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-outcome","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
   selectRunTab(path[0]==="#evidencia"?"hallazgos":changed?"resumen":runTab);
   let reportsDrawn=false, evidenceDrawn=false;
   async function poll(){
@@ -880,7 +907,7 @@ function loadRunRoute(){
       if(!active){
         if(id===followedRun)followedRun="";
         drawActions(e,id);
-        if(!reportsDrawn){reportsDrawn=true;await drawReports(e);}
+        if(!reportsDrawn){reportsDrawn=true;drawOutcome(e).catch(()=>{});await drawReports(e);}
         return;
       }
       drawActions(e,id);drawPartialReport(e);
