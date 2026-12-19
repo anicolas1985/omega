@@ -47,7 +47,7 @@ GET = [
     f"/api/architectures/{CAT}", "/api/curls/ajustes", "/api/curls", f"/api/objetos/{CAT}/curls-variables", f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}",
     "/api/evaluations", f"/api/evaluations/{EV}/runtime-contract", f"/api/evaluations/{EV}/normalized",
     f"/api/evaluations/{EV}/reports/tecnico", f"/api/evaluations/{EV}", f"/api/evaluations/{EV}/artifacts/cdxgen",
-    "/api/reports", f"/api/evaluations/{EV}/report-versions", f"/api/reports/{INF}", f"/api/reports/{INF}/html",
+    "/api/reports", f"/api/evaluations/{EV}/report-versions", f"/api/reports/{INF}", f"/api/reports/{INF}/html", "/api/avisos", "/api/settings/avisos",
     # Rutas inexistentes: el rechazo tiene que seguir siendo el mismo.
     "/api/no-existe", "/v3/no-existe.js", "/internal/no-existe",
 ]
@@ -68,6 +68,7 @@ POST = [
     "/api/v3/pipeline-token", "/api/v3/revise-technologies", "/api/v3/variant-preview", "/api/v3/variants",
     "/api/v3/profiles", "/api/v3/launch",
     "/api/evaluations", f"/api/evaluations/{EV}/cancel", f"/api/evaluations/{EV}/delete",
+    f"/api/avisos/{EV}/visto", "/api/settings/avisos",
     f"/api/evaluations/{EV}/reports/tecnico/drafts", f"/api/reports/{INF}/submit", f"/api/reports/{INF}/review",
     f"/api/v3/users/{USUARIO}/scope",
     "/api/no-existe",
@@ -131,7 +132,7 @@ def clase(codigo: int, cuerpo: bytes) -> str:
 
 
 def sacar_foto() -> dict[str, str]:
-    from omega import alcance, api, auth, data, defectdojo, informes_guardados, inteligencia, oidc
+    from omega import alcance, api, auth, avisos, data, defectdojo, informes_guardados, inteligencia, oidc
     from omega.web import pipeline, schedules
     from auth_apoyo import aceptar_clave_inicial
 
@@ -146,7 +147,7 @@ def sacar_foto() -> dict[str, str]:
     inteligencia.refresh_all = lambda **_: {"actualizada": False}  # sin red en la foto
     servidor = None
     try:
-        for modulo in (data, auth, informes_guardados, alcance, inteligencia, defectdojo, oidc, pipeline, schedules):
+        for modulo in (data, auth, informes_guardados, alcance, inteligencia, defectdojo, avisos, oidc, pipeline, schedules):
             modulo.initialize()
         aceptar_clave_inicial()
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)

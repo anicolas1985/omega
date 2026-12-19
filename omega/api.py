@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, analisis, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
+from . import alcance, analisis, avisos, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
 from .errores import EntradaInvalida
 
 HERE = Path(__file__).parent
@@ -45,6 +45,7 @@ PATH_EVAL_VERSIONS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/report-ver
 PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
 PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
 PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
+PATH_AVISO = re.compile(r"^/api/avisos/(ev-[a-f0-9]{20})/visto$")
 PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
 PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/resumen$")
 PATH_DAST = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/dast$")
@@ -1091,6 +1092,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
         return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
 
+    def _avisos_listar(self, p: Pedido):
+        return self.json(200, {"avisos": avisos.pendientes()})
+
+    def _aviso_visto(self, p: Pedido):
+        return self.json(200, avisos.marcar_visto(p.usuario["username"], p.m[1]))
+
+    def _avisos_ajustes_ver(self, p: Pedido):
+        return self.json(200, avisos.configuracion())
+
+    def _avisos_ajustes_guardar(self, p: Pedido):
+        return self.json(200, avisos.guardar(p.usuario["username"], self.json_body(4096)))
+
     def _versiones_listar(self, p: Pedido):
         try:
             return self.json(200, {"reports": informes_guardados.listing(
@@ -1278,6 +1291,10 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución y procedencia de la evaluación"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
+    Ruta("GET", "/api/avisos", "leer", H._avisos_listar, "Avisos de hallazgos críticos sin marcar como vistos"),
+    Ruta("POST", PATH_AVISO, "evaluar", H._aviso_visto, "Marcar como visto el aviso de hallazgos críticos de una evaluación"),
+    Ruta("GET", "/api/settings/avisos", "ajustes", H._avisos_ajustes_ver, "Canal de salida de los avisos críticos (sin la URL)"),
+    Ruta("POST", "/api/settings/avisos", "ajustes", H._avisos_ajustes_guardar, "Configurar o quitar el webhook de los avisos críticos"),
     Ruta("POST", PATH_DRAFT, "borrador", H._version_borrador, "Congelar una versión del informe como borrador"),
     Ruta("GET", "/api/reports", "leer", H._versiones_listar, "Versiones de informe", ("evaluation", "state")),
     Ruta("GET", PATH_EVAL_VERSIONS, "leer", H._versiones_de_evaluacion, "Versiones de informe de una evaluación"),
@@ -1311,6 +1328,7 @@ def main() -> None:
     alcance.initialize()
     inteligencia.initialize()
     defectdojo.initialize()
+    avisos.initialize()
     oidc.initialize()
     import threading
     stop = threading.Event()
@@ -1322,6 +1340,7 @@ def main() -> None:
     if config.INTELIGENCIA_FONDO:
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
+    threading.Thread(target=avisos.background, args=(stop,), daemon=True, name="avisos").start()
     server = ThreadingHTTPServer(("0.0.0.0", config.PORT), Handler)
     print("OMEGA Core: acceso local con identidad y roles", flush=True)
     try:
