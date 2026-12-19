@@ -1,4 +1,4 @@
-name: "OMEGA · imagen: Semgrep"
+name: "omega · imagen: semgrep"
 on:
   workflow_dispatch:
   push:

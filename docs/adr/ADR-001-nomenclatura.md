@@ -1,6 +1,6 @@
 # ADR-001: Nomenclatura única de ambientes y componentes
 
-**Estado:** Propuesto
+**Estado:** Aceptado (2026-12-19)
 **Fecha:** 2026-12-19
 **Decide:** responsable del repositorio OMEGA
 
@@ -36,7 +36,8 @@ Convención:
    Ejemplos: `omega-system` / `omega-system-desa`, `omega-exec` / `omega-exec-desa`.
 3. **Sin versión en los nombres:** `omega-core`, `omega-worker`, imagen `omega-backend`. La versión va en
    etiquetas (`app.kubernetes.io/version`) y en el digest, no en el nombre.
-4. **Workflows:** `OMEGA · <tipo>: <qué hace>` (ya aplicado en #329).
+4. **Workflows:** `omega · <tipo>: <qué hace>`.
+5. **Todo en minúscula:** nombres de recursos, apps de Argo, workflows y valores de configuración.
 
 ## Opciones consideradas
 
@@ -86,10 +87,17 @@ nuevo: una búsqueda por `desa` no encuentra `omega-dev-*`.
 ## Plan
 
 ### Fase 1: sin estado, sin corte (un PR a desa)
-1. [ ] ApplicationSet `omega-v2-next` → `omega-prod`; `omega-v2-desa` → `omega-desa`; app `omega-dev` → `omega-desa`.
-2. [ ] `OMEGA_ENTORNO`: `produccion` → `prod`, aceptando el valor viejo durante una versión.
-3. [ ] Grupo de concurrencia `omega-v2-cleanbreak` → `omega-ci-cd`; proxy SSH `omega3` → `omega`; id HTML `omega-v3` → `omega`.
-4. [ ] Borrar a mano en Argo las apps con el nombre viejo (no se borran solas por `prune: false`).
+1. [x] AppProject y ApplicationSet `omega-v2-next` → `omega-prod`; ApplicationSet `omega-v2-desa` → `omega-desa`; app `omega-dev` → `omega-desa`.
+2. [x] `OMEGA_ENTORNO`: `produccion` → `prod`. El código solo compara contra `desa`, así que el valor viejo sigue funcionando.
+3. [x] Grupo de concurrencia `omega-v2-cleanbreak` → `omega-ci-cd`; nombres de workflows en minúscula.
+4. [ ] Al promover a main: borrar en Argo los ApplicationSet y el AppProject viejos (`omega-v2-next`, `omega-v2-desa`).
+   Tienen `preserveResourcesOnDeletion: true` y las apps no tienen finalizers: se borran las Applications, no los recursos,
+   y el ApplicationSet nuevo las vuelve a crear con el mismo nombre. Hasta borrarlos, los dos ApplicationSet reclaman las mismas apps.
+
+### Fase 1b: acceso SSH (requiere el servidor)
+1. [ ] Proxy SSH `omega3` → `omega` e id HTML `omega-v3` → `omega`, en el mismo cambio: el proxy inyecta `data-ssh` buscando ese id.
+2. [ ] Reinstalar en el servidor los servicios `omega-acceso@omega3` y `omega-web@omega3` con el nombre nuevo
+   (`ops/omega/activar-core-local.sh`). Cambia el socket y por lo tanto el comando del túnel.
 
 ### Fase 2: DESA con estado (ventana en DESA)
 1. [ ] Namespaces `omega-dev-system` / `omega-dev-exec` → `omega-system-desa` / `omega-exec-desa`, con respaldo y restauración del estado.
@@ -99,3 +107,7 @@ nuevo: una búsqueda por `desa` no encuentra `omega-dev-*`.
 ### Fase 3 (opcional): producción con estado
 1. [ ] Deployments `omega-v2-core` / `omega-v2-worker` → `omega-core` / `omega-worker`; imagen `omega-v2-backend` → `omega-backend` (locks y `test_registro.py`).
 2. [ ] Solo con ventana de corte y respaldo verificado de `omega-v2-state`.
+3. [ ] Riesgo al promover: con `prune: false`, Argo crea los Deployments nuevos sin borrar los viejos, y los dos Core montarían
+   el mismo volumen de estado. Antes de promover hay que bajar a 0 los Deployments viejos de producción, y borrarlos después.
+   Por eso esta fase va en un PR propio que se mergea a desa solo cuando hay ventana: mientras esté en desa, cualquier
+   pass to main la lleva a producción.

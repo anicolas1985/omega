@@ -1,4 +1,4 @@
-name: "OMEGA · PASS TO MAIN: promover desa a main"
+name: "omega · pass to main: promover desa a main"
 # Único camino a main: abre (o reutiliza) el PR desa → main y activa el auto-merge.
 # Entra a main solo cuando pasan los checks obligatorios de main (probar y origen-desa).
 # Usa el secreto PROMOVER_TOKEN y no GITHUB_TOKEN: un PR abierto con GITHUB_TOKEN no dispara los checks, y su
@@ -26,7 +26,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           if [[ "$GITHUB_REF" != refs/heads/desa ]]; then
-            echo "::error::PASS TO MAIN se corre desde desa (se corrió desde $GITHUB_REF)"; exit 1
+            echo "::error::pass to main se corre desde desa (se corrió desde $GITHUB_REF)"; exit 1
           fi
           if [[ -z "$GH_TOKEN" ]]; then
             echo "::error::Falta el secreto PROMOVER_TOKEN (ver AGENTS.md, sección Ramas)"; exit 1
@@ -37,8 +37,8 @@ jobs:
           fi
           pr="$(gh pr list --base main --head desa --state open --json number --jq '.[0].number // empty')"
           if [[ -z "$pr" ]]; then
-            url="$(gh pr create --base main --head desa --title "PASS TO MAIN $(date -u +%F)" \
-              --body "Promoción de desa a main ($adelante commits), disparada por $ACTOR con el flujo PASS TO MAIN.")"
+            url="$(gh pr create --base main --head desa --title "pass to main $(date -u +%F)" \
+              --body "Promoción de desa a main ($adelante commits), disparada por $ACTOR con el flujo pass to main.")"
             pr="${url##*/}"
           fi
           gh pr merge "$pr" --merge --auto

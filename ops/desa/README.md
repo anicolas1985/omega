@@ -9,7 +9,7 @@ Nada de esto se activa solo: Argo CD no vigila `ops/desa`.
 - `generar-overlay-desa.py`: genera `infra/overlays/desa/omega-dev.yaml` desde la base de producción
   (renombra namespaces, también dentro de textos, y las políticas de admisión globales con sufijo `-dev`).
   Tras cambiar `infra/k8s/omega-system` o `omega-exec`, regenerar. `--verificar` falla si quedó desfasado.
-- `ops/argocd/apps/omega-desa.yaml`: AppProject `omega-desa` (solo puede tocar `omega-dev-*`) y ApplicationSet `omega-v2-desa` (rama `desa`).
+- `ops/argocd/apps/omega-desa.yaml`: AppProject `omega-desa` (solo puede tocar `omega-dev-*`) y ApplicationSet `omega-desa` (rama `desa`).
 - `ops/argocd/apps/traefik-desa.yaml`: abre el puerto 8443 (entrypoint `desa`). Los Ingress de producción están en `websecure` (443).
 
 ## Estado

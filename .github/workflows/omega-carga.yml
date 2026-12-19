@@ -1,4 +1,4 @@
-name: "OMEGA · prueba: carga concurrente"
+name: "omega · prueba: carga concurrente"
 
 on:
   workflow_dispatch:

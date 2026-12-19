@@ -1,4 +1,4 @@
-name: "OMEGA · prueba: resiliencia del Worker"
+name: "omega · prueba: resiliencia del worker"
 
 on:
   workflow_dispatch:

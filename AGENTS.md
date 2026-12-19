@@ -4,7 +4,7 @@ Respetar las reglas particulares del repositorio y las autorizaciones vigentes. 
 
 ## Ramas
 - Todo cambio entra por PR a `desa` (rama por defecto). Nunca abrir PRs a `main`.
-- `main` solo se actualiza con el flujo **PASS TO MAIN** (`.github/workflows/pass-to-main.yml`), que se corre desde `desa` y promueve lo que esté en `desa`. Necesita el secreto `PROMOVER_TOKEN`: token fine-grained de este repositorio con permisos de escritura en Contents, Pull requests y Workflows.
+- `main` solo se actualiza con el flujo **pass to main** (`.github/workflows/pass-to-main.yml`), que se corre desde `desa` y promueve lo que esté en `desa`. Necesita el secreto `PROMOVER_TOKEN`: token fine-grained de este repositorio con permisos de escritura en Contents, Pull requests y Workflows.
 
 ## Regla principal
 - Por defecto revisar en solo lectura. No editar, borrar, instalar dependencias, ejecutar código de terceros, cambiar ramas ni hacer push sin autorización correspondiente.

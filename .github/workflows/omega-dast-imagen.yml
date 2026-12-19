@@ -1,4 +1,4 @@
-name: "OMEGA · imagen: DAST"
+name: "omega · imagen: dast"
 on:
   workflow_dispatch:
   push:

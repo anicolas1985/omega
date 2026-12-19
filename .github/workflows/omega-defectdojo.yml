@@ -1,4 +1,4 @@
-name: "OMEGA · CI: DefectDojo en Argo CD"
+name: "omega · ci: defectdojo en argo cd"
 
 on:
   pull_request:

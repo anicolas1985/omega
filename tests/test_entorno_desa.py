@@ -17,7 +17,7 @@ class EntornoDesaTests(unittest.TestCase):
         self.assertIn('class="entorno-desa"', html)
 
     def test_produccion_no_cambia(self):
-        self.assertEqual(config.ENTORNO, "produccion")
+        self.assertEqual(config.ENTORNO, "prod")
         self.assertNotIn("DESA", HOME)
         self.assertNotIn("entorno-desa", HOME)
 
