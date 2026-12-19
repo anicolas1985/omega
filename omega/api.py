@@ -134,6 +134,17 @@ def lote_offline(archivo=Path("/run/omega-lote/fecha"), ahora=None):
     return {"fecha": valor, "edad_minutos": int(minutos)} if minutos >= 0 else None
 
 
+def lote_vigente():
+    """La fecha más reciente entre la que informó el operador y la del último lote activado desde Ajustes."""
+    from . import bases
+    desde_omega = bases.estado()["fecha_lote"]
+    operador = lote_offline()
+    if desde_omega and (not operador or desde_omega > operador["fecha"]):
+        fecha = datetime.strptime(desde_omega, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return {"fecha": desde_omega, "edad_minutos": int((datetime.now(timezone.utc) - fecha).total_seconds() // 60)}
+    return operador
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "OMEGA"
     sys_version = ""
@@ -640,7 +651,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(409, str(exc))
 
     def _almacenamiento_ver(self, p: Pedido):
-        return self.json(200, {**data.storage_report(), "lote_offline": lote_offline()})
+        return self.json(200, {**data.storage_report(), "lote_offline": lote_vigente()})
 
     def _almacenamiento_guardar(self, p: Pedido):
         actor = p.usuario["username"]
@@ -671,6 +682,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(400, "Valor inválido")
         inteligencia.set_enabled(actor, obj["enabled"])
         return self.json(200, inteligencia.status())
+
+    def _bases_ver(self, p: Pedido):
+        from . import bases
+        return self.json(200, {**bases.estado(), "lote_offline": lote_vigente(), "ejecutor": config.EJECUTOR})
+
+    def _bases_actualizar(self, p: Pedido):
+        from . import bases
+        obj = self.json_body(256)
+        if config.EJECUTOR != "kubernetes":
+            return self.fail(409, "La actualización con un click necesita el ejecutor de Kubernetes")
+        pedido = bases.pedir(obj.get("motor"), p.usuario["username"])
+        auth.audit(p.usuario["username"], "ajustes.bases", "actualizar " + pedido["motor"])
+        return self.json(202, pedido)
 
     def _proveedores_ver(self, p: Pedido):
         from .web.git_source import PROVIDERS, allowed_providers
@@ -1138,6 +1162,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/settings/inteligencia", "leer", H._inteligencia_ver, "Estado de las bases KEV y EPSS"),
     Ruta("POST", "/api/settings/inteligencia", "ajustes", H._inteligencia_guardar, "Activar o desactivar la inteligencia de explotación"),
     Ruta("POST", "/api/settings/inteligencia/refresh", "ajustes", H._inteligencia_guardar, "Actualizar ahora las bases KEV y EPSS"),
+    Ruta("GET", "/api/settings/bases", "ajustes", H._bases_ver, "Estado de las bases offline de Trivy, Grype y OSV"),
+    Ruta("POST", "/api/settings/bases/actualizar", "ajustes", H._bases_actualizar, "Actualizar la base offline de Trivy, Grype u OSV"),
     Ruta("GET", "/api/v3/git-providers", "leer", H._proveedores_ver, "Proveedores Git habilitados"),
     Ruta("POST", "/api/v3/git-providers", "ajustes", H._proveedores_guardar, "Elegir los proveedores Git habilitados"),
     # Compuerta y pipeline.

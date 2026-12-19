@@ -701,12 +701,122 @@ subjects:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
+  name: omega-worker-bases-jobs-desa
+spec:
+  failurePolicy: Fail
+  matchConditions:
+  - expression: request.userInfo.username == 'system:serviceaccount:omega-system-desa:omega-worker'
+    name: omega-worker-only
+  - expression: has(object.metadata.labels) && 'omega-role' in object.metadata.labels
+      && object.metadata.labels['omega-role'] in ['bases', 'bases-red']
+    name: solo-bases
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - batch
+      apiVersions:
+      - v1
+      operations:
+      - CREATE
+      resources:
+      - jobs
+  validations:
+  - expression: 'object.metadata.namespace == ''omega-exec-desa'' && object.metadata.labels[''app.kubernetes.io/part-of'']
+      == ''omega-v2'' && variables.pedido.matches(''^ba-[a-f0-9]{20}$'') && object.metadata.name.startsWith(''omega-bases-''
+      + variables.pedido.substring(3) + ''-'') && object.metadata.name.substring(33)
+      in (variables.role == ''bases'' ? [''preparar'', ''activar''] : [''bajar1'',
+      ''bajar2'']) && object.spec.template.metadata.labels[''omega-role''] == variables.role
+      && object.spec.template.metadata.labels[''omega-bases''] == variables.pedido'
+    message: El Worker solo puede crear Jobs de bases identificados por su pedido.
+  - expression: variables.pod.automountServiceAccountToken == false && (!has(variables.pod.serviceAccountName)
+      || variables.pod.serviceAccountName == 'default') && variables.pod.securityContext.runAsNonRoot
+      == true && variables.pod.securityContext.runAsUser == 10001 && variables.pod.securityContext.seccompProfile.type
+      == 'RuntimeDefault' && (!has(variables.pod.hostNetwork) || variables.pod.hostNetwork
+      == false) && (!has(variables.pod.hostPID) || variables.pod.hostPID == false)
+      && (!has(variables.pod.hostIPC) || variables.pod.hostIPC == false) && (!has(variables.pod.initContainers)
+      || variables.pod.initContainers.size() == 0) && variables.pod.containers.size()
+      == 1 && variables.c.securityContext.allowPrivilegeEscalation == false && variables.c.securityContext.readOnlyRootFilesystem
+      == true && variables.c.securityContext.capabilities.drop.exists(x, x == 'ALL')
+      && has(variables.c.resources.limits) && 'cpu' in variables.c.resources.limits
+      && 'memory' in variables.c.resources.limits && (!has(variables.pod.imagePullSecrets)
+      || variables.pod.imagePullSecrets.all(s, s.name == 'omega-registry'))
+    message: Un único contenedor sin privilegios, sin token ni ServiceAccount propia
+      y con límites.
+  - expression: |-
+      has(variables.c.command) && !has(variables.c.args) && ((variables.role == 'bases-red' &&
+
+        variables.c.image.substring(variables.c.image.indexOf('@')).matches('^@sha256:[a-f0-9]{64}$') &&
+        ((variables.motor == 'trivy' && variables.c.command in [
+            ['trivy', 'image', '--download-db-only', '--cache-dir', '/data', '--no-progress'],
+            ['trivy', 'image', '--download-java-db-only', '--cache-dir', '/data', '--no-progress']]) ||
+         (variables.motor == 'grype' && variables.c.command == ['grype', 'db', 'update']) ||
+         (variables.motor == 'osv' && variables.c.command == ['python3', '/opt/secops/app/tareas/bases_osv.py', '/data']))) ||
+       (variables.role == 'bases' &&
+        variables.c.image.startsWith(variables.backendPrefix) &&
+        variables.c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$') &&
+        variables.c.command.size() >= 6 &&
+        variables.c.command[0] == 'python3' && variables.c.command[1] == '-m' && variables.c.command[2] == 'omega.bases' &&
+        variables.c.command[3] == object.metadata.name.substring(33) &&
+        variables.c.command[4] == variables.pedido &&
+        variables.c.command[5] in ['trivy', 'grype', 'osv'] &&
+        ((variables.c.command[3] == 'preparar' && variables.c.command.size() == 6) ||
+         (variables.c.command[3] == 'activar' && variables.c.command.size() == 7 &&
+          variables.c.command[6].matches('^lote-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]{8}$')))))
+    message: Cada Job de bases ejecuta solo su comando fijo con la imagen de su motor
+      o del backend.
+  - expression: |-
+      variables.pod.volumes.all(v,
+
+        (v.name == 'tmp' && has(v.emptyDir)) ||
+        (v.name == 'bases' && has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName == 'omega-bases-offline')) &&
+      variables.c.volumeMounts.all(m, !has(m.subPathExpr) &&
+
+        ((m.name == 'tmp' && m.mountPath == '/tmp') ||
+         (m.name == 'bases' && variables.role == 'bases-red' && m.mountPath == '/data' &&
+          has(m.subPath) && m.subPath == 'nuevo/' + variables.pedido + '/' + variables.motor) ||
+         (m.name == 'bases' && variables.role == 'bases' && m.mountPath == '/bases' && !has(m.subPath))))
+    message: La descarga escribe solo en su carpeta nuevo/<pedido>/<motor>; solo la
+      activación ve el volumen entero.
+  - expression: |-
+      (!has(variables.c.envFrom) || variables.c.envFrom.size() == 0) && (!has(variables.c.env) || variables.c.env.all(e, !has(e.valueFrom) &&
+
+        (e.name == 'HOME' ||
+         (e.name == 'GRYPE_DB_CACHE_DIR' && variables.motor == 'grype' && has(e.value) && e.value == '/data'))))
+    message: Variables de entorno fuera de la lista permitida o tomadas de Secrets/ConfigMaps.
+  variables:
+  - expression: '''omega-registry.home.arpa:5000/omega'''
+    name: registry
+  - expression: variables.registry + '/omega-v2-'
+    name: imgPrefix
+  - expression: variables.registry + '/omega-backend@'
+    name: backendPrefix
+  - expression: object.metadata.labels['omega-role']
+    name: role
+  - expression: '''omega-bases'' in object.metadata.labels ? object.metadata.labels[''omega-bases'']
+      : '''''
+    name: pedido
+  - expression: object.spec.template.spec
+    name: pod
+  - expression: object.spec.template.spec.containers[0]
+    name: c
+  - expression: 'variables.c.image.startsWith(variables.imgPrefix + ''trivy-offline@'')
+      ? ''trivy'' : variables.c.image.startsWith(variables.imgPrefix + ''grype@'')
+      ? ''grype'' : variables.c.image.startsWith(variables.imgPrefix + ''osv@'') ?
+      ''osv'' : '''''
+    name: motor
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
   name: omega-worker-jobs-desa
 spec:
   failurePolicy: Fail
   matchConditions:
   - expression: request.userInfo.username == 'system:serviceaccount:omega-system-desa:omega-worker'
     name: omega-worker-only
+  - expression: '!has(object.metadata.labels) || !(''omega-role'' in object.metadata.labels)
+      || !(object.metadata.labels[''omega-role''] in [''bases'', ''bases-red''])'
+    name: no-bases
   matchConstraints:
     resourceRules:
     - apiGroups:
@@ -870,6 +980,19 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
+  name: omega-worker-bases-jobs-desa
+spec:
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: omega-exec-desa
+  policyName: omega-worker-bases-jobs-desa
+  validationActions:
+  - Deny
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
   name: omega-worker-jobs-desa
 spec:
   matchResources:
@@ -879,6 +1002,42 @@ spec:
   policyName: omega-worker-jobs-desa
   validationActions:
   - Deny
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-bases-egress
+  namespace: omega-exec-desa
+spec:
+  egress:
+  - toEndpoints:
+    - matchLabels:
+        k8s-app: kube-dns
+        k8s:io.kubernetes.pod.namespace: kube-system
+    toPorts:
+    - ports:
+      - port: "53"
+        protocol: ANY
+      rules:
+        dns:
+        - matchName: mirror.gcr.io
+        - matchName: ghcr.io
+        - matchName: pkg-containers.githubusercontent.com
+        - matchName: grype.anchore.io
+        - matchName: osv-vulnerabilities.storage.googleapis.com
+  - toFQDNs:
+    - matchName: mirror.gcr.io
+    - matchName: ghcr.io
+    - matchName: pkg-containers.githubusercontent.com
+    - matchName: grype.anchore.io
+    - matchName: osv-vulnerabilities.storage.googleapis.com
+    toPorts:
+    - ports:
+      - port: "443"
+        protocol: TCP
+  endpointSelector:
+    matchLabels:
+      omega-role: bases-red
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

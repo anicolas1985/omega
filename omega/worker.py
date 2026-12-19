@@ -8,7 +8,7 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from . import config, data
-from .kube import API, PVC, SECRET, Kubernetes, credential_name, execution_details, job_spec, secret_spec, volume_name, volume_spec
+from .kube import API, NS, PVC, SECRET, Kubernetes, credential_name, execution_details, job_spec, secret_spec, volume_name, volume_spec
 
 from .engines import CONTRACTS, enabled_images
 MOTOR_IMAGES = enabled_images()
@@ -225,9 +225,36 @@ def evaluate(evaluation: dict) -> None:
                 pass
 
 
+def actualizar_bases(kube, tarea: dict) -> None:
+    """Corre los Jobs de un pedido de Ajustes → Bases SCA. Si algo falla, el lote activo no cambia."""
+    from . import bases
+    pedido, motor = tarea["id"], tarea["motor"]
+    estado, nota, lote = "fallida", "", bases.nuevo_lote()
+    try:
+        if not kube.offline_bases_ready():
+            nota = "Este entorno no tiene el volumen de bases offline (PVC omega-bases-offline)"
+            return
+        for job in bases.jobs(pedido, motor, lote, MOTOR_IMAGES, IMAGE, NS):
+            nombre = job["metadata"]["name"]
+            kube.create(API, job)
+            resultado = kube.wait_job(nombre, timeout=1800, cancelled=STOP.is_set)
+            if resultado != "succeeded":
+                detalle = kube.job_diagnostic(nombre) or kube.log_tail(nombre)
+                paso = {"preparar": "preparar", "activar": "activar"}.get(nombre.rsplit("-", 1)[1], "descargar")
+                nota = f"No se pudo {paso} la base ({resultado}). {detalle}".strip()
+                return
+        estado, nota = "lista", "Lote " + lote
+    except Exception as exc:
+        nota = "Fallo del Worker: " + type(exc).__name__
+    finally:
+        bases.terminar(pedido, estado, nota, lote if estado == "lista" else None)
+
+
 def recover_stale() -> None:
     # Interrupción explícita. El runtime NO reintenta ni duplica evaluaciones tras reinicio.
     data.interrupt_tasks()
+    from . import bases
+    bases.interrumpir()
     with data.connect() as con:
         con.execute("UPDATE evaluations SET state='failed',note=?,updated=? "
                     "WHERE state IN ('running','cancelling')",
@@ -302,6 +329,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: STOP.set())
     signal.signal(signal.SIGINT, lambda *_: STOP.set())
     threads: dict[str, threading.Thread] = {}
+    hilo_bases: threading.Thread | None = None
     print("OMEGA Worker: aceptando evaluaciones", flush=True)
     kube = ejecutor()
     last_reconcile = time.monotonic()
@@ -314,6 +342,12 @@ def main() -> None:
             except Exception as exc:
                 print("OMEGA Worker: reconciliador falló", type(exc).__name__, flush=True)
         threads = {eid: t for eid, t in threads.items() if t.is_alive()}
+        if config.EJECUTOR == "kubernetes" and not (hilo_bases and hilo_bases.is_alive()):
+            from . import bases
+            tarea = bases.tomar()
+            if tarea:
+                hilo_bases = threading.Thread(target=actualizar_bases, args=(kube, tarea), name=tarea["id"])
+                hilo_bases.start()
         if len(threads) < config.WORKER_MAX_EVALUACIONES:
             row = data.claim()
             if row:
@@ -322,7 +356,7 @@ def main() -> None:
                 t.start()
                 continue
         STOP.wait(2)
-    for t in threads.values():
+    for t in [*threads.values(), *([hilo_bases] if hilo_bases else [])]:
         t.join(timeout=70)
 
 

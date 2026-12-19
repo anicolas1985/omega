@@ -18,6 +18,11 @@ spec:
     - name: omega-worker-only
       expression: >-
         request.userInfo.username == 'system:serviceaccount:omega-system:omega-worker'
+    # Los Jobs de actualización de bases tienen su propia política (bases-admission.yaml).
+    - name: no-bases
+      expression: >-
+        !has(object.metadata.labels) || !('omega-role' in object.metadata.labels) ||
+        !(object.metadata.labels['omega-role'] in ['bases', 'bases-red'])
   variables:
     # Único lugar donde la política fija el registro (host y espacio de nombres) de las imágenes de OMEGA. Debe
     # coincidir con OMEGA_REGISTRY del Core y del Worker. El overlay corporativo lo reemplaza desde el ConfigMap

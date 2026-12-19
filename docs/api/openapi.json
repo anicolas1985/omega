@@ -2627,6 +2627,97 @@
         }
       }
     },
+    "/api/settings/bases": {
+      "get": {
+        "operationId": "get_api_settings_bases",
+        "summary": "Estado de las bases offline de Trivy, Grype y OSV",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_settings_basesSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      }
+    },
+    "/api/settings/bases/actualizar": {
+      "post": {
+        "operationId": "post_api_settings_bases_actualizar",
+        "summary": "Actualizar la base offline de Trivy, Grype u OSV",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_settings_bases_actualizarSalida202"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_settings_bases_actualizarEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/defectdojo": {
       "get": {
         "operationId": "get_api_settings_defectdojo",
@@ -8675,6 +8766,295 @@
           "en_uso"
         ]
       },
+      "Get_api_settings_basesSalida200": {
+        "type": "object",
+        "properties": {
+          "motores": {
+            "type": "object",
+            "properties": {
+              "trivy": {
+                "type": "object",
+                "properties": {
+                  "ultimo": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "pattern": "^ba-[a-f0-9]{20}$"
+                      },
+                      "motor": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "trivy",
+                          "grype",
+                          "osv"
+                        ]
+                      },
+                      "estado": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "en_cola",
+                          "en_curso",
+                          "lista",
+                          "fallida"
+                        ]
+                      },
+                      "usuario": {
+                        "type": "string",
+                        "x-omega-datos": "personal"
+                      },
+                      "pedido": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time"
+                      },
+                      "fin": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time",
+                        "nullable": true
+                      },
+                      "nota": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "motor",
+                      "estado",
+                      "usuario",
+                      "pedido",
+                      "fin",
+                      "nota"
+                    ],
+                    "nullable": true
+                  },
+                  "actualizada": {
+                    "type": "string",
+                    "x-omega-datos": "operativo",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "ultimo",
+                  "actualizada"
+                ]
+              },
+              "grype": {
+                "type": "object",
+                "properties": {
+                  "ultimo": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "pattern": "^ba-[a-f0-9]{20}$"
+                      },
+                      "motor": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "trivy",
+                          "grype",
+                          "osv"
+                        ]
+                      },
+                      "estado": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "en_cola",
+                          "en_curso",
+                          "lista",
+                          "fallida"
+                        ]
+                      },
+                      "usuario": {
+                        "type": "string",
+                        "x-omega-datos": "personal"
+                      },
+                      "pedido": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time"
+                      },
+                      "fin": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time",
+                        "nullable": true
+                      },
+                      "nota": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "motor",
+                      "estado",
+                      "usuario",
+                      "pedido",
+                      "fin",
+                      "nota"
+                    ],
+                    "nullable": true
+                  },
+                  "actualizada": {
+                    "type": "string",
+                    "x-omega-datos": "operativo",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "ultimo",
+                  "actualizada"
+                ]
+              },
+              "osv": {
+                "type": "object",
+                "properties": {
+                  "ultimo": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "pattern": "^ba-[a-f0-9]{20}$"
+                      },
+                      "motor": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "trivy",
+                          "grype",
+                          "osv"
+                        ]
+                      },
+                      "estado": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "en_cola",
+                          "en_curso",
+                          "lista",
+                          "fallida"
+                        ]
+                      },
+                      "usuario": {
+                        "type": "string",
+                        "x-omega-datos": "personal"
+                      },
+                      "pedido": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time"
+                      },
+                      "fin": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "format": "date-time",
+                        "nullable": true
+                      },
+                      "nota": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "motor",
+                      "estado",
+                      "usuario",
+                      "pedido",
+                      "fin",
+                      "nota"
+                    ],
+                    "nullable": true
+                  },
+                  "actualizada": {
+                    "type": "string",
+                    "x-omega-datos": "operativo",
+                    "format": "date-time",
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "ultimo",
+                  "actualizada"
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "trivy",
+              "grype",
+              "osv"
+            ]
+          },
+          "en_curso": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "fecha_lote": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lote_offline": {
+            "type": "object",
+            "properties": {
+              "fecha": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "format": "date-time"
+              },
+              "edad_minutos": {
+                "type": "integer",
+                "x-omega-datos": "operativo",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "fecha",
+              "edad_minutos"
+            ],
+            "nullable": true,
+            "description": "Lote offline informado por el servidor. Sin fecha comprobable se devuelve null."
+          },
+          "ejecutor": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "kubernetes",
+              "docker"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "motores",
+          "en_curso",
+          "fecha_lote",
+          "lote_offline",
+          "ejecutor"
+        ]
+      },
       "Get_api_settings_defectdojoSalida200": {
         "type": "object",
         "properties": {
@@ -13190,6 +13570,70 @@
           "ejecutado",
           "borrados",
           "reporte"
+        ]
+      },
+      "Post_api_settings_bases_actualizarEntrada": {
+        "type": "object",
+        "properties": {
+          "motor": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "trivy",
+              "grype",
+              "osv"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "motor"
+        ]
+      },
+      "Post_api_settings_bases_actualizarSalida202": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "pattern": "^ba-[a-f0-9]{20}$"
+          },
+          "motor": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "trivy",
+              "grype",
+              "osv"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "en_cola",
+              "en_curso",
+              "lista",
+              "fallida"
+            ]
+          },
+          "usuario": {
+            "type": "string",
+            "x-omega-datos": "personal"
+          },
+          "pedido": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "motor",
+          "estado",
+          "usuario",
+          "pedido"
         ]
       },
       "Post_api_settings_defectdojoEntrada": {

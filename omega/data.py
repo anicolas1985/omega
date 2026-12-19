@@ -135,6 +135,8 @@ def initialize() -> None:
         """)
         from .curls import almacen as _curls
         _curls.initialize(con)
+        from . import bases as _bases
+        _bases.initialize(con)
         migraciones.aplicar(con)
 
 

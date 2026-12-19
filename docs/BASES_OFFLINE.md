@@ -37,6 +37,26 @@ El operador necesita leer el PVC en `omega-exec-desa` y crear o actualizar el Co
 
 Después de instalar el PVC, revertir el lote o recuperar una notificación fallida, ejecutá `bash ops/omega/actualizar-bases.sh --informar` desde el checkout. Esta opción informa la fecha del enlace activo sin descargar datos. Si la fecha falta, no es válida o corresponde al futuro, Ajustes indica que no hay fecha confirmada.
 
+## Actualización desde Ajustes (un click)
+
+En **Ajustes → Priorización y servicio → Bases SCA** cada base tiene su botón: **Actualizar Trivy**, **Actualizar Grype** y **Actualizar OSV**. El Core solo registra el pedido (auditado como `ajustes.bases`). El Worker lo ejecuta en `omega-exec` con Jobs que fija la política `omega-worker-bases-jobs` (`infra/k8s/omega-exec/bases-admission.yaml`):
+
+1. **preparar** (imagen del backend, sin red): crea `nuevo/<pedido>/<motor>` en el volumen de bases.
+2. **bajar** (imagen del motor, comando fijo): descarga la base en esa carpeta y no ve nada más del volumen. Es el único Job con salida de red, y solo a los hosts de su proveedor (`omega-bases-egress`, `omega/bases.py::HOSTS`).
+3. **activar** (imagen del backend, sin red): comprueba que la descarga esté completa y sin enlaces simbólicos, arma un lote nuevo (las otras dos bases por enlace duro desde el lote activo), escribe `SHA256SUMS` y cambia `current` de forma atómica. Conserva los tres últimos lotes.
+
+Si un paso falla, `current` no cambia y Ajustes muestra el motivo. Hay una sola actualización a la vez. Los scanners siguen sin red y montan su base en solo lectura. La fecha del lote nuevo la registra el Worker; Ajustes muestra la más reciente entre esa y la del ConfigMap del operador.
+
+**Preparación única en el servidor.** Los Jobs corren con UID y GID 10001, así que el directorio del volumen tiene que aceptar escrituras de ese grupo:
+
+```bash
+sudo chgrp -R 10001 /var/lib/omega/bases
+sudo chmod -R g+rwX /var/lib/omega/bases
+sudo find /var/lib/omega/bases -type d -exec chmod g+s {} +
+```
+
+Si un proveedor cambia el host de descarga, el Job de bajar falla por red: el registro del Job lo dice y hay que agregar el host en `omega/bases.py::HOSTS` y en `bases-egress-policy.yaml`.
+
 ## Actualización manual
 
 Desde el mismo nodo, con el registro configurado y el contexto correcto de Kubernetes, ejecutá `bash ops/omega/actualizar-bases.sh`. Se usan las imágenes fijadas por digest en el checkout. El proceso adquiere un bloqueo exclusivo, descarga a un lote nuevo y prueba sin red un SBOM sintético en Trivy y el repositorio de muestra en Grype y OSV. Una vez que pasan las pruebas, el script verifica el PVC de desa, limpia la fecha anterior, cambia el enlace `current` de forma atómica e informa la fecha nueva. Si el último aviso falla, el lote nuevo sigue activo. Reintentá con `--informar`. Los montajes existentes conservan su lote. Para que todos los motores de una misma evaluación usen el mismo lote, actualizá fuera de las evaluaciones activas.

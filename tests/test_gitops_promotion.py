@@ -33,6 +33,7 @@ class GitOpsPromotionTests(unittest.TestCase):
         self.policy = self.repo / "infra/k8s/omega-exec/job-admission.yaml"
         self.policy.parent.mkdir(parents=True)
         self.policy.write_text(f'variables:\n- name: registry\n  expression: "\'{REGISTRY}\'"\n')
+        (self.policy.parent / "bases-admission.yaml").write_text(self.policy.read_text())
         self.set_digest("a" * 64)
         self.commit("source")
         self.env["FIXTURE_REVISION"] = self.git("rev-parse", "HEAD").stdout.strip()

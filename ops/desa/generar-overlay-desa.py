@@ -15,7 +15,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 SALIDA = RAIZ / "infra/overlays/desa/omega-desa.yaml"
 BASES = ("omega-system", "omega-exec")
 # Nombres de recursos de alcance global (o que los referencian): único por clúster, hay que distinguirlos.
-GLOBALES = ("omega-core-tokens", "omega-worker-jobs")
+GLOBALES = ("omega-core-tokens", "omega-worker-jobs", "omega-worker-bases-jobs")
 CABECERA = """# GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
 # Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443).
 # Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-system-desa.

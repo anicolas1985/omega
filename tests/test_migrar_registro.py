@@ -35,6 +35,7 @@ def arbol(origen, raiz):
         "omega/config.py": f'DEFAULT_REGISTRY = "{origen}"\n',
         "infra/overlays/corporativo/kustomization.yaml": f"- OMEGA_REGISTRY={origen}\n",
         "infra/k8s/omega-exec/job-admission.yaml": f"expression: \"'{origen}'\"\n",
+        "infra/k8s/omega-exec/bases-admission.yaml": f"expression: \"'{origen}'\"\n",
     }.items():
         (raiz / relativo).parent.mkdir(parents=True, exist_ok=True)
         (raiz / relativo).write_text(texto)

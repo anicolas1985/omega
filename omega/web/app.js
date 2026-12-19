@@ -223,7 +223,11 @@ async function loadSettings(){
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
   el("service-status").textContent="Herramientas habilitadas: "+version.engines.join(", ")+" · Fecha de imagen Trivy: "+(version.trivy_snapshot||"sin dato")+" · Versión "+(version.release||"sin dato");
   pintarAlmacenamiento(storage);
-  const lote=storage.lote_offline;
+  pintarBases();
+  setProviders(git);settingsReady=true;
+  for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
+}
+function pintarLote(lote){
   const minutos=lote?.edad_minutos;
   if(lote && Number.isInteger(minutos) && minutos>=0 && Number.isFinite(Date.parse(lote.fecha))){
     const dias=Math.floor(minutos/1440);
@@ -231,10 +235,28 @@ async function loadSettings(){
     const fecha=new Date(lote.fecha).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"});
     el("bases-status").textContent="Trivy, Grype y OSV · Lote generado hace "+edad+" · "+fecha+" (AR).";
   }else{
-    el("bases-status").textContent="Trivy, Grype y OSV · Sin fecha de lote confirmada. Verificá el lote activo en el servidor.";
+    el("bases-status").textContent="Trivy, Grype y OSV · Sin fecha de lote confirmada. Actualizá una base para generar un lote nuevo.";
   }
-  setProviders(git);settingsReady=true;
-  for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
+}
+const BASES={trivy:"Trivy",grype:"Grype",osv:"OSV"};let basesTimer=0;
+const ESTADO_BASE={en_cola:"En cola…",en_curso:"Actualizando…",fallida:"Falló",lista:"Lista"};
+async function pintarBases(){
+  clearTimeout(basesTimer);
+  let b;try{b=await api("/api/settings/bases")}catch(e){el("bases-motores").replaceChildren();return}
+  pintarLote(b.lote_offline);
+  el("bases-motores").replaceChildren(...Object.entries(BASES).map(([m,nombre])=>{
+    const info=b.motores[m],u=info.ultimo,tr=document.createElement("tr");
+    const ultima=info.actualizada?localTime(info.actualizada):"Sin actualizaciones desde OMEGA";
+    const estado=u&&u.estado!=="lista"?ESTADO_BASE[u.estado]+(u.estado==="fallida"&&u.nota?" · "+u.nota:""):"";
+    const boton=document.createElement("button");boton.type="button";boton.textContent="Actualizar "+nombre;
+    boton.disabled=b.en_curso||b.ejecutor!=="kubernetes";
+    boton.onclick=async()=>{boton.disabled=true;try{await post("/api/settings/bases/actualizar",{motor:m});el("bases-result").textContent="Actualización de "+nombre+" pedida.";}catch(e){el("bases-result").textContent=e.message}pintarBases()};
+    const c=[document.createElement("th"),document.createElement("td"),document.createElement("td")];
+    c[0].scope="row";c[0].textContent=nombre;c[1].textContent=ultima+(estado?" · "+estado:"");c[2].append(boton);
+    tr.append(...c);return tr;
+  }));
+  if(b.en_curso)basesTimer=setTimeout(pintarBases,5000);
+  else if(el("bases-result").textContent.endsWith("pedida."))el("bases-result").textContent="";
 }
 let currentView="",currentHash="",returnView="",returnHash="";
 const backLabels={dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
