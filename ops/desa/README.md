@@ -7,7 +7,7 @@ Nada de esto se activa solo: Argo CD no vigila `ops/desa`.
 
 ## Archivos
 - `generar-overlay-desa.py`: genera `infra/overlays/desa/omega-desa.yaml` desde la base de producción
-  (renombra namespaces, también dentro de textos, y las políticas de admisión globales con sufijo `-dev`).
+  (renombra namespaces, también dentro de textos, y las políticas de admisión globales con sufijo `-desa`).
   Tras cambiar `infra/k8s/omega-system` o `omega-exec`, regenerar. `--verificar` falla si quedó desfasado.
 - `ops/argocd/apps/omega-desa.yaml`: AppProject `omega-desa` (solo puede tocar los namespaces de DESA) y ApplicationSet `omega-desa` (rama `desa`).
 - `ops/argocd/apps/traefik-desa.yaml`: abre el puerto 8443 (entrypoint `desa`). Los Ingress de producción están en `websecure` (443).
@@ -32,5 +32,5 @@ Emergencia: para saltarse las reglas hay que desactivar temporalmente la protecc
 
 ## Límites conocidos
 - Mismo nodo, mismo kernel y mismo registro que producción: separación lógica, no física.
-- Hasta que CI construya imágenes en `desa`, el overlay usa el mismo digest que producción.
+- El overlay usa la imagen que CI construye en `desa`; producción recibe el mismo digest con pass to main.
 - Disco: `/` tiene poco espacio libre; vigilarlo antes de activar.

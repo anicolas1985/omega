@@ -10,7 +10,7 @@ python3 ops/omega/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
   --branch "$GITHUB_REF_NAME" --check checkov-dockerfile --fail-on alta
 ```
 
-Para analizar otro producto, instalar el cliente desde una revisión de OMEGA controlada por el pipeline y generar el ZIP desde el checkout del producto. Ejecutar el paso autenticado con una definición de workflow de confianza. El ZIP contiene los archivos versionados del commit. El Core acepta hasta 20 MiB por ZIP. Agregar --repository-id para asociar el resultado a un repositorio del catálogo. Repetir --check para seleccionar varios controles aplicables.
+Para analizar otro producto, instalar el cliente desde una revisión de OMEGA controlada por el pipeline y generar el ZIP desde el checkout del producto. Ejecutar el paso autenticado con una definición de workflow de confianza. El ZIP contiene los archivos versionados del commit. El cliente acepta hasta 20 MiB por ZIP; el Core admite hasta 600 MiB. Agregar --repository-id para asociar el resultado a un repositorio del catálogo. Repetir --check para seleccionar varios controles aplicables.
 
 El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en stdout al obtener un resultado terminal. El código 0 indica cobertura completa dentro de la política elegida. El 1 indica hallazgos que alcanzan el umbral de severidad. El 2 indica evaluación incompleta o falla técnica, incluido timeout. Sin --fail-on, el paso informa hallazgos sin bloquear por severidad. El timeout de espera por defecto es de 900 segundos. El timeout de red de una petición en curso es de 30 segundos.
 

@@ -22,8 +22,8 @@ Este documento fija el diseño al que apunta OMEGA y el estado real de cada camb
 | 1 | `ephemeral-storage` declarado en todos los pods del repo (OMEGA, Argo CD y DefectDojo) | El kubelet expulsa primero a los pods sin declaración | Hecho en repo: Core, Worker (PR 183), DefectDojo DB. Argo CD: parche en `ops/argocd/` (PR 187). |
 | 2 | Más capacidad de disco en el nodo | Las imágenes de motores y los PVC comparten disco con el sistema | Pendiente (requiere infraestructura) |
 | 3 | Umbrales de GC de imágenes del kubelet en 90 % y 85 % | Evita volver a bajar imágenes en cada evaluación | Pendiente (requiere reinicio del nodo) |
-| 4 | Paralelismo de motores acotado (2 por evaluación) | Reduce la ráfaga de disco | Hecho (PR 184) |
-| 5 | Despliegue con compuerta: mergear solo con CI verde | Evita producción con código no validado | Pendiente (configuración de la rama `main` en GitHub) |
+| 4 | Paralelismo de motores acotado por evaluación | Reduce la ráfaga de disco | Hecho (PR 184). Hoy el Worker usa 3 (`OMEGA_WORKER_MAX_MOTORES`) |
+| 5 | Despliegue con compuerta: mergear solo con CI verde | Evita producción con código no validado | Hecho según `ops/desa/README.md`: `main` exige PR desde `desa` y los checks `probar` y `origen-desa` |
 | 6 | Separar el smoke test de la aprobación del despliegue | Una falla de infraestructura no debe verse como falla de código | Pendiente |
 | 7 | Logs que sobrevivan a los reinicios y métricas básicas (cola, fallas, disco) | Hoy el diagnóstico es manual y los eventos duran una hora | Pendiente |
 | 8 | Retención completa: resultados comprimidos, vencimiento y compactación de la base | Evita que el disco se llene a mediano plazo | Parcial: retención de fuentes (PR 179). Compresión, vencimiento de resultados y compactación pendientes |

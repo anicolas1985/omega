@@ -4,9 +4,9 @@ Este documento fija cómo se trabaja un cambio en OMEGA, desde la rama hasta el 
 
 ## 1. Una rama, un cambio
 
-- Cada cambio va en la rama de trabajo asignada (`claude/zealous-cray-sdfvho`), no en ramas nuevas. Si hay que aislar un cambio, se usa un PR desde esa rama después de mergear el anterior.
+- Cada cambio va en una rama creada desde `desa` y entra por PR a `desa`. Nunca se abren PR a `main` (ver `AGENTS.md`).
 - No se crean ramas de prueba en el remoto. Lo que se prueba, se prueba en local.
-- Después de mergear, la rama se reinicia desde `main` (no se fuerza ningún push).
+- `main` solo se actualiza con el flujo **pass to main** (`.github/workflows/pass-to-main.yml`), que promueve lo que está en `desa`.
 
 ## 2. Abrir el PR
 
@@ -18,11 +18,11 @@ Este documento fija cómo se trabaja un cambio en OMEGA, desde la rama hasta el 
 
 - Todos los checks del último commit están en verde, no solo `probar`.
 - Si un check falla por infraestructura (cosign, descargas externas), se documenta en el PR y se decide con el responsable. No se mergea con un check rojo sin decisión explícita.
-- Un PR que toca `omega/`, `tests/`, `Dockerfile` o `infra/` despliega a producción al mergear. Por eso se mergea uno por vez y con el despliegue anterior terminado.
+- Un PR que toca `omega/`, `tests/`, `Dockerfile` o `infra/` construye una imagen y la despliega en desarrollo (`:8443`) al mergear en `desa`. Producción cambia recién con pass to main. Por eso se mergea uno por vez y con el despliegue anterior terminado.
 
 ## 4. Después de mergear
 
-- La rama de trabajo se borra o se reinicia desde `main`. Ninguna rama extra queda en el remoto.
+- La rama de trabajo se borra o se reinicia desde `desa`. Ninguna rama extra queda en el remoto.
 - Si el despliegue falla, el PR siguiente no se mergea hasta entender la causa.
 - Los pendientes que salen del PR se registran en `docs/ESTRATEGIA_ANALISIS.md` (sección 6), no en comentarios sueltos.
 
@@ -31,10 +31,10 @@ Este documento fija cómo se trabaja un cambio en OMEGA, desde la rama hasta el 
 Estas opciones están en Settings del repo y no se pueden fijar desde el código:
 
 - **Borrar automáticamente las ramas de los PR mergeados** (Settings → General → Pull Requests).
-- **Compuerta de CI:** regla de rama para `main` con el check `probar` requerido antes de mergear.
+- **Compuerta de CI:** regla de rama para `main` con los checks `probar` y `origen-desa` requeridos antes de mergear (ver `ops/desa/README.md`).
 - **Admins sin bypass** de la compuerta, salvo que se decida otra cosa de forma explícita.
 
 ## 6. Limpieza periódica
 
-- Pods en `Error` y `Evicted` en el clúster: se borran al cerrar cada despliegue con el comando de `docs/ESTRATEGIA_ANALISIS.md`, sección 6.
+- Pods en `Error` y `Evicted`: en `omega-system` y `omega-exec` los borra el CronJob de `omega-hygiene` cada 30 minutos. En `argocd` y `defectdojo` se borran a mano con el comando de `docs/ESTRATEGIA_ANALISIS.md`, sección 6.
 - Ramas huérfanas en el remoto: se revisan al cerrar cada semana, y se borran desde GitHub.

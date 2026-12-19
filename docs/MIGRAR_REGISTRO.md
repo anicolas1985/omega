@@ -1,11 +1,12 @@
 # Registro OCI local de OMEGA
 
-OMEGA construye su imagen de backend en el servidor que aloja OMEGA. GitHub Actions ejecuta las validaciones de pull request en runners alojados. Después de integrar cambios a `main`, el job de publicación corre en el runner `self-hosted` con etiqueta `omega`, construye la imagen, la publica en el registro OCI privado y propone el digest mediante un PR GitOps. Argo CD aplica ese digest desde Git.
+OMEGA construye su imagen de backend en el servidor que aloja OMEGA. GitHub Actions ejecuta las validaciones de pull request en runners alojados. Después de integrar cambios a `desa`, el job de publicación corre en el runner `self-hosted` con etiqueta `omega`, construye la imagen, la publica en el registro OCI privado y deja el digest en `desa` con un commit. Desarrollo lo despliega primero; producción lo recibe cuando `desa` pasa a `main` con pass to main. En `main` nunca se construye una imagen. Argo CD aplica ese digest desde Git.
 
 ```text
-PR → CI alojada (validaciones)
-merge a main → runner OMEGA en el servidor → build → registro OCI privado
-                                                  └→ PR con digest → merge → Argo CD → Kubernetes
+PR a desa → CI alojada (validaciones)
+merge a desa → runner OMEGA en el servidor → build → registro OCI privado
+                                                   └→ commit del digest en desa → Argo CD (desarrollo)
+pass to main → main → Argo CD (producción)
 ```
 
 ## Requisitos del registro
@@ -24,7 +25,7 @@ Ejecutar `ops/instalar.sh` con el mismo usuario Linux que ejecuta el runner `ome
 
 El runner `omega` debe tener Docker disponible, acceso de escritura al registro y permisos GitHub mínimos para abrir PRs GitOps. Restringirlo a este repositorio y evitar ejecutar jobs de pull request en él. Las pruebas de pull request siguen en runners alojados. Proteger `main` y requerir revisiones antes del merge.
 
-La publicación usa un tag candidato ligado al SHA de Git, obtiene el digest del registro y abre un PR que actualiza `infra/k8s/omega-system/deployment.yaml`. Ese PR pasa las validaciones normales. Una vez integrado, Argo CD sincroniza el estado. No actualizar un tag mutable para desplegar.
+La publicación usa un tag candidato ligado al SHA de Git, obtiene el digest del registro y lo commitea en `desa`, en `infra/k8s/omega-system/deployment.yaml` y en el overlay regenerado `infra/overlays/desa/omega-desa.yaml`. Antes de commitear comprueba que `probar` pasó sobre ese mismo commit y que la rama no avanzó. Argo CD sincroniza el estado. No actualizar un tag mutable para desplegar.
 
 ## Instalación de Kubernetes
 
