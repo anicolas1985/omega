@@ -21,8 +21,8 @@ STYLE = vistas.ESTILO_BASE + web_diagramas.ESTILO_DG + informe_completo.ESTILO_I
 POLICY = ("default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; "
           f"style-src 'sha256-{digest(STYLE)}'; script-src 'sha256-{digest(informe_completo.SCRIPT)}'")
 
-# El id de la página le da a cada regla más peso que los estilos generales de la web (#omega-v3 p, #omega-v3 th…).
-AMBITO = "#omega-v3 .omega-diagramas"
+# El id de la página le da a cada regla más peso que los estilos generales de la web (#omega p, #omega th…).
+AMBITO = "#omega .omega-diagramas"
 BASE_NEUTRA = AMBITO + " *{color:inherit;background-color:transparent;border-color:#E3E6EB;letter-spacing:normal}"
 
 

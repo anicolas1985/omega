@@ -68,11 +68,11 @@ class ReenviadorZip(unittest.TestCase):
         return respuesta.status, datos
 
     def test_limite_de_omega(self):
-        self.assertEqual(self.acceso.LIMITS["omega3"], 600 * MIB)
+        self.assertEqual(self.acceso.LIMITS["omega"], 600 * MIB)
         self.assertNotIn("omega2", self.acceso.LIMITS)
 
-    def test_omega3_recibe_zip_de_25_mib_integro(self):
-        puerto = self.puerta("omega3")
+    def test_omega_recibe_zip_de_25_mib_integro(self):
+        puerto = self.puerta("omega")
         cuerpo = os.urandom(25 * MIB)
         estado, datos = self.pedir(puerto, "/api/v3/inspect", cuerpo)
         self.assertEqual(estado, 201)
@@ -80,15 +80,15 @@ class ReenviadorZip(unittest.TestCase):
         self.assertEqual(respuesta["bytes"], len(cuerpo))
         self.assertEqual(respuesta["sha"], hashlib.sha256(cuerpo).hexdigest())
 
-    def test_omega3_reenvia_por_trozos_sobre_el_umbral(self):
-        puerto = self.puerta("omega3")
+    def test_omega_reenvia_por_trozos_sobre_el_umbral(self):
+        puerto = self.puerta("omega")
         cuerpo = os.urandom(2 * MIB + 17)
         estado, datos = self.pedir(puerto, "/api/v3/inspect", cuerpo)
         self.assertEqual(estado, 201)
         self.assertEqual(json.loads(datos)["sha"], hashlib.sha256(cuerpo).hexdigest())
 
-    def test_omega3_rechaza_mas_de_600_mib_sin_leer_el_cuerpo(self):
-        puerto = self.puerta("omega3")
+    def test_omega_rechaza_mas_de_600_mib_sin_leer_el_cuerpo(self):
+        puerto = self.puerta("omega")
         estado, _ = self.pedir(puerto, "/api/v3/inspect", tamano=600 * MIB + 1)
         self.assertEqual(estado, 413)
 

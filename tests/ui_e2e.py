@@ -511,7 +511,7 @@ def run(base, eid, datadir):
         response = page.request.get(url)
         assert response.ok and "attachment" in response.headers["content-disposition"]
         with tempfile.TemporaryDirectory() as local:
-            saved = Path(local) / "omega-v3.html"
+            saved = Path(local) / "omega.html"
             saved.write_bytes(response.body())
             offline = browser.new_context(offline=True)
             tab = offline.new_page()
@@ -528,9 +528,9 @@ def run(base, eid, datadir):
         gateway.ROOT = datadir.parent
         gateway.ROOT.joinpath("omega-password").write_text(ADMIN)
         with socketserver.ThreadingTCPServer(("127.0.0.1", 0), gateway.Handler) as server:
-            server.app = "omega3"
+            server.app = "omega"
             port = server.server_address[1]
-            gateway.TARGETS["omega3"] = (port, int(base.rsplit(":", 1)[1]))
+            gateway.TARGETS["omega"] = (port, int(base.rsplit(":", 1)[1]))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             direct = browser.new_page()
             direct.goto(base + "/v3")

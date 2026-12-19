@@ -11,15 +11,15 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 ROOT = Path.home() / ".local/share/omega-acceso"
-PUBLIC_PORTS = {"omega3": 8085}
-TARGETS = {"omega3": (18085, 28082)}
+PUBLIC_PORTS = {"omega": 8085}
+TARGETS = {"omega": (18085, 28082)}
 MIB = 1024 * 1024
 # Tope de cuerpo por aplicación. OMEGA acepta ZIP y tar.gz de hasta 600 MiB (data.MAX_ZIP).
-LIMITS = {"omega3": 600 * MIB}
+LIMITS = {"omega": 600 * MIB}
 # Por encima de este tamaño el cuerpo de OMEGA se reenvía en trozos, sin cargarlo en memoria.
 STREAM_FROM = 1 * MIB
 # Procesar un ZIP grande en el Core puede tardar más que el tiempo de espera de respuesta normal.
-UPSTREAM_TIMEOUT = {"omega3": 900}
+UPSTREAM_TIMEOUT = {"omega": 900}
 HOP = {"connection","keep-alive","transfer-encoding","content-length","host","upgrade","proxy-authorization","accept-encoding"}
 class LimitedReader:
     """Entrega al cliente HTTP solo los bytes declarados por el navegador, leyendo del socket por trozos."""
@@ -130,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
                 phase = "upstream_body"
                 result=resp.read()
                 if self.command=="GET" and path.split("?",1)[0]=="/v3" and resp.status==200:
-                    result=result.replace(b'id="omega-v3"', b'id="omega-v3" data-ssh="true"', 1)
+                    result=result.replace(b'id="omega"', b'id="omega" data-ssh="true"', 1)
                 phase = "client_response"
                 self.send_body(resp.status,result,resp.getheaders())
             finally:
