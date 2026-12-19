@@ -79,7 +79,7 @@ def marcar_desa(html: str) -> str:
         ("<title>OMEGA · ", "<title>OMEGA DESA · "),
         ('<a aria-label="OMEGA" class="omega-brand"', '<a aria-label="OMEGA DESA" class="omega-brand"'),
         ("<span>OMEGA<small>", '<span>OMEGA <i class="entorno">DESA</i><small>'),
-        ('<body id="omega-v3">', '<body id="omega-v3" class="entorno-desa">'),
+        ('<body id="omega">', '<body id="omega" class="entorno-desa">'),
     )
     for antes, despues in cambios:
         assert html.count(antes) == 1, "home.html cambió: no se encontró " + antes

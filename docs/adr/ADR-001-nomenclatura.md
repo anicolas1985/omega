@@ -95,8 +95,8 @@ nuevo: una búsqueda por `desa` no encuentra `omega-dev-*`.
    y el ApplicationSet nuevo las vuelve a crear con el mismo nombre. Hasta borrarlos, los dos ApplicationSet reclaman las mismas apps.
 
 ### Fase 1b: acceso SSH (requiere el servidor)
-1. [ ] Proxy SSH `omega3` → `omega` e id HTML `omega-v3` → `omega`, en el mismo cambio: el proxy inyecta `data-ssh` buscando ese id.
-2. [ ] Reinstalar en el servidor los servicios `omega-acceso@omega3` y `omega-web@omega3` con el nombre nuevo
+1. [x] Proxy SSH `omega3` → `omega` e id HTML `omega-v3` → `omega`, en el mismo cambio: el proxy inyecta `data-ssh` buscando ese id.
+2. [x] No había servicios del proxy activos en el servidor; `activar-core-local.sh` ya instala `omega-acceso@omega`, `omega-web@omega` y `omega-port-forward`. Antes, reinstalar los servicios `omega-acceso@omega3` y `omega-web@omega3` con el nombre nuevo
    (`ops/omega/activar-core-local.sh`). Cambia el socket y por lo tanto el comando del túnel.
 
 ### Fase 2: DESA con estado (ventana en DESA)
