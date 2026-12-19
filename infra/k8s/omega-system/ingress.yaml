@@ -15,7 +15,7 @@ spec:
             pathType: Exact
             backend: &core
               service:
-                name: omega-v2-core
+                name: omega-core
                 port: {number: 8080}
           - path: /v3
             pathType: Prefix

@@ -21,7 +21,7 @@ def validar(recursos, plantilla, application):
         raise SystemExit(f"Falta {tipo}/{nombre}")
 
     def contenedor(nombre):
-        return recurso("Deployment", "omega-v2-" + nombre)["template"]["spec"]["containers"][0]
+        return recurso("Deployment", "omega-" + nombre)["template"]["spec"]["containers"][0]
 
     core, worker = contenedor("core"), contenedor("worker")
     entorno = core["envFrom"][0]["configMapRef"]["name"]
@@ -38,7 +38,7 @@ def validar(recursos, plantilla, application):
     # El registro del ConfigMap (OMEGA_REGISTRY) es el que reciben Core y Worker y el que fija la política.
     registro = cfg.get("OMEGA_REGISTRY", "")
     exigir(registro, "Falta OMEGA_REGISTRY en el ConfigMap omega-entorno")
-    exigir(re.fullmatch(re.escape(registro) + r"/omega-v2-backend@sha256:[a-f0-9]{64}", imagen),
+    exigir(re.fullmatch(re.escape(registro) + r"/omega-backend@sha256:[a-f0-9]{64}", imagen),
            "Imagen incompatible con OMEGA_REGISTRY y con la política de admisión")
     env = {e["name"]: e.get("value") for e in worker["env"]}
     for rol, contenedor_rol in (("Core", core), ("Worker", worker)):
@@ -52,7 +52,7 @@ def validar(recursos, plantilla, application):
     for nombre in ("omega-v2-inputs", "omega-v2-state"):
         clase = recurso("PersistentVolumeClaim", nombre)["storageClassName"]
         exigir(clase == cfg["OMEGA_STORAGE_CLASS"] and clase != "local-path", "Revisar StorageClass")
-    dns, https = recurso("CiliumNetworkPolicy", "omega-v2-core-inteligencia")["egress"]
+    dns, https = recurso("CiliumNetworkPolicy", "omega-core-inteligencia")["egress"]
     for destinos in (dns["toPorts"][0]["rules"]["dns"], https["toFQDNs"]):
         exigir({"matchName": cfg["OMEGA_GITLAB_HOST"]} in destinos, "Falta GitLab en Cilium")
         exigir({"matchName": "login.microsoftonline.com"} in destinos, "Falta Entra en Cilium")

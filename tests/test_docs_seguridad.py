@@ -51,7 +51,7 @@ class DocsSeguridad(unittest.TestCase):
         texto = (RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8")
         cfg = yaml.safe_load(texto)
         pasos = [paso for trabajo in cfg["jobs"].values() for paso in trabajo.get("steps", [])]
-        self.assertTrue(any("omega-v2-backend" in p.get("name", "") and "Swagger" in p.get("name", "") for p in pasos))
+        self.assertTrue(any("omega-backend" in p.get("name", "") and "Swagger" in p.get("name", "") for p in pasos))
         self.assertIn("permissions", cfg["jobs"]["probar"])
         self.assertIn("self-hosted", cfg["jobs"]["cadena"]["runs-on"])
         for usa in re.findall(r"uses:\s*(\S+)", texto):

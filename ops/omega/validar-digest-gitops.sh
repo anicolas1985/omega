@@ -13,7 +13,7 @@ image_ref() {
 import os, re, sys
 from pathlib import Path
 raw = Path(sys.argv[1]).read_text() if len(sys.argv) > 1 else sys.stdin.read()
-refs = re.findall(r'[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[0-9a-f]{64}(?![0-9a-f])', raw)
+refs = re.findall(r'[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[0-9a-f]{64}(?![0-9a-f])', raw)
 if len(refs) != 3 or len(set(refs)) != 1:
     raise SystemExit("GitOps: Core, Worker y OMEGA_IMAGE deben fijar el mismo digest")
 print(refs[0])
@@ -51,7 +51,9 @@ PY
       echo "GitOps: la política de admisión debe usar el mismo OMEGA_REGISTRY ($REGISTRY)" >&2
       exit 3
     fi
-    docker pull "$IMAGE" >/dev/null
+    # Imagen ausente en el registro (por ejemplo, tras renombrar el repositorio de la imagen): se construye de nuevo.
+    docker pull "$IMAGE" >/dev/null || {
+      echo "GitOps: la imagen $IMAGE no está en el registro; se requiere nueva promoción" >&2; exit 3; }
     REV="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE")"
     SRC="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$IMAGE")"
     # Repositorio de origen esperado en la etiqueta de la imagen. Tras transferir el repositorio, las imágenes

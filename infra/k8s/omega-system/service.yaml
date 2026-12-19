@@ -1,12 +1,12 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: omega-v2-core
+  name: omega-core
   namespace: omega-system
 spec:
   type: ClusterIP
   selector:
-    app: omega-v2-core
+    app: omega-core
   ports:
     - name: http
       port: 8080

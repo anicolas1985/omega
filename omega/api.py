@@ -370,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---------------------------------------------------------------- públicas
 
     def _salud(self, p: Pedido):
-        return self.json(200, {"status": "ok", "component": "omega-v2-core", "release": config.RELEASE})
+        return self.json(200, {"status": "ok", "component": "omega-core", "release": config.RELEASE})
 
     def _version(self, p: Pedido):
         return self.json(200, {"product": "OMEGA", "major": 3,

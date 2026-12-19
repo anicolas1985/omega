@@ -100,14 +100,17 @@ nuevo: una búsqueda por `desa` no encuentra `omega-dev-*`.
    (`ops/omega/activar-core-local.sh`). Cambia el socket y por lo tanto el comando del túnel.
 
 ### Fase 2: DESA con estado (ventana en DESA)
-1. [ ] Namespaces `omega-dev-system` / `omega-dev-exec` → `omega-system-desa` / `omega-exec-desa`, con respaldo y restauración del estado.
-2. [ ] Roles, cuotas y políticas `*-dev` → `*-desa`; overlay `omega-dev.yaml` → `omega-desa.yaml`.
+1. [x] Namespaces `omega-dev-system` / `omega-dev-exec` → `omega-system-desa` / `omega-exec-desa`, con respaldo y restauración del estado.
+2. [x] Roles, cuotas y políticas `*-dev` → `*-desa`; overlay `omega-dev.yaml` → `omega-desa.yaml`.
 3. [ ] Volver a cargar el usuario admin de DESA si la restauración no lo conserva.
 
 ### Fase 3 (opcional): producción con estado
-1. [ ] Deployments `omega-v2-core` / `omega-v2-worker` → `omega-core` / `omega-worker`; imagen `omega-v2-backend` → `omega-backend` (locks y `test_registro.py`).
+1. [x] Deployments `omega-v2-core` / `omega-v2-worker` → `omega-core` / `omega-worker`; imagen `omega-v2-backend` → `omega-backend` (locks y `test_registro.py`).
 2. [ ] Solo con ventana de corte y respaldo verificado de `omega-v2-state`.
 3. [ ] Riesgo al promover: con `prune: false`, Argo crea los Deployments nuevos sin borrar los viejos, y los dos Core montarían
    el mismo volumen de estado. Antes de promover hay que bajar a 0 los Deployments viejos de producción, y borrarlos después.
    Por eso esta fase va en un PR propio que se mergea a desa solo cuando hay ventana: mientras esté en desa, cualquier
    pass to main la lleva a producción.
+4. [x] Las imágenes de los motores (`omega-v2-cdxgen`, `omega-v2-semgrep`, …) conservan su nombre: renombrarlas exige
+   reconstruir y volver a fijar cada una. Los patrones de imagen aceptan `omega-<nombre>` y `omega-v2-<nombre>`.
+5. [x] Los volúmenes `omega-v2-state` y `omega-v2-inputs` conservan su nombre: renombrarlos exige copiar los datos.

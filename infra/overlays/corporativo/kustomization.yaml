@@ -25,7 +25,7 @@ configMapGenerator:
 # Fijar el digest del backend aprobado por CI. Nunca heredar la versión del laboratorio.
 # `name` es la imagen del manifiesto base. Con otro registro el prefijo lo reemplaza OMEGA_REGISTRY (replacements).
 images:
-  - name: omega-registry.home.arpa:5000/omega/omega-v2-backend
+  - name: omega-registry.home.arpa:5000/omega/omega-backend
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 patches:
   - path: core.yaml
@@ -38,7 +38,7 @@ replacements:
     targets:
       - select:
           kind: CiliumNetworkPolicy
-          name: omega-v2-core-inteligencia
+          name: omega-core-inteligencia
         fieldPaths:
           - spec.egress.0.toPorts.0.rules.dns.[matchName=gitlab.com].matchName
           - spec.egress.1.toFQDNs.[matchName=gitlab.com].matchName
@@ -49,35 +49,35 @@ replacements:
     targets:
       - select:
           kind: Deployment
-          name: omega-v2-core
+          name: omega-core
         fieldPaths:
           - spec.template.spec.containers.[name=core].env.[name=OMEGA_REGISTRY].value
-      # Prefijo de la imagen del backend: solo cambia lo anterior a «/omega-v2-»; el digest queda como está.
+      # Prefijo de la imagen del backend: solo cambia lo anterior a «/omega-backend@»; el digest queda como está.
       - select:
           kind: Deployment
-          name: omega-v2-core
+          name: omega-core
         fieldPaths:
           - spec.template.spec.containers.[name=core].image
         options:
-          delimiter: "/omega-v2-"
+          delimiter: "/omega-backend@"
           index: 0
       - select:
           kind: Deployment
-          name: omega-v2-worker
+          name: omega-worker
         fieldPaths:
           - spec.template.spec.containers.[name=worker].image
         options:
-          delimiter: "/omega-v2-"
+          delimiter: "/omega-backend@"
           index: 0
       - select:
           kind: Deployment
-          name: omega-v2-worker
+          name: omega-worker
         fieldPaths:
           - spec.template.spec.containers.[name=worker].env.[name=OMEGA_REGISTRY].value
       # La política guarda el registro entre comillas simples (expresión CEL): se reemplaza solo el interior.
       - select:
           kind: ValidatingAdmissionPolicy
-          name: omega-v2-worker-jobs
+          name: omega-worker-jobs
         fieldPaths:
           - spec.variables.[name=registry].expression
         options:
@@ -106,11 +106,11 @@ replacements:
           create: true
   - source:
       kind: Deployment
-      name: omega-v2-core
+      name: omega-core
       fieldPath: spec.template.spec.containers.[name=core].image
     targets:
       - select:
           kind: Deployment
-          name: omega-v2-worker
+          name: omega-worker
         fieldPaths:
           - spec.template.spec.containers.[name=worker].env.[name=OMEGA_IMAGE].value

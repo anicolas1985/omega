@@ -14,7 +14,7 @@ set -euo pipefail
 
 CONTEXTO="${1:-${KUBE_CONTEXT:-$(kubectl config current-context)}}"
 NS="omega-exec"
-CORE_SVC="omega-v2-core"
+CORE_SVC="omega-core"
 EXTERNO="example.com:80"
 
 k() { kubectl --context "$CONTEXTO" "$@"; }

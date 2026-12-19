@@ -2,7 +2,7 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: omega-v2-executor
+  name: omega-executor
   namespace: omega-exec
 rules:
   - apiGroups: [batch]
@@ -22,13 +22,13 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: omega-v2-executor
+  name: omega-executor
   namespace: omega-exec
 subjects:
   - kind: ServiceAccount
-    name: omega-v2-worker
+    name: omega-worker
     namespace: omega-system
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: omega-v2-executor
+  name: omega-executor

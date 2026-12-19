@@ -74,8 +74,8 @@ for app in omega-exec omega-bases omega-system; do
     exit 2
   fi
 done
-k -n omega-system rollout status deployment/omega-v2-core --timeout=300s
-k -n omega-system rollout status deployment/omega-v2-worker --timeout=300s
+k -n omega-system rollout status deployment/omega-core --timeout=300s
+k -n omega-system rollout status deployment/omega-worker --timeout=300s
 k -n omega-exec get networkpolicy default-deny >/dev/null
-k -n omega-system get svc omega-v2-core
+k -n omega-system get svc omega-core
 echo "OMEGA sincronizada; ningún recurso legacy modificado."

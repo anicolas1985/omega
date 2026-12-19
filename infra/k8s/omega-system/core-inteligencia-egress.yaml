@@ -1,12 +1,12 @@
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: omega-v2-core-inteligencia
+  name: omega-core-inteligencia
   namespace: omega-system
 spec:
   endpointSelector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
   egress:
     - toEndpoints:
         - matchLabels:

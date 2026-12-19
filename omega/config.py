@@ -86,10 +86,10 @@ SOCKET_TIMEOUT = _entero("OMEGA_SOCKET_TIMEOUT", 60)
 # p. ej. el DefectDojo del clúster. Sin esta lista, OMEGA solo sale hacia direcciones públicas.
 DESTINOS_INTERNOS = tuple(t.strip().lower() for t in (os.getenv("OMEGA_DESTINOS_INTERNOS") or "").split(",")
                           if t.strip())
-# Namespaces del despliegue. En producción son los de siempre; el entorno de desarrollo los cambia (omega-dev-*).
+# Namespaces del despliegue. En producción son los de siempre; el entorno de desarrollo los cambia (*-desa).
 NS_SYSTEM = os.getenv("OMEGA_NS_SYSTEM", "omega-system")
 NS_EXEC = os.getenv("OMEGA_NS_EXEC", "omega-exec")
-DEFAULT_CORE_URL = "http://omega-v2-core." + NS_SYSTEM + ".svc.cluster.local:8080"
+DEFAULT_CORE_URL = "http://omega-core." + NS_SYSTEM + ".svc.cluster.local:8080"
 CORE_URL = os.getenv("OMEGA_CORE_URL", DEFAULT_CORE_URL)
 BOOTSTRAP_ADMIN_FILE = Path(os.getenv("OMEGA_BOOTSTRAP_ADMIN_FILE", "/run/omega-auth/admin-password"))
 OIDC_SECRET_FILE = Path(os.getenv("OMEGA_OIDC_SECRET_FILE", "/run/omega-oidc/client-secret"))
@@ -117,12 +117,12 @@ DOCKER_CPUS = _entero("OMEGA_DOCKER_CPUS", 2)
 
 
 def patron_imagen(nombre: str = r"[a-z0-9-]+", registry: str | None = None) -> re.Pattern:
-    """Imagen propia `<registro>/omega-v2-<nombre>@sha256:<64 hex>`. `nombre` es una expresión regular.
+    """Imagen propia `<registro>/omega-<nombre>@sha256:<64 hex>`; las de motores conservan el prefijo `omega-v2-`. `nombre` es una expresión regular.
 
     El prefijo sale de REGISTRY y se escapa entero, de modo que ningún carácter del valor configurado
     actúa como metacarácter. Se usa con fullmatch.
     """
-    return re.compile(re.escape(registry or REGISTRY) + "/omega-v2-(?:" + nombre + ")@sha256:[0-9a-f]{64}")
+    return re.compile(re.escape(registry or REGISTRY) + "/omega-(?:v2-)?(?:" + nombre + ")@sha256:[0-9a-f]{64}")
 
 
 def _nombre_dns(host: str) -> bool:

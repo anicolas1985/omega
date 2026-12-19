@@ -12,7 +12,7 @@ validador = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(validador)
 
 REGISTRO = "registro.empresa.net/omega"
-IMAGEN = REGISTRO + "/omega-v2-backend@sha256:" + "a" * 64
+IMAGEN = REGISTRO + "/omega-backend@sha256:" + "a" * 64
 HOST, GITLAB = "omega.empresa.net", "gitlab.empresa.net"
 
 
@@ -23,7 +23,7 @@ def recursos(proxies):
         datos["OMEGA_PROXIES_CONFIABLES"] = proxies
 
     def deployment(nombre, env):
-        return {"kind": "Deployment", "metadata": {"name": "omega-v2-" + nombre}, "spec": {"template": {"spec": {
+        return {"kind": "Deployment", "metadata": {"name": "omega-" + nombre}, "spec": {"template": {"spec": {
             "containers": [{"image": IMAGEN, "env": env, "envFrom": [{"configMapRef": {"name": "entorno"}}]}]}}}}
 
     def objeto(tipo, nombre, **spec):
@@ -35,7 +35,7 @@ def recursos(proxies):
         deployment("core", []), deployment("worker", [{"name": "OMEGA_IMAGE", "value": IMAGEN}]),
         objeto("PersistentVolumeClaim", "omega-v2-inputs", storageClassName="bloque-rwo"),
         objeto("PersistentVolumeClaim", "omega-v2-state", storageClassName="bloque-rwo"),
-        objeto("CiliumNetworkPolicy", "omega-v2-core-inteligencia", egress=[
+        objeto("CiliumNetworkPolicy", "omega-core-inteligencia", egress=[
             {"toPorts": [{"rules": {"dns": destinos}}]}, {"toFQDNs": destinos}]),
         objeto("Ingress", "omega", tls=[{"hosts": [HOST]}], rules=[{"host": HOST, "http": {"paths": [
             {"path": "/", "pathType": "Exact"}, {"path": "/api", "pathType": "Prefix"},

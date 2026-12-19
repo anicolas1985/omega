@@ -25,7 +25,7 @@ def run(expr, act):
 
 def evaluate(job):
     obj = celpy.json_to_cel(json.loads(json.dumps(job)))
-    act = {"object": obj, "request": celpy.json_to_cel({"userInfo": {"username": "system:serviceaccount:omega-system:omega-v2-worker"}})}
+    act = {"object": obj, "request": celpy.json_to_cel({"userInfo": {"username": "system:serviceaccount:omega-system:omega-worker"}})}
     variables = {}
     for v in policy["variables"]:
         variables[v["name"]] = run(v["expression"], {**act, "variables": celtypes.MapType(variables)})
@@ -44,7 +44,7 @@ def evaluate(job):
 EID = "ev-" + "a" * 20
 # Registro de las imágenes de prueba: el que declara la propia política (un despliegue puede fijar el suyo en la base).
 REG = next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
-BACK = REG + "/omega-v2-backend@sha256:" + "c" * 64
+BACK = REG + "/omega-backend@sha256:" + "c" * 64
 IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,
        "trivy": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
@@ -100,7 +100,7 @@ variant("envFrom", "semgrep", "scan", lambda j, p: c0(p).update(envFrom=[{"secre
 variant("initContainer", "trivy", "scan", lambda j, p: p.update(initContainers=[dict(c0(p), name="i")]))
 variant("hostPath", "cdxgen", "scan", lambda j, p: p["volumes"].append({"name": "h", "hostPath": {"path": "/"}}))
 variant("segundo-contenedor", "cdxgen", "scan", lambda j, p: p["containers"].append(dict(c0(p), name="x")))
-variant("serviceaccount", "cdxgen", "scan", lambda j, p: p.update(serviceAccountName="omega-v2-worker"))
+variant("serviceaccount", "cdxgen", "scan", lambda j, p: p.update(serviceAccountName="omega-worker"))
 variant("hostNetwork", "cdxgen", "scan", lambda j, p: p.update(hostNetwork=True))
 variant("sin-limites", "cdxgen", "scan", lambda j, p: c0(p)["resources"].pop("limits"))
 variant("pull-secret-ajeno", "cdxgen", "scan", lambda j, p: p.update(imagePullSecrets=[{"name": "otro"}]))
