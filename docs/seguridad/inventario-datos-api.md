@@ -2,18 +2,18 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-96 operaciones, 1324 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+98 operaciones, 1359 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
 | credencial | 22 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 32 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| personal | 36 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 166 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 731 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 230 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 760 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 232 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -26,6 +26,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `GET /api/objetos/{repositorio}/curls`: salida
 - `GET /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `GET /api/session`: salida
+- `GET /api/settings/bases`: salida
 - `GET /api/settings/defectdojo`: salida
 - `GET /api/settings/sso`: salida
 - `GET /api/users`: salida
@@ -35,6 +36,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `POST /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `POST /api/session`: entrada, salida
 - `POST /api/session/password`: salida
+- `POST /api/settings/bases/actualizar`: salida
 - `POST /api/settings/defectdojo`: salida
 - `POST /api/settings/sso`: salida
 - `POST /api/users`: entrada, salida
@@ -1222,6 +1224,59 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | salida 200 | `reporte.vencidas_archivos` | integer | operativo | sí |
 | salida 200 | `reporte.vencidas_bytes` | integer | operativo | sí |
 | salida 200 | `reporte.en_uso` | integer | operativo | sí |
+
+### `GET /api/settings/bases`
+
+Estado de las bases offline de Trivy, Grype y OSV.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `motores.trivy.ultimo.id` | string | operativo | sí |
+| salida 200 | `motores.trivy.ultimo.motor` | string | operativo | sí |
+| salida 200 | `motores.trivy.ultimo.estado` | string | operativo | sí |
+| salida 200 | `motores.trivy.ultimo.usuario` | string | personal | sí |
+| salida 200 | `motores.trivy.ultimo.pedido` | string | operativo | sí |
+| salida 200 | `motores.trivy.ultimo.fin` | string? | operativo | sí |
+| salida 200 | `motores.trivy.ultimo.nota` | string | operativo | sí |
+| salida 200 | `motores.trivy.actualizada` | string? | operativo | sí |
+| salida 200 | `motores.grype.ultimo.id` | string | operativo | sí |
+| salida 200 | `motores.grype.ultimo.motor` | string | operativo | sí |
+| salida 200 | `motores.grype.ultimo.estado` | string | operativo | sí |
+| salida 200 | `motores.grype.ultimo.usuario` | string | personal | sí |
+| salida 200 | `motores.grype.ultimo.pedido` | string | operativo | sí |
+| salida 200 | `motores.grype.ultimo.fin` | string? | operativo | sí |
+| salida 200 | `motores.grype.ultimo.nota` | string | operativo | sí |
+| salida 200 | `motores.grype.actualizada` | string? | operativo | sí |
+| salida 200 | `motores.osv.ultimo.id` | string | operativo | sí |
+| salida 200 | `motores.osv.ultimo.motor` | string | operativo | sí |
+| salida 200 | `motores.osv.ultimo.estado` | string | operativo | sí |
+| salida 200 | `motores.osv.ultimo.usuario` | string | personal | sí |
+| salida 200 | `motores.osv.ultimo.pedido` | string | operativo | sí |
+| salida 200 | `motores.osv.ultimo.fin` | string? | operativo | sí |
+| salida 200 | `motores.osv.ultimo.nota` | string | operativo | sí |
+| salida 200 | `motores.osv.actualizada` | string? | operativo | sí |
+| salida 200 | `en_curso` | boolean | operativo | sí |
+| salida 200 | `fecha_lote` | string? | operativo | sí |
+| salida 200 | `lote_offline.fecha` | string | operativo | sí |
+| salida 200 | `lote_offline.edad_minutos` | integer | operativo | sí |
+| salida 200 | `ejecutor` | string | configuracion | sí |
+
+### `POST /api/settings/bases/actualizar`
+
+Actualizar la base offline de Trivy, Grype u OSV.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `motor` | string | configuracion | sí |
+| salida 202 | `id` | string | operativo | sí |
+| salida 202 | `motor` | string | operativo | sí |
+| salida 202 | `estado` | string | operativo | sí |
+| salida 202 | `usuario` | string | personal | sí |
+| salida 202 | `pedido` | string | operativo | sí |
 
 ### `GET /api/settings/defectdojo`
 

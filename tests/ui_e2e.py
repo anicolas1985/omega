@@ -236,6 +236,9 @@ def run(base, eid, datadir):
         shot(page, "v3-tokens")
         nav.get_by_role("button", name="Priorización y servicio").click()
         expect(page.locator("#bases-status")).to_contain_text("Trivy")
+        page.get_by_role("button", name="Actualizar Grype").click()
+        expect(page.locator("#bases-motores")).to_contain_text("En cola")
+        expect(page.get_by_role("button", name="Actualizar Trivy")).to_be_disabled()
         shot(page, "05-administracion")
         shot(page, "05-admin-auditoria")
         # Panel de la API con Swagger UI: solo lectura, sin recursos externos ni violaciones de la CSP.

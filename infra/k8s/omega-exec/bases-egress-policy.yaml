@@ -1,0 +1,38 @@
+# Descarga de bases offline (Ajustes → Bases SCA): única salida de los Jobs omega-role=bases-red, por nombre de
+# host y TLS 443, a los hosts de cada proveedor. Los hosts coinciden con omega/bases.py::HOSTS;
+# tests/test_bases_un_click.py verifica que no se desalineen. Los scanners y la activación siguen sin red.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-bases-egress
+  namespace: omega-exec
+spec:
+  endpointSelector:
+    matchLabels:
+      omega-role: bases-red
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: mirror.gcr.io
+              - matchName: ghcr.io
+              - matchName: pkg-containers.githubusercontent.com
+              - matchName: grype.anchore.io
+              - matchName: osv-vulnerabilities.storage.googleapis.com
+    - toFQDNs:
+        - matchName: mirror.gcr.io
+        - matchName: ghcr.io
+        - matchName: pkg-containers.githubusercontent.com
+        - matchName: grype.anchore.io
+        - matchName: osv-vulnerabilities.storage.googleapis.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

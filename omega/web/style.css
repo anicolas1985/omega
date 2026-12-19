@@ -408,3 +408,4 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega [data-setting="curls"] #curl-list td:last-child .row{flex-wrap:nowrap}
 #omega [data-setting="curls"] :is(input,select,textarea){max-width:100%;box-sizing:border-box}
 #omega #curl-var-rows [data-curl-var]{flex-wrap:nowrap}
+#omega .tabla-bases td:last-child,#omega .tabla-bases tbody th{width:1%;white-space:nowrap}

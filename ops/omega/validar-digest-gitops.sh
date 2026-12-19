@@ -43,9 +43,9 @@ PY
     if ! python3 - "$REGISTRY" <<'PY'
 import re, sys
 from pathlib import Path
-raw = Path("infra/k8s/omega-exec/job-admission.yaml").read_text()
-registros = re.findall(r'name: registry\s*\n\s*expression: "\'([^\']+)\'"', raw)
-raise SystemExit(0 if registros == [sys.argv[1]] else 1)
+registros = [r for f in ("job-admission.yaml", "bases-admission.yaml")
+             for r in re.findall(r'name: registry\s*\n\s*expression: "\'([^\']+)\'"', Path("infra/k8s/omega-exec", f).read_text())]
+raise SystemExit(0 if registros == [sys.argv[1]] * 2 else 1)
 PY
     then
       echo "GitOps: la política de admisión debe usar el mismo OMEGA_REGISTRY ($REGISTRY)" >&2

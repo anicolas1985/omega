@@ -810,6 +810,30 @@ def _programaciones() -> dict:
     }
 
 
+def _pedido_bases() -> dict:
+    return objeto({
+        "id": cadena("operativo", pattern="^ba-[a-f0-9]{20}$"),
+        "motor": cadena("operativo", enum=["trivy", "grype", "osv"]),
+        "estado": cadena("operativo", enum=["en_cola", "en_curso", "lista", "fallida"]),
+        "usuario": cadena("personal"),
+        "pedido": cadena("operativo", format="date-time"),
+    })
+
+
+def _bases() -> dict:
+    ultimo = anulable(objeto({**_pedido_bases()["properties"],
+                              "fin": anulable(cadena("operativo", format="date-time")),
+                              "nota": cadena("operativo")}))
+    motor = objeto({"ultimo": ultimo, "actualizada": anulable(cadena("operativo", format="date-time"))})
+    return objeto({
+        "motores": objeto({m: motor for m in ("trivy", "grype", "osv")}),
+        "en_curso": booleano("operativo"),
+        "fecha_lote": anulable(cadena("operativo", format="date-time")),
+        "lote_offline": _almacenamiento(con_lote=True)["properties"]["lote_offline"],
+        "ejecutor": cadena("configuracion", enum=["kubernetes", "docker"]),
+    })
+
+
 def _nodo_catalogo() -> dict:
     return objeto({
         "id": cadena("operativo", pattern=ID_CATALOGO),
@@ -1294,6 +1318,11 @@ def _ajustes() -> dict:
             "salida": {"200": inteligencia},
         },
         ("POST", "/api/settings/inteligencia/refresh"): {"entrada": entrada(), "salida": {"200": inteligencia}},
+        ("GET", "/api/settings/bases"): {"entrada": entrada(), "salida": {"200": _bases()}},
+        ("POST", "/api/settings/bases/actualizar"): {
+            "entrada": entrada(objeto({"motor": cadena("configuracion", enum=["trivy", "grype", "osv"])})),
+            "salida": {"202": _pedido_bases()},
+        },
         ("GET", "/api/v3/git-providers"): {
             "entrada": entrada(),
             "salida": {"200": objeto({

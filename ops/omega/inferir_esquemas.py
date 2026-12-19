@@ -321,6 +321,10 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/settings/almacenamiento", cuerpo={"dias": -1})
     uno(admin, "POST", "/api/settings/almacenamiento/limpiar", cuerpo={})
     uno(admin, "POST", "/api/settings/almacenamiento/limpiar", cuerpo={"ejecutar": True})
+    uno(admin, "GET", "/api/settings/bases")
+    uno(admin, "POST", "/api/settings/bases/actualizar", cuerpo={"motor": "grype"})
+    uno(admin, "POST", "/api/settings/bases/actualizar", cuerpo={"motor": "otro"})
+    uno(admin, "GET", "/api/settings/bases")
     from omega import inteligencia
     uno(admin, "GET", "/api/settings/inteligencia")
     inteligencia._record("kev", True, "catalogo de prueba", 3)

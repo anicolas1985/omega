@@ -55,6 +55,7 @@ TABLAS = frozenset({
     "artifacts",
     "storage_settings",
     "audit_log",
+    "bases_actualizaciones",
     "catalog_nodes",
     "control_commands",
     "curl_pruebas",
