@@ -2,15 +2,38 @@
 # Ejecutar manualmente en el servidor, como operador con Docker. Nunca desde el Core.
 set -Eeuo pipefail
 cd "$(dirname "$0")/../.."
-: "${OMEGA_REGISTRY:?Indicá el registro local, con namespace}"
-OMEGA_REGISTRY="$(REGISTRO_VARIABLE="$OMEGA_REGISTRY" bash ops/omega/registro-ci.sh)"
-export OMEGA_REGISTRY
 root=/var/lib/omega/bases
 [[ -d "$root" && -w "$root" ]] || { echo "Prepará $root según docs/BASES_OFFLINE.md" >&2; exit 2; }
 exec 9>"$root/.update.lock"
 flock -n 9 || { echo "Ya hay una actualización en curso" >&2; exit 2; }
+# En desa el Core recibe solo la fecha, nunca el directorio del servidor.
+comprobar_pvc() {
+  local destino
+  destino="$(kubectl -n omega-exec-desa get pvc omega-bases-offline -o 'jsonpath={.status.phase}/{.spec.volumeName}')"
+  [[ "$destino" == Bound/omega-bases-offline-desa ]] || { echo "PVC del lote no confirmado en desa" >&2; exit 2; }
+}
+publicar_fecha() {
+  kubectl -n omega-system-desa create configmap omega-lote-offline --from-literal="fecha=$1" --dry-run=client -o yaml |
+    kubectl -n omega-system-desa apply -f -
+}
+informar() {
+  local lote fecha
+  lote="$(readlink "$root/current")"
+  [[ "$lote" =~ ^lote-([0-9]{8}T[0-9]{6}Z)-[a-zA-Z0-9]{8}$ && -s "$root/current/SHA256SUMS" ]] || exit 2
+  fecha="$(python3 -c 'import sys,datetime; print(datetime.datetime.strptime(sys.argv[1],"%Y%m%dT%H%M%SZ").strftime("%Y-%m-%dT%H:%M:%SZ"))' "${BASH_REMATCH[1]}")"
+  publicar_fecha "$fecha"
+}
+if [[ "$#" == 1 && "$1" == --informar ]]; then
+  comprobar_pvc
+  informar
+  exit 0
+fi
+[[ "$#" == 0 ]] || { echo "Uso: $0 [--informar]" >&2; exit 2; }
+: "${OMEGA_REGISTRY:?Indicá el registro local, con namespace}"
+OMEGA_REGISTRY="$(REGISTRO_VARIABLE="$OMEGA_REGISTRY" bash ops/omega/registro-ci.sh)"
+export OMEGA_REGISTRY
 stage="$(mktemp -d "$root/lote-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")"
-echo "Preparando $stage. Ante un error se conserva el lote activo."
+echo "Preparando $stage. Si falla la verificación, se conserva el lote activo."
 images="$(python3 -c 'from omega.engines import enabled_images
 from omega import config
 import json
@@ -63,5 +86,18 @@ done
 (cd "$stage"; find trivy grype osv -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 chmod 755 "$stage"
 ln -s "$(basename "$stage")" "$stage.link"
+# No dejar publicada una fecha antigua si falla la notificación después del cambio.
+if [[ -L "$root/current" ]]; then
+  comprobar_pvc
+  publicar_fecha ""
+  notificar=1
+else
+  notificar=0
+fi
 mv -Tf "$stage.link" "$root/current"
 echo "Lote activo: $stage"
+if [[ "$notificar" == 1 ]]; then
+  informar
+else
+  echo "Una vez instalado el PVC, ejecutá $0 --informar."
+fi

@@ -67,6 +67,9 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           volumeMounts:
+            - name: lote-offline
+              mountPath: /run/omega-lote
+              readOnly: true
             - name: dojo-ca
               mountPath: /run/omega-dojo-ca
               readOnly: true
@@ -104,6 +107,12 @@ spec:
             timeoutSeconds: 5
             periodSeconds: 30
       volumes:
+        - name: lote-offline
+          configMap:
+            name: omega-lote-offline
+            optional: true
+            items:
+              - {key: fecha, path: fecha}
         - name: dojo-ca
           configMap:
             name: omega-dojo-ca

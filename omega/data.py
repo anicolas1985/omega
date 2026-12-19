@@ -469,21 +469,28 @@ def get(eid: str) -> dict | None:
         return result
 
 
-def retry_missing(evaluation):
-    """Reejecuta la selección sin evidencia sobre la misma fuente; un hijo por intento."""
+def retry_missing(evaluation, motor=None):
+    """Un hijo por selección sin evidencia sobre la misma fuente, aun con solicitudes concurrentes."""
     parent = evaluation["id"]
     if evaluation["state"] not in {"partial", "failed", "timed_out", "interrupted"}:
         raise EntradaInvalida("La evaluación debe haber terminado con cobertura pendiente.")
+    pending = set(evaluation["motors"]) - {a["motor"] for a in evaluation["artifacts"]}
+    if not pending:
+        raise EntradaInvalida("Todos los motores ya entregaron evidencia.")
+    if motor is not None:
+        if not isinstance(motor, str) or motor not in pending:
+            raise EntradaInvalida("Seleccioná un motor pendiente de esta evaluación.")
+        # Con uno solo, el reintento colectivo y el individual son la misma solicitud.
+        if len(pending) > 1:
+            parent += ":" + motor
+        pending = {motor}
     with connect() as con:
         existing = con.execute("SELECT child_id FROM run_retries WHERE parent_id=?", (parent,)).fetchone()
-        plan = con.execute("SELECT commands,trial FROM run_commands WHERE evaluation_id=?", (parent,)).fetchone()
+        plan = con.execute("SELECT commands,trial FROM run_commands WHERE evaluation_id=?", (evaluation["id"],)).fetchone()
     if existing:
         return existing[0]
     if plan and plan["trial"]:
         raise EntradaInvalida("Repetí la prueba desde la ficha del control.")
-    pending = set(evaluation["motors"]) - {a["motor"] for a in evaluation["artifacts"]}
-    if not pending:
-        raise EntradaInvalida("Todos los motores ya entregaron evidencia.")
     checks = evaluation["checks"]
     selected = [c for c in checks or () if CHECKS[c][1] in pending]
     selection = {"checks": selected} if selected else {"motors": sorted(pending)}
@@ -586,7 +593,8 @@ def delete_evaluation(eid: str, actor: str) -> bool | None:
                           "artifacts", "engine_tasks", "evaluation_context", "run_commands",
                           "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled"):
                 con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
-            con.execute("DELETE FROM run_retries WHERE parent_id=? OR child_id=?", (eid, eid))
+            con.execute("DELETE FROM run_retries WHERE parent_id=? OR parent_id LIKE ? OR child_id=?",
+                        (eid, eid + ":%", eid))
             con.execute("UPDATE schedules SET last_run=NULL WHERE last_run=?", (eid,))
             con.execute("DELETE FROM evaluations WHERE id=?", (eid,))
             con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
