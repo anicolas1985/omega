@@ -34,8 +34,8 @@ def prepare(datadir: Path, secret: Path) -> str:
     code = f"""
 import json, sys
 sys.path.insert(0, {str(ROOT)!r})
-from omega import data, auth, catalog, informes_guardados
-data.initialize(); auth.initialize(); informes_guardados.initialize()
+from omega import data, auth, avisos, catalog, informes_guardados
+data.initialize(); auth.initialize(); informes_guardados.initialize(); avisos.initialize()
 for name, (role, pw) in {USERS!r}.items():
     auth.create_user("e2e", name, name.title(), role, pw)
 auth.create_user("e2e", "ssh.local", "Acceso SSH", "admin", {ADMIN!r})
@@ -52,6 +52,12 @@ data.store_result(eid, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results": [
   "Misconfigurations": [{{"AVDID": "AVD-AWS-0086", "Title": "S3 público", "Message": "acl public-read", "Severity": "HIGH",
   "Status": "FAIL", "CauseMetadata": {{"StartLine": 3, "Resource": "aws_s3_bucket.comprobantes"}}}}]}}]}}).encode())
 data.set_state(eid, "partial", "semgrep: succeeded, trivy-fs: succeeded, cdxgen: failed")
+# Otra evaluación, con un hallazgo de severidad crítica: genera el aviso que se ve arriba de la pantalla.
+critica = data.create("demo", "alta", source_name="cobros-api", branch="main")
+data.store_result(critica, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results": [{{"Target": "infra/db.tf",
+  "Misconfigurations": [{{"AVDID": "AVD-AWS-0080", "Title": "RDS sin cifrar", "Message": "storage_encrypted false",
+  "Severity": "CRITICAL", "Status": "FAIL", "CauseMetadata": {{"StartLine": 2, "Resource": "aws_db_instance.cobros"}}}}]}}]}}).encode())
+data.set_state(critica, "succeeded", "trivy-fs: succeeded")
 print(eid)
 """
     env = dict(os.environ, OMEGA_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
@@ -136,6 +142,14 @@ def run(base, eid, datadir):
         expect(page.locator("#login .action-notice")).to_contain_text("incorrectos")
         # Analista: ve sus evaluaciones y sus informes, y prepara versiones para aprobar.
         login(page, base, "ana.lista", USERS["ana.lista"][1])
+        # Aviso de hallazgos críticos arriba de la pantalla, hasta que alguien lo marca como visto.
+        aviso = page.locator("#critical-notice")
+        page.reload()
+        expect(aviso).to_contain_text("Una evaluación terminó con hallazgos críticos")
+        expect(aviso).to_contain_text("cobros-api (main)")
+        shot(page, "01b-aviso-critico")
+        aviso.get_by_role("button", name="Marcar como visto").click()
+        expect(aviso).to_be_hidden()
         page.goto(base + "/v3#ajustes")
         expect(page.locator('#settings-sections button[data-area="audit"]')).to_be_hidden()
         expect(page.locator('#settings-sections button[data-area="access"]')).to_be_hidden()

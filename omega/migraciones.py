@@ -53,6 +53,7 @@ TABLAS = frozenset({
     "validaciones_dinamicas",
     "architecture_revisions",
     "artifacts",
+    "avisos_criticos",
     "storage_settings",
     "audit_log",
     "bases_actualizaciones",
