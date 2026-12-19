@@ -16,6 +16,8 @@ async function loadAdministration(permissions) {
   }
   await reloadAdministration();
   if (permissions.includes("ajustes")) {
+    // Quien administra entra a Ajustes por el estado de la plataforma.
+    if (settingsArea === "controls") selectSettings("overview");
     await renderSso();
     await renderIntel();
     await renderCurls();
@@ -569,3 +571,51 @@ el("curl-form").onsubmit = async event => {
     el("curl-form-result").textContent = e.message;
   }
 };
+
+// Estado de la plataforma: una fila por tema, con su estado y el botón que lleva al ajuste.
+async function renderPlatformStatus() {
+  const out = el("platform-status-body");
+  const pide = (permiso, ruta) => adminPermissions.includes(permiso) ? api(ruta) : Promise.reject(new Error("sin permiso"));
+  const [users, sso, dojo, intel, storage, audit] = await Promise.allSettled([
+    pide("usuarios", "/api/users"), pide("ajustes", "/api/settings/sso"), pide("ajustes", "/api/settings/defectdojo"),
+    pide("ajustes", "/api/settings/inteligencia"), pide("ajustes", "/api/settings/almacenamiento"), pide("auditoria", "/api/audit"),
+  ]).then(r => r.map(x => x.status === "fulfilled" ? x.value : null));
+  const filas = [];
+  const fila = (tema, ok, estado, area, accion) => filas.push({ tema, ok, estado, area, accion });
+  if (users) {
+    const activos = users.users.filter(u => u.active !== false);
+    const admins = activos.filter(u => u.role === "admin").length;
+    fila("Usuarios", admins > 0, activos.length + (activos.length === 1 ? " activo" : " activos") + " · " + admins + (admins === 1 ? " administrador" : " administradores"), "access", "Gestionar");
+  }
+  if (sso) fila("Inicio de sesión con Entra ID", sso.listo, sso.listo ? "Activo" : sso.secret_configurado ? "Configuración incompleta" : "No configurado", "sso", "Configurar");
+  if (dojo) {
+    const listo = dojo.token_configurado && dojo.url && dojo.mode !== "desactivado";
+    fila("DefectDojo", listo, !dojo.token_configurado ? "Falta el token" : !dojo.url ? "Falta la URL" : dojo.mode === "desactivado" ? "Envío desactivado" : "Envío " + dojo.mode, "integrations", "Configurar");
+  }
+  if (intel) {
+    const kev = intel.kev;
+    fila("KEV y EPSS", intel.enabled && kev?.ok, !intel.enabled ? "Desactivado" : !kev ? "Nunca consultado" : kev.ok ? "Al día · " + localTime(kev.fetched) : "Error en la última consulta", "integrations", "Revisar");
+  }
+  if (storage) {
+    const lote = storage.lote_offline;
+    const fechaLote = lote && Number.isFinite(Date.parse(lote.fecha));
+    fila("Bases SCA (Trivy, Grype, OSV)", !!fechaLote, fechaLote ? "Lote del " + localTime(lote.fecha) : "Sin fecha de lote confirmada", "service", "Ver");
+    fila("Almacenamiento de fuentes", !storage.vencidas_archivos, storage.archivos + " fuentes · " + tamano(storage.bytes) + " · retención " + storage.dias_retencion + " días" + (storage.vencidas_archivos ? " · " + storage.vencidas_archivos + " vencidas" : ""), "service", "Ajustar");
+  }
+  if (audit) {
+    const ultimo = audit.events[0];
+    fila("Auditoría", true, ultimo ? "Último evento " + localTime(ultimo.at) : "Sin eventos", "audit", "Ver");
+  }
+  filas.sort((a, b) => Number(a.ok) - Number(b.ok));
+  const pendientes = filas.filter(f => !f.ok).length;
+  const resumen = node("p", pendientes ? pendientes + (pendientes === 1 ? " tema necesita atención." : " temas necesitan atención.") : "Todo configurado.");
+  const rows = filas.map(f => {
+    const chip = node("span", f.ok ? "Listo" : "Falta");
+    chip.className = "run-badge";
+    chip.dataset.state = f.ok ? "succeeded" : "partial";
+    const estado = node("span", "");
+    estado.append(chip, " " + f.estado);
+    return [f.tema, estado, adminButton(f.accion, () => selectSettings(f.area))];
+  });
+  out.replaceChildren(resumen, table(["Tema", "Estado", ""], rows));
+}

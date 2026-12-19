@@ -134,7 +134,7 @@ form, fieldset { min-width: 0; }
 .run-badge[data-state=succeeded] {background:#193c36;color:#94efd1}
 .run-badge:is([data-state=failed],[data-state=partial],[data-state=timed_out]) {background:#503438;color:#ffd0b4}
 #omega #ajustes:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:start}
-#ajustes>:is(h1,label,output,#catalogo,#controls-library,[data-setting="access"],[data-setting="audit"]) {grid-column:1/-1}
+#ajustes>:is(h1,label,output,#catalogo,#controls-library,[data-setting="access"],[data-setting="audit"],#platform-status) {grid-column:1/-1}
 #omega #ajustes>.tarjeta,#omega #ajustes>.panel {padding:clamp(20px,2.4vw,32px)}
 #ajustes form.row {padding-block:15px;border-top:1px solid var(--stroke);gap:16px}
 #ajustes>form button {justify-self:start}
@@ -377,3 +377,23 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 .finding-remedy { margin-top: 1rem; border-top: 1px solid var(--stroke); padding-top: 1rem; }
 .finding-remedy .row { margin-top: .75rem; gap: .75rem 1.5rem; }
 .finding-remedy a { padding-block: .35rem; }
+
+/* Revisión de usabilidad 19/12: colores legibles en tema claro y severidad coherente. */
+:root #omega a.skip{color:#fff}
+:root:not([data-theme="dark"]) .chip.estado-validado{border-color:var(--sev-ok);color:var(--sev-ok)}
+:root:not([data-theme="dark"]) .chip.estado-detectado{border-color:var(--sev-info);color:var(--sev-info)}
+:root:not([data-theme="dark"]) .chip.estado-inferido{border-color:var(--sev-media);color:var(--sev-media)}
+:root:not([data-theme="dark"]) .legend .critica:before,:root:not([data-theme="dark"]) .severity.critica{color:var(--sev-critica)}
+:root:not([data-theme="dark"]) .legend .alta:before,:root:not([data-theme="dark"]) .severity.alta{color:var(--sev-alta)}
+:root:not([data-theme="dark"]) .legend .media:before{color:var(--sev-media)}
+:root:not([data-theme="dark"]) .legend .baja:before{color:var(--sev-ok)}
+:root:not([data-theme="dark"]) .signal.kev{color:var(--sev-critica)}
+:root:not([data-theme="dark"]) .signal.epss{color:var(--sev-alta)}
+/* Tarjetas del Inicio: repos neutro, críticos y KEV en rojo, altos en naranja. */
+#omega .metrics .tarjeta:nth-child(1){--metric:var(--muted)}
+#omega .metrics .tarjeta:nth-child(2),#omega .metrics .tarjeta:nth-child(4){--metric:var(--sev-critica)}
+#omega .metrics .tarjeta:nth-child(3){--metric:var(--sev-alta)}
+/* Casilla y texto en la misma línea en los formularios de Ajustes. */
+#omega #git-settings label,#omega #intel-settings label{flex-direction:row;align-items:center;gap:8px}
+@media(max-width:780px){#omega .todo-list li{flex-wrap:wrap}#omega .todo-list li span{flex-basis:calc(100% - 4ch)}#omega .todo-list li :is(a,button){margin-left:calc(2.5ch + 12px)}}
+#omega #platform-status td:last-child{width:1%;white-space:nowrap}#omega #platform-status td{vertical-align:middle}
