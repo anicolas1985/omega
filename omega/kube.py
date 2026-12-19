@@ -62,7 +62,7 @@ class Kubernetes:
 
     def core_service_url(self) -> str:
         """Obtiene la dirección vigente del Service, independiente de DNS y del Pod del Core."""
-        spec = self.get(CORE_SERVICES, "omega-v2-core").get("spec", {})
+        spec = self.get(CORE_SERVICES, "omega-core").get("spec", {})
         address = ipaddress.ip_address(spec.get("clusterIP"))
         port = next((p["port"] for p in spec.get("ports", []) if p.get("name") == "http"), None)
         if not isinstance(port, int) or not 1 <= port <= 65535:

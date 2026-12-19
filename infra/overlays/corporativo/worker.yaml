@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: omega-v2-worker
+  name: omega-worker
   namespace: omega-system
 spec:
   template:
@@ -13,7 +13,7 @@ spec:
             - topologyKey: kubernetes.io/hostname
               labelSelector:
                 matchLabels:
-                  app: omega-v2-core
+                  app: omega-core
       containers:
         - name: worker
           envFrom:

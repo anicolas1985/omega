@@ -59,7 +59,7 @@ class ResilienciaTest(unittest.TestCase):
         data.initialize()
         self.images = worker.MOTOR_IMAGES
         worker.MOTOR_IMAGES = {"cdxgen": "a", "semgrep": "b"}
-        worker.IMAGE = config.REGISTRY + "/omega-v2-backend@sha256:" + "c" * 64
+        worker.IMAGE = config.REGISTRY + "/omega-backend@sha256:" + "c" * 64
 
     def tearDown(self):
         worker.MOTOR_IMAGES = self.images
@@ -119,7 +119,7 @@ class ResilienciaTest(unittest.TestCase):
                 patch.object(worker, "Kubernetes", return_value=kube), \
                 patch.object(worker.config, "CORE_URL", worker.config.DEFAULT_CORE_URL):
             worker.evaluate(row)
-            get.assert_called_once_with(CORE_SERVICES, "omega-v2-core")
+            get.assert_called_once_with(CORE_SERVICES, "omega-core")
             for call in create.call_args_list:
                 if call.args[0] == API:
                     container = call.args[1]["spec"]["template"]["spec"]["containers"][0]

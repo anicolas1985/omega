@@ -1,12 +1,12 @@
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: omega-v2-worker-kubeapi
+  name: omega-worker-kubeapi
   namespace: omega-system
 spec:
   endpointSelector:
     matchLabels:
-      app: omega-v2-worker
+      app: omega-worker
   egress:
     - toEntities:
         - kube-apiserver

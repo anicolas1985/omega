@@ -4,7 +4,7 @@ set -Eeuo pipefail
 CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 etapa="rollout del Core"
 trap 'printf "ERROR: activación de OMEGA, etapa %s (línea %s, código %s)\n" "$etapa" "$LINENO" "$?" >&2' ERR
-kubectl --context "$CTX" -n omega-system rollout status deployment/omega-v2-core --timeout=120s
+kubectl --context "$CTX" -n omega-system rollout status deployment/omega-core --timeout=120s
 
 etapa="bus systemd del usuario del runner"
 # El runner puede ejecutarse como servicio sin una sesión de inicio de usuario.
@@ -31,7 +31,7 @@ Wants=network-online.target
 Type=simple
 Environment="HOME=$HOME"
 Environment="KUBECONFIG=$KCFG"
-ExecStart=$BIN --context $CTX -n omega-system port-forward --address 127.0.0.1 svc/omega-v2-core 28082:8080
+ExecStart=$BIN --context $CTX -n omega-system port-forward --address 127.0.0.1 svc/omega-core 28082:8080
 Restart=always
 RestartSec=5
 [Install]
@@ -42,7 +42,7 @@ systemctl --user enable omega-v2-port-forward.service
 systemctl --user restart omega-v2-port-forward.service
 ok=no
 for _ in $(seq 1 30); do
-  if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:28082/salud | grep -q omega-v2-core; then
+  if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:28082/salud | grep -q omega-core; then
     ok=yes;break
   fi
   sleep 2
@@ -88,7 +88,7 @@ if [[ ! -s "$ACCESS_DIR/omega-password" ]]; then
   (umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(40))' > "$ACCESS_DIR/omega-password.tmp")
   mv "$ACCESS_DIR/omega-password.tmp" "$ACCESS_DIR/omega-password"
 fi
-kubectl --context "$CTX" -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega.auth asegurar ssh.local admin < "$ACCESS_DIR/omega-password"
+kubectl --context "$CTX" -n omega-system exec -i deploy/omega-core -- python3 -m omega.auth asegurar ssh.local admin < "$ACCESS_DIR/omega-password"
 install -m 0600 "$(dirname "$0")/acceso-ssh.py" "$ACCESS_DIR/acceso-ssh.py"
 cat > "$HOME/.config/systemd/user/omega-acceso@.service" <<EOF
 [Unit]

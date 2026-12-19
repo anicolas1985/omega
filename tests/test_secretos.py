@@ -190,14 +190,14 @@ class Manifiestos(unittest.TestCase):
         for nombre in secretos.NOMBRES:
             self.assertIn("'" + nombre + "'", expresion)
         self.assertIn("Opaque", expresion)
-        self.assertIn("system:serviceaccount:omega-system:omega-v2-core",
+        self.assertIn("system:serviceaccount:omega-system:omega-core",
                       docs["ValidatingAdmissionPolicy"]["spec"]["matchConditions"][0]["expression"])
         self.assertIn("core-secretos.yaml", (RAIZ / "infra/k8s/omega-system/kustomization.yaml").read_text())
 
     def test_el_core_monta_los_tokens_y_usa_su_cuenta(self):
-        core = next(d for d in self.docs("deployment.yaml") if d["kind"] == "Deployment" and d["metadata"]["name"] == "omega-v2-core")
+        core = next(d for d in self.docs("deployment.yaml") if d["kind"] == "Deployment" and d["metadata"]["name"] == "omega-core")
         pod = core["spec"]["template"]
-        self.assertEqual(pod["spec"]["serviceAccountName"], "omega-v2-core")
+        self.assertEqual(pod["spec"]["serviceAccountName"], "omega-core")
         self.assertTrue(pod["spec"]["automountServiceAccountToken"])
         montajes = {m["name"]: m["mountPath"] for m in pod["spec"]["containers"][0]["volumeMounts"]}
         self.assertEqual(montajes["schedule-git"], "/run/omega-schedule-git")

@@ -6,7 +6,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["services"]
-    resourceNames: ["omega-v2-core"]
+    resourceNames: ["omega-core"]
     verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -16,7 +16,7 @@ metadata:
   namespace: omega-system
 subjects:
   - kind: ServiceAccount
-    name: omega-v2-worker
+    name: omega-worker
     namespace: omega-system
 roleRef:
   apiGroup: rbac.authorization.k8s.io

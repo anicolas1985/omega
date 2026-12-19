@@ -86,7 +86,7 @@ spec:
               kubernetes.io/metadata.name: omega-system
           podSelector:
             matchLabels:
-              app: omega-v2-core
+              app: omega-core
       ports:
         - protocol: TCP
           port: 8443

@@ -5,10 +5,10 @@ set -Eeuo pipefail
 CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 k() { kubectl --context "$CTX" "$@"; }
 
-k get validatingadmissionpolicy omega-v2-worker-jobs >/dev/null
-k get validatingadmissionpolicybinding omega-v2-worker-jobs >/dev/null
+k get validatingadmissionpolicy omega-worker-jobs >/dev/null
+k get validatingadmissionpolicybinding omega-worker-jobs >/dev/null
 
-TOKEN="$(k -n omega-system create token omega-v2-worker --duration=10m)"
+TOKEN="$(k -n omega-system create token omega-worker --duration=10m)"
 [[ -n "$TOKEN" ]] || exit 2
 # Kubeconfig aislado solo con el token: si se mezcla con el certificado de admin, el API server
 # autentica por x509 y la prueba correría como administrador.
@@ -29,15 +29,15 @@ WHO="$("${KUBECTL[@]}" auth whoami -o json | python3 -c '
 import json,sys
 print(json.load(sys.stdin)["status"]["userInfo"]["username"])
 ')"
-[[ "$WHO" == system:serviceaccount:omega-system:omega-v2-worker ]] || {
+[[ "$WHO" == system:serviceaccount:omega-system:omega-worker ]] || {
   echo "No se autenticó como el Worker esperado" >&2; exit 2;
 }
 
-BACKEND="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
+BACKEND="$(k -n omega-system get deployment omega-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
 # Registro que fija la política en su variable «registry» (única fuente en el clúster).
-REGISTRY="$(k get validatingadmissionpolicy omega-v2-worker-jobs -o jsonpath='{.spec.variables[?(@.name=="registry")].expression}' | tr -d "'")"
+REGISTRY="$(k get validatingadmissionpolicy omega-worker-jobs -o jsonpath='{.spec.variables[?(@.name=="registry")].expression}' | tr -d "'")"
 [[ "$REGISTRY" =~ ^[a-z0-9][a-z0-9.:/_-]*$ ]] || exit 2
-[[ "$BACKEND" == "$REGISTRY"/omega-v2-backend@sha256:* && "${BACKEND##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || exit 2
+[[ "$BACKEND" == "$REGISTRY"/omega-backend@sha256:* && "${BACKEND##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || exit 2
 # Digests sintéticos: la prueba es solo de admisión (dry-run), no descarga imágenes.
 SCANNER="$REGISTRY/omega-v2-cdxgen@sha256:$(printf '%064d' 0)"
 EV=ev-aaaaaaaaaaaaaaaaaaaa
@@ -118,7 +118,7 @@ assert_denied() {
   code=$?
   set -e
   [[ "$code" -ne 0 ]] || { echo "FALLO: $label permitido" >&2; exit 2; }
-  printf '%s' "$denial" | grep -q 'omega-v2-worker-jobs' || {
+  printf '%s' "$denial" | grep -q 'omega-worker-jobs' || {
     echo "Rechazo de $label no atribuible a la política: $denial" >&2; exit 2;
   }
   echo "  denegado: $label"

@@ -28,7 +28,7 @@ trap 'exit 143' TERM
 # Usuarios descartables del smoke: contraseña aleatoria por stdin, desactivados al terminar.
 ensure_user() {
   python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$WORK/$1.pw"
-  k -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega.auth asegurar "$1" "$2" < "$WORK/$1.pw" >/dev/null
+  k -n omega-system exec -i deploy/omega-core -- python3 -m omega.auth asegurar "$1" "$2" < "$WORK/$1.pw" >/dev/null
   python3 - "$1" "$WORK/$1.pw" > "$WORK/$1.login" <<'PY'
 import json, sys
 print(json.dumps({"username": sys.argv[1], "password": open(sys.argv[2]).read().strip()}))
@@ -39,21 +39,21 @@ PY
 }
 disable_smoke_users() {
   for u in smoke.analista smoke.revisor; do
-    k -n omega-system exec deploy/omega-v2-core -- python3 -m omega.auth desactivar "$u" >/dev/null 2>&1 || true
+    k -n omega-system exec deploy/omega-core -- python3 -m omega.auth desactivar "$u" >/dev/null 2>&1 || true
   done
 }
 as_user() { local who="$1"; shift; curl --noproxy '*' -fsS -b "$WORK/$who.jar" "$@"; }
 post_as() { local who="$1" path="$2" body="${3:-}"; [[ -n "$body" ]] || body='{}'; as_user "$who" -X POST "$BASE$path" \
   -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' -d "$body"; }
 
-k -n omega-system rollout status deployment/omega-v2-core --timeout=120s
-k -n omega-system rollout status deployment/omega-v2-worker --timeout=120s
+k -n omega-system rollout status deployment/omega-core --timeout=120s
+k -n omega-system rollout status deployment/omega-worker --timeout=120s
 # El smoke usa un port-forward temporal en loopback.
 PHASE=conexion-local
 LOCAL_PORT=18182
 BASE="http://127.0.0.1:$LOCAL_PORT"
 WORK="$(mktemp -d)"
-k -n omega-system port-forward --address 127.0.0.1 svc/omega-v2-core "$LOCAL_PORT:8080" > "$WORK/port-forward.log" 2>&1 &
+k -n omega-system port-forward --address 127.0.0.1 svc/omega-core "$LOCAL_PORT:8080" > "$WORK/port-forward.log" 2>&1 &
 PFPID=$!
 READY=no
 for _ in $(seq 1 20); do
@@ -138,9 +138,9 @@ SCAN_SECONDS=$((SECONDS - SCAN_START))
 
 PHASE=aislamiento-de-red
 echo "== Prueba de aislamiento real de egress en omega-exec =="
-CORE_IP="$(k -n omega-system get service omega-v2-core -o jsonpath='{.spec.clusterIP}')"
-IMAGE="$(k -n omega-system get deployment omega-v2-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
-[[ "$CORE_IP" =~ ^[0-9.]+$ && "$IMAGE" == */omega-v2-backend@sha256:* ]] || exit 2
+CORE_IP="$(k -n omega-system get service omega-core -o jsonpath='{.spec.clusterIP}')"
+IMAGE="$(k -n omega-system get deployment omega-core -o jsonpath='{.spec.template.spec.containers[0].image}')"
+[[ "$CORE_IP" =~ ^[0-9.]+$ && "$IMAGE" == */omega-backend@sha256:* ]] || exit 2
 PROBE=omega-v2-network-deny-smoke
 k -n omega-exec delete job "$PROBE" --ignore-not-found=true --wait=true >/dev/null
 cat <<YAML | k -n omega-exec apply -f -

@@ -3,7 +3,7 @@
 Solo lectura y solo conteos: no imprime rutas, código ni valores. Pensado para correr dentro del pod del
 Core, así no sale nada del clúster:
 
-    kubectl --context ${KUBE_CONTEXT:-$(kubectl config current-context)} -n omega-system exec -i deploy/omega-v2-core -- \
+    kubectl --context ${KUBE_CONTEXT:-$(kubectl config current-context)} -n omega-system exec -i deploy/omega-core -- \
         python3 - < ops/omega/medir-ruido.py
 
 Salida: JSON con totales por motor, por categoría de ruta y por regla (solo ids de regla).

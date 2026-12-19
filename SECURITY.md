@@ -18,7 +18,7 @@ Son objetivos de trabajo del equipo, no un acuerdo de nivel de servicio. Coordin
 
 ## Versiones con soporte
 
-Solo la rama `main` y la imagen `omega-v2-backend` que despliega GitOps reciben correcciones.
+Solo la rama `main` y la imagen `omega-backend` que despliega GitOps reciben correcciones.
 
 ## Alcance
 

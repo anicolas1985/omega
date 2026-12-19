@@ -12,7 +12,7 @@ from omega.ejecutor_docker import ContenedorRechazado, Docker, ImagenAusente, _d
 
 EID = "ev-" + "b" * 20
 MOTOR_IMG = config.REGISTRY + "/omega-v2-semgrep@sha256:" + "1" * 64
-BACKEND = "omega-v2-backend:abc123"
+BACKEND = "omega-backend:abc123"
 
 
 class FakeDocker(Docker):
@@ -253,14 +253,14 @@ class Configuracion(unittest.TestCase):
             self.assertIn("OMEGA_EJECUTOR", " ".join(config.errores("core")))
 
     def test_imagen_del_backend_segun_ejecutor(self):
-        digest = config.REGISTRY + "/omega-v2-backend@sha256:" + "a" * 64
+        digest = config.REGISTRY + "/omega-backend@sha256:" + "a" * 64
         self.assertTrue(worker.imagen_valida(digest))
         self.assertFalse(worker.imagen_valida(BACKEND))
         with patch.object(config, "EJECUTOR", "docker"):
             self.assertTrue(worker.imagen_valida(BACKEND))
             self.assertTrue(worker.imagen_valida(digest))
-            self.assertFalse(worker.imagen_valida("omega-v2-backend:latest"))
-            self.assertFalse(worker.imagen_valida("omega-v2-backend"))
+            self.assertFalse(worker.imagen_valida("omega-backend:latest"))
+            self.assertFalse(worker.imagen_valida("omega-backend"))
             self.assertIsInstance(worker.ejecutor(), Docker)
 
     def test_dast_queda_fuera_en_docker(self):

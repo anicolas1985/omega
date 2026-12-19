@@ -46,7 +46,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           IMAGE="$(bash ops/omega/validar-digest-gitops.sh imagen)"
-          [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[a-f0-9]{64}$ ]]
+          [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[a-f0-9]{64}$ ]]
       - name: Probar contratos Python
         run: |
           python3 -m omega.engines
@@ -219,7 +219,7 @@ jobs:
           JSON
           # Mismos argumentos que el Job de Kubernetes: se generan desde omega.kube.
           mapfile -t ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
-          spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
+          spec=job_spec("ev-"+"a"*20,"trivy","scan",sys.argv[1],config.REGISTRY+"/omega-backend@sha256:"+"0"*64)
           pod=spec["spec"]["template"]["spec"]
           assert "initContainers" not in pod
           print("\n".join(pod["containers"][0]["command"]))' "$IMAGE")
@@ -239,7 +239,7 @@ jobs:
           PY
           # Secretos e IaC sobre el repo de demostración, con los argumentos exactos de kube.py.
           mapfile -t FS_ARGS < <(python3 -c 'import sys; sys.path.insert(0,"."); from omega import config; from omega.kube import job_spec
-          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],config.REGISTRY+"/omega-v2-backend@sha256:"+"0"*64)
+          spec=job_spec("ev-"+"a"*20,"trivy-fs","scan",sys.argv[1],config.REGISTRY+"/omega-backend@sha256:"+"0"*64)
           print("\n".join(spec["spec"]["template"]["spec"]["containers"][0]["command"]))' "$IMAGE")
           docker run --rm --network none --read-only --user 10001:10001 \
             --cap-drop ALL --security-opt no-new-privileges \
@@ -255,7 +255,7 @@ jobs:
           assert misconf, "Trivy fs no reportó IaC sobre el repo de demostración (Dockerfile y Terraform)"
           print("Trivy fs en solo lectura, sin red: %d IaC fallidos y %d secretos" % (len(misconf), len(secrets)))
           PY
-      - name: Escaneo de la imagen omega-v2-backend y de Swagger UI vendorizado (Trivy offline)
+      - name: Escaneo de la imagen omega-backend y de Swagger UI vendorizado (Trivy offline)
         run: |
           set -Eeuo pipefail
           # Misma imagen Trivy fijada por digest y mismas opciones sin red que usan los Jobs del Worker.
@@ -265,9 +265,9 @@ jobs:
           W="$RUNNER_TEMP/trivy-cadena"
           mkdir -p "$W/in" "$W/out"
           chmod 777 "$W/out"
-          # La imagen construida arriba (omega-v2-local es la misma que se publica como omega-v2-backend).
-          docker save omega-v2-local --output "$W/in/omega-v2-backend.tar"
-          chmod 0644 "$W/in/omega-v2-backend.tar"
+          # La imagen construida arriba (omega-v2-local es la misma que se publica como omega-backend).
+          docker save omega-v2-local --output "$W/in/omega-backend.tar"
+          chmod 0644 "$W/in/omega-backend.tar"
           # Swagger UI no tiene lockfile: el SBOM se arma desde su package.json.
           python3 - "$W/in/swagger-ui-dist.cdx.json" <<'PY'
           import json, sys
@@ -292,13 +292,13 @@ jobs:
           }
           OFFLINE=(--skip-db-update --skip-java-db-update --skip-version-check --disable-telemetry
                    --cache-dir /opt/trivy-cache --cache-backend memory --offline-scan --format json)
-          trivy_ro image --input /repo/omega-v2-backend.tar --scanners vuln "${OFFLINE[@]}" \
+          trivy_ro image --input /repo/omega-backend.tar --scanners vuln "${OFFLINE[@]}" \
             --output /salida/imagen-backend.json
           trivy_ro sbom "${OFFLINE[@]}" --output /salida/swagger-ui-dist.json /repo/swagger-ui-dist.cdx.json
           python3 - "$W/out" <<'PY'
           import json, os, sys
           lineas = ["### Escaneo de cadena de suministro (Trivy offline)"]
-          for nombre, etiqueta in (("imagen-backend.json", "Imagen omega-v2-backend"),
+          for nombre, etiqueta in (("imagen-backend.json", "Imagen omega-backend"),
                                    ("swagger-ui-dist.json", "swagger-ui-dist 5.36.0 (vendor)")):
               rep = json.load(open(os.path.join(sys.argv[1], nombre)))
               assert isinstance(rep.get("SchemaVersion"), int), nombre
@@ -371,7 +371,7 @@ jobs:
           # main solo recibe cambios desde desa: una imagen nueva se construye y se promueve en desa, nunca en main.
           [[ "$GITHUB_REF_NAME" == desa ]] || {
             echo "main contiene código sin imagen promovida: construir y promover en desa y luego pasarlo a main por PR" >&2; exit 2; }
-          IMAGE="$OMEGA_REGISTRY/omega-v2-backend:candidate-$GITHUB_SHA"
+          IMAGE="$OMEGA_REGISTRY/omega-backend:candidate-$GITHUB_SHA"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
             --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
           docker push "$IMAGE"
@@ -385,7 +385,7 @@ jobs:
             echo "$GITHUB_REF_NAME avanzo; ejecutar el flujo desde la revision vigente" >&2; exit 2; }
           FILE=infra/k8s/omega-system/deployment.yaml
           # Reemplaza el prefijo vigente y el digest; validar-digest-gitops comprueba después el prefijo contra OMEGA_REGISTRY.
-          sed -i -E "s#[a-z0-9][a-z0-9.:/_-]*/omega-v2-backend@sha256:[0-9a-f]{64}#$OMEGA_REGISTRY/omega-v2-backend@$digest#g" "$FILE"
+          sed -i -E "s#[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[0-9a-f]{64}#$OMEGA_REGISTRY/omega-backend@$digest#g" "$FILE"
           OMEGA_REGISTRY="$OMEGA_REGISTRY" python3 - "$FILE" <<'PY'
           import os, re, sys
           from pathlib import Path
@@ -410,7 +410,7 @@ jobs:
               raise SystemExit(f"Se esperaba 1 registro en la política de admisión, encontrados {count}")
           path.write_text(updated)
           PY
-          [[ "$(bash ops/omega/validar-digest-gitops.sh imagen)" == "$OMEGA_REGISTRY/omega-v2-backend@$digest" ]] || exit 2
+          [[ "$(bash ops/omega/validar-digest-gitops.sh imagen)" == "$OMEGA_REGISTRY/omega-backend@$digest" ]] || exit 2
           OMEGA_REGISTRY="$OMEGA_REGISTRY" python3 - <<'PY'
           import os, re
           from pathlib import Path
@@ -419,7 +419,7 @@ jobs:
           PY
           # El entorno de desarrollo (rama desa) usa la misma imagen: regenerar su overlay con el digest nuevo.
           python3 ops/desa/generar-overlay-desa.py
-          git add infra/overlays/desa/omega-dev.yaml
+          git add infra/overlays/desa/omega-desa.yaml
           git config user.name "omega-v2-gitops"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add "$FILE" "$POLICY"

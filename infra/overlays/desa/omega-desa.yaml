@@ -1,11 +1,11 @@
 # GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
-# Entorno de desarrollo (rama desa): namespaces omega-dev-system y omega-dev-exec, publicado por el entrypoint "desa" (:8443).
-# Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-dev-system.
+# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443).
+# Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-system-desa.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
-  name: omega-dev-system-budget
-  namespace: omega-dev-system
+  name: omega-system-desa-budget
+  namespace: omega-system-desa
 spec:
   hard:
     limits.cpu: "6"
@@ -19,20 +19,20 @@ spec:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: omega-v2-core
-  namespace: omega-dev-system
+  name: omega-core
+  namespace: omega-system-desa
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: omega-v2-worker
-  namespace: omega-dev-system
+  name: omega-worker
+  namespace: omega-system-desa
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: limpieza-pods
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 rules:
 - apiGroups:
   - ""
@@ -46,8 +46,8 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: omega-v2-core-tokens-dev
-  namespace: omega-dev-system
+  name: omega-core-tokens-desa
+  namespace: omega-system-desa
 rules:
 - apiGroups:
   - ""
@@ -69,12 +69,12 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: omega-worker-core-service
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 rules:
 - apiGroups:
   - ""
   resourceNames:
-  - omega-v2-core
+  - omega-core
   resources:
   - services
   verbs:
@@ -83,43 +83,43 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: omega-v2-core-tokens-dev
-  namespace: omega-dev-system
+  name: omega-core-tokens-desa
+  namespace: omega-system-desa
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: omega-v2-core-tokens-dev
+  name: omega-core-tokens-desa
 subjects:
 - kind: ServiceAccount
-  name: omega-v2-core
-  namespace: omega-dev-system
+  name: omega-core
+  namespace: omega-system-desa
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: omega-worker-core-service
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: omega-worker-core-service
 subjects:
 - kind: ServiceAccount
-  name: omega-v2-worker
-  namespace: omega-dev-system
+  name: omega-worker
+  namespace: omega-system-desa
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: omega-v2-core
-  namespace: omega-dev-system
+  name: omega-core
+  namespace: omega-system-desa
 spec:
   ports:
   - name: http
     port: 8080
     targetPort: http
   selector:
-    app: omega-v2-core
+    app: omega-core
   type: ClusterIP
 ---
 apiVersion: v1
@@ -128,7 +128,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: omega-v2
   name: omega-v2-inputs
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 spec:
   accessModes:
   - ReadWriteOnce
@@ -142,7 +142,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: omega-v2
   name: omega-v2-state
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 spec:
   accessModes:
   - ReadWriteOnce
@@ -153,18 +153,18 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: omega-v2-core
-  namespace: omega-dev-system
+  name: omega-core
+  namespace: omega-system-desa
 spec:
   replicas: 1
   revisionHistoryLimit: 2
   selector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
   template:
     metadata:
       labels:
-        app: omega-v2-core
+        app: omega-core
     spec:
       automountServiceAccountToken: true
       containers:
@@ -176,9 +176,9 @@ spec:
         - name: OMEGA_DATA
           value: /datos
         - name: OMEGA_NS_SYSTEM
-          value: omega-dev-system
+          value: omega-system-desa
         - name: OMEGA_NS_EXEC
-          value: omega-dev-exec
+          value: omega-exec-desa
         - name: OMEGA_ENTORNO
           value: desa
         - name: OMEGA_REGISTRY
@@ -187,7 +187,7 @@ spec:
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:25574c7b9768b6c86f78d9e11959b9d5330b9ed26ccf95f2749a7b08c41a90cc
+        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:b987c3e24f5ab64f55b6a4f218f255a9ad1b02901a787830a3f9caa3f35f94bb
         livenessProbe:
           httpGet:
             path: /salud
@@ -259,7 +259,7 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
-      serviceAccountName: omega-v2-core
+      serviceAccountName: omega-core
       volumes:
       - configMap:
           name: omega-dojo-ca
@@ -297,20 +297,20 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: omega-v2-worker
-  namespace: omega-dev-system
+  name: omega-worker
+  namespace: omega-system-desa
 spec:
   replicas: 1
   revisionHistoryLimit: 2
   selector:
     matchLabels:
-      app: omega-v2-worker
+      app: omega-worker
   strategy:
     type: Recreate
   template:
     metadata:
       labels:
-        app: omega-v2-worker
+        app: omega-worker
     spec:
       automountServiceAccountToken: true
       containers:
@@ -322,16 +322,16 @@ spec:
         - name: OMEGA_DATA
           value: /datos
         - name: OMEGA_NS_SYSTEM
-          value: omega-dev-system
+          value: omega-system-desa
         - name: OMEGA_NS_EXEC
-          value: omega-dev-exec
+          value: omega-exec-desa
         - name: OMEGA_REGISTRY
           value: omega-registry.home.arpa:5000/omega
         - name: OMEGA_IMAGE
-          value: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:25574c7b9768b6c86f78d9e11959b9d5330b9ed26ccf95f2749a7b08c41a90cc
+          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:b987c3e24f5ab64f55b6a4f218f255a9ad1b02901a787830a3f9caa3f35f94bb
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: omega-registry.home.arpa:5000/omega/omega-v2-backend@sha256:25574c7b9768b6c86f78d9e11959b9d5330b9ed26ccf95f2749a7b08c41a90cc
+        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:b987c3e24f5ab64f55b6a4f218f255a9ad1b02901a787830a3f9caa3f35f94bb
         livenessProbe:
           exec:
             command:
@@ -372,7 +372,7 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
-      serviceAccountName: omega-v2-worker
+      serviceAccountName: omega-worker
       volumes:
       - name: datos
         persistentVolumeClaim:
@@ -384,11 +384,11 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: omega-v2-core-tokens-dev
+  name: omega-core-tokens-desa
 spec:
   failurePolicy: Fail
   matchConditions:
-  - expression: request.userInfo.username == 'system:serviceaccount:omega-dev-system:omega-v2-core'
+  - expression: request.userInfo.username == 'system:serviceaccount:omega-system-desa:omega-core'
     name: omega-core-only
   matchConstraints:
     resourceRules:
@@ -410,21 +410,21 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: omega-v2-core-tokens-dev
+  name: omega-core-tokens-desa
 spec:
   matchResources:
     namespaceSelector:
       matchLabels:
-        kubernetes.io/metadata.name: omega-dev-system
-  policyName: omega-v2-core-tokens-dev
+        kubernetes.io/metadata.name: omega-system-desa
+  policyName: omega-core-tokens-desa
   validationActions:
   - Deny
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: omega-v2-core-defectdojo
-  namespace: omega-dev-system
+  name: omega-core-defectdojo
+  namespace: omega-system-desa
 spec:
   egress:
   - toEndpoints:
@@ -448,13 +448,13 @@ spec:
         protocol: TCP
   endpointSelector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: omega-v2-core-inteligencia
-  namespace: omega-dev-system
+  name: omega-core-inteligencia
+  namespace: omega-system-desa
 spec:
   egress:
   - toEndpoints:
@@ -486,33 +486,33 @@ spec:
         protocol: TCP
   endpointSelector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: omega-v2-core-kubeapi
-  namespace: omega-dev-system
+  name: omega-core-kubeapi
+  namespace: omega-system-desa
 spec:
   egress:
   - toEntities:
     - kube-apiserver
   endpointSelector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: omega-v2-worker-kubeapi
-  namespace: omega-dev-system
+  name: omega-worker-kubeapi
+  namespace: omega-system-desa
 spec:
   egress:
   - toEntities:
     - kube-apiserver
   endpointSelector:
     matchLabels:
-      app: omega-v2-worker
+      app: omega-worker
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -520,28 +520,28 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: desa
   name: omega
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 spec:
   rules:
   - http:
       paths:
       - backend:
           service:
-            name: omega-v2-core
+            name: omega-core
             port:
               number: 8080
         path: /
         pathType: Exact
       - backend:
           service:
-            name: omega-v2-core
+            name: omega-core
             port:
               number: 8080
         path: /v3
         pathType: Prefix
       - backend:
           service:
-            name: omega-v2-core
+            name: omega-core
             port:
               number: 8080
         path: /api
@@ -553,13 +553,13 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-trusted-transfer-to-core
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 spec:
   ingress:
   - from:
     - namespaceSelector:
         matchLabels:
-          kubernetes.io/metadata.name: omega-dev-exec
+          kubernetes.io/metadata.name: omega-exec-desa
       podSelector:
         matchLabels:
           omega-role: transfer
@@ -568,7 +568,7 @@ spec:
       protocol: TCP
   podSelector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
   policyTypes:
   - Ingress
 ---
@@ -576,7 +576,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: default-deny
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 spec:
   podSelector: {}
   policyTypes:
@@ -587,7 +587,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: omega-from-ingress
-  namespace: omega-dev-system
+  namespace: omega-system-desa
 spec:
   ingress:
   - from:
@@ -599,15 +599,15 @@ spec:
       protocol: TCP
   podSelector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
   policyTypes:
   - Ingress
 ---
 apiVersion: v1
 kind: ResourceQuota
 metadata:
-  name: omega-dev-exec-budget
-  namespace: omega-dev-exec
+  name: omega-exec-desa-budget
+  namespace: omega-exec-desa
 spec:
   hard:
     limits.cpu: "32"
@@ -623,7 +623,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: limpieza-pods
-  namespace: omega-dev-exec
+  namespace: omega-exec-desa
 rules:
 - apiGroups:
   - ""
@@ -637,8 +637,8 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: omega-v2-executor
-  namespace: omega-dev-exec
+  name: omega-exec-desautor
+  namespace: omega-exec-desa
 rules:
 - apiGroups:
   - batch
@@ -677,25 +677,25 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: omega-v2-executor
-  namespace: omega-dev-exec
+  name: omega-exec-desautor
+  namespace: omega-exec-desa
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: omega-v2-executor
+  name: omega-exec-desautor
 subjects:
 - kind: ServiceAccount
-  name: omega-v2-worker
-  namespace: omega-dev-system
+  name: omega-worker
+  namespace: omega-system-desa
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: omega-v2-worker-jobs-dev
+  name: omega-worker-jobs-desa
 spec:
   failurePolicy: Fail
   matchConditions:
-  - expression: request.userInfo.username == 'system:serviceaccount:omega-dev-system:omega-v2-worker'
+  - expression: request.userInfo.username == 'system:serviceaccount:omega-system-desa:omega-worker'
     name: omega-worker-only
   matchConstraints:
     resourceRules:
@@ -708,7 +708,7 @@ spec:
       resources:
       - jobs
   validations:
-  - expression: object.metadata.namespace == 'omega-dev-exec' && object.metadata.labels['app.kubernetes.io/part-of']
+  - expression: object.metadata.namespace == 'omega-exec-desa' && object.metadata.labels['app.kubernetes.io/part-of']
       == 'omega-v2' && variables.eid.matches('^ev-[a-f0-9]{20}$') && variables.role
       in ['scanner', 'transfer', 'dependencias']
     message: El Worker solo puede crear Jobs identificados de OMEGA v2.
@@ -730,7 +730,7 @@ spec:
   - expression: |-
       variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
 
-        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(backend|cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$'))) &&
+        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$'))) &&
         c.securityContext.allowPrivilegeEscalation == false &&
         c.securityContext.readOnlyRootFilesystem == true &&
         c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -740,7 +740,7 @@ spec:
       (variables.role == 'transfer' &&
 
        variables.pod.containers.all(c,
-         (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(backend)@sha256:[a-f0-9]{64}$')))) ||
+         (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')))) ||
       (variables.role == 'scanner' &&
 
        variables.pod.containers.all(c,
@@ -825,6 +825,8 @@ spec:
     name: registry
   - expression: variables.registry + '/omega-v2-'
     name: imgPrefix
+  - expression: variables.registry + '/omega-backend@'
+    name: backendPrefix
   - expression: object.metadata.labels['omega-role']
     name: role
   - expression: object.metadata.labels['omega-evaluation']
@@ -844,13 +846,13 @@ spec:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: omega-v2-worker-jobs-dev
+  name: omega-worker-jobs-desa
 spec:
   matchResources:
     namespaceSelector:
       matchLabels:
-        kubernetes.io/metadata.name: omega-dev-exec
-  policyName: omega-v2-worker-jobs-dev
+        kubernetes.io/metadata.name: omega-exec-desa
+  policyName: omega-worker-jobs-desa
   validationActions:
   - Deny
 ---
@@ -858,7 +860,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: omega-deps-egress
-  namespace: omega-dev-exec
+  namespace: omega-exec-desa
 spec:
   egress:
   - toEndpoints:
@@ -894,7 +896,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: default-deny
-  namespace: omega-dev-exec
+  namespace: omega-exec-desa
 spec:
   podSelector: {}
   policyTypes:
@@ -905,7 +907,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: trusted-transfer-egress
-  namespace: omega-dev-exec
+  namespace: omega-exec-desa
 spec:
   egress:
   - ports:
@@ -914,10 +916,10 @@ spec:
     to:
     - namespaceSelector:
         matchLabels:
-          kubernetes.io/metadata.name: omega-dev-system
+          kubernetes.io/metadata.name: omega-system-desa
       podSelector:
         matchLabels:
-          app: omega-v2-core
+          app: omega-core
   - ports:
     - port: 53
       protocol: UDP
