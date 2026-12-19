@@ -120,7 +120,7 @@ def revise(obj):
 ECOSISTEMAS = {"package.json": "npm", "pom.xml": "Maven", "build.gradle": "Gradle", "build.gradle.kts": "Gradle",
                "go.mod": "Go", "cargo.toml": "Cargo", "requirements.txt": "Python", "pyproject.toml": "Python",
                "composer.json": "PHP", "gemfile": "Ruby"}
-INVENTARIOS = {"sbom", "sca", "cbom", "grype", "osv"}
+INVENTARIOS = {"sbom", "sca", "cbom", "licenses", "grype", "osv"}
 
 
 def detectado(key, result, paths):
@@ -167,6 +167,7 @@ def plan(result, paths, desired):
         if source not in available:
             continue
         reason = {"cbom":"cdxgen con inventario criptográfico habilitado",
+                  "licenses":"Licencias del SBOM contra la política de la organización",
                   "secrets":"Detección de secretos en archivos del repositorio",
                   "iac":"Configuraciones reconocidas por Trivy"}.get(key,available[source])
         checks.append({"id":key,"label":label,"motor":motor,"reason":reason,"detectado":detectado(key, result, paths)})

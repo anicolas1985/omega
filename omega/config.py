@@ -50,6 +50,9 @@ COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" 
 REGLAS_ORG = Path(os.environ["OMEGA_REGLAS_ORG"]) if os.getenv("OMEGA_REGLAS_ORG") else None
 # Modo ruidoso de taint con parámetros de métodos públicos como fuentes. Apagado salvo "1".
 TAINT_RUIDOSO = os.getenv("OMEGA_TAINT_RUIDOSO", "0") == "1"
+# Política de licencias: prefijos SPDX prohibidos, separados por comas (vacío: sin prohibiciones).
+LICENCIAS_PROHIBIDAS = tuple(t.strip().upper() for t in os.getenv(
+    "OMEGA_LICENCIAS_PROHIBIDAS", "AGPL,GPL,SSPL,BUSL,CC-BY-NC").split(",") if t.strip())
 INTELIGENCIA_FONDO = os.getenv("OMEGA_INTELIGENCIA_FONDO", "1") == "1"
 # Minutos sin actividad tras los cuales se cierra la sesión (15 a 30 recomendados; se admite de 5 a 480).
 INACTIVIDAD_MINUTOS = _entero("OMEGA_INACTIVIDAD_MINUTOS", 30)

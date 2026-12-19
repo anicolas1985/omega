@@ -118,7 +118,7 @@ OMEGA envía **todos** los hallazgos normalizados de una evaluación, incluidos 
 
   3. Agregar el nombre del host de DefectDojo a `infra/k8s/omega-system/core-inteligencia-egress.yaml`, en las reglas DNS y `toFQDNs`.
   4. Reiniciar el Core y cargar la URL y el modo en **Administración → DefectDojo**.
-- **Seguimiento:** cada envío queda en el historial de la evaluación y en la auditoría. OMEGA no duplica el seguimiento de remediación, tickets ni SLA: eso queda en DefectDojo.
+- **Seguimiento:** cada envío queda en el historial de la evaluación y en la auditoría. OMEGA no lleva tickets ni responsables: eso queda en DefectDojo. Sí muestra el plazo de cada hallazgo (vencido, por vencer, en plazo o resuelto), calculado a partir de las evaluaciones del repositorio; ver [Plazos de remediación](../README.md#plazos-de-remediación).
 
 ## SSO con Microsoft Entra ID
 

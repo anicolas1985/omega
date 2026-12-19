@@ -7910,6 +7910,43 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
                 }
               },
               "additionalProperties": true,
@@ -8032,6 +8069,41 @@
             "type": "integer",
             "x-omega-datos": "hallazgo"
           },
+          "plazos": {
+            "type": "object",
+            "properties": {
+              "vencido": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "por_vencer": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "en_plazo": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "resuelto": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "exceptuado": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+            "required": [
+              "vencido",
+              "por_vencer",
+              "en_plazo",
+              "resuelto",
+              "exceptuado"
+            ],
+            "nullable": true
+          },
           "findings_count": {
             "type": "integer",
             "x-omega-datos": "hallazgo"
@@ -8071,6 +8143,7 @@
           "previous_evaluation",
           "tools",
           "new_findings",
+          "plazos",
           "findings_count",
           "components_count",
           "limitations"
@@ -8328,6 +8401,43 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
                 }
               },
               "additionalProperties": true,
@@ -8450,6 +8560,41 @@
             "type": "integer",
             "x-omega-datos": "hallazgo"
           },
+          "plazos": {
+            "type": "object",
+            "properties": {
+              "vencido": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "por_vencer": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "en_plazo": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "resuelto": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "exceptuado": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+            "required": [
+              "vencido",
+              "por_vencer",
+              "en_plazo",
+              "resuelto",
+              "exceptuado"
+            ],
+            "nullable": true
+          },
           "findings_count": {
             "type": "integer",
             "x-omega-datos": "hallazgo"
@@ -8564,6 +8709,41 @@
                   ]
                 },
                 "description": "Hasta cinco causas, la más prioritaria primero."
+              },
+              "plazos": {
+                "type": "object",
+                "properties": {
+                  "vencido": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "por_vencer": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "en_plazo": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "resuelto": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "exceptuado": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+                "required": [
+                  "vencido",
+                  "por_vencer",
+                  "en_plazo",
+                  "resuelto",
+                  "exceptuado"
+                ],
+                "nullable": true
               }
             },
             "additionalProperties": false,
@@ -8750,6 +8930,36 @@
                   "x-omega-datos": "hallazgo",
                   "nullable": true,
                   "description": "Plazo sugerido en días según la prioridad."
+                },
+                "detected": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "due": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "due_state": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resolved": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
                 }
               },
               "additionalProperties": false,
@@ -8791,6 +9001,7 @@
           "previous_evaluation",
           "tools",
           "new_findings",
+          "plazos",
           "findings_count",
           "components_count",
           "limitations",
@@ -9773,6 +9984,43 @@
                       "type": "boolean",
                       "x-omega-datos": "operativo",
                       "description": "No estaba en la evaluación anterior del repositorio."
+                    },
+                    "detectado": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                    },
+                    "due_days": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo",
+                      "nullable": true,
+                      "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                    },
+                    "vence": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "plazo_estado": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "vencido",
+                        "por_vencer",
+                        "en_plazo",
+                        "resuelto",
+                        "exceptuado"
+                      ],
+                      "nullable": true
+                    },
+                    "resuelto": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true,
+                      "description": "Evaluación posterior que ya no lo trae, si la hay."
                     }
                   },
                   "additionalProperties": true,
@@ -9895,6 +10143,41 @@
                 "type": "integer",
                 "x-omega-datos": "hallazgo"
               },
+              "plazos": {
+                "type": "object",
+                "properties": {
+                  "vencido": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "por_vencer": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "en_plazo": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "resuelto": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  },
+                  "exceptuado": {
+                    "type": "integer",
+                    "x-omega-datos": "hallazgo"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+                "required": [
+                  "vencido",
+                  "por_vencer",
+                  "en_plazo",
+                  "resuelto",
+                  "exceptuado"
+                ],
+                "nullable": true
+              },
               "findings_count": {
                 "type": "integer",
                 "x-omega-datos": "hallazgo"
@@ -10009,6 +10292,41 @@
                       ]
                     },
                     "description": "Hasta cinco causas, la más prioritaria primero."
+                  },
+                  "plazos": {
+                    "type": "object",
+                    "properties": {
+                      "vencido": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "por_vencer": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "en_plazo": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "resuelto": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "exceptuado": {
+                        "type": "integer",
+                        "x-omega-datos": "hallazgo"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.",
+                    "required": [
+                      "vencido",
+                      "por_vencer",
+                      "en_plazo",
+                      "resuelto",
+                      "exceptuado"
+                    ],
+                    "nullable": true
                   }
                 },
                 "additionalProperties": false,
@@ -10195,6 +10513,36 @@
                       "x-omega-datos": "hallazgo",
                       "nullable": true,
                       "description": "Plazo sugerido en días según la prioridad."
+                    },
+                    "detected": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "due": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "due_state": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "vencido",
+                        "por_vencer",
+                        "en_plazo",
+                        "resuelto",
+                        "exceptuado"
+                      ],
+                      "nullable": true
+                    },
+                    "resolved": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "format": "date-time",
+                      "nullable": true
                     }
                   },
                   "additionalProperties": false,
@@ -10236,6 +10584,7 @@
               "previous_evaluation",
               "tools",
               "new_findings",
+              "plazos",
               "findings_count",
               "components_count",
               "limitations",
@@ -11589,6 +11938,43 @@
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
                 },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
+                },
                 "control": {
                   "type": "string",
                   "x-omega-datos": "operativo"
@@ -11914,6 +12300,43 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
                 },
                 "repo": {
                   "type": "string",
@@ -16935,6 +17358,43 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "detectado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "description": "Primera evaluación del repositorio, sin cortes, en la que apareció."
+                },
+                "due_days": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo",
+                  "nullable": true,
+                  "description": "Plazo en días según la prioridad (omega/plazos.py)."
+                },
+                "vence": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "plazo_estado": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "vencido",
+                    "por_vencer",
+                    "en_plazo",
+                    "resuelto",
+                    "exceptuado"
+                  ],
+                  "nullable": true
+                },
+                "resuelto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true,
+                  "description": "Evaluación posterior que ya no lo trae, si la hay."
                 },
                 "run": {
                   "type": "string",
