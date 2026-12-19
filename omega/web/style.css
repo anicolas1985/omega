@@ -28,7 +28,7 @@ form, fieldset { min-width: 0; }
 #omega button,#omega .action,#omega input,#omega select,#omega textarea{background:#101a2b;color:var(--fg);border:1px solid var(--stroke);border-radius:12px;font:inherit}
 #omega button,#omega .action{padding:8px 15px}
 #omega button:hover,#omega .action:hover{border-color:#b3203a}
-#omega input[type=checkbox],#omega input[type=radio]{accent-color:#c2223f}
+#omega input[type=checkbox],#omega input[type=radio]{accent-color:#c2223f;width:18px;height:18px}
 #omega :focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 #omega .primary{background:var(--brand);border-color:#b3203a;color:white;font-weight:650;text-decoration:none}
 .omega-bar{display:flex;gap:24px;align-items:center;padding:0 22px;min-height:68px;background:#0c1220;border-bottom:1px solid var(--stroke);position:relative;z-index:3}
@@ -168,7 +168,7 @@ form, fieldset { min-width: 0; }
 #nuevo legend{font-size:1.12rem;font-weight:650;margin-bottom:.9rem}
 #nuevo .origenes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
 #nuevo .origenes label{padding:.9rem;border:1px solid var(--stroke);border-radius:.65rem;cursor:pointer;display:flex;align-items:center;gap:.6rem}
-#nuevo .origenes input{width:auto;margin:0}
+#nuevo .origenes input{width:18px;margin:0}
 #nuevo .origenes label:has(:checked){border-color:#aaa6ff;background:#29294d}
 #nuevo #plan{padding-top:1rem;border-top:1px solid var(--stroke)}
 
