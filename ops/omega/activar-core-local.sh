@@ -114,7 +114,8 @@ EOF
 etapa="servicios privados de OMEGA"
 systemctl --user daemon-reload
 # Una instalación actual puede haber retirado ya estos units.
-for unit in omega-versiones.service omega-acceso@omega2.service omega-web@omega2.service; do
+for unit in omega-versiones.service omega-acceso@omega2.service omega-web@omega2.service \
+            omega-acceso@omega3.service omega-web@omega3.service omega-v2-port-forward.service; do
   if [[ "$(systemctl --user show --property=LoadState --value "$unit")" == loaded ]]; then
     systemctl --user disable --now "$unit"
   fi
@@ -159,11 +160,12 @@ EOF
 systemctl --user daemon-reload
 systemctl --user enable argocd-port-forward.service
 systemctl --user restart argocd-port-forward.service
-# Argo CD usa certificado de laboratorio autofirmado sobre loopback.
+# argocd-server corre con server.insecure y rootpath /argo (ops/argocd/apps/argocd-cmd-params-cm.yaml):
+# el port-forward entrega HTTP sin TLS y la API cuelga de /argo.
 for _ in $(seq 1 20); do
-  if curl --noproxy '*' -kfsS --max-time 3 https://127.0.0.1:8081/api/version |
+  if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:8081/argo/api/version |
      python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("Version") else 1)'; then
-    echo "Argo CD disponible en https://127.0.0.1:8081/"
+    echo "Argo CD disponible en http://127.0.0.1:8081/argo/"
     exit 0
   fi
   sleep 2
