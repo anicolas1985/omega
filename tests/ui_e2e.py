@@ -134,7 +134,7 @@ def run(base, eid, datadir):
         page.fill("#login [name=password]", "clave-incorrecta-xx")
         page.click("#login button")
         expect(page.locator("#login .action-notice")).to_contain_text("incorrectos")
-        # Analista: ve sus evaluaciones y sus informes. La aprobación de informes está en DefectDojo.
+        # Analista: ve sus evaluaciones y sus informes, y prepara versiones para aprobar.
         login(page, base, "ana.lista", USERS["ana.lista"][1])
         page.goto(base + "/v3#ajustes")
         expect(page.locator('#settings-sections button[data-area="audit"]')).to_be_hidden()
@@ -173,8 +173,13 @@ def run(base, eid, datadir):
         page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
         expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de las herramientas")
         expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
-        expect(page.locator("#run-reports").get_by_role("button", name="Crear borrador")).to_have_count(0)
-        expect(page.locator('#sidebar a[href="#revision"]')).to_have_count(0)
+        # Aprobación con cuatro ojos: el analista congela una versión y la envía; no puede decidirla.
+        page.locator("#run-reports").get_by_role("button", name="Crear versión para aprobar").click()
+        aprobacion = page.locator("#run-reports table", has_text="Evaluación Técnica v1")
+        expect(aprobacion).to_contain_text("Borrador")
+        aprobacion.get_by_role("button", name="Enviar a revisión").click()
+        expect(aprobacion).to_contain_text("En revisión")
+        expect(aprobacion.get_by_role("group")).to_have_count(0)  # sin «Decidir»: el analista no aprueba
         pdf_href = page.locator("#run-reports").get_by_role("link", name="Descargar PDF").get_attribute("href")
         assert page.request.get(base + pdf_href).body()[:5] == b"%PDF-"
         # Informe ejecutivo y plan de remediación, en HTML, PDF y JSON, desde la misma evaluación.
@@ -196,10 +201,24 @@ def run(base, eid, datadir):
         expect(page.locator("#arch-nodes")).to_contain_text("aws_s3_bucket.comprobantes")
         shot(page, "02b-arquitectura-reconciliada")
         logout(page)
-        # Revisor: abre el informe por evaluación; ya no hay circuito de aprobación en OMEGA.
+        # Revisor: decide la versión desde Aprobaciones (la dirección vieja #revision lleva ahí) y la publica.
         login(page, base, "rev.sae", USERS["rev.sae"][1])
         page.goto(base + "/v3#revision")
-        expect(page.locator("#historial")).to_be_visible()  # las direcciones viejas llevan a Evaluaciones
+        expect(page.locator("#aprobaciones")).to_be_visible()
+        fila = page.locator("#approvals-list tr", has_text="Evaluación Técnica v1")
+        fila.locator("summary", has_text="Decidir").click()
+        fila.get_by_label("Justificación de la decisión").fill("Se acepta sin SBOM: cdxgen falló en esta corrida.")
+        fila.get_by_role("button", name="Aprobar").click()
+        fila = page.locator("#approvals-list tr", has_text="Evaluación Técnica v1")
+        expect(fila).to_contain_text("Aprobado, sin publicar")
+        fila.get_by_role("button", name="Publicar").click()
+        expect(page.locator("#approvals-list")).not_to_contain_text("Evaluación Técnica v1")
+        shot(page, "03-aprobaciones")
+        page.goto(base + "/v3#live/" + eid + "/informes")
+        publicada = page.locator("#run-reports table", has_text="Evaluación Técnica v1")
+        expect(publicada).to_contain_text("Publicado")
+        version_href = publicada.get_by_role("link", name="Evaluación Técnica v1").get_attribute("href")
+        assert "APROBADO CON CUATRO OJOS Y PUBLICADO" in page.request.get(base + version_href).text()
         doc = browser.new_page()
         doc.context.add_cookies(page.context.cookies())
         doc.goto(base + "/api/evaluations/" + eid + "/reports/ejecutivo?format=html")

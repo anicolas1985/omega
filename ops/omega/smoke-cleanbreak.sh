@@ -322,7 +322,7 @@ CHECK_PID=""
 if [[ "$1" == integracion ]]; then
 PHASE=informes
 as_user smoke.analista "$BASE/api/evaluations/$EID/normalized" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert v["status"] == "completa", (v["not_evaluated"], v["limitations"])'
-echo "== Informes por evaluación (HTML, PDF y JSON); la aprobación de informes está en DefectDojo =="
+echo "== Informes por evaluación (HTML, PDF y JSON) y aprobación con cuatro ojos =="
 for report in ejecutivo tecnico remediacion; do
   as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report" | grep 'GENERADO POR OMEGA' >/dev/null
   as_user smoke.analista "$BASE/api/evaluations/$EID/reports/$report?format=json" \
@@ -330,9 +330,14 @@ for report in ejecutivo tecnico remediacion; do
 done
 as_user smoke.revisor -o "$WORK/informe.pdf" "$BASE/api/evaluations/$EID/reports/ejecutivo?format=pdf"
 [[ "$(head -c 8 "$WORK/informe.pdf")" == "%PDF-1.4" ]] || { echo "ERROR: PDF inválido" >&2; exit 2; }
-# El circuito editorial ya no existe: crear un borrador tiene que dar 404.
-[[ "$(as_user smoke.analista -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/evaluations/$EID/reports/ejecutivo/drafts" \
-  -H 'X-OMEGA-CSRF: 1')" == 404 ]] || { echo "ERROR: el circuito editorial sigue publicado" >&2; exit 2; }
+# Aprobación con cuatro ojos publicada, sin crear versiones (son inmutables y no se borran): el analista no
+# decide (403) y el revisor llega a la regla (409 por versión inexistente).
+NO_VERSION="$BASE/api/reports/inf-00000000000000000000/review"
+while read -r quien esperado; do
+  [[ "$(as_user "$quien" -s -o /dev/null -w '%{http_code}' -X POST "$NO_VERSION" -H 'X-OMEGA-CSRF: 1' \
+    -H 'Content-Type: application/json' -d '{"decision":"aprobar"}')" == "$esperado" ]] \
+    || { echo "ERROR: la aprobación de informes no responde como se espera para $quien" >&2; exit 2; }
+done <<< $'smoke.analista 403\nsmoke.revisor 409'
 echo "Informes ejecutivo, técnico y de remediación entregados en HTML, PDF y JSON"
 
 fi

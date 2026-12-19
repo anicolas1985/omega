@@ -148,7 +148,7 @@ El cliente `ops/omega/omega-ci.py` evalúa la cobertura global del informe. Cuan
 
 ## Identidad e informes
 
-Para consultar evaluaciones, iniciá sesión con una cuenta que tenga permiso de lectura. OMEGA admite cinco roles (`lector`, `analista`, `revisor`, `admin` y `auditor`) y conserva un registro de auditoría de solo agregado. Hoy OMEGA no tiene circuito de aprobación: el tratamiento de hallazgos se gestiona en DefectDojo y OMEGA conserva las versiones históricas del circuito SAE. La aprobación de informes con control de cuatro ojos dentro de OMEGA sigue siendo un requisito y está pendiente de reconstruir (decisión del 19/12/2026, ver [arquitectura objetivo](docs/ARQUITECTURA_OBJETIVO.md)).
+Para consultar evaluaciones, iniciá sesión con una cuenta que tenga permiso de lectura. OMEGA admite cinco roles (`lector`, `analista`, `revisor`, `admin` y `auditor`) y conserva un registro de auditoría de solo agregado. Los informes se aprueban dentro de OMEGA con control de cuatro ojos: el analista congela una versión con su huella SHA-256 y la envía, y la decide un revisor distinto de quien la preparó o envió (ver [identidad y aprobaciones](docs/IDENTIDAD_Y_APROBACIONES.md)). La aceptación de riesgo de cada hallazgo se sigue gestionando en DefectDojo.
 
 ### Consultar o descargar un informe
 

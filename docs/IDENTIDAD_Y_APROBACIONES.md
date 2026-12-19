@@ -13,10 +13,10 @@ OMEGA exige sesión para todo dato y toda acción. El estado, el inicio y el ret
 | Rol | Puede |
 | --- | --- |
 | lector | Consultar tablero, evaluaciones, hallazgos, evidencias, arquitectura e informes |
-| analista | Lo anterior, más crear y cancelar evaluaciones, cargar fuentes, administrar el catálogo y editar arquitectura |
-| revisor | Lo anterior, más enviar hallazgos a DefectDojo y validar revisiones de arquitectura |
+| analista | Lo anterior, más crear y cancelar evaluaciones, cargar fuentes, administrar el catálogo, editar arquitectura y preparar versiones de informe para aprobar |
+| revisor | Lo anterior, más aprobar, rechazar y publicar informes, enviar hallazgos a DefectDojo y validar revisiones de arquitectura |
 | admin | Lo anterior, más administrar usuarios, roles y ajustes, y consultar la auditoría |
-| auditor | Fuera de la jerarquía: consultar lo mismo que un lector y la auditoría, sin acciones de escritura |
+| auditor | Fuera de la jerarquía: consultar lo mismo que un lector (incluidas las versiones de informe y su registro editorial) y la auditoría, sin acciones de escritura |
 
 La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cualquier `UPDATE` o `DELETE`.
 
@@ -48,20 +48,22 @@ La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cual
 
 El smoke del entorno de despliegue crea o reactiva `smoke.analista` y `smoke.revisor`, cada uno con una contraseña aleatoria por corrida que entra por stdin. Los desactiva al terminar. Así el smoke no depende de la contraseña de `admin`.
 
-## Circuito editorial de informes
+## Aprobación de informes con cuatro ojos
 
-> **Retirado.** Este circuito ya no está activo; OMEGA conserva sus versiones históricas. Reconstruir la aprobación con control de cuatro ojos dentro de OMEGA es un requisito pendiente (cambio 11 de [arquitectura objetivo](ARQUITECTURA_OBJETIVO.md)). Lo que sigue describe cómo funcionaba.
+Retirada el 28/11/2026 y reconstruida dentro de OMEGA por decisión del 19/12/2026 (cambio 11 de [arquitectura objetivo](ARQUITECTURA_OBJETIVO.md)). Vive en `omega/informes_guardados.py`, sobre la misma tabla `report_versions`, así que las versiones históricas siguen valiendo.
 
-**Evaluación → Resultados → Borrador → Revisión SAE → Aprobación → Publicación**
+**Evaluación → Versión (borrador) → En revisión → Aprobada o rechazada → Publicada**
 
-1. **Borrador** (analista): congela el Informe Ejecutivo, la Evaluación Técnica o el Plan de Remediación de una evaluación finalizada o parcial. Guarda el contenido JSON canónico con su SHA-256 y numera versiones por evaluación y tipo.
+1. **Crear versión** (analista, en la pestaña *Informes* de la evaluación): congela el Informe Ejecutivo, la Evaluación Técnica o el Plan de Remediación de una evaluación finalizada, parcial o con evidencia de alguna herramienta. Guarda el contenido JSON canónico con su SHA-256 y numera versiones por evaluación y tipo.
 2. **Enviar a revisión** (analista).
-3. **Aprobar o rechazar** (revisor), con control de **cuatro ojos**: quien preparó o envió la versión no puede decidirla. Un resultado **parcial** solo se aprueba con una justificación de al menos 20 caracteres. Un rechazo exige motivo.
+3. **Aprobar o rechazar** (revisor, desde *Aprobaciones* o la evaluación), con control de **cuatro ojos**: quien preparó o envió la versión no puede decidirla, aunque sea revisor o admin. Un resultado **parcial** solo se aprueba con una justificación de al menos 20 caracteres. Un rechazo exige motivo de al menos 10.
 4. **Publicar** (revisor) una versión aprobada.
 
-SQLite impide por trigger modificar el contenido o la huella, borrar versiones y cambiar una versión publicada o rechazada. Cualquier corrección genera una versión nueva. Los informes publicados se descargan en HTML y PDF con el registro editorial completo (quién, cuándo, justificación y huella). El PDF se genera sin dependencias externas y no lleva metadatos de autor ni de herramienta.
+**Evidencia.** Cada paso queda en la auditoría con el actor y la huella: `informe.borrador`, `informe.revision`, `informe.aprobado`, `informe.rechazado`, `informe.publicado`. Un intento de decidir una versión propia también queda registrado (`informe.cuatro_ojos`). El auditor consulta las versiones y la auditoría sin poder actuar.
 
-La aprobación editorial es independiente del envío de hallazgos a DefectDojo.
+SQLite impide por trigger modificar el contenido, la huella o el autor, borrar versiones y cambiar una versión publicada o rechazada. Cualquier corrección genera una versión nueva. Una evaluación con versiones no se puede eliminar. Las versiones se descargan en HTML y PDF (`/api/reports/{version}/html|pdf`) con el estado en el encabezado y el registro editorial completo (quién, cuándo, justificación y huella); si la huella no coincide, el encabezado dice «NO USAR». El PDF se genera sin dependencias externas y no lleva metadatos de autor ni de herramienta.
+
+El informe por evaluación (`/api/evaluations/{evaluacion}/reports/...`) sigue disponible sin versionar y dice «GENERADO POR OMEGA». La aprobación del informe es independiente del envío de hallazgos a DefectDojo, donde se sigue gestionando la aceptación de riesgo de cada hallazgo.
 
 ## Límites actuales
 
@@ -88,7 +90,7 @@ El **nivel de riesgo** de una evaluación es Crítico si hay un P0; Alto si hay 
 
 ## DefectDojo
 
-OMEGA envía **todos** los hallazgos normalizados de una evaluación, incluidos los informativos, a la API v2 de DefectDojo (`import-scan`, formato *Generic Findings Import*). El envío es independiente de la aprobación editorial.
+OMEGA envía **todos** los hallazgos normalizados de una evaluación, incluidos los informativos, a la API v2 de DefectDojo (`import-scan`, formato *Generic Findings Import*). El envío es independiente de la aprobación de informes.
 
 - **Mapeo:** tipo de producto configurable → producto «Producto / Componente» del catálogo → engagement «Repo <repositorio>» → un test por evaluación.
 - **Datos de cada hallazgo:** id único estable, severidad, prioridad OMEGA, capacidad, motor, archivo y línea, CVE, paquete y versión, remediación y referencias.

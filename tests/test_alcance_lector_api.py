@@ -101,6 +101,14 @@ class AlcanceLectorApi(unittest.TestCase):
             self.assertEqual(lector.call("GET", ruta)[0], 403, ruta)
         # Los demás roles no se acotan.
         self.assertEqual(self.admin.call("GET", "/api/catalog?x=/" + propia)[0], 200)
+        # Las versiones de informe se acotan por el repositorio de su evaluación; el listado global, no se abre.
+        with data.connect() as con:
+            for rid, eid in (("inf-" + "a" * 20, propia), ("inf-" + "b" * 20, ajena)):
+                con.execute("INSERT INTO report_versions(id,evaluation_id,kind,version,state,partial,content,sha256,"
+                            "created_by,created) VALUES(?,?,'tecnico',1,'borrador',0,'{}','x','ana','2026-01-01')", (rid, eid))
+        self.assertNotEqual(lector.call("GET", "/api/reports/inf-" + "a" * 20)[0], 403)
+        self.assertEqual(lector.call("GET", "/api/reports/inf-" + "b" * 20 + "/html")[0], 403)
+        self.assertEqual(lector.call("GET", "/api/reports?evaluation=" + propia)[0], 403)
 
     def test_permite_solo_mira_el_camino_de_la_evaluacion(self):
         lector = {"role": "lector", "username": "lec.dos"}

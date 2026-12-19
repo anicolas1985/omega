@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (115 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (120 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -103,6 +103,11 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/evaluations/{evaluacion}/delete` | ajustes | Eliminar una evaluación finalizada con confirmación |
 | GET | `/api/evaluations/{evaluacion}/normalized` | leer | Hallazgos normalizados y priorizados |
 | GET | `/api/evaluations/{evaluacion}/reports/{ejecutivo\|tecnico\|remediacion}` | leer | Informe en HTML, PDF o JSON |
+| POST | `/api/evaluations/{evaluacion}/reports/{ejecutivo\|tecnico\|remediacion}/drafts` | borrador | Congelar una versión del informe como borrador |
+| GET | `/api/reports` | leer | Versiones de informe (filtros `evaluation` y `state`) |
+| GET | `/api/reports/{version}` | leer | Versión con su contenido congelado y registro de aprobación |
+| GET | `/api/reports/{version}/{html\|pdf}` | leer | Versión en HTML o PDF con el registro editorial |
+| POST | `/api/reports/{version}/{submit\|review\|publish}` | borrador | Enviar a revisión (analista); aprobar o rechazar con cuatro ojos y publicar exigen `aprobar` |
 | GET | `/api/evaluations/{evaluacion}/artifacts/{motor}` | leer | Evidencia cruda de un motor |
 | GET | `/api/evaluations/{evaluacion}/runtime-contract` | leer | Contrato de ejecución y procedencia |
 | GET | `/api/evaluations/{evaluacion}/gate` | ci_o_leer | Resultado de la compuerta para el pipeline |

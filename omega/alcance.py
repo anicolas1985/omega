@@ -14,6 +14,7 @@ from . import auth, catalog, data
 # Se aplica solo al camino de la URL (sin consulta) y anclado al recurso «evaluación»: un identificador
 # escrito en la consulta o en otro tramo no puede hacer pasar por permitido un listado o una vista agregada.
 EVALUACION = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})(?:/|$)")
+INFORME = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})(?:/|$)")
 LIBRES = ("/api/session", "/api/oidc/status")
 
 
@@ -80,7 +81,10 @@ def permite(user: dict, ruta: str) -> bool:
     if not visibles:
         return False
     with data.connect() as con:
-        if m := EVALUACION.match(camino):
+        if m := INFORME.match(camino):
+            fila = con.execute("SELECT c.repository_id FROM report_versions v JOIN evaluation_context c "
+                               "ON c.evaluation_id=v.evaluation_id WHERE v.id=?", (m[1],)).fetchone()
+        elif m := EVALUACION.match(camino):
             fila = con.execute("SELECT repository_id FROM evaluation_context WHERE evaluation_id=?", (m[1],)).fetchone()
         else:
             return False  # Vistas agregadas y listados: denegados hasta tener versiones filtradas.

@@ -274,6 +274,25 @@ def recorrer(base: str, registrar) -> None:
         consulta={"format": "html"})
     uno(admin, "GET", "/api/evaluations/{evaluacion}/reports/{informe}", f"{ruta_ev}/reports/tecnico",
         consulta={"format": "pdf"})
+    # Aprobación con cuatro ojos: el analista prepara y envía, el revisor decide y publica.
+    # Sesiones nuevas: el cambio de rol y el de contraseña de arriba cerraron las anteriores.
+    analista, revisor = Cliente(base), Cliente(base)
+    analista.pedir("POST", "/api/session", {"username": "ana.lista", "password": "clave-nueva-de-ana-segura"})
+    revisor.pedir("POST", "/api/session", {"username": "rev.sae", "password": "clave-de-rev.sae-segura"})
+    borrador = uno(analista, "POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts", f"{ruta_ev}/reports/tecnico/drafts")
+    uno(analista, "POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts", "/api/evaluations/ev-" + "0" * 20 + "/reports/tecnico/drafts")
+    assert borrador.codigo == 201, borrador.contenido[:300]
+    ruta_inf = "/api/reports/" + borrador.json["id"]
+    uno(analista, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/submit")
+    uno(analista, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/submit")
+    uno(revisor, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/review",
+        cuerpo={"decision": "aprobar", "justification": "Se acepta sin SBOM: cdxgen falló en esta corrida."})
+    uno(revisor, "POST", "/api/reports/{version}/{accion}", ruta_inf + "/publish")
+    uno(revisor, "GET", "/api/reports", consulta={"evaluation": eid})
+    uno(revisor, "GET", "/api/reports", consulta={"state": "otro"})
+    uno(revisor, "GET", "/api/reports/{version}", ruta_inf)
+    uno(revisor, "GET", "/api/reports/{version}", "/api/reports/inf-" + "0" * 20)
+    uno(revisor, "GET", "/api/reports/{version}/{formato}", ruta_inf + "/html")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/artifacts/{motor}", f"{ruta_ev}/artifacts/semgrep")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/artifacts/{motor}", f"{ruta_ev}/artifacts/trivy")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/gate", ruta_ev + "/gate")
