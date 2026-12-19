@@ -13,7 +13,8 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import catalog, data, engines, source_map
+from . import catalog, data, engines, plazos, source_map
+from .plazos import PLAZO_DIAS
 
 FILTER_SCRIPT = Path(__file__).with_name("findings-filter.js").read_text(encoding="utf-8")
 FILTER_HASH = base64.b64encode(hashlib.sha256(FILTER_SCRIPT.encode()).digest()).decode()
@@ -36,8 +37,6 @@ ESTADOS = {"queued": "En cola", "running": "En ejecución", "succeeded": "Finali
            "cancelling": "Cancelando", "timed_out": "Tiempo agotado"}
 # shortcut: Argentina no tiene horario de verano; si OMEGA se usa en otra zona, tomarla de la configuración.
 HORA_LOCAL = timezone(timedelta(hours=-3))
-# Plazos sugeridos por prioridad (días). La política vigente la fija el comité; esto es solo el valor inicial.
-PLAZO_DIAS = {"P0": 2, "P1": 7, "P2": 30, "P3": 90, "P4": 180}
 GUIA = {"IaC": "Ajustar la configuración del recurso para que cumpla el control: {message}",
         "SAST": "Corregir el código señalado y agregar una prueba que cubra el caso: {message}",
         "Flujo de datos": "Validar o sanear el dato antes de que llegue al destino señalado: {message}",
@@ -57,6 +56,25 @@ def fecha(valor) -> str:
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=timezone.utc)
     return momento.astimezone(HORA_LOCAL).strftime("%d/%m/%Y %H:%M") + " (AR)"
+
+
+def dia(valor) -> str:
+    return plazos.momento(valor).astimezone(HORA_LOCAL).strftime("%d/%m/%Y")
+
+
+def seguimiento(row: dict) -> str:
+    """Plazo de una acción del plan: vencimiento y estado al momento del informe."""
+    if row.get("resolved"):
+        return "Resuelto el " + dia(row["resolved"])
+    texto = plazos.ESTADOS.get(row.get("due_state") or "", "")
+    if row.get("due") and row.get("due_state") != "exceptuado":
+        return "Vence el " + dia(row["due"]) + (" · " + texto if texto else "")
+    return texto or "Sin plazo"
+
+
+def resumen_plazos(conteo: dict | None) -> str:
+    partes = [plazos.ESTADOS[k] + ": " + str(conteo[k]) for k in plazos.ESTADOS if conteo and conteo.get(k)]
+    return " · ".join(partes)
 
 
 def titulo(f: dict) -> str:
@@ -105,7 +123,8 @@ def resumen_ejecutivo(base: dict) -> dict:
     conteo = Counter(f["severity"] for f in findings)
     return {"veredicto": texto, "decision": decision, "riesgo": base.get("risk_level") or "Sin dato",
             "motivo_riesgo": motivo_riesgo(base),
-            "severidades": {s: conteo[s] for s in SEV_ORDER if conteo[s]}, "temas": temas(findings)}
+            "severidades": {s: conteo[s] for s in SEV_ORDER if conteo[s]}, "temas": temas(findings),
+            "plazos": base.get("plazos")}
 
 
 def motivo_riesgo(item: dict) -> str:
@@ -145,7 +164,8 @@ def report(eid: str, kind: str) -> dict | None:
             {"finding_id": f["id"], "rule": f["rule"], "location": f["path"],
              "line": f["line"], "severity": f["severity"], "priority": f["priority"],
              "title": titulo(f), "group": grupo(f), "treatment": tratamiento(f),
-             "due_days": PLAZO_DIAS.get(f["priority"])}
+             "due_days": f.get("due_days", PLAZO_DIAS.get(f["priority"])), "detected": f.get("detectado"),
+             "due": f.get("vence"), "due_state": f.get("plazo_estado"), "resolved": f.get("resuelto")}
             for f in base["findings"]
         ]
         result.pop("findings")
@@ -184,6 +204,8 @@ def as_html(item: dict) -> bytes:
         parts.append("<table><thead><tr>" + "".join("<th>" + esc(s) + "</th>" for s in summary["severidades"]) +
                      "</tr></thead><tbody><tr>" + "".join("<td>" + str(n) + "</td>" for n in summary["severidades"].values()) +
                      "</tr></tbody></table>" if summary["severidades"] else "<p>Sin hallazgos en lo evaluado.</p>")
+        if resumen_plazos(summary.get("plazos")):
+            parts.append("<p><strong>Plazos de remediación:</strong> " + esc(resumen_plazos(summary["plazos"])) + "</p>")
         if summary["temas"]:
             parts.append("<h2>Temas principales</h2><ol>" + "".join(
                 "<li><strong>" + esc(t["prioridad"]) + "</strong> · " + esc(t["tema"]) + "</li>" for t in summary["temas"]) + "</ol>")
@@ -233,17 +255,19 @@ def as_html(item: dict) -> bytes:
             parts.append("</ul></details>")
     elif rows:
         parts.append("<h2>Trabajos de remediación</h2><p>Agrupados por causa: un trabajo resuelve todas sus filas. "
-                     "El plazo es el sugerido por prioridad; el responsable lo asigna el equipo.</p>")
+                     "El plazo es el sugerido por prioridad y corre desde la primera evaluación que detectó el hallazgo; "
+                     "el responsable lo asigna el equipo.</p>")
         for nombre, filas in agrupar(rows).items():
             primera = filas[0]
             parts.append("<h3>"+esc(nombre)+" · "+esc(primera.get("priority",""))+" · plazo sugerido "+
                          esc(plazo(primera))+"</h3><p>Responsable: ______________________</p><table><thead><tr>"
-                         "<th>Hallazgo</th><th>Severidad</th><th>Ubicación</th><th>Acción</th></tr></thead><tbody>")
+                         "<th>Hallazgo</th><th>Severidad</th><th>Ubicación</th><th>Acción</th><th>Plazo</th></tr></thead><tbody>")
             for f in filas:
                 parts.append("<tr><td>"+esc(f.get("title") or f.get("rule",""))+"<br><small>"+esc(f.get("rule",""))+
                              "</small></td><td>"+esc(f.get("severity",""))+"</td><td>"+
                              esc(f.get("path",f.get("location","")))+(":"+esc(f["line"]) if f.get("line") else "")+
-                             "</td><td>"+esc(f.get("treatment") or tratamiento(f))+"</td></tr>")
+                             "</td><td>"+esc(f.get("treatment") or tratamiento(f))+"</td><td>"+
+                             esc(seguimiento(f))+"</td></tr>")
             parts.append("</tbody></table>")
     if "source_inventory" in item:
         inventory = item["source_inventory"]
@@ -374,6 +398,8 @@ def as_pdf(item: dict) -> bytes:
                    ("p", "Riesgo técnico: " + summary["riesgo"] + " · " + summary["motivo_riesgo"]),
                    ("p", "Por severidad: " + (", ".join(k + " " + str(v) for k, v in summary["severidades"].items())
                                               or "sin hallazgos"))]
+        if resumen_plazos(summary.get("plazos")):
+            blocks.append(("p", "Plazos de remediación: " + resumen_plazos(summary["plazos"])))
         if summary["temas"]:
             blocks.append(("h2", "Temas principales"))
             blocks += [("p", str(i) + ". " + t["prioridad"] + " · " + t["tema"]) for i, t in enumerate(summary["temas"], 1)]
@@ -411,7 +437,7 @@ def as_pdf(item: dict) -> bytes:
             for row in filas:
                 where = str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else "")
                 blocks.append(("small", "[" + str(row.get("severity", "")) + "] " + str(row.get("title") or row.get("rule", "")) +
-                               " · " + where + " · " + str(row.get("treatment", ""))))
+                               " · " + where + " · " + str(row.get("treatment", "")) + " · " + seguimiento(row)))
     if item.get("tools"):
         blocks.append(("h2", "Herramientas y versiones"))
         for t in item["tools"]:
