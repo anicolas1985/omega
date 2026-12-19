@@ -59,7 +59,8 @@ CONSULTA = {
 
 ESQUEMAS_DE_SEGURIDAD = {
     "sesion": {"type": "apiKey", "in": "cookie", "name": auth.COOKIE,
-               "description": "Sesión iniciada con POST /api/session o con Entra ID."},
+               "description": "Sesión iniciada con POST /api/session o con Entra ID. Con OMEGA_COOKIE_SECURE=1 "
+                              "(perfil production) se llama «" + auth.COOKIE_SEGURA + "»."},
     "csrf": {"type": "apiKey", "in": "header", "name": "X-OMEGA-CSRF",
              "description": "Valor «1». Obligatoria en todo POST, salvo el resultado interno de un motor."},
     "ci": {"type": "http", "scheme": "bearer",

@@ -70,6 +70,7 @@
 <div id="source-fields" class="stack" hidden>
 <label id="git-project" hidden><span id="git-label">URL del repositorio</span><input id="project" autocomplete="off" aria-describedby="git-limit"></label>
 <label id="git-token" hidden>Token de lectura (solo para repositorios privados)<input type="password" id="token" autocomplete="off"></label>
+<label id="git-history" hidden><input type="checkbox" id="git-history-check"> Incluir el historial de Git (para buscar secretos en commits anteriores)</label>
 <label id="archive-field" hidden>Archivo ZIP o tar.gz · hasta 600 MiB<input type="file" id="file" aria-describedby="file-limit file-error" accept=".zip,.tar.gz,.tgz"></label>
 <div id="archive-info" class="stack" hidden><p id="file-limit" class="helper">Al elegir un archivo se detectan las tecnologías. El límite es de 600 MiB comprimidos, 2 GiB descomprimidos y 10 000 archivos.</p><output id="file-error" class="action-notice" role="alert"></output></div>
 <p id="git-limit" class="helper" hidden>Se analiza una copia del commit: debe pesar hasta 600 MiB comprimida (2 GiB descomprimida y 10 000 archivos como máximo).</p>

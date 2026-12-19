@@ -2245,6 +2245,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | entrada (cuerpo) | `project` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `branch` | string | codigo-fuente | no |
 | entrada (cuerpo) | `token` | string | credencial | no |
+| entrada (cuerpo) | `history` | boolean | configuracion | no |
 | salida 201 | `coverage_gaps[][]` | string | operativo | sí |
 | salida 201 | `checks[].id` | string | operativo | sí |
 | salida 201 | `checks[].label` | string | operativo | sí |
@@ -2269,6 +2270,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 201 | `input_id` | string | operativo | no |
 | salida 201 | `repository` | string | codigo-fuente | no |
 | salida 201 | `commit` | string | codigo-fuente | no |
+| salida 201 | `history` | boolean | configuracion | no |
 
 ### `POST /api/v3/launch`
 

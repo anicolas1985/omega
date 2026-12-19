@@ -479,6 +479,7 @@ spec:
         dns:
         - matchName: api.github.com
         - matchName: codeload.github.com
+        - matchName: github.com
         - matchName: gitlab.com
         - matchName: www.cisa.gov
         - matchName: api.first.org
@@ -486,6 +487,7 @@ spec:
   - toFQDNs:
     - matchName: api.github.com
     - matchName: codeload.github.com
+    - matchName: github.com
     - matchName: gitlab.com
     - matchName: www.cisa.gov
     - matchName: api.first.org

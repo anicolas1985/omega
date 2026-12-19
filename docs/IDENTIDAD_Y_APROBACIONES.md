@@ -5,7 +5,7 @@
 OMEGA exige sesión para todo dato y toda acción. El estado, el inicio y el retorno de OIDC son públicos para permitir el ingreso, al igual que la pantalla de acceso.
 
 - **Contraseñas:** PBKDF2-HMAC-SHA256 con sal aleatoria por usuario. Mínimo 12 caracteres.
-- **Sesiones:** cookie `omega_sesion` con `HttpOnly` y `SameSite=Strict`. En la base solo queda el hash del token. Vencen a las 8 horas o después de 60 minutos sin uso.
+- **Sesiones:** cookie `omega_sesion` con `HttpOnly` y `SameSite=Strict`. Con `OMEGA_COOKIE_SECURE=1` (obligatorio en el perfil `production`) se llama `__Host-omega_sesion` y lleva `Secure`; el prefijo impide que otro host del dominio la reemplace. Al pasar a ese modo, las sesiones abiertas se cierran una vez. No hay límite de sesiones simultáneas por cuenta: cada ingreso abre una nueva, y desactivar al usuario o cambiarle el rol, la contraseña o el segundo factor cierra todas. Cambiar la propia contraseña cierra las demás. En la base solo queda el hash del token. Vencen a las 8 horas o después de 60 minutos sin uso.
 - **Bloqueo:** 5 intentos fallidos bloquean el usuario por 10 minutos. Un usuario inexistente responde igual que una contraseña incorrecta.
 - **Cambios en la cuenta:** cambiar el rol, desactivar o restablecer la contraseña cierra todas las sesiones de ese usuario. Siempre tiene que quedar un administrador activo.
 - **CSRF:** toda escritura exige la cabecera `X-OMEGA-CSRF: 1` y el mismo origen.
