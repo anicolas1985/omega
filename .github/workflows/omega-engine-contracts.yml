@@ -1,4 +1,4 @@
-name: "OMEGA · CI: contratos de motores offline"
+name: "omega · ci: contratos de motores offline"
 on:
   pull_request:
     paths:

@@ -1,4 +1,4 @@
-name: "OMEGA · imagen: motores adicionales"
+name: "omega · imagen: motores adicionales"
 on:
   workflow_dispatch:
   push:

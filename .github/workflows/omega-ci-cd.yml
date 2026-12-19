@@ -1,4 +1,4 @@
-name: "OMEGA · CI/CD: pruebas y despliegue"
+name: "omega · ci/cd: pruebas y despliegue"
 
 on:
   pull_request:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: omega-v2-cleanbreak-${{ github.ref }}
+  group: omega-ci-cd-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

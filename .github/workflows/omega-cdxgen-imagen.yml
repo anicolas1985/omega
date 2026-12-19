@@ -1,4 +1,4 @@
-name: "OMEGA · imagen: cdxgen"
+name: "omega · imagen: cdxgen"
 
 on:
   workflow_dispatch:

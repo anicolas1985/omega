@@ -43,8 +43,8 @@ GITLAB_HOST = os.getenv("OMEGA_GITLAB_HOST", "gitlab.com").lower()
 PUBLIC_HOST = os.getenv("OMEGA_PUBLIC_HOST", "").lower()
 STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
 PROFILE = os.getenv("OMEGA_PROFILE", "local")
-# Entorno de despliegue ("produccion" o "desa"): "desa" marca la interfaz como OMEGA DESA.
-ENTORNO = os.getenv("OMEGA_ENTORNO", "produccion")
+# Entorno de despliegue ("prod" o "desa"): "desa" marca la interfaz como OMEGA DESA.
+ENTORNO = os.getenv("OMEGA_ENTORNO", "prod")
 COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" else "0") == "1"
 # Perfil de reglas de la organización (ver docs/seguridad/perfil-organizacion.md). Vacío: sin perfil.
 REGLAS_ORG = Path(os.environ["OMEGA_REGLAS_ORG"]) if os.getenv("OMEGA_REGLAS_ORG") else None

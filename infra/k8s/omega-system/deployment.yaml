@@ -45,9 +45,9 @@ spec:
               value: omega-system
             - name: OMEGA_NS_EXEC
               value: omega-exec
-            # Entorno que muestra la interfaz: produccion (por defecto) o desa (overlay de desarrollo).
+            # Entorno que muestra la interfaz: prod (por defecto) o desa (overlay de desarrollo).
             - name: OMEGA_ENTORNO
-              value: produccion
+              value: prod
             # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el
             # overlay (OMEGA_REGISTRY en omega-entorno); ver docs/MIGRAR_REGISTRO.md.
             - name: OMEGA_REGISTRY
