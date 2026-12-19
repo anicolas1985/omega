@@ -5740,7 +5740,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "omega_sesion",
-        "description": "Sesión iniciada con POST /api/session o con Entra ID."
+        "description": "Sesión iniciada con POST /api/session o con Entra ID. Con OMEGA_COOKIE_SECURE=1 (perfil production) se llama «__Host-omega_sesion»."
       },
       "csrf": {
         "type": "apiKey",
