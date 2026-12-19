@@ -1373,6 +1373,7 @@ function filterSettings(){
     if(visible){
       count++;
       if(block.id==="coverage-backlog"&&!el("backlog-rows").childElementCount)loadBacklog();
+      if(block.id==="platform-status"&&!q)renderPlatformStatus();
     }
   }
   for(const group of el("control-list").querySelectorAll(":scope > details")){
