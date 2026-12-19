@@ -304,16 +304,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         except EntradaInvalida as exc:
             self._responder_error(400, str(exc) or "Datos inválidos")
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as exc:
+            # Puede ser un dato mal formado o un error de programación: queda en el log para distinguirlos.
+            self._registrar("400 genérico", metodo, exc)
             self._responder_error(400, "Datos inválidos")
         except Exception as exc:  # noqa: BLE001 - última barrera: nunca cortar sin respuesta
-            ref = secrets.token_hex(4)
-            marcos = " <- ".join(f"{Path(f.filename).name}:{f.lineno} {f.name}"
-                                 for f in reversed(traceback.extract_tb(exc.__traceback__)[-4:]))
-            # Sin el mensaje de la excepción ni la consulta de la URL: pueden traer datos sensibles.
-            print(f"OMEGA HTTP: error interno ref={ref} {metodo} {urlsplit(self.path).path} "
-                  f"{type(exc).__name__} en {marcos}", flush=True)
+            ref = self._registrar("error interno", metodo, exc)
             self._responder_error(500, f"Error interno de OMEGA. Referencia: {ref}")
+
+    def _registrar(self, tipo: str, metodo: str, exc: Exception) -> str:
+        ref = secrets.token_hex(4)
+        marcos = " <- ".join(f"{Path(f.filename).name}:{f.lineno} {f.name}"
+                             for f in reversed(traceback.extract_tb(exc.__traceback__)[-4:]))
+        # Sin el mensaje de la excepción ni la consulta de la URL: pueden traer datos sensibles.
+        print(f"OMEGA HTTP: {tipo} ref={ref} {metodo} {urlsplit(self.path).path} "
+              f"{type(exc).__name__} en {marcos}", flush=True)
+        return ref
 
     def _responder_error(self, codigo: int, mensaje: str) -> None:
         if self._enviado:

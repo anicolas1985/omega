@@ -18,7 +18,7 @@ La selección funcional, los comandos y las dependencias se resuelven en `omega/
 | GuardDog | Adaptador de detección de paquetes sospechosos. | Contrato y JSON normalizado. |
 | Gitleaks | Binario oficial fijado por SHA-256, sin red. Aplica a secretos. Los reportes brutos son temporales y se persisten hallazgos sin valores ni contexto. | Contrato y JSON normalizado. |
 | TruffleHog | Binario oficial fijado por SHA-256, ejecutado con `--no-verification` y sin red. Aplica a secretos, con la misma regla de persistencia que Gitleaks. | Contrato y JSON normalizado. |
-| NuGet (experimental) | `motores/adicionales/nuget.py`, Python puro sin red, y la lista local `nuget_populares.txt`. Aplica a C#. Queda deshabilitado hasta que exista su digest en `extended_lock.json`. | `tests/test_nuget.py` sobre `tests/fixtures_nuget`. |
+| NuGet (experimental) | `motores/adicionales/nuget.py`, Python puro sin red, y la lista local `nuget_populares.txt`. Aplica a C#. Su digest está en `extended_lock.json`. | `tests/test_nuget.py` sobre `tests/fixtures_nuget`. |
 
 Los workflows publican como artefactos de cada corrida los inventarios CycloneDX de las imágenes de motores y del Core de OMEGA. La imagen nativa e histórica de Checkov tienen inventarios separados.
 
