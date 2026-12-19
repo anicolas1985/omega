@@ -2,8 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-103 operaciones, 1533 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
-98 operaciones, 1403 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+103 operaciones, 1596 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,8 +11,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | credencial | 22 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 52 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 150 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 205 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 854 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| hallazgo | 236 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| operativo | 886 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 239 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
@@ -1228,6 +1227,11 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.findings[].epss` | number? | hallazgo | no |
 | salida 200 | `content.findings[].epss_percentil` | number? | hallazgo | no |
 | salida 200 | `content.findings[].nuevo` | boolean | operativo | no |
+| salida 200 | `content.findings[].detectado` | string | operativo | no |
+| salida 200 | `content.findings[].due_days` | integer? | hallazgo | no |
+| salida 200 | `content.findings[].vence` | string? | operativo | no |
+| salida 200 | `content.findings[].plazo_estado` | string? | operativo | no |
+| salida 200 | `content.findings[].resuelto` | string? | operativo | no |
 | salida 200 | `content.priority_counts.*` | integer | hallazgo | no |
 | salida 200 | `content.risk_level` | string | hallazgo | sí |
 | salida 200 | `content.risk_reason` | string | hallazgo | sí |
@@ -1244,6 +1248,11 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.tools[].estado` | string | operativo | sí |
 | salida 200 | `content.tools[].bases` | string | configuracion | sí |
 | salida 200 | `content.new_findings` | integer | hallazgo | sí |
+| salida 200 | `content.plazos.vencido` | integer | hallazgo | sí |
+| salida 200 | `content.plazos.por_vencer` | integer | hallazgo | sí |
+| salida 200 | `content.plazos.en_plazo` | integer | hallazgo | sí |
+| salida 200 | `content.plazos.resuelto` | integer | hallazgo | sí |
+| salida 200 | `content.plazos.exceptuado` | integer | hallazgo | sí |
 | salida 200 | `content.findings_count` | integer | hallazgo | sí |
 | salida 200 | `content.components_count` | integer | operativo | sí |
 | salida 200 | `content.limitations[]` | string | operativo | sí |
@@ -1263,6 +1272,11 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.summary.temas[].tema` | string | hallazgo | sí |
 | salida 200 | `content.summary.temas[].prioridad` | string | hallazgo | sí |
 | salida 200 | `content.summary.temas[].hallazgos` | integer | hallazgo | sí |
+| salida 200 | `content.summary.plazos.vencido` | integer | hallazgo | sí |
+| salida 200 | `content.summary.plazos.por_vencer` | integer | hallazgo | sí |
+| salida 200 | `content.summary.plazos.en_plazo` | integer | hallazgo | sí |
+| salida 200 | `content.summary.plazos.resuelto` | integer | hallazgo | sí |
+| salida 200 | `content.summary.plazos.exceptuado` | integer | hallazgo | sí |
 | salida 200 | `content.fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.archivo` | string | codigo-fuente | sí |
@@ -1287,6 +1301,10 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.actions[].group` | string | hallazgo | sí |
 | salida 200 | `content.actions[].treatment` | string | hallazgo | sí |
 | salida 200 | `content.actions[].due_days` | integer? | hallazgo | sí |
+| salida 200 | `content.actions[].detected` | string? | operativo | no |
+| salida 200 | `content.actions[].due` | string? | operativo | no |
+| salida 200 | `content.actions[].due_state` | string? | operativo | no |
+| salida 200 | `content.actions[].resolved` | string? | operativo | no |
 
 ### `POST /api/reports/{version}/{accion}`
 
