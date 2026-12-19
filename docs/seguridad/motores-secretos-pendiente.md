@@ -14,3 +14,15 @@ Estado: integración implementada; falta publicar las imágenes en el runner OME
 El workflow `omega · imagen: motores adicionales` publica motores desde `main` y genera artefactos `lock-gitleaks` y `lock-trufflehog`. Incorporar los dos digests de esos artefactos en `omega/extended_lock.json` y volver a publicar el backend para habilitar los controles.
 
 La política CEL se actualizó, pero queda pendiente ejecutar `ops/omega/test-admission.sh` contra un clúster de prueba. La prueba CEL local no pudo arrancar en este entorno porque faltan `PyYAML` y `celpy`.
+
+## Historial completo de Git (Gitleaks)
+
+- Si la fuente trae la carpeta `.git` (en la raíz del ZIP o dentro de su única carpeta raíz), el motor Gitleaks
+  corre además `gitleaks git --log-opts=--all` sobre el repositorio de solo lectura, sin red y con las mismas
+  reglas propias de OMEGA. Cada hallazgo del historial guarda el commit (SHA de 40 caracteres), nunca el valor.
+- El artefacto declara `history`: `completo`, `sin_git` (la fuente no trae `.git`) o `sin_binario_git` (la imagen
+  no trae `git`). Si no es `completo`, el informe lo dice en sus limitaciones.
+- Las fuentes Git de GitHub/GitLab se bajan como zipball, que no trae historial: hoy solo un ZIP subido con su
+  `.git` habilita este control. Conviene `git gc` antes de comprimir (el ZIP admite hasta 10.000 archivos).
+- No agrega Jobs ni almacenamiento: corre dentro del Job de Gitleaks y el reporte bruto vive en `/tmp`.
+- TruffleHog sigue en modo `filesystem`: su modo `git` clona en `/tmp` y podría superar el tope de 512 MiB.

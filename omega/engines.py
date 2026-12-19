@@ -29,7 +29,7 @@ _TRIVY_OFFLINE = ["--skip-db-update", "--skip-java-db-update", "--skip-version-c
 
 # Capacidades que SAE espera cubrir. Las que ningún motor habilitado aporta se informan
 # explícitamente como «sin cobertura»; nunca se infieren.
-CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos", "Prácticas", "Paquetes sospechosos")
+CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos", "Prácticas", "Paquetes sospechosos", "Licencias")
 
 CONTRACTS: dict[str, dict] = {
     "cdxgen": {
@@ -140,6 +140,7 @@ if __name__ == "__main__":
 CHECKS = {
     "sbom": ("Inventario de dependencias (SBOM)", "cdxgen"),
     "cbom": ("Inventario criptográfico (CBOM)", "cdxgen"),
+    "licenses": ("Política de licencias", "cdxgen"),
     "sca": ("Vulnerabilidades en dependencias (SCA)", "trivy"),
     "sast": ("Análisis de código (SAST)", "semgrep"),
     "data-rules": ("Datos sensibles y prácticas de seguridad · reglas v1.5.6", "semgrep"),
@@ -199,4 +200,6 @@ def capabilities_for(motor, checks):
                                                   ("dataflow","Flujo de datos")) if check in checks]
     if motor == "trivy-fs":
         return [cap for check,cap in (("secrets","Secretos"),("iac","IaC")) if check in checks]
-    return caps + (["CBOM"] if motor == "cdxgen" and "cbom" in checks else [])
+    if motor == "cdxgen":
+        caps += [cap for check, cap in (("cbom", "CBOM"), ("licenses", "Licencias")) if check in checks]
+    return caps

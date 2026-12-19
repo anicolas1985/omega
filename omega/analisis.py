@@ -11,7 +11,7 @@ import hashlib
 import json
 import re
 
-from . import catalog, data, engines, excepciones, plazos, source_map
+from . import catalog, data, engines, excepciones, licencias, plazos, source_map
 
 SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
@@ -178,8 +178,13 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
+            if motor == "gitleaks" and artifact.get("history") != "completo":
+                issues.append("Gitleaks sin historial de Git: " + (
+                    "la imagen del motor no trae git" if artifact.get("history") == "sin_binario_git"
+                    else "la fuente no incluye la carpeta .git") + "; solo se revisaron los archivos actuales")
             for f in artifact["findings"]:
-                identity = json.dumps([motor,f["rule"],f["path"],f["line"],f.get("package"),f.get("installed")])
+                identity = json.dumps([motor,f["rule"],f["path"],f["line"],f.get("package"),f.get("installed")]
+                                      + ([f["commit"]] if f.get("commit") else []))
                 fid = hashlib.sha256(identity.encode()).hexdigest()[:24]
                 if fid not in seen:
                     seen.add(fid)
@@ -188,6 +193,18 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                         finding_cap = "Secretos"
                     findings.append({**f,"id":fid,"engine":motor,"capability":finding_cap,"priority":"pendiente_contexto"})
         elif motor == "cdxgen":
+            if "licenses" in (evaluation.get("checks") or []):
+                infracciones, sin_licencia = licencias.evaluar(artifact)
+                for item in infracciones:
+                    add_finding(findings, seen, motor, "Licencias", "licencia/" + item["license"][:120], "HIGH",
+                                item["purl"] or item["package"], None,
+                                item["package"] + " " + item["installed"] + " · licencia " + item["license"],
+                                package=item["package"], installed=item["installed"],
+                                remediation="La licencia está prohibida por la política de OMEGA: reemplazar el "
+                                            "componente o pedir una excepción aprobada.")
+                if sin_licencia:
+                    issues.append(f"Licencias: {sin_licencia} componentes sin licencia declarada en el SBOM "
+                                  "(cdxgen no consulta registros sin red)")
             for component in artifact.get("components", []):
                 if not isinstance(component, dict):
                     continue
@@ -209,6 +226,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     for capability, motors in engines.coverage_plan().items():
         if capability == "Datos sensibles" and "data-rules" in (evaluation.get("checks") or []):
             motors = list(dict.fromkeys([*motors,"semgrep"]))
+        if capability == "Licencias" and "licenses" in (evaluation.get("checks") or []):
+            motors = list(dict.fromkeys([*motors,"cdxgen"]))
         if capability == "Flujo de datos" and "dataflow" in (evaluation.get("checks") or []):
             motors = list(dict.fromkeys([*motors,"semgrep"]))
         if capability == "Secretos" and "checkov" in evaluation.get("motors", []) and "checkov-secrets" in (evaluation.get("checks") or []):
