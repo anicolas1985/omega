@@ -25,6 +25,8 @@ SQL_DINAMICO_REVISADO = {
     ("omega/defectdojo.py", "history"), ("omega/excepciones.py", "listar"), ("omega/inteligencia.py", "detalle"),
     ("omega/migraciones.py", "agregar_columna"), ("omega/migraciones.py", "aplicar"), ("omega/respaldo.py", "verificar"),
     ("omega/web/dashboard.py", "scoped_runs"),
+    # listing: solo suma filtros fijos con «?»; _transition: privada, sus llamadas pasan SET literales y valores enlazados.
+    ("omega/informes_guardados.py", "listing"), ("omega/informes_guardados.py", "_transition"),
 }
 
 
