@@ -150,6 +150,12 @@ El cliente `ops/omega/omega-ci.py` evalúa la cobertura global del informe. Cuan
 
 Para consultar evaluaciones, iniciá sesión con una cuenta que tenga permiso de lectura. OMEGA admite cinco roles (`lector`, `analista`, `revisor`, `admin` y `auditor`) y conserva un registro de auditoría de solo agregado. Los informes se aprueban dentro de OMEGA con control de cuatro ojos: el analista congela una versión con su huella SHA-256 y la envía, y la decide un revisor distinto de quien la preparó o envió (ver [identidad y aprobaciones](docs/IDENTIDAD_Y_APROBACIONES.md)). La aceptación de riesgo de cada hallazgo se sigue gestionando en DefectDojo.
 
+### Plazos de remediación
+
+Cada hallazgo tiene un plazo según su prioridad: P0 2 días, P1 7, P2 30, P3 90 y P4 180. Son valores iniciales; la política vigente la fija el comité y se cambia en un solo lugar, `PLAZO_DIAS` en `omega/plazos.py`.
+
+El plazo corre desde la primera evaluación del repositorio, en la misma rama, que detectó el hallazgo. Un hallazgo figura **por vencer** cuando pasó el 75 % del plazo (`POR_VENCER`), **vencido** cuando se cumplió, y **resuelto** cuando una evaluación posterior en la que corrió su motor ya no lo trae. Si reaparece, el plazo empieza de nuevo. Las evaluaciones sin repositorio del catálogo no tienen historia: el plazo corre desde la evaluación misma. Se ve en el resultado de la evaluación, en cada hallazgo, en el informe ejecutivo y en el plan de remediación.
+
 ### Consultar o descargar un informe
 
 Con una sesión activa, reemplazá `{id}` por el identificador de la evaluación y abrí la ruta en el navegador. Podés cambiar `tecnico` por `ejecutivo` o `remediacion`.

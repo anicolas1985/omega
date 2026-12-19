@@ -14,6 +14,8 @@ valida cada respuesta real contra su esquema.
 """
 from __future__ import annotations
 
+from .plazos import ESTADOS as PLAZO_ESTADOS
+
 # Vocabulario cerrado de `x-omega-datos`. Se define solo acá.
 DATOS = {
     "credencial": "Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación.",
@@ -362,6 +364,11 @@ def _plan_de_analisis(**extra) -> dict:
     }, requeridas=("coverage_gaps", "checks", "profile", "dependencies", "scans", "opciones"))
 
 
+def _conteo_plazos() -> dict:
+    return objeto({k: entero("hallazgo") for k in PLAZO_ESTADOS},
+                  description="Hallazgos por estado de su plazo de remediación; null en el análisis sin enriquecer.")
+
+
 def _hallazgo(**extra) -> dict:
     """Hallazgo normalizado. Cada motor suma campos propios, por eso el objeto admite propiedades extra."""
     return objeto({
@@ -389,6 +396,13 @@ def _hallazgo(**extra) -> dict:
         "epss": anulable(numero("hallazgo")),
         "epss_percentil": anulable(numero("hallazgo")),
         "nuevo": booleano("operativo", description="No estaba en la evaluación anterior del repositorio."),
+        "detectado": cadena("operativo", format="date-time",
+                            description="Primera evaluación del repositorio, sin cortes, en la que apareció."),
+        "due_days": anulable(entero("hallazgo"), description="Plazo en días según la prioridad (omega/plazos.py)."),
+        "vence": anulable(cadena("operativo", format="date-time")),
+        "plazo_estado": anulable(cadena("operativo", enum=list(PLAZO_ESTADOS))),
+        "resuelto": anulable(cadena("operativo", format="date-time"),
+                             description="Evaluación posterior que ya no lo trae, si la hay."),
         **extra,
     }, requeridas=("id", "engine", "capability", "rule", "message", "severity", "priority", "path", "line"),
         additionalProperties=True)
@@ -434,6 +448,7 @@ def _analisis_normalizado() -> dict:
             "bases": cadena("configuracion"),
         })),
         "new_findings": entero("hallazgo"),
+        "plazos": anulable(_conteo_plazos()),
         "findings_count": entero("hallazgo"),
         "components_count": entero("operativo"),
         "limitations": lista(cadena("operativo")),
@@ -613,7 +628,10 @@ def _informe() -> dict:
             "severidades": mapa(entero("hallazgo"), description="Cantidad por severidad; solo las que aparecen."),
             "temas": lista(objeto({"tema": cadena("hallazgo"), "prioridad": cadena("hallazgo"),
                                    "hallazgos": entero("hallazgo")}), description="Hasta cinco causas, la más prioritaria primero."),
-        }, description="Solo en el informe ejecutivo."),
+            "plazos": anulable(_conteo_plazos()),
+        }, requeridas=("evaluaciones", "hallazgos_observados", "componentes_inventariados", "motores_con_evidencia",
+                       "motores_no_evaluados", "mensaje", "veredicto", "decision", "riesgo", "motivo_riesgo",
+                       "severidades", "temas"), description="Solo en el informe ejecutivo."),
         "fragmentos": mapa(objeto({
             "lineas": lista(lista(cualquiera("codigo-fuente")), description="Pares [número de línea, texto]; los secretos van enmascarados."),
             "marcada": entero("codigo-fuente"),
@@ -645,7 +663,12 @@ def _informe() -> dict:
             "group": cadena("hallazgo", description="Causa común: un trabajo resuelve todas las acciones del grupo."),
             "treatment": cadena("hallazgo"),
             "due_days": anulable(entero("hallazgo"), description="Plazo sugerido en días según la prioridad."),
-        }), description="Solo en el informe de remediación."),
+            "detected": anulable(cadena("operativo", format="date-time")),
+            "due": anulable(cadena("operativo", format="date-time")),
+            "due_state": anulable(cadena("operativo", enum=list(PLAZO_ESTADOS))),
+            "resolved": anulable(cadena("operativo", format="date-time")),
+        }, requeridas=("finding_id", "rule", "location", "line", "severity", "priority", "title", "group",
+                       "treatment", "due_days")), description="Solo en el informe de remediación."),
     })
     # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).
     opcionales = {"summary", "fragmentos", "source_inventory", "actions", "findings"}
