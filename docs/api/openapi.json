@@ -824,6 +824,7 @@
                 "semgrep",
                 "trivy",
                 "trivy-fs",
+                "trivy-image",
                 "dast",
                 "grype",
                 "osv",
@@ -3935,6 +3936,7 @@
                 "semgrep",
                 "trivy",
                 "trivy-fs",
+                "trivy-image",
                 "trufflehog",
                 "zizmor"
               ],
@@ -5322,6 +5324,7 @@
                 "semgrep",
                 "trivy",
                 "trivy-fs",
+                "trivy-image",
                 "dast",
                 "grype",
                 "osv",

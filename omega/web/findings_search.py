@@ -22,6 +22,7 @@ def origin_control(finding):
         ("gitleaks", "Secretos"): "gitleaks",
         ("trufflehog", "Secretos"): "trufflehog",
         ("trivy-fs", "IaC"): "iac",
+        ("trivy-image", "Imagen"): "image",
         ("semgrep", "SAST"): "sast",
         ("semgrep", "Datos sensibles"): "data-rules",
         ("semgrep", "Flujo de datos"): "dataflow",

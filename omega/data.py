@@ -707,7 +707,7 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
         if obj.get("version") != 1:
             raise EntradaInvalida("Resultado DAST no válido")
         validaciones_dinamicas.validar(obj)
-    if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
+    if motor in ("trivy", "trivy-fs", "trivy-image") and (not isinstance(obj.get("SchemaVersion"), int)
                                            or not isinstance(obj.get("Results") or [], list)):
         raise EntradaInvalida("Resultado Trivy no válido")
     from . import extended

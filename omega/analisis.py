@@ -102,7 +102,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     if item.get("ruleId") in rules_low:
                         finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
                     findings.append(finding)
-        elif motor == "trivy":
+        elif motor in ("trivy", "trivy-image"):
+            capability = "SCA" if motor == "trivy" else "Imagen"
             for block in artifact.get("Results", []):
                 if not isinstance(block, dict):
                     continue
@@ -125,7 +126,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     fixed = str(vuln.get("FixedVersion") or "")[:120]
                     refs = [str(vuln.get("PrimaryURL") or "")] + [str(r) for r in (vuln.get("References") or [])[:3]]
                     findings.append({
-                        "id": fid, "engine": motor, "capability": "SCA", "rule": rule,
+                        "id": fid, "engine": motor, "capability": capability, "rule": rule,
                         "severity": severity, "priority": "pendiente_contexto",
                         "path": target, "line": None,
                         "cve": rule if CVE_RE.fullmatch(rule) else "",
@@ -283,7 +284,7 @@ def tool_versions(evaluation: dict) -> list[dict]:
                 task.get("state", "sin ejecución registrada"),
                 f"código de salida {task['exit_code']}" if task.get("state") in FALLOS and task.get("exit_code") is not None else "",
                 str(task.get("detail") or "") if task.get("state") in FALLOS else "") if x),
-            "bases": lock.get("created", "") if motor in ("trivy", "trivy-fs") and image and image == lock.get("image") else "",
+            "bases": lock.get("created", "") if motor in ("trivy", "trivy-fs", "trivy-image") and image and image == lock.get("image") else "",
         })
     return versions
 

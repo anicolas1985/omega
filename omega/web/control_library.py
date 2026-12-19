@@ -11,6 +11,7 @@ INFO = {
     "dataflow":("Flujo de datos","Reglas de taint de Semgrep para C#: siguen el dato de la solicitud HTTP hasta SQL, comandos, archivos, redirecciones, respuestas, peticiones salientes y logs. El análisis es intra-función: cobertura parcial, no cruza métodos ni archivos."),
     "secrets":("Secretos","Busca credenciales y otros secretos en archivos."),
     "iac":("IaC","Revisa configuraciones de infraestructura compatibles con Trivy."),
+    "image":("Imagen","Busca vulnerabilidades en los paquetes de la imagen de contenedor exportada con docker save (omega-imagen.tar)."),
     "dast":("Validación dinámica","Control experimental para hallazgos de reflexión de Semgrep. Requiere revisión y está deshabilitado en producción."),
 }
 INFO.update({name:(cap,label) for name,(label,cap) in engines.extended.CATALOG.items()})
@@ -27,6 +28,7 @@ TECHNOLOGIES = {
     "sca": ["CycloneDX"], "grype": ["Paquetes", "Manifiestos"],
     "osv": ["Manifiestos", "Lockfiles"], "data-rules": ["Texto"],
     "secrets": ["Archivos"], "iac": ["Dockerfile", "Kubernetes", "Terraform"],
+    "image": ["Imagen OCI/Docker"],
     "presidio": ["Texto"], "zizmor": ["GitHub Actions"], "scorecard": ["Git"],
     "gitleaks": ["Archivos"], "trufflehog": ["Archivos"],
     "dast": ["Aplicaciones web (Node, Python, Java)"],
@@ -56,6 +58,7 @@ def applicability(check):
         "data-rules":"Archivos de texto, reglas genéricas",
         "secrets":"Archivos del repositorio",
         "iac":"Archivos de configuración compatibles con Trivy, por ejemplo Dockerfile, Kubernetes y Terraform",
+        "image":"Fuentes que traen omega-imagen.tar (docker save) en cualquier carpeta",
         "presidio":"Texto del repositorio",
         "zizmor":"Workflows de GitHub Actions",
         "scorecard":"Repositorio local y sus archivos de configuración",

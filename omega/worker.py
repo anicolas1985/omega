@@ -72,7 +72,7 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 current_stage = stage
                 data.start_task(eid, motor, stage)
                 name = "omega-" + eid[3:] + "-" + motor + "-" + stage
-                use_bases = (stage == "scan" and motor in ("grype", "osv", "trivy", "trivy-fs")
+                use_bases = (stage == "scan" and motor in ("grype", "osv", "trivy", "trivy-fs", "trivy-image")
                              and getattr(kube, "offline_bases_ready", lambda: False)())
                 job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE, evaluation.get("checks"),
                                core_url=evaluation.get("core_url"), offline_bases=use_bases)
