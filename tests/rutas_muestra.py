@@ -47,7 +47,7 @@ GET = [
     f"/api/architectures/{CAT}", "/api/curls/ajustes", "/api/curls", f"/api/objetos/{CAT}/curls-variables", f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}",
     "/api/evaluations", f"/api/evaluations/{EV}/runtime-contract", f"/api/evaluations/{EV}/normalized",
     f"/api/evaluations/{EV}/reports/tecnico", f"/api/evaluations/{EV}", f"/api/evaluations/{EV}/artifacts/cdxgen",
-    "/api/reports", f"/api/reports/{INF}", f"/api/reports/{INF}/html",
+    "/api/reports", f"/api/evaluations/{EV}/report-versions", f"/api/reports/{INF}", f"/api/reports/{INF}/html",
     # Rutas inexistentes: el rechazo tiene que seguir siendo el mismo.
     "/api/no-existe", "/v3/no-existe.js", "/internal/no-existe",
 ]

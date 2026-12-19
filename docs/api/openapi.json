@@ -1381,6 +1381,60 @@
         ]
       }
     },
+    "/api/evaluations/{evaluacion}/report-versions": {
+      "get": {
+        "operationId": "get_api_evaluations_evaluacion_report_versions",
+        "summary": "Versiones de informe de una evaluación",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Evaluaciones e informes"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_evaluations_evaluacion_report_versionsSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
     "/api/evaluations/{evaluacion}/reports/{informe}": {
       "get": {
         "operationId": "get_api_evaluations_evaluacion_reports_informe",
@@ -7846,6 +7900,134 @@
           "findings_count",
           "components_count",
           "limitations"
+        ]
+      },
+      "Get_api_evaluations_evaluacion_report_versionsSalida200": {
+        "type": "object",
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "evaluation_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "kind": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "ejecutivo",
+                    "tecnico",
+                    "remediacion"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "version": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "state": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "borrador",
+                    "en_revision",
+                    "aprobado",
+                    "rechazado",
+                    "publicado"
+                  ]
+                },
+                "partial": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "sha256": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "description": "Huella del contenido congelado."
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "submitted_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "submitted": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "reviewed_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "reviewed": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "justification": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "published_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "published": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "evaluation_id",
+                "kind",
+                "title",
+                "version",
+                "state",
+                "partial",
+                "sha256",
+                "created_by",
+                "created",
+                "submitted_by",
+                "submitted",
+                "reviewed_by",
+                "reviewed",
+                "justification",
+                "published_by",
+                "published"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reports"
         ]
       },
       "Get_api_evaluations_evaluacion_reports_informeSalida200": {

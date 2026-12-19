@@ -734,6 +734,9 @@ def _paneles() -> dict:
             "entrada": entrada(consulta={"evaluation": "operativo", "state": "operativo"}),
             "salida": {"200": objeto({"reports": lista(_version_informe())})},
         },
+        ("GET", "/api/evaluations/{evaluacion}/report-versions"): {
+            "entrada": entrada(), "salida": {"200": objeto({"reports": lista(_version_informe())})},
+        },
         ("GET", "/api/reports/{version}"): {"entrada": entrada(), "salida": {"200": _version_informe(True)}},
         ("GET", "/api/reports/{version}/{formato}"): {
             "entrada": entrada(),

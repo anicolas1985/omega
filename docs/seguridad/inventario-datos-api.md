@@ -2,17 +2,17 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-103 operaciones, 1596 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+104 operaciones, 1613 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
 | credencial | 22 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 52 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| personal | 56 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 150 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 236 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 886 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| operativo | 899 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 239 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
@@ -23,6 +23,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `GET /api/evaluations/{evaluacion}`: salida
 - `GET /api/evaluations/{evaluacion}/dast`: salida
 - `GET /api/evaluations/{evaluacion}/defectdojo`: salida
+- `GET /api/evaluations/{evaluacion}/report-versions`: salida
 - `GET /api/objetos/{repositorio}/curls`: salida
 - `GET /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `GET /api/reports`: salida
@@ -712,6 +713,32 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `findings_count` | integer | hallazgo | sí |
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/report-versions`
+
+Versiones de informe de una evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `reports[].id` | string | operativo | sí |
+| salida 200 | `reports[].evaluation_id` | string | operativo | sí |
+| salida 200 | `reports[].kind` | string | operativo | sí |
+| salida 200 | `reports[].title` | string | operativo | sí |
+| salida 200 | `reports[].version` | integer | operativo | sí |
+| salida 200 | `reports[].state` | string | operativo | sí |
+| salida 200 | `reports[].partial` | boolean | operativo | sí |
+| salida 200 | `reports[].sha256` | string | operativo | sí |
+| salida 200 | `reports[].created_by` | string | personal | sí |
+| salida 200 | `reports[].created` | string | operativo | sí |
+| salida 200 | `reports[].submitted_by` | string? | personal | sí |
+| salida 200 | `reports[].submitted` | string? | operativo | sí |
+| salida 200 | `reports[].reviewed_by` | string? | personal | sí |
+| salida 200 | `reports[].reviewed` | string? | operativo | sí |
+| salida 200 | `reports[].justification` | string | operativo | sí |
+| salida 200 | `reports[].published_by` | string? | personal | sí |
+| salida 200 | `reports[].published` | string? | operativo | sí |
 
 ### `GET /api/evaluations/{evaluacion}/reports/{informe}`
 

@@ -936,7 +936,7 @@ async function drawApprovalBox(e,out){
   const box=node("div","");box.className="stack";out.append(box);
   const me=el("identity").dataset.user;
   async function paint(){
-    const {reports}=await api("/api/reports?evaluation="+encodeURIComponent(e.id));
+    const {reports}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/report-versions");
     box.replaceChildren(node("h3","Aprobación (cuatro ojos)"));
     box.append(reports.length?table(["Versión","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,paint,false))):node("p","Sin versiones aprobables. Una versión congela el informe con su huella; la aprueba alguien distinto de quien la preparó."));
     if(!canDraft)return;

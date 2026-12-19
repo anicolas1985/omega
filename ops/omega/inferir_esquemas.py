@@ -291,6 +291,7 @@ def recorrer(base: str, registrar) -> None:
     uno(revisor, "GET", "/api/reports", consulta={"evaluation": eid})
     uno(revisor, "GET", "/api/reports", consulta={"state": "otro"})
     uno(revisor, "GET", "/api/reports/{version}", ruta_inf)
+    uno(revisor, "GET", "/api/evaluations/{evaluacion}/report-versions", ruta_ev + "/report-versions")
     uno(revisor, "GET", "/api/reports/{version}", "/api/reports/inf-" + "0" * 20)
     uno(revisor, "GET", "/api/reports/{version}/{formato}", ruta_inf + "/html")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/artifacts/{motor}", f"{ruta_ev}/artifacts/semgrep")

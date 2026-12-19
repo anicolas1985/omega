@@ -41,6 +41,7 @@ PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconc
 PATH_REPO_ARCH = re.compile(r"^/api/v3/repositories/(cat-[a-f0-9]{20})/(architecture|diagrams)$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
 PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
+PATH_EVAL_VERSIONS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/report-versions$")
 PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
 PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
 PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
@@ -1097,6 +1098,10 @@ class Handler(BaseHTTPRequestHandler):
         except informes_guardados.ApprovalError as exc:
             return self.fail(400, str(exc))
 
+    def _versiones_de_evaluacion(self, p: Pedido):
+        # Acotada por camino: el alcance del lector la habilita igual que al resto de la evaluación.
+        return self.json(200, {"reports": informes_guardados.listing(p.m[1])})
+
     def _version_ver(self, p: Pedido):
         item = informes_guardados.get(p.m[1], with_content=True)
         return self.json(200, item) if item else self.fail(404, "Versión inexistente")
@@ -1275,6 +1280,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
     Ruta("POST", PATH_DRAFT, "borrador", H._version_borrador, "Congelar una versión del informe como borrador"),
     Ruta("GET", "/api/reports", "leer", H._versiones_listar, "Versiones de informe", ("evaluation", "state")),
+    Ruta("GET", PATH_EVAL_VERSIONS, "leer", H._versiones_de_evaluacion, "Versiones de informe de una evaluación"),
     Ruta("GET", PATH_VERSION, "leer", H._version_ver, "Versión de informe con su contenido congelado"),
     Ruta("GET", PATH_VERSION_DOC, "leer", H._version_documento, "Versión de informe en HTML o PDF con su registro editorial"),
     Ruta("POST", PATH_VERSION_ACTION, "borrador", H._version_accion,
