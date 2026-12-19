@@ -1,0 +1,29 @@
+# Sustituir NODO_OMEGA por el valor de la etiqueta kubernetes.io/hostname.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: omega-bases-offline-desa
+spec:
+  storageClassName: ""
+  capacity: {storage: 16Gi}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef: {namespace: omega-exec-desa, name: omega-bases-offline}
+  local: {path: /var/lib/omega/bases}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [NODO_OMEGA]}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: omega-bases-offline
+  namespace: omega-exec-desa
+spec:
+  volumeName: omega-bases-offline-desa
+  storageClassName: ""
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 16Gi}

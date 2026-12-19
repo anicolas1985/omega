@@ -1301,7 +1301,7 @@ def _diagnostico() -> dict:
                 "release": cadena("publico"),
                 "ui": cadena("publico"),
                 "engines": lista(cadena("publico"), description="Motores habilitados."),
-                "trivy_snapshot": anulable(cadena("publico"), description="Fecha de las bases de Trivy; null si no hay."),
+                "trivy_snapshot": anulable(cadena("publico"), description="Fecha del lock de imagen de Trivy, independiente del lote local de bases."),
             })},
         },
         ("GET", "/internal/artifact/{evaluacion}/{motor}"): {

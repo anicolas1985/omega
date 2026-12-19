@@ -60,12 +60,19 @@ jobs:
           for esperado in ("omega-csharp-sql-concatenado", "omega-csharp-flujo-sql", "omega-csharp-razor-html-raw"):
               assert esperado in ids, (esperado, ids)
           PY
+          # La muestra es sólo texto. Comprobar los nueve indicios y sus controles negativos sin red.
+          docker run --rm --network none -e HOME=/tmp -v "$PWD/tests/fixtures_indicios:/src:ro" "$tag" \
+            scan --config /reglas/omega.yml --metrics off --disable-version-check --json /src \
+            | python3 tests/test_indicios_semgrep.py
           # Flujo entre archivos y envoltorio: el comando real del contrato debe unir Semgrep y Opengrep.
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/tests/fixtures_flujos/java:/repo:ro" -v "$RUNNER_TEMP:/salida" "$tag" \
             scan --config /reglas/omega.yml --sarif --output /salida/flujos.sarif --metrics off --disable-version-check --quiet /repo
           python3 - "$RUNNER_TEMP/flujos.sarif" <<'PY'
           import json, sys
-          resultados = json.load(open(sys.argv[1]))["runs"][0]["results"]
+          run = json.load(open(sys.argv[1]))["runs"][0]
+          pasadas = run["properties"]["omegaPasadas"]
+          assert pasadas["semgrep"] == "ok" and pasadas["opengrep"] in ("ok", "partial"), pasadas
+          resultados = run["results"]
           ids = {r["ruleId"].split(".")[-1] for r in resultados}
           assert "omega-flujo-java-sqli" in ids, ids
           PY

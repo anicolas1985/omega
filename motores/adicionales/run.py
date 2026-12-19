@@ -149,7 +149,8 @@ def main(engine):
         lane = next((r for r in lanes if r.nombre == requested),None)
         if lane is None:
             raise ValueError("Motor no aplicable al repositorio")
-        env = dict(os.environ,GRYPE_DB_CACHE_DIR="/opt/omega-offline/grype",
+        env = dict(os.environ, GRYPE_DB_AUTO_UPDATE="false", GRYPE_CHECK_FOR_APP_UPDATE="false",
+                   GRYPE_DB_CACHE_DIR="/opt/omega-offline/grype",
                    OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY="/opt/omega-offline/osv")
         context = ejecucion.crear_entorno(None,env,out,False)
         def execute(task):
