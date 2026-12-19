@@ -5,18 +5,18 @@ set -Eeuo pipefail
 CTX=${KUBE_CONTEXT:-$(kubectl config current-context)}
 k() { kubectl --context "$CTX" "$@"; }
 PORT=18184
-k -n omega-system port-forward --address 127.0.0.1 svc/omega-v2-core "$PORT:8080" >/dev/null 2>&1 &
+k -n omega-system port-forward --address 127.0.0.1 svc/omega-core "$PORT:8080" >/dev/null 2>&1 &
 PF=$!
 WORK="$(mktemp -d)"
 restore_worker=no
-cleanup() { if [[ "$restore_worker" == yes ]]; then k -n omega-system scale deploy/omega-v2-worker --replicas=1 >/dev/null || true; fi
-            k -n omega-system exec deploy/omega-v2-core -- python3 -m omega.auth desactivar smoke.resiliencia >/dev/null 2>&1 || true
+cleanup() { if [[ "$restore_worker" == yes ]]; then k -n omega-system scale deploy/omega-worker --replicas=1 >/dev/null || true; fi
+            k -n omega-system exec deploy/omega-core -- python3 -m omega.auth desactivar smoke.resiliencia >/dev/null 2>&1 || true
             kill "$PF" 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 BASE="http://127.0.0.1:$PORT"
 for _ in $(seq 1 20); do curl --noproxy '*' -fsS "$BASE/salud" >/dev/null 2>&1 && break; sleep 1; done
 python3 -c 'import secrets; print(secrets.token_urlsafe(24))' > "$WORK/pw"
-k -n omega-system exec -i deploy/omega-v2-core -- python3 -m omega.auth asegurar smoke.resiliencia analista < "$WORK/pw" >/dev/null
+k -n omega-system exec -i deploy/omega-core -- python3 -m omega.auth asegurar smoke.resiliencia analista < "$WORK/pw" >/dev/null
 python3 -c 'import json,sys; print(json.dumps({"username":"smoke.resiliencia","password":open(sys.argv[1]).read().strip()}))' "$WORK/pw" > "$WORK/login"
 curl --noproxy '*' -fsS -c "$WORK/jar" -X POST "$BASE/api/session" -H 'X-OMEGA-CSRF: 1' -H 'Content-Type: application/json' --data @"$WORK/login" >/dev/null
 api() { curl --noproxy '*' -fsS -b "$WORK/jar" "$@"; }
@@ -48,14 +48,14 @@ RESULTS=()
 check() { if [[ "$2" == ok ]]; then RESULTS+=("OK   $1"); else RESULTS+=("FALLA $1: $2"); fi; }
 
 echo "== 1. Cancelar en cola (Worker detenido) =="
-[[ "$(k -n omega-system get deploy/omega-v2-worker -o jsonpath='{.spec.replicas}')" == 1 ]] || { echo "La prueba requiere un Worker activo"; exit 3; }
+[[ "$(k -n omega-system get deploy/omega-worker -o jsonpath='{.spec.replicas}')" == 1 ]] || { echo "La prueba requiere un Worker activo"; exit 3; }
 restore_worker=yes
-k -n omega-system scale deploy/omega-v2-worker --replicas=0 >/dev/null
-k -n omega-system wait --for=delete pod -l app=omega-v2-worker --timeout=120s >/dev/null 2>&1 || true
+k -n omega-system scale deploy/omega-worker --replicas=0 >/dev/null
+k -n omega-system wait --for=delete pod -l app=omega-worker --timeout=120s >/dev/null 2>&1 || true
 E1="$(new_eval)"; post "/api/evaluations/$E1/cancel" >/dev/null
 R="$(post "/api/evaluations/$E1/cancel" | field '["requested"]')"
-k -n omega-system scale deploy/omega-v2-worker --replicas=1 >/dev/null
-k -n omega-system rollout status deploy/omega-v2-worker --timeout=180s >/dev/null
+k -n omega-system scale deploy/omega-worker --replicas=1 >/dev/null
+k -n omega-system rollout status deploy/omega-worker --timeout=180s >/dev/null
 restore_worker=no
 sleep 10
 [[ "$(state "$E1")" == cancelled && "$R" == False && "$(leftovers "$E1")" == 0 ]] && check "cancelar en cola, idempotente, nunca ejecutada" ok || check "cancelar en cola" "$(state "$E1") requested=$R"
@@ -86,8 +86,8 @@ done
 
 echo "== 3. Reinicio del Worker con Jobs activos =="
 E3="$(new_eval)"; STAGE3="$(wait_stage "$E3")"
-k -n omega-system rollout restart deploy/omega-v2-worker >/dev/null
-k -n omega-system rollout status deploy/omega-v2-worker --timeout=180s >/dev/null
+k -n omega-system rollout restart deploy/omega-worker >/dev/null
+k -n omega-system rollout status deploy/omega-worker --timeout=180s >/dev/null
 F3="$(wait_state "$E3" "failed cancelled succeeded partial" 60)"
 sleep 30
 INTERRUPTED="$(api "$BASE/api/evaluations/$E3" | python3 -c 'import json,sys; print(sum(t["state"] in ("interrupted","cancelled","cleanup_failed","failed") for t in json.load(sys.stdin)["tasks"]))')"

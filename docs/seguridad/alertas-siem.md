@@ -64,5 +64,5 @@ Los umbrales son puntos de partida. Ajustalos con el tráfico real.
 Ejemplo de consulta (formato LogQL, adaptalo a tu motor):
 
 ```
-sum by (ip) (count_over_time({app="omega-v2-core"} | json | evento="acceso.denegado" [5m])) >= 20
+sum by (ip) (count_over_time({app="omega-core"} | json | evento="acceso.denegado" [5m])) >= 20
 ```

@@ -1,14 +1,14 @@
 # El Core de OMEGA puede entregar hallazgos a DefectDojo (API por HTTPS) y a nada más dentro del clúster.
-# Se suma, sin reemplazar, a omega-v2-core-inteligencia. Inofensiva si DefectDojo no está desplegado.
+# Se suma, sin reemplazar, a omega-core-inteligencia. Inofensiva si DefectDojo no está desplegado.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: omega-v2-core-defectdojo
+  name: omega-core-defectdojo
   namespace: omega-system
 spec:
   endpointSelector:
     matchLabels:
-      app: omega-v2-core
+      app: omega-core
   egress:
     - toEndpoints:
         - matchLabels:

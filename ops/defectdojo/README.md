@@ -29,7 +29,7 @@ Ingreso: `https://127.0.0.1:8443/` desdel entorno de despliegue. El túnel lo de
 
 1. En DefectDojo, generar un token de API del usuario `admin` (o de un usuario de servicio) y guardarlo en el Secret `omega-defectdojo` de `omega-system` (clave `token`).
 2. En OMEGA, Ajustes → DefectDojo: URL `https://defectdojo-django.defectdojo.svc.cluster.local`, modo supervisado y verificación TLS obligatoria.
-3. La política `omega-v2-core-defectdojo` ya permite al Core llegar solo al Pod de Django, puerto 8443.
+3. La política `omega-core-defectdojo` ya permite al Core llegar solo al Pod de Django, puerto 8443.
 
 ## Seguridad
 

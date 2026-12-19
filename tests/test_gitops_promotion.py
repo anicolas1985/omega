@@ -9,7 +9,7 @@ from omega import config
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ops/omega/validar-digest-gitops.sh"
 REGISTRY = config.REGISTRY
-PREFIX = REGISTRY + "/omega-v2-backend@sha256:"
+PREFIX = REGISTRY + "/omega-backend@sha256:"
 
 
 class GitOpsPromotionTests(unittest.TestCase):
@@ -41,7 +41,7 @@ class GitOpsPromotionTests(unittest.TestCase):
         docker = self.bin / "docker"
         docker.write_text("""#!/bin/sh
 case "$1:$2" in
-  pull:*) exit 0 ;;
+  pull:*) [ -z "$FIXTURE_PULL_FALLA" ] || exit 1; exit 0 ;;
   image:inspect)
     case "$4" in
       *revision*) printf '%s\\n' "$FIXTURE_REVISION" ;;
@@ -102,6 +102,12 @@ esac
     def test_wrong_source_rejected(self):
         self.env["FIXTURE_SOURCE"] = "https://example.invalid/other"
         self.assertEqual(self.verify().returncode, 2)
+
+    def test_imagen_ausente_requiere_nuevo_candidato(self):
+        self.env["FIXTURE_PULL_FALLA"] = "1"
+        result = self.verify()
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("no está en el registro", result.stderr)
 
     def test_unknown_revision_rejected(self):
         self.env["FIXTURE_REVISION"] = "0" * 40

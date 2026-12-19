@@ -28,7 +28,7 @@ La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cual
 
   ```bash
   read -rs NUEVA && printf '%s\n' "$NUEVA" | kubectl --context ${KUBE_CONTEXT:-$(kubectl config current-context)} -n omega-system \
-    exec -i deploy/omega-v2-core -- python3 -m omega.auth restablecer admin; unset NUEVA
+    exec -i deploy/omega-core -- python3 -m omega.auth restablecer admin; unset NUEVA
   ```
 
 ### Endurecimiento del ingreso local

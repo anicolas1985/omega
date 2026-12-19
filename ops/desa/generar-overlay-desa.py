@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Genera infra/overlays/desa/omega-dev.yaml: copia de omega-system y omega-exec para el entorno de desarrollo.
+"""Genera infra/overlays/desa/omega-desa.yaml: copia de omega-system y omega-exec para el entorno de desarrollo.
 
 Los manifiestos de producción llevan escritos los namespaces (también dentro de textos, p. ej. system:serviceaccount:...),
 así que un `namespace:` de Kustomize no basta. Se renderiza la base y se renombra de forma consistente:
-  omega-system -> omega-dev-system, omega-exec -> omega-dev-exec,
-  y los recursos de alcance global (políticas de admisión) con sufijo -dev para no pisar los de producción.
+  omega-system -> omega-system-desa, omega-exec -> omega-exec-desa,
+  y los recursos de alcance global (políticas de admisión) con sufijo -desa para no pisar los de producción.
 Uso: python3 ops/desa/generar-overlay-desa.py [--verificar]   (--verificar falla si el archivo está desactualizado)
 """
 import subprocess
@@ -12,13 +12,13 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-SALIDA = RAIZ / "infra/overlays/desa/omega-dev.yaml"
+SALIDA = RAIZ / "infra/overlays/desa/omega-desa.yaml"
 BASES = ("omega-system", "omega-exec")
 # Nombres de recursos de alcance global (o que los referencian): único por clúster, hay que distinguirlos.
-GLOBALES = ("omega-v2-core-tokens", "omega-v2-worker-jobs")
+GLOBALES = ("omega-core-tokens", "omega-worker-jobs")
 CABECERA = """# GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
-# Entorno de desarrollo (rama desa): namespaces omega-dev-system y omega-dev-exec, publicado por el entrypoint "desa" (:8443).
-# Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-dev-system.
+# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443).
+# Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-system-desa.
 """
 
 
@@ -38,8 +38,8 @@ def sin_higiene(texto):
 
 def transformar(texto):
     for g in GLOBALES:
-        texto = texto.replace(g, g + "-dev")
-    texto = texto.replace("omega-system", "omega-dev-system").replace("omega-exec", "omega-dev-exec")
+        texto = texto.replace(g, g + "-desa")
+    texto = texto.replace("omega-system", "omega-system-desa").replace("omega-exec", "omega-exec-desa")
     marca = "- name: OMEGA_ENTORNO\n          value: prod"
     assert texto.count(marca) == 1, "No se encontró OMEGA_ENTORNO en el Core"
     texto = texto.replace(marca, "- name: OMEGA_ENTORNO\n          value: desa")
@@ -53,10 +53,10 @@ def main():
     nuevo = CABECERA + sin_higiene(transformar(renderizar()))
     assert "omega-hygiene" not in nuevo, "quedó una referencia a omega-hygiene (producción)"
     for residuo in ("omega-system", "omega-exec"):
-        assert residuo not in nuevo.replace("omega-dev-system", "").replace("omega-dev-exec", ""), "queda " + residuo
+        assert residuo not in nuevo.replace("omega-system-desa", "").replace("omega-exec-desa", ""), "queda " + residuo
     if "--verificar" in sys.argv:
         if not SALIDA.exists() or SALIDA.read_text() != nuevo:
-            sys.exit("infra/overlays/desa/omega-dev.yaml está desactualizado: ejecutá ops/desa/generar-overlay-desa.py")
+            sys.exit("infra/overlays/desa/omega-desa.yaml está desactualizado: ejecutá ops/desa/generar-overlay-desa.py")
         return
     SALIDA.parent.mkdir(parents=True, exist_ok=True)
     SALIDA.write_text(nuevo)

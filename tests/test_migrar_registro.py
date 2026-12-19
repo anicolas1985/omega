@@ -31,7 +31,7 @@ def arbol(origen, raiz):
         "omega/engine_lock.json": json.dumps({"trivy": {"image": f"{origen}/omega-v2-trivy-offline@{D2}"}}),
         "omega/extended_lock.json": json.dumps({"grype": f"{origen}/omega-v2-grype@{D3}"}),
         "infra/k8s/omega-system/deployment.yaml":
-            f"image: {origen}/omega-v2-backend@{D1}\nimage: {origen}/omega-v2-backend@{D1}\n",
+            f"image: {origen}/omega-backend@{D1}\nimage: {origen}/omega-backend@{D1}\n",
         "omega/config.py": f'DEFAULT_REGISTRY = "{origen}"\n',
         "infra/overlays/corporativo/kustomization.yaml": f"- OMEGA_REGISTRY={origen}\n",
         "infra/k8s/omega-exec/job-admission.yaml": f"expression: \"'{origen}'\"\n",
@@ -75,13 +75,13 @@ class Referencias(unittest.TestCase):
             arbol("ghcr.io/vieja", Path(tmp))
             refs = migrar.referencias(Path(tmp), "ghcr.io/vieja")
         self.assertEqual(sorted(refs), sorted([f"omega-v2-cdxgen@{D1}", f"omega-v2-trivy-offline@{D2}",
-                                               f"omega-v2-grype@{D3}", f"omega-v2-backend@{D1}"]))
+                                               f"omega-v2-grype@{D3}", f"omega-backend@{D1}"]))
 
     def test_el_repositorio_real_se_lee_con_el_registro_por_defecto(self):
         # El repositorio puede mezclar el registro por defecto con el de un despliegue: se leen todos los prefijos.
         prefijos = migrar.prefijos_encontrados(RAIZ)
         nombres = {r.split("@")[0] for p in prefijos for r in migrar.referencias(RAIZ, p)}
-        self.assertTrue({"omega-v2-backend", "omega-v2-cdxgen", "omega-v2-semgrep", "omega-v2-trivy-offline",
+        self.assertTrue({"omega-backend", "omega-v2-cdxgen", "omega-v2-semgrep", "omega-v2-trivy-offline",
                          "omega-v2-dast", "omega-v2-grype", "omega-v2-nuget"} <= nombres)
         self.assertTrue(prefijos)
 
@@ -291,14 +291,14 @@ class ConRegistrosLocales(unittest.TestCase):
     def test_copia_y_verifica_el_digest_de_punta_a_punta(self):
         origen, destino = f"localhost:{self.puertos[0]}/vieja", f"localhost:{self.puertos[1]}/nueva"
         digests = {n: self.sube(f"{origen}/{n}:t", "contenido de " + n) for n in
-                   ("omega-v2-cdxgen", "omega-v2-trivy-offline", "omega-v2-grype", "omega-v2-backend", "omega")}
+                   ("omega-v2-cdxgen", "omega-v2-trivy-offline", "omega-v2-grype", "omega-backend", "omega")}
         with tempfile.TemporaryDirectory() as tmp:
             raiz = Path(tmp)
             for relativo, texto in {
                 "omega/engines.py": f'"{origen}/omega-v2-cdxgen@{digests["omega-v2-cdxgen"]}"\n',
                 "omega/engine_lock.json": f'"{origen}/omega-v2-trivy-offline@{digests["omega-v2-trivy-offline"]}"',
                 "omega/extended_lock.json": f'"{origen}/omega-v2-grype@{digests["omega-v2-grype"]}"',
-                "infra/k8s/omega-system/deployment.yaml": f"image: {origen}/omega-v2-backend@{digests['omega-v2-backend']}\n",
+                "infra/k8s/omega-system/deployment.yaml": f"image: {origen}/omega-backend@{digests['omega-backend']}\n",
             }.items():
                 (raiz / relativo).parent.mkdir(parents=True, exist_ok=True)
                 (raiz / relativo).write_text(texto)
@@ -307,7 +307,7 @@ class ConRegistrosLocales(unittest.TestCase):
             simulacion = subprocess.run(base, capture_output=True, text=True)
             self.assertEqual(simulacion.returncode, 0, simulacion.stderr)
             self.assertIn("Simulación", simulacion.stdout)
-            vacio = subprocess.run(["crane", "ls", f"{destino}/omega-v2-backend"], capture_output=True, text=True)
+            vacio = subprocess.run(["crane", "ls", f"{destino}/omega-backend"], capture_output=True, text=True)
             self.assertNotEqual(vacio.returncode, 0)
             real = subprocess.run(base + ["--aplicar", "--herramienta", "crane"], capture_output=True, text=True)
             self.assertEqual(real.returncode, 0, real.stdout + real.stderr)

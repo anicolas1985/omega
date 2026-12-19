@@ -67,7 +67,7 @@ if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<EOF
 # Generado por docker/instalar.sh. Editalo y aplicá con: docker/omega.sh reiniciar
 OMEGA_VERSION=$VERSION
-OMEGA_IMAGEN_BACKEND=omega-v2-backend:$VERSION
+OMEGA_IMAGEN_BACKEND=omega-backend:$VERSION
 # Acceso: 127.0.0.1 = solo esta máquina. Para la red, poné HTTPS delante y ver README.
 OMEGA_ESCUCHA=$ESCUCHA
 OMEGA_PUERTO=$PUERTO
@@ -88,7 +88,7 @@ EOF
 else
   # Una reinstalación usa el código actual: solo se actualiza la versión y la etiqueta de la imagen.
   sed -i.bak -e "s|^OMEGA_VERSION=.*|OMEGA_VERSION=$VERSION|" \
-             -e "s|^OMEGA_IMAGEN_BACKEND=omega-v2-backend:.*|OMEGA_IMAGEN_BACKEND=omega-v2-backend:$VERSION|" "$ENV_FILE"
+             -e "s|^OMEGA_IMAGEN_BACKEND=omega-backend:.*|OMEGA_IMAGEN_BACKEND=omega-backend:$VERSION|" "$ENV_FILE"
   rm -f "$ENV_FILE.bak"
   echo "Se conserva $ENV_FILE (versión actualizada a $VERSION)"
 fi

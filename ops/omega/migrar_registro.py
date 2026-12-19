@@ -50,7 +50,7 @@ def validar_registro(valor: str) -> str:
 
 def referencias(raiz: Path, origen: str) -> dict[str, str]:
     """Imágenes por digest del origen que fija el repositorio: {nombre del paquete: digest}."""
-    patron = re.compile(re.escape(origen) + r"/(omega-v2-[a-z0-9-]+)@(" + DIGEST + ")")
+    patron = re.compile(re.escape(origen) + r"/(omega-(?:v2-)?[a-z0-9-]+)@(" + DIGEST + ")")
     encontradas: dict[tuple[str, str], str] = {}
     for relativo in ARCHIVOS_REFERENCIAS:
         archivo = raiz / relativo
@@ -66,8 +66,8 @@ def referencias(raiz: Path, origen: str) -> dict[str, str]:
 
 
 def prefijos_encontrados(raiz: Path) -> set[str]:
-    """Registros distintos con los que aparecen las imágenes `omega-v2-*` por digest en el repositorio."""
-    patron = re.compile(r"([a-z0-9][a-z0-9.:/_-]*)/omega-v2-[a-z0-9-]+@" + DIGEST)
+    """Registros distintos con los que aparecen las imágenes propias (`omega-*`, `omega-v2-*`) por digest en el repositorio."""
+    patron = re.compile(r"([a-z0-9][a-z0-9.:/_-]*)/omega-(?:v2-)?[a-z0-9-]+@" + DIGEST)
     encontrados: set[str] = set()
     for relativo in ARCHIVOS_REFERENCIAS:
         encontrados.update(patron.findall((raiz / relativo).read_text()))

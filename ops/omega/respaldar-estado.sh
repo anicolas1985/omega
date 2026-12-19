@@ -18,10 +18,10 @@ exec 9>"$DEST/.backup.lock"
 flock -n 9 || { echo "Otro respaldo en curso" >&2; exit 2; }
 free_kib() { df -Pk "$1" | awk 'NR==2 {print $4}'; }
 [[ "$(free_kib "$DEST")" -ge "$MIN_FREE_KIB" ]] || { echo "Espacio insuficiente para respaldo; no se modifica la retención" >&2; exit 2; }
-k -n omega-system rollout status deployment/omega-v2-core --timeout=120s >/dev/null
+k -n omega-system rollout status deployment/omega-core --timeout=120s >/dev/null
 # Si el despliegue que trae el módulo todavía está en curso, esperar (hasta 20 min) en vez de fallar.
 for i in $(seq 1 40); do
-  k -n omega-system exec deploy/omega-v2-core -- python3 -c 'import omega.respaldo' 2>/dev/null && break
+  k -n omega-system exec deploy/omega-core -- python3 -c 'import omega.respaldo' 2>/dev/null && break
   [[ $i == 40 ]] && { echo "El Core desplegado no incluye omega.respaldo" >&2; exit 2; }
   echo "Esperando que el Core desplegado incluya el módulo de respaldo ($i/40)…"; sleep 30
 done
@@ -33,7 +33,7 @@ trap 'rm -f -- "$FILE.parcial" "$FILE.sha256.parcial" "$FILE.verified.parcial"; 
 # Limitar el archivo temporal al espacio disponible por encima de la reserva.
 LIMIT=$(( $(free_kib "$DEST") - MIN_FREE_KIB ))
 (( LIMIT > 0 )) || exit 2
-( ulimit -f "$LIMIT"; k -n omega-system exec deploy/omega-v2-core -- python3 -m omega.respaldo respaldar > "$FILE.parcial" )
+( ulimit -f "$LIMIT"; k -n omega-system exec deploy/omega-core -- python3 -m omega.respaldo respaldar > "$FILE.parcial" )
 gzip -t "$FILE.parcial"
 [[ "$(free_kib "$DEST")" -ge "$MIN_FREE_KIB" ]] || exit 2
 

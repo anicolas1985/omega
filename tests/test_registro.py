@@ -71,7 +71,7 @@ class Literales(unittest.TestCase):
 
     def test_los_lock_usan_el_registro_por_defecto(self):
         for archivo in (RAIZ / "omega/engine_lock.json", RAIZ / "omega/extended_lock.json"):
-            for ref in re.findall(r"[a-z0-9./:-]+/omega-v2-[a-z0-9-]+@sha256:[0-9a-f]{64}", archivo.read_text()):
+            for ref in re.findall(r"[a-z0-9./:-]+/omega-(?:v2-)?[a-z0-9-]+@sha256:[0-9a-f]{64}", archivo.read_text()):
                 self.assertTrue(ref.startswith(config.DEFAULT_REGISTRY + "/omega-v2-"), ref)
 
 
@@ -103,24 +103,24 @@ class Patrones(unittest.TestCase):
 
     def test_acepta_solo_el_registro_configurado_por_digest(self):
         patron = config.patron_imagen("backend", "ghcr.io/org")
-        self.assertTrue(patron.fullmatch(f"ghcr.io/org/omega-v2-backend@{self.D}"))
-        for ajena in (f"ghcr.io/otra/omega-v2-backend@{self.D}", f"ghcr.io/org2/omega-v2-backend@{self.D}",
-                      f"x.ghcr.io/org/omega-v2-backend@{self.D}", f"ghcr.io/org/omega-v2-dast@{self.D}",
-                      "ghcr.io/org/omega-v2-backend:latest", f"ghcr.io/org/omega-v2-backend@{self.D}\n",
-                      f"ghcr.io/org/omega-v2-backend@sha256:{'a' * 63}"):
+        self.assertTrue(patron.fullmatch(f"ghcr.io/org/omega-backend@{self.D}"))
+        for ajena in (f"ghcr.io/otra/omega-backend@{self.D}", f"ghcr.io/org2/omega-backend@{self.D}",
+                      f"x.ghcr.io/org/omega-backend@{self.D}", f"ghcr.io/org/omega-v2-dast@{self.D}",
+                      "ghcr.io/org/omega-backend:latest", f"ghcr.io/org/omega-backend@{self.D}\n",
+                      f"ghcr.io/org/omega-backend@sha256:{'a' * 63}"):
             self.assertIsNone(patron.fullmatch(ajena), ajena)
 
     def test_los_caracteres_del_registro_no_son_metacaracteres(self):
         patron = config.patron_imagen("backend", "ghcr.io/org")
-        self.assertIsNone(patron.fullmatch(f"ghcrXio/org/omega-v2-backend@{self.D}"))
-        self.assertIsNone(config.patron_imagen("backend", "a.b/c").fullmatch(f"aXb/c/omega-v2-backend@{self.D}"))
+        self.assertIsNone(patron.fullmatch(f"ghcrXio/org/omega-backend@{self.D}"))
+        self.assertIsNone(config.patron_imagen("backend", "a.b/c").fullmatch(f"aXb/c/omega-backend@{self.D}"))
 
     def test_motores_validan_contra_el_registro_de_config(self):
         from omega import engines, worker
         ref = f"{config.REGISTRY}/omega-v2-dast@{self.D}"
         self.assertTrue(engines.DAST_PATTERN.fullmatch(ref))
         self.assertIsNone(engines.DAST_PATTERN.fullmatch(ref.replace(config.REGISTRY, "ghcr.io/ajena")))
-        self.assertTrue(worker.DIGEST_IMAGE.fullmatch(f"{config.REGISTRY}/omega-v2-backend@{self.D}"))
+        self.assertTrue(worker.DIGEST_IMAGE.fullmatch(f"{config.REGISTRY}/omega-backend@{self.D}"))
 
     def test_otro_registro_reubica_los_lock_publicados(self):
         """Los digests propios se conservan y se reubican al registro de esta instalación."""
@@ -203,14 +203,14 @@ class Overlay(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertNotIn(LITERAL, res.stdout.replace("anicolas1985/omega.git", ""))
         self.assertIn("'''reg.example.com/acme'''", res.stdout)
-        self.assertIn("reg.example.com/acme/omega-v2-backend@sha256:", res.stdout)
+        self.assertIn("reg.example.com/acme/omega-backend@sha256:", res.stdout)
 
 
 class SelectorDelBackend(unittest.TestCase):
     def test_el_selector_del_overlay_coincide_con_la_imagen_base(self):
         # Si no coincide, kustomize ignora `images` y el overlay hereda el backend fijado en el manifiesto base.
         docs = yaml.safe_load_all((RAIZ / "infra/k8s/omega-system/deployment.yaml").read_text())
-        core = next(d for d in docs if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "omega-v2-core")
+        core = next(d for d in docs if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "omega-core")
         imagen = next(c["image"] for c in core["spec"]["template"]["spec"]["containers"] if c["name"] == "core")
         overlay = yaml.safe_load((RAIZ / "infra/overlays/corporativo/kustomization.yaml").read_text())
         self.assertIn(imagen.split("@")[0], {i["name"] for i in overlay["images"]})
