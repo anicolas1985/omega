@@ -573,6 +573,26 @@ def _evaluaciones() -> dict:
 
 # --------------------------------------------------------------------------- informes, paneles y búsqueda
 
+def _aviso(**extra) -> dict:
+    """Aviso de hallazgos críticos de una evaluación (prioridad P0/P1 o severidad crítica, sin excepciones)."""
+    return objeto({
+        "evaluation_id": cadena("operativo"), "created": cadena("operativo", format="date-time"),
+        "criticos": entero("hallazgo"), "nuevos": entero("hallazgo"),
+        "prioridades": objeto({"P0": entero("hallazgo"), "P1": entero("hallazgo"), "critica": entero("hallazgo")}),
+        "visto_por": anulable(cadena("personal")), "visto": anulable(cadena("operativo", format="date-time")),
+        "canal": cadena("operativo", enum=["sin_canal", "enviado", "error"]),
+        "intentos": entero("operativo"), "canal_detalle": cadena("operativo"), **extra})
+
+
+def _avisos_ajustes() -> dict:
+    return objeto({
+        "webhook_configurado": booleano("configuracion"),
+        "webhook_host": cadena("configuracion", description="Solo el host: la URL completa nunca se devuelve."),
+        "updated": anulable(cadena("operativo", format="date-time")),
+        "updated_by": anulable(cadena("personal")),
+    })
+
+
 def _version_informe(con_contenido: bool = False) -> dict:
     """Versión congelada de un informe con su registro de aprobación (cuatro ojos)."""
     from . import informes_guardados
@@ -703,6 +723,19 @@ def _paneles() -> dict:
                 "series": lista(punto),
                 "recent": lista(evaluacion),
             })},
+        },
+        ("GET", "/api/avisos"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"avisos": lista(_aviso(
+                source_name=anulable(cadena("codigo-fuente")), branch=anulable(cadena("codigo-fuente")),
+                repository_id=anulable(cadena("operativo"))), description="Hasta 50, los más recientes primero.")})},
+        },
+        ("POST", "/api/avisos/{evaluacion}/visto"): {"entrada": entrada(), "salida": {"200": _aviso()}},
+        ("GET", "/api/settings/avisos"): {"entrada": entrada(), "salida": {"200": _avisos_ajustes()}},
+        ("POST", "/api/settings/avisos"): {
+            "entrada": entrada(objeto({"webhook": cadena(
+                "credencial", maxLength=2048, description="URL HTTPS del webhook (suele llevar un token); vacía para quitarlo.")})),
+            "salida": {"200": _avisos_ajustes()},
         },
         ("POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts"): {
             "entrada": entrada(), "salida": {"201": _version_informe(), "409": ERROR},
