@@ -305,8 +305,8 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
             env.append({"name": "OMEGA_CORE_URL", "value": core_url})
     volumes = [{"name": "data", "persistentVolumeClaim": {"claimName": volume_name(eid,motor)}},
                {"name": "tmp", "emptyDir": {"sizeLimit": "512Mi"}}]
-    if offline_bases and stage == "scan" and motor in ("trivy", "trivy-fs", "grype", "osv"):
-        db = "trivy" if motor == "trivy-fs" else motor
+    if offline_bases and stage == "scan" and motor in ("trivy", "trivy-fs", "trivy-image", "grype", "osv"):
+        db = "trivy" if motor.startswith("trivy") else motor
         target = "/opt/trivy-cache" if db == "trivy" else "/opt/omega-offline/" + db
         volumes.append({"name": "bases", "persistentVolumeClaim": {
             "claimName": "omega-bases-offline", "readOnly": True}})

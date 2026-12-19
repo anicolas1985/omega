@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -13,6 +14,7 @@ from .data import MOTORS, MAX_RESULT, MAX_ZIP, validate_zip
 CORE = config.CORE_URL
 WORK = Path("/work")
 TOKEN = Path("/run/omega/token")
+IMAGEN = "omega-imagen.tar"
 
 
 def request(method: str, path: str, body: bytes | None = None) -> bytes:
@@ -50,8 +52,14 @@ def prepare(eid: str, motor: str) -> None:
         # Siempre existe: con el perfil validado, o sin reglas si falta o es inválido.
         (WORK / "out" / "reglas_org.yml").write_bytes(perfil_org.preparar(config.REGLAS_ORG))
     with zipfile.ZipFile(archive) as z:
-        for member in z.infolist():
-            path = repo / member.filename.replace("\\", "/")
+        members = z.infolist()
+        if motor == "trivy-image":
+            # Solo se extrae la imagen (docker save): el resto del código no hace falta y ocuparía el PVC.
+            members = [m for m in members if not m.is_dir() and Path(m.filename.replace("\\", "/")).name == IMAGEN]
+            if len(members) != 1:
+                raise ValueError("La fuente debe traer un único " + IMAGEN + " (docker save) para escanear la imagen")
+        for member in members:
+            path = repo / (IMAGEN if motor == "trivy-image" else member.filename.replace("\\", "/"))
             if member.is_dir():
                 path.mkdir(parents=True, exist_ok=True)
             else:
@@ -59,6 +67,8 @@ def prepare(eid: str, motor: str) -> None:
                 with z.open(member) as src, path.open("xb") as dst:
                     while chunk := src.read(1024 * 1024):
                         dst.write(chunk)
+    if motor == "trivy-image" and not tarfile.is_tarfile(repo / IMAGEN):
+        raise ValueError(IMAGEN + " no es un archivo tar")
     if motor == "trivy":
         sbom = request("GET", "/internal/artifact/" + eid + "/cdxgen")
         manifest = json.loads(sbom)

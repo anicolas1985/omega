@@ -27,6 +27,7 @@ FOTO = RAIZ / "foto_rutas.json"
 EV = "ev-" + "0" * 20
 CAT = "cat-" + "0" * 20
 CU = "cu-" + "0" * 20
+INF = "inf-" + "0" * 20
 USUARIO = "usuario.prueba"
 CLAVE_ADMIN = "clave-inicial-de-foto-2026"
 
@@ -46,6 +47,7 @@ GET = [
     f"/api/architectures/{CAT}", "/api/curls/ajustes", "/api/curls", f"/api/objetos/{CAT}/curls-variables", f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}",
     "/api/evaluations", f"/api/evaluations/{EV}/runtime-contract", f"/api/evaluations/{EV}/normalized",
     f"/api/evaluations/{EV}/reports/tecnico", f"/api/evaluations/{EV}", f"/api/evaluations/{EV}/artifacts/cdxgen",
+    "/api/reports", f"/api/reports/{INF}", f"/api/reports/{INF}/html",
     # Rutas inexistentes: el rechazo tiene que seguir siendo el mismo.
     "/api/no-existe", "/v3/no-existe.js", "/internal/no-existe",
 ]
@@ -66,6 +68,7 @@ POST = [
     "/api/v3/pipeline-token", "/api/v3/revise-technologies", "/api/v3/variant-preview", "/api/v3/variants",
     "/api/v3/profiles", "/api/v3/launch",
     "/api/evaluations", f"/api/evaluations/{EV}/cancel", f"/api/evaluations/{EV}/delete",
+    f"/api/evaluations/{EV}/reports/tecnico/drafts", f"/api/reports/{INF}/submit", f"/api/reports/{INF}/review",
     f"/api/v3/users/{USUARIO}/scope",
     "/api/no-existe",
     "/api/session/password", "/api/session/mfa/setup", "/api/session/mfa/enable", "/api/session/mfa/disable",

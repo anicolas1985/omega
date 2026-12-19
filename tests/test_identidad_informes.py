@@ -224,15 +224,91 @@ class IdentityAndReportsTest(unittest.TestCase):
         self.assertEqual((status, documento["report_type"]), (200, "remediacion"))
         self.assertNotIn("approval", documento)
 
-    def test_circuito_editorial_retirado(self):
-        # La aprobación de informes pasó a DefectDojo: no hay borradores, revisión ni publicación en OMEGA.
-        analista, revisor = self.user("ana.lista"), self.user("rev.sae")
+    def test_ciclo_completo_con_cuatro_ojos_y_publicacion(self):
+        analista, revisor, lector = self.user("ana.lista"), self.user("rev.sae"), self.user("lec.tor")
         eid = self.finished_evaluation(analista)
-        self.assertEqual(analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")[0], 404)
-        self.assertEqual(revisor.call("GET", "/api/reports")[0], 404)
-        self.assertEqual(revisor.call("GET", "/api/v3/decisions")[0], 404)
-        self.assertEqual(revisor.call("POST", "/api/reports/inf-" + "a" * 20 + "/review", {"decision": "aprobar"})[0], 404)
-        self.assertNotIn("borrador", auth.permissions("analista"))
+        self.assertEqual(lector.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")[0], 403)
+        status, draft = analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")
+        self.assertEqual(status, 201, draft)
+        self.assertEqual((draft["state"], draft["version"], draft["partial"]), ("borrador", 1, True))
+        rid = draft["id"]
+        self.assertEqual(analista.call("POST", f"/api/reports/{rid}/publish")[0], 403)
+        self.assertEqual(analista.call("POST", f"/api/reports/{rid}/submit")[1]["state"], "en_revision")
+        # El analista no tiene rol de aprobación.
+        self.assertEqual(analista.call("POST", f"/api/reports/{rid}/review", {"decision": "aprobar"})[0], 403)
+        # Parcial sin justificación: rechazado por la regla.
+        status, body = revisor.call("POST", f"/api/reports/{rid}/review", {"decision": "aprobar"})
+        self.assertEqual(status, 409)
+        self.assertIn("parcial", body["error"])
+        status, body = revisor.call("POST", f"/api/reports/{rid}/review", {
+            "decision": "aprobar",
+            "justification": "Se acepta sin SBOM: cdxgen falló y SCA queda fuera de este informe."})
+        self.assertEqual((status, body["state"], body["reviewed_by"]), (200, "aprobado", "rev.sae"))
+        status, body = revisor.call("POST", f"/api/reports/{rid}/publish")
+        self.assertEqual((status, body["state"]), (200, "publicado"))
+        status, listado = revisor.call("GET", f"/api/reports?evaluation={eid}")
+        self.assertEqual((status, [r["id"] for r in listado["reports"]]), (200, [rid]))
+        status, html = revisor.call("GET", f"/api/reports/{rid}/html", raw=True)
+        self.assertEqual(status, 200)
+        for texto in ("APROBADO CON CUATRO OJOS Y PUBLICADO", draft["sha256"], "Registro editorial", "rev.sae",
+                      "Herramientas y versiones"):
+            self.assertIn(texto, html.decode())
+        status, pdf = revisor.call("GET", f"/api/reports/{rid}/pdf", raw=True)
+        self.assertEqual(status, 200)
+        self.assertTrue(pdf.startswith(b"%PDF-1.4") and pdf.rstrip().endswith(b"%%EOF"))
+        self.assertNotIn(b"/Author", pdf)
+        # Una versión publicada no cambia; la nueva versión numera aparte.
+        self.assertEqual(analista.call("POST", f"/api/reports/{rid}/submit")[0], 409)
+        status, second = analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")
+        self.assertEqual((status, second["version"]), (201, 2))
+        self.assertTrue(informes_guardados.verify(rid))
+        events = {(e["action"], e["resource"]): e for e in self.admin.call("GET", "/api/audit")[1]["events"]}
+        for action, actor in (("informe.borrador", "ana.lista"), ("informe.revision", "ana.lista"),
+                              ("informe.aprobado", "rev.sae"), ("informe.publicado", "rev.sae")):
+            evento = events[(action, rid)]
+            self.assertEqual(evento["actor"], actor)
+            self.assertIn(draft["sha256"], evento["detail"])
+
+    def test_autor_no_puede_aprobar_su_informe(self):
+        revisor = self.user("rev.sae")
+        eid = self.finished_evaluation(revisor)
+        rid = revisor.call("POST", f"/api/evaluations/{eid}/reports/ejecutivo/drafts")[1]["id"]
+        revisor.call("POST", f"/api/reports/{rid}/submit")
+        for decision in ("aprobar", "rechazar"):
+            status, body = revisor.call("POST", f"/api/reports/{rid}/review", {
+                "decision": decision, "justification": "Autodecisión que no debe permitirse nunca."})
+            self.assertEqual(status, 409)
+            self.assertIn("cuatro ojos", body["error"])
+        self.assertEqual(informes_guardados.get(rid)["state"], "en_revision")
+        events = [e for e in self.admin.call("GET", "/api/audit")[1]["events"] if e["resource"] == rid]
+        self.assertIn("informe.cuatro_ojos", [e["action"] for e in events])
+
+    def test_quien_envia_tampoco_decide_y_rechazo_exige_motivo(self):
+        analista, revisor, otro = self.user("ana.lista"), self.user("rev.sae"), self.admin
+        eid = self.finished_evaluation(analista)
+        rid = analista.call("POST", f"/api/evaluations/{eid}/reports/remediacion/drafts")[1]["id"]
+        self.assertEqual(revisor.call("POST", f"/api/reports/{rid}/submit")[0], 200)  # el revisor envía
+        status, body = revisor.call("POST", f"/api/reports/{rid}/review", {"decision": "rechazar", "justification": "No cierra el plan."})
+        self.assertEqual((status, "cuatro ojos" in body["error"]), (409, True))
+        self.assertEqual(otro.call("POST", f"/api/reports/{rid}/review", {"decision": "rechazar", "justification": "corto"})[0], 409)
+        status, body = otro.call("POST", f"/api/reports/{rid}/review", {"decision": "rechazar", "justification": "Faltan plazos por grupo."})
+        self.assertEqual((status, body["state"]), (200, "rechazado"))
+        self.assertEqual(otro.call("POST", f"/api/reports/{rid}/publish")[0], 409)
+
+    def test_contenido_de_versiones_inmutable_en_la_base(self):
+        analista = self.user("ana.lista")
+        eid = self.finished_evaluation(analista)
+        rid = analista.call("POST", f"/api/evaluations/{eid}/reports/remediacion/drafts")[1]["id"]
+        with data.connect() as con:
+            with self.assertRaises(sqlite3.DatabaseError):
+                con.execute("UPDATE report_versions SET content='{}' WHERE id=?", (rid,))
+            with self.assertRaises(sqlite3.DatabaseError):
+                con.execute("UPDATE report_versions SET created_by='otro' WHERE id=?", (rid,))
+
+    def test_no_se_versiona_una_evaluacion_en_curso(self):
+        analista = self.user("ana.lista")
+        eid = analista.call("POST", "/api/evaluations", {"input_id": "demo", "priority": "baja"})[1]["id"]
+        self.assertEqual(analista.call("POST", f"/api/evaluations/{eid}/reports/tecnico/drafts")[0], 409)
 
     def test_versiones_guardadas_siguen_inmutables_y_se_sirven(self):
         # Las versiones que dejó el circuito editorial quedan como registro: no se modifican ni se borran.

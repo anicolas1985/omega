@@ -202,7 +202,7 @@ def as_html(item: dict) -> bytes:
         "<title>OMEGA · " + esc(typ) + "</title>",
         "<style>" + REPORT_STYLE + "</style></head><body>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
-        "<p class='status'><strong>" + esc(leyenda(item["report_type"])) + "</strong> · " + esc(item["id"]) + "</p>",
+        "<p class='status'><strong>" + esc(estado_editorial(item)) + "</strong> · " + esc(item["id"]) + "</p>",
         "<p>" + esc(context_str if context else item.get("source_name") or "Fuente sin identificar") + "</p>",
         "<p>Rama declarada: " + esc(item.get("branch") or "Sin registrar") + "</p>",
         "<p>Evaluación: " + esc(fecha(item["created"])) + " · Estado: " + esc(estado(item["state"])) + "</p>",
@@ -366,6 +366,11 @@ def as_html(item: dict) -> bytes:
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
     parts.append("</ul></div>")
+    if item.get("approval_record"):
+        parts.append("<h2>Registro editorial</h2><table><tbody>")
+        for label, value in registro_editorial(item):
+            parts.append("<tr><th>" + esc(label) + "</th><td>" + esc(value) + "</td></tr>")
+        parts.append("</tbody></table>")
     parts.append("<p>" + esc(ACLARACION) + "</p>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<script>"+FILTER_SCRIPT+"</script>")
@@ -379,6 +384,34 @@ LEYENDA = "INFORME TÉCNICO GENERADO POR OMEGA"
 def leyenda(kind: str) -> str:
     return {"ejecutivo": "INFORME EJECUTIVO GENERADO POR OMEGA",
             "remediacion": "PLAN DE REMEDIACIÓN GENERADO POR OMEGA"}.get(kind, LEYENDA)
+
+
+ESTADOS_EDITORIALES = {"borrador": "BORRADOR VERSIONADO NO APROBADO", "en_revision": "EN REVISIÓN",
+                       "aprobado": "APROBADO CON CUATRO OJOS · PENDIENTE DE PUBLICACIÓN",
+                       "rechazado": "RECHAZADO EN REVISIÓN", "publicado": "APROBADO CON CUATRO OJOS Y PUBLICADO"}
+
+
+def estado_editorial(item: dict) -> str:
+    """Leyenda del encabezado: sin versión, el informe es solo técnico; versionado, dice su estado de aprobación."""
+    record = item.get("approval_record")
+    if not record:
+        return leyenda(item["report_type"])
+    text = ESTADOS_EDITORIALES.get(record["state"], "ESTADO DESCONOCIDO") + " · versión " + str(record["version"])
+    if not item.get("integrity_ok", True):
+        text += " · HUELLA SHA-256 NO COINCIDE: NO USAR"
+    return text
+
+
+def registro_editorial(item: dict) -> list[tuple[str, str]]:
+    r = item["approval_record"]
+    return [("Versión", str(r["version"])),
+            ("Huella SHA-256 del contenido", r["sha256"]),
+            ("Preparado por", f"{r['created_by']} · {r['created']}"),
+            ("Enviado a revisión", f"{r.get('submitted_by') or '-'} · {r.get('submitted') or '-'}"),
+            ("Decisión", f"{r.get('reviewed_by') or '-'} · {r.get('reviewed') or '-'}"),
+            ("Justificación", r.get("justification") or "-"),
+            ("Publicado", f"{r.get('published_by') or '-'} · {r.get('published') or '-'}"),
+            ("Resultado parcial", "sí" if r.get("partial") else "no")]
 
 
 def agrupar(rows: list) -> dict[str, list]:
@@ -403,7 +436,7 @@ def as_pdf(item: dict) -> bytes:
     context = item.get("context") or {}
     kind = item["report_type"]
     blocks = [("h1", "OMEGA | " + TITLES.get(kind, "Informe")),
-              ("warn", leyenda(kind)),
+              ("warn", estado_editorial(item)),
               ("p", "Evaluación: " + item["id"] + " · " + fecha(item["created"]) + " · estado " + estado(item["state"])),
               ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
                                              for x in ("institution", "product", "component", "repository"))),
@@ -471,6 +504,10 @@ def as_pdf(item: dict) -> bytes:
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))
+    if item.get("approval_record"):
+        blocks.append(("h2", "Registro editorial"))
+        for label, value in registro_editorial(item):
+            blocks.append(("mono" if label.startswith("Huella") else "p", label + ": " + value))
     blocks.append(("p", ACLARACION))
-    footer = "OMEGA · " + leyenda(kind)
+    footer = "OMEGA · " + estado_editorial(item)
     return pdf.build(blocks, footer)

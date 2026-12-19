@@ -34,6 +34,7 @@ def enabled_motors() -> list[str]:
 PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
 MAX_ZIP = 600 * 1024 * 1024
 MAX_UNZIPPED = 2 * 1024 * 1024 * 1024
+MAX_ARCHIVOS_ZIP = 10000
 def _dias_retencion() -> int:
     """OMEGA_RETENCION_FUENTES_DIAS, entre 1 y 365. Un valor inválido deja el default de 7 días."""
     texto = os.getenv("OMEGA_RETENCION_FUENTES_DIAS", "").strip()
@@ -152,7 +153,7 @@ def validate_zip(source) -> None:
     try:
         with _zip_file(source) as z:
             members = z.infolist()
-            if not members or len(members) > 10000:
+            if not members or len(members) > MAX_ARCHIVOS_ZIP:
                 raise EntradaInvalida("ZIP vacío o con demasiados archivos")
             total, names = 0, set()
             for member in members:
@@ -707,7 +708,7 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
         if obj.get("version") != 1:
             raise EntradaInvalida("Resultado DAST no válido")
         validaciones_dinamicas.validar(obj)
-    if motor in ("trivy", "trivy-fs") and (not isinstance(obj.get("SchemaVersion"), int)
+    if motor in ("trivy", "trivy-fs", "trivy-image") and (not isinstance(obj.get("SchemaVersion"), int)
                                            or not isinstance(obj.get("Results") or [], list)):
         raise EntradaInvalida("Resultado Trivy no válido")
     from . import extended

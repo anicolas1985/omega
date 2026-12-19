@@ -203,7 +203,7 @@ el("history-kind").onchange=()=>{historyLimit=20;filterHistory();};
 el("history-more").onclick=()=>{historyLimit+=20;filterHistory();};
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
-let canScan=false,canConfigure=false,canApprove=false,settingsReady=false;
+let canScan=false,canConfigure=false,canApprove=false,canDraft=false,settingsReady=false;
 function setProviders({providers:allowed,hosts}){
   if(hosts){
     el("gitlab-host").textContent=hosts.gitlab;
@@ -260,12 +260,12 @@ async function pintarBases(){
   else if(el("bases-result").textContent.endsWith("pedida."))el("bases-result").textContent="";
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
-  const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",aprobaciones:"historial",publicaciones:"historial",revision:"historial"})[hash]||hash;
+  const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",publicaciones:"aprobaciones",revision:"aprobaciones"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
   const notFound="No encontramos la página «";
   if(hash&&view!==requested)el("error").textContent=notFound+hash+"». Te mostramos el Inicio.";
@@ -279,6 +279,7 @@ function showView(){
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
   const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
+  if(view==="aprobaciones")loadApprovals().catch(error);
   if(view==="arquitectura")openArchitecture().catch(error);
   else archRoute="";
   if(view==="dast")openDast().catch(err=>{el("dast-message").textContent=err.message;});
@@ -373,9 +374,10 @@ async function start(user){
   el("password-form").hidden=true;
   el("login").hidden=true;el("workspace").hidden=false;el("logout").hidden=false;el("error").textContent="";
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
-  canApprove=user.permissions.includes("aprobar");setArchitecturePermissions(user.permissions);
+  canApprove=user.permissions.includes("aprobar");canDraft=user.permissions.includes("borrador");setArchitecturePermissions(user.permissions);
+  el("approvals-nav").hidden=!canDraft;
   el("new-history").hidden=el("agenda-side").hidden=!canScan;el("settings-nav").hidden=false;
-  el("identity").textContent=user.display||user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
+  el("identity").textContent=user.display||user.username;el("identity").dataset.user=user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   setProviders(await api("/api/v3/git-providers"));
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
@@ -426,7 +428,7 @@ function changeOrigin(){
   el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
   el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://"+el("gitlab-host").textContent+"/grupo/subgrupo/repositorio";
   el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
   el("token").value="";
 };
 for(const box of origins)box.onchange=changeOrigin;
@@ -462,7 +464,7 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
   try{if(provider==="archivo" && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
     if(provider==="archivo" && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
-    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
+    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
@@ -556,7 +558,7 @@ el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disab
 }catch(err){error(err,el("run"));}finally{el("run").textContent=etiqueta;updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
 const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
-const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep",dast:"DAST · validación experimental",
+const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos","trivy-image":"Trivy · imagen",semgrep:"Semgrep",dast:"DAST · validación experimental",
   // Mismas etiquetas que omega/extended.py CATALOG.
   grype:"Grype",osv:"OSV-Scanner",bearer:"Bearer y Dataflow",presidio:"Microsoft Presidio",scorecard:"OpenSSF Scorecard",zizmor:"zizmor",guarddog:"GuardDog",nuget:"Paquetes NuGet sospechosos (experimental)",gitleaks:"Gitleaks",trufflehog:"TruffleHog"};
 const FAILED_STATES=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
@@ -890,6 +892,7 @@ async function drawReports(e){
     row.append(node("span",title+":"),link("HTML",base+kind+"?format=html"),link("PDF",base+kind+"?format=pdf"),link("JSON",base+kind+"?format=json"));
     out.append(row);
   }
+  await drawApprovalBox(e,out);
   await drawRawEvidence(e,out);
   if(!canApprove)return;
   try{
@@ -905,6 +908,54 @@ async function drawReports(e){
       box.append(action("Confirmar envío a DefectDojo",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/defectdojo",{});dojoConfig=null;await drawReports(e);}));
     }));
   }catch(err){out.append(node("p",err.message));}
+}
+// Aprobación con cuatro ojos: quien prepara o envía una versión no puede decidirla (lo controla el Core).
+const versionStates={borrador:"Borrador",en_revision:"En revisión",aprobado:"Aprobado, sin publicar",rechazado:"Rechazado",publicado:"Publicado"};
+function versionActions(r,me,redraw){
+  const box=node("div","");box.className="row";
+  if(r.state==="borrador"&&canDraft)box.append(action("Enviar a revisión",async()=>{await post("/api/reports/"+r.id+"/submit",{});await redraw();}));
+  if(r.state==="aprobado"&&canApprove)box.append(action("Publicar",async()=>{await post("/api/reports/"+r.id+"/publish",{});await redraw();}));
+  if(r.state==="en_revision"&&!canApprove)box.append(node("span","Espera la decisión de un revisor."));
+  if(r.state==="en_revision"&&canApprove){
+    if([r.created_by,r.submitted_by].includes(me))box.append(node("span","La decide otra persona: vos la preparaste o la enviaste."));
+    else{
+      const form=node("details",""),reason=document.createElement("textarea");
+      reason.setAttribute("aria-label","Justificación de la decisión");
+      form.append(node("summary","Decidir"),node("p",r.partial?"Cobertura parcial: para aprobar justificá las limitaciones que aceptás (20 caracteres o más).":"Abrí el documento antes de decidir. Rechazar exige motivo."),reason);
+      for(const decision of ["aprobar","rechazar"])form.append(action(decision==="aprobar"?"Aprobar":"Rechazar",async()=>{
+        await post("/api/reports/"+r.id+"/review",{decision,justification:reason.value});await redraw();}));
+      box.append(form);
+    }
+  }
+  return box;
+}
+function versionRow(r,me,redraw,withEvaluation){
+  const doc=link(r.title+" v"+r.version,"/api/reports/"+r.id+"/html");
+  const row=[doc,versionStates[r.state]||r.state,r.created_by+(r.reviewed_by?" · decidió "+r.reviewed_by:""),versionActions(r,me,redraw)];
+  if(withEvaluation)row.splice(1,0,link("Ver evaluación","#live/"+r.evaluation_id+"/informes"));
+  return row;
+}
+async function drawApprovalBox(e,out){
+  const box=node("div","");box.className="stack";out.append(box);
+  const me=el("identity").dataset.user;
+  async function paint(){
+    const {reports}=await api("/api/reports?evaluation="+encodeURIComponent(e.id));
+    box.replaceChildren(node("h3","Aprobación (cuatro ojos)"));
+    box.append(reports.length?table(["Versión","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,paint,false))):node("p","Sin versiones aprobables. Una versión congela el informe con su huella; la aprueba alguien distinto de quien la preparó."));
+    if(!canDraft)return;
+    const select=node("select","");select.setAttribute("aria-label","Tipo de informe");
+    for(const [value,title] of [["tecnico","Evaluación técnica"],["ejecutivo","Informe ejecutivo"],["remediacion","Plan de remediación"]]){const o=node("option",title);o.value=value;select.append(o);}
+    const row=node("div","");row.className="row";
+    row.append(select,action("Crear versión para aprobar",async()=>{await post("/api/evaluations/"+encodeURIComponent(e.id)+"/reports/"+select.value+"/drafts",{});await paint();}));
+    box.append(row);
+  }
+  try{await paint();}catch(err){box.append(node("p",err.message));}
+}
+async function loadApprovals(){
+  const me=el("identity").dataset.user,out=el("approvals-list");
+  const lists=await Promise.all(["en_revision","aprobado","borrador"].map(state=>api("/api/reports?state="+state)));
+  const reports=lists.flatMap(d=>d.reports);
+  out.replaceChildren(reports.length?table(["Versión","Evaluación","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,loadApprovals,true))):node("p","No hay informes pendientes de revisión ni de publicación."));
 }
 function drawActions(e,id){
   const actions=el("run-actions");actions.replaceChildren();
@@ -929,7 +980,7 @@ function loadRunRoute(){
   clearTimeout(timer);
   const changed=id!==currentRun;
   if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-outcome","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
-  selectRunTab(path[0]==="#evidencia"?"hallazgos":changed?"resumen":runTab);
+  selectRunTab(path[0]==="#evidencia"?"hallazgos":path[2]==="informes"?"informes":changed?"resumen":runTab);
   let reportsDrawn=false, evidenceDrawn=false;
   async function poll(){
     try{

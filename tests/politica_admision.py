@@ -48,7 +48,8 @@ BACK = REG + "/omega-backend@sha256:" + "c" * 64
 IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,
        "trivy": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
-       "trivy-fs": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64}
+       "trivy-fs": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
+       "trivy-image": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64}
 from omega.extended import CATALOG
 IMG.update({n:REG + "/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
 IMG["dast"] = REG + "/omega-v2-dast@sha256:" + "d" * 64
@@ -60,7 +61,7 @@ for motor in IMG:
         print("real", motor, stage, "->", status)
         errors += bool(f)
 
-for engine in ("trivy", "trivy-fs", "grype", "osv"):
+for engine in ("trivy", "trivy-fs", "trivy-image", "grype", "osv"):
     job = job_spec(EID, engine, "scan", IMG[engine], BACK, offline_bases=True)
     errors += bool(evaluate(job))
     for key, value in (("readOnly", False), ("subPath", "current/otro"), ("mountPath", "/etc")):

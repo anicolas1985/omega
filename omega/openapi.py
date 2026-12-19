@@ -104,6 +104,8 @@ def _parametro(contenido: str) -> tuple[str, dict]:
         return "evaluacion", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("cat-"):
         return "repositorio", {"type": "string", "pattern": "^" + contenido + "$"}
+    if contenido.startswith("inf-"):
+        return "version", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("cu-"):
         return "prueba", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("[a-z][a-z0-9._-]"):
@@ -115,6 +117,10 @@ def _parametro(contenido: str) -> tuple[str, dict]:
         return "motor", {"type": "string", "enum": opciones}
     if set(opciones) == {"ejecutivo", "tecnico", "remediacion"}:
         return "informe", {"type": "string", "enum": opciones}
+    if set(opciones) == {"html", "pdf"}:
+        return "formato", {"type": "string", "enum": opciones}
+    if set(opciones) == {"submit", "review", "publish"}:
+        return "accion", {"type": "string", "enum": opciones}
     if set(opciones) == {"architecture", "diagrams"}:
         return "vista", {"type": "string", "enum": opciones}
     return "valor", {"type": "string", "enum": opciones}

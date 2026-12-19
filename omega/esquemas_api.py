@@ -569,11 +569,13 @@ def _evaluaciones() -> dict:
                 "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
                 "branch": cadena("codigo-fuente", maxLength=160),
                 "token": cadena("credencial", format="password", description="Token de lectura opcional; no se guarda."),
+                "history": booleano("configuracion", description="Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."),
             }, requeridas=("provider", "project"))),
             "salida": {"201": _plan_de_analisis(
                 input_id=cadena("operativo"),
                 repository=cadena("codigo-fuente"),
-                commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"))},
+                commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"),
+                history=booleano("configuracion"))},
         },
         ("POST", "/api/v3/revise-technologies"): {
             "entrada": entrada(objeto({
@@ -602,6 +604,25 @@ def _evaluaciones() -> dict:
 
 
 # --------------------------------------------------------------------------- informes, paneles y búsqueda
+
+def _version_informe(con_contenido: bool = False) -> dict:
+    """Versión congelada de un informe con su registro de aprobación (cuatro ojos)."""
+    from . import informes_guardados
+    persona = lambda: anulable(cadena("personal"))
+    momento = lambda: anulable(cadena("operativo", format="date-time"))
+    propiedades = {
+        "id": cadena("operativo"), "evaluation_id": cadena("operativo"),
+        "kind": cadena("operativo", enum=list(informes_guardados.KINDS)), "title": cadena("operativo"),
+        "version": entero("operativo"), "state": cadena("operativo", enum=list(informes_guardados.STATES)),
+        "partial": booleano("operativo"), "sha256": cadena("operativo", description="Huella del contenido congelado."),
+        "created_by": cadena("personal"), "created": cadena("operativo", format="date-time"),
+        "submitted_by": persona(), "submitted": momento(), "reviewed_by": persona(), "reviewed": momento(),
+        "justification": cadena("operativo"), "published_by": persona(), "published": momento(),
+    }
+    if con_contenido:
+        propiedades["content"] = _informe()
+    return objeto(propiedades)
+
 
 def _informe() -> dict:
     """Informe en JSON: el análisis normalizado más lo propio de cada tipo (ejecutivo, técnico, remediación)."""
@@ -726,6 +747,26 @@ def _paneles() -> dict:
                 "recent": lista(evaluacion),
                 "remediacion": _metricas(),
             })},
+        },
+        ("POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts"): {
+            "entrada": entrada(), "salida": {"201": _version_informe(), "409": ERROR},
+        },
+        ("GET", "/api/reports"): {
+            "entrada": entrada(consulta={"evaluation": "operativo", "state": "operativo"}),
+            "salida": {"200": objeto({"reports": lista(_version_informe())})},
+        },
+        ("GET", "/api/reports/{version}"): {"entrada": entrada(), "salida": {"200": _version_informe(True)}},
+        ("GET", "/api/reports/{version}/{formato}"): {
+            "entrada": entrada(),
+            "salida": {"200": cadena("hallazgo", description="Documento HTML o PDF con el registro editorial; no es JSON.")},
+        },
+        ("POST", "/api/reports/{version}/{accion}"): {
+            "entrada": entrada(objeto({
+                "decision": cadena("operativo", enum=["aprobar", "rechazar"]),
+                "justification": cadena("operativo", maxLength=2000,
+                                        description="Obligatoria para rechazar (10+) y para aprobar un parcial (20+)."),
+            }, requeridas=("decision",))),
+            "salida": {"200": _version_informe(), "409": ERROR},
         },
         ("GET", "/api/evaluations/{evaluacion}/reports/{informe}"): {
             "entrada": entrada(consulta={"format": "operativo", "download": "operativo"}),
