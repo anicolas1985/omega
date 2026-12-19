@@ -1,0 +1,101 @@
+# ADR-001: Nomenclatura única de ambientes y componentes
+
+**Estado:** Propuesto
+**Fecha:** 2026-12-19
+**Decide:** responsable del repositorio OMEGA
+
+## Contexto
+
+Producción y DESA son iguales en arquitectura (mismos componentes, recursos, redes y permisos; el overlay de DESA
+se genera desde los manifiestos de producción). Los nombres, en cambio, usan tres vocabularios distintos para el
+mismo ambiente y arrastran versiones viejas:
+
+| Concepto | Nombres en uso hoy |
+|---|---|
+| Ambiente de desarrollo | `desa` (rama, `OMEGA_ENTORNO`, AppProject `omega-desa`, ApplicationSet `omega-v2-desa`), `dev` (namespaces `omega-dev-*`, app `omega-dev`, overlay `omega-dev.yaml`, roles `*-dev`) |
+| Producción | `produccion` (`OMEGA_ENTORNO`), `main` (rama), `next` (ApplicationSet `omega-v2-next`), sin sufijo (namespaces `omega-system`/`omega-exec`) |
+| Versión del producto | `v2` (deployments, imagen `omega-v2-backend`, 375 referencias), `v3` (id HTML, ruta `/v3`, 104 referencias), `omega3` (proxy SSH), `cleanbreak` (grupo de concurrencia) |
+
+Consecuencias: cuesta saber a qué ambiente pertenece un recurso, las búsquedas fallan (`desa` no encuentra
+`omega-dev-system`) y "v2/v3/next" ya no significan nada: el paquete se renombró a `omega` y no conviven versiones.
+
+Restricciones:
+- Namespaces, PVC y selectores de Deployment no se renombran en sitio: hay que crear los nuevos y migrar datos.
+- Argo corre con `prune: false`: renombrar una app deja la vieja y sus recursos; hay que borrarlos a mano.
+- `omega-v2-backend` está fijado por digest en `omega/engines.py`, los lock y `tests/test_registro.py`.
+- Producción no tiene ventana de corte definida.
+
+## Decisión
+
+Adoptar la **opción B**: una convención única y renombrar primero lo que no tiene estado. Lo que tiene estado
+se renombra solo en DESA, y en producción solo si hay ventana.
+
+Convención:
+1. **Ambientes:** `prod` y `desa`, siempre en ese texto. `dev` y `next` dejan de usarse.
+2. **Sufijo de ambiente:** los recursos de DESA llevan `-desa`. Los de producción no llevan sufijo, igual que hoy.
+   Ejemplos: `omega-system` / `omega-system-desa`, `omega-exec` / `omega-exec-desa`.
+3. **Sin versión en los nombres:** `omega-core`, `omega-worker`, imagen `omega-backend`. La versión va en
+   etiquetas (`app.kubernetes.io/version`) y en el digest, no en el nombre.
+4. **Workflows:** `OMEGA · <tipo>: <qué hace>` (ya aplicado en #329).
+
+## Opciones consideradas
+
+### Opción A: renombrar todo de una vez, en los dos ambientes
+| Dimensión | Evaluación |
+|---|---|
+| Complejidad | Alta: namespaces, PVC, deployments, imagen, locks y Argo a la vez |
+| Costo | Corte en producción con migración de `omega-v2-state` y `omega-v2-inputs` |
+| Riesgo | Alto: un error deja producción sin datos o sin despliegue |
+| Resultado | Nombres coherentes en todos lados |
+
+**A favor:** queda todo resuelto. **En contra:** exige ventana de producción y toca la base de datos del producto.
+
+### Opción B: convención única, por fases según riesgo (recomendada)
+| Dimensión | Evaluación |
+|---|---|
+| Complejidad | Baja en fase 1, media en fase 2 |
+| Costo | Sin corte en producción hasta la fase 3, que es opcional |
+| Riesgo | Bajo: lo que tiene estado se prueba primero en DESA |
+| Resultado | Coherente en Argo, workflows y DESA; producción conserva nombres viejos hasta la fase 3 |
+
+**A favor:** cada fase se puede promover sola con PASS TO MAIN. **En contra:** durante un tiempo conviven nombres viejos y nuevos en producción.
+
+### Opción C: no renombrar, solo documentar un glosario
+| Dimensión | Evaluación |
+|---|---|
+| Complejidad | Nula |
+| Costo | Nulo |
+| Riesgo | Nulo hoy; la confusión sigue y crece con cada recurso nuevo |
+
+**A favor:** no rompe nada. **En contra:** no resuelve el problema; solo lo explica.
+
+## Análisis
+
+El costo de renombrar no está en la cantidad de referencias sino en el estado: los nombres de Argo y de los
+workflows se cambian con un PR, los namespaces y volúmenes requieren migrar datos. B separa esas dos cosas.
+DESA tiene datos descartables (un usuario y escaneos de prueba), así que es el lugar para ensayar la migración
+de namespaces antes de decidir si se repite en producción. C se descarta porque la confusión ya generó errores
+(búsquedas por `desa` que no encuentran `omega-dev-*`).
+
+## Consecuencias
+
+- Más fácil: saber a qué ambiente pertenece un recurso por su nombre; buscar todo lo de DESA con `desa`.
+- Más difícil: durante las fases 1 y 2 producción y DESA usan patrones distintos para namespaces y deployments.
+- A revisar: si la fase 3 vale la pena una vez hecha la fase 2.
+
+## Plan
+
+### Fase 1: sin estado, sin corte (un PR a desa)
+1. [ ] ApplicationSet `omega-v2-next` → `omega-prod`; `omega-v2-desa` → `omega-desa`; app `omega-dev` → `omega-desa`.
+2. [ ] `OMEGA_ENTORNO`: `produccion` → `prod`, aceptando el valor viejo durante una versión.
+3. [ ] Grupo de concurrencia `omega-v2-cleanbreak` → `omega-ci-cd`; proxy SSH `omega3` → `omega`; id HTML `omega-v3` → `omega`.
+4. [ ] Borrar a mano en Argo las apps con el nombre viejo (no se borran solas por `prune: false`).
+
+### Fase 2: DESA con estado (ventana en DESA)
+1. [ ] Namespaces `omega-dev-system` / `omega-dev-exec` → `omega-system-desa` / `omega-exec-desa`, con respaldo y restauración del estado.
+2. [ ] Roles, cuotas y políticas `*-dev` → `*-desa`; overlay `omega-dev.yaml` → `omega-desa.yaml`.
+3. [ ] Volver a cargar el usuario admin de DESA si la restauración no lo conserva.
+
+### Fase 3 (opcional): producción con estado
+1. [ ] Deployments `omega-v2-core` / `omega-v2-worker` → `omega-core` / `omega-worker`; imagen `omega-v2-backend` → `omega-backend` (locks y `test_registro.py`).
+2. [ ] Solo con ventana de corte y respaldo verificado de `omega-v2-state`.
