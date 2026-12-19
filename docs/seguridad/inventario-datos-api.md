@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-108 operaciones, 1651 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+108 operaciones, 1707 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -11,8 +11,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 152 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 246 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 914 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| operativo | 920 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 245 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
