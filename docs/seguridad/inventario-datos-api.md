@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-93 operaciones, 1290 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+93 operaciones, 1293 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,7 +12,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 31 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 166 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 720 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| operativo | 723 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 208 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
@@ -1121,6 +1121,8 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
+| salida 200 | `lote_offline.fecha` | string | operativo | sí |
+| salida 200 | `lote_offline.edad_minutos` | integer | operativo | sí |
 | salida 200 | `dias_retencion` | integer | configuracion | sí |
 | salida 200 | `archivos` | integer | operativo | sí |
 | salida 200 | `bytes` | integer | operativo | sí |
@@ -1906,6 +1908,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 |---|---|---|---|---|
 | entrada (cuerpo) | `id` | string | operativo | sí |
 | entrada (cuerpo) | `policy` | string | configuracion | sí |
+| entrada (cuerpo) | `motor` | string | operativo | no |
 | entrada (cuerpo) | `token` | string | credencial | no |
 | salida 200 | `id` | string | operativo | sí |
 | salida 201 | `id` | string | operativo | sí |

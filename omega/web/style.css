@@ -365,3 +365,15 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega ol.steps{margin:0;padding-left:1.25rem;display:grid;gap:.4rem}
 #omega .intro{max-width:70ch}
 #omega #pipeline-outcome>button{align-self:flex-start}
+
+#run-summary .engine-overview { overflow-x: auto; min-width: 0; max-width: 100%; }
+#run-summary .engine-overview table { min-width: 36rem; }
+#run-summary .engine-status { display: grid; justify-items: start; gap: .4rem; }
+#run-summary .engine-status small { font-size: .8rem; color: var(--muted); }
+#omega #run-summary .engine-status button { padding: .35rem .6rem; font-size: .82rem; }
+
+.finding-card { overflow-wrap: anywhere; min-width: 0; }
+.finding-card code { white-space: pre-wrap; }
+.finding-remedy { margin-top: 1rem; border-top: 1px solid var(--stroke); padding-top: 1rem; }
+.finding-remedy .row { margin-top: .75rem; gap: .75rem 1.5rem; }
+.finding-remedy a { padding-block: .35rem; }

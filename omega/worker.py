@@ -35,6 +35,20 @@ def imagen_valida(image: str) -> bool:
     return bool(DIGEST_IMAGE.fullmatch(image))
 
 
+def stage_result(kube, name, outcome, details):
+    code = None
+    if outcome in ("succeeded", "failed", "timed_out"):
+        if hasattr(kube, "pod_result"):
+            code, timings = kube.pod_result(name)
+            if timings:
+                details["pod_seconds"] = timings
+        elif outcome != "timed_out":
+            code = kube.exit_code(name)
+    detail = kube.job_diagnostic(name) if outcome != "succeeded" else ""
+    log = kube.log_tail(name) if outcome in ("failed", "timed_out") else ""
+    return code, detail, log
+
+
 def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
     eid = evaluation["id"]
     pvc = volume_name(eid, motor)
@@ -58,24 +72,34 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
                 current_stage = stage
                 data.start_task(eid, motor, stage)
                 name = "omega-" + eid[3:] + "-" + motor + "-" + stage
+                use_bases = (stage == "scan" and motor in ("grype", "osv", "trivy", "trivy-fs")
+                             and getattr(kube, "offline_bases_ready", lambda: False)())
                 job = job_spec(eid, motor, stage, MOTOR_IMAGES[motor], IMAGE, evaluation.get("checks"),
-                               core_url=evaluation.get("core_url"))
+                               core_url=evaluation.get("core_url"), offline_bases=use_bases)
                 if stage == "scan" and motor in evaluation.get("commands", {}):
                     job["spec"]["template"]["spec"]["containers"][0]["command"] = evaluation["commands"][motor]
                 admitted = kube.create(API, job)
                 created.append(name)
-                data.record_execution(eid, motor, stage, execution_details(admitted))
+                details = execution_details(admitted)
+                data.record_execution(eid, motor, stage, details)
                 data.heartbeat(eid, motor, stage, name)
                 captured = []
+
+                def capture_timeout():
+                    # El ejecutor elimina el Job al volver de este callback.
+                    captured.append(stage_result(kube, name, "timed_out", details))
+
                 outcome = kube.wait_job(name, cancelled=cancel_requested,
                                         timeout=900 if stage in ("scan", "deps") else 180,
                                         tick=lambda: data.heartbeat(eid, motor, stage),
-                                        before_timeout_delete=lambda: captured.append(kube.log_tail(name)))
-                data.set_exit_code(eid, motor, stage, kube.exit_code(name) if outcome in ("succeeded", "failed") else None)
-                detail = kube.job_diagnostic(name) if outcome != "succeeded" else ""
+                                        before_timeout_delete=capture_timeout)
+                code, detail, log = captured[0] if captured else stage_result(kube, name, outcome, details)
+                if "pod_seconds" in details:
+                    data.record_execution(eid, motor, stage, details)
+                data.set_exit_code(eid, motor, stage, code)
                 data.finish_task(eid, motor, stage, outcome, detail)
                 if outcome in ("failed", "timed_out"):
-                    data.record_log(eid, motor, stage, captured[0] if captured else kube.log_tail(name))
+                    data.record_log(eid, motor, stage, log)
                 if detail:
                     print("OMEGA Worker:", motor, stage, outcome, detail, flush=True)
                 current_stage = None

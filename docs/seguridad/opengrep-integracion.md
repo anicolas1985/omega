@@ -37,3 +37,15 @@ No hay Docker en el sandbox: la imagen no se construyó y el `ADD --checksum` y 
 2. Hecho: el digest `sha256:869b9c498a89d8199d1af11c7af0f24e7e56caceb6fd8b0915748a7507e07d50` (imagen `omega-registry.invalid/omega/omega-v2-semgrep:6e84dd7b228d`) está fijado en `BASE_IMAGES["semgrep"]` de `omega/engines.py`. No hay otros manifiestos que lo repitan.
 3. Desde ese cambio el despliegue corre la imagen nueva con el envoltorio de dos pasadas.
 4. Pendiente: investigar los 4 hallazgos que interfile pierde en Juice Shop, y evaluar si Opengrep llega a parsear las 6 reglas JS/TS (hoy genera un aviso por regla en stderr).
+
+## Evidencia por ejecución
+
+Con la nueva imagen, el SARIF combinado incluye `runs[0].properties.omegaPasadas` con las claves `semgrep` y `opengrep`. `ok` indica código cero y SARIF disponible, `partial` indica resultados recuperados con código distinto de cero y `failed` indica que la pasada no aportó SARIF utilizable. Una sola pasada útil conserva los hallazgos. Si fallan ambas, el motor falla. Un SARIF antiguo sin esa propiedad no permite confirmar ambas pasadas.
+
+La construcción de la imagen exige Semgrep correcto y el hallazgo de flujo Java entre archivos de OpenGrep. Se admite un resultado parcial de OpenGrep por las seis reglas de decoradores incompatibles que procesa Semgrep. La imagen debe publicarse y fijarse por digest antes de atribuir este comportamiento al servidor.
+
+## Indicios de comportamiento sospechoso
+
+El perfil SAST incluye nueve reglas informativas de importación para Python, JavaScript y TypeScript. Señalan bibliotecas de lectura de cookies de navegador, captura de teclado o pantalla, acceso al portapapeles y minería en JavaScript. Son pistas para revisión humana. Una dependencia puede tener uso legítimo y su importación por sí sola no demuestra ejecución ni actividad maliciosa. Estas reglas no inspeccionan binarios, dependencias transitivas ni cargas dinámicas.
+
+La construcción verifica coincidencias por archivo y línea y rechaza falsos positivos en los controles de `tests/fixtures_indicios`. Las muestras se analizan como texto, sin instalar ni ejecutar sus importaciones.

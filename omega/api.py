@@ -13,6 +13,7 @@ import re
 import secrets
 import traceback
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -116,6 +117,20 @@ class Pedido(NamedTuple):
     query: dict
     ruta: str
     alcance_ci: str | None = None
+
+
+def lote_offline(archivo=Path("/run/omega-lote/fecha"), ahora=None):
+    """Solo la fecha informada por el operador. El Core no monta el volumen de bases."""
+    try:
+        with archivo.open("rb") as handle:
+            valor = handle.read(21).decode("ascii")
+        if len(valor) != 20:
+            return None
+        fecha = datetime.strptime(valor, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (OSError, ValueError):
+        return None
+    minutos = ((ahora or datetime.now(timezone.utc)) - fecha).total_seconds() // 60
+    return {"fecha": valor, "edad_minutos": int(minutos)} if minutos >= 0 else None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -624,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(409, str(exc))
 
     def _almacenamiento_ver(self, p: Pedido):
-        return self.json(200, data.storage_report())
+        return self.json(200, {**data.storage_report(), "lote_offline": lote_offline()})
 
     def _almacenamiento_guardar(self, p: Pedido):
         actor = p.usuario["username"]
@@ -815,8 +830,10 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(user["username"], "programacion.pausa", obj["id"])
                 return self.json(200, {"paused": True})
             ev = data.get(str(obj.get("id", "")))
+            if "motor" in obj and (obj.get("policy") != "missing" or not isinstance(obj["motor"], str)):
+                raise EntradaInvalida("El motor solo se indica al reintentar una herramienta pendiente.")
             if ev and obj.get("policy") == "missing":
-                child = data.retry_missing(ev)
+                child = data.retry_missing(ev, obj.get("motor"))
                 auth.audit(user["username"], "evaluacion.reintento", child, "Origen " + ev["id"])
                 return self.json(200, {"id": child})
             if not ev or obj.get("policy") not in ("branch", "snapshot"):
@@ -1026,7 +1043,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(404, "Evaluación no encontrada")
         from .web.schedules import source_info
         result["revision"] = source_info(result["input_id"])
-        result["requested_by"] = auth.primer_actor(p.m[1], "evaluacion.alta")
+        result["requested_by"] = (auth.primer_actor(p.m[1], "evaluacion.alta")
+                                  or auth.primer_actor(p.m[1], "evaluacion.reintento"))
         return self.json(200, result)
 
     def _artefacto(self, p: Pedido):

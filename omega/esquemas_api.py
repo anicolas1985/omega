@@ -801,6 +801,7 @@ def _programaciones() -> dict:
             "entrada": entrada(objeto({
                 "id": cadena("operativo", pattern=ID_EVALUACION),
                 "policy": cadena("configuracion", enum=["missing", "branch", "snapshot"]),
+                "motor": cadena("operativo", description="Solo con «missing». Motor pendiente y sus dependencias. Si se omite, todos los pendientes."),
                 "token": cadena("credencial", format="password", description="Token de lectura Git opcional, con «branch»."),
             }, requeridas=("id", "policy"))),
             "salida": {"200": objeto({"id": cadena("operativo")}, description="Con la política «missing»."),
@@ -953,8 +954,15 @@ def _catalogo() -> dict:
 ESTADOS_DAST = ["validado", "descartado", "no_probado", "inconcluso", "no_aplicable", "error_tecnico"]
 
 
-def _almacenamiento() -> dict:
+def _almacenamiento(*, con_lote=False) -> dict:
+    campos = {}
+    if con_lote:
+        campos["lote_offline"] = anulable(objeto({
+            "fecha": cadena("operativo", format="date-time"),
+            "edad_minutos": entero("operativo", minimum=0),
+        }), description="Lote offline informado por el servidor. Sin fecha comprobable se devuelve null.")
     return objeto({
+        **campos,
         "dias_retencion": entero("configuracion", minimum=1, maximum=365),
         "archivos": entero("operativo"),
         "bytes": entero("operativo"),
@@ -1265,7 +1273,7 @@ def _ajustes() -> dict:
                 "faltantes": lista(cadena("operativo")),
             }), "409": ERROR},
         },
-        ("GET", "/api/settings/almacenamiento"): {"entrada": entrada(), "salida": {"200": _almacenamiento()}},
+        ("GET", "/api/settings/almacenamiento"): {"entrada": entrada(), "salida": {"200": _almacenamiento(con_lote=True)}},
         ("POST", "/api/settings/almacenamiento"): {
             "entrada": entrada(objeto({"dias": entero("configuracion", minimum=1, maximum=365)})),
             "salida": {"200": _almacenamiento()},
@@ -1312,7 +1320,7 @@ def _diagnostico() -> dict:
                 "release": cadena("publico"),
                 "ui": cadena("publico"),
                 "engines": lista(cadena("publico"), description="Motores habilitados."),
-                "trivy_snapshot": anulable(cadena("publico"), description="Fecha de las bases de Trivy; null si no hay."),
+                "trivy_snapshot": anulable(cadena("publico"), description="Fecha del lock de imagen de Trivy, independiente del lote local de bases."),
             })},
         },
         ("GET", "/internal/artifact/{evaluacion}/{motor}"): {

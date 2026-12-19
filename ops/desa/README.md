@@ -25,7 +25,7 @@ desarrollo está en `~/.config/omega/dev-admin-password`.
 3. `main` está protegida: exige PR, los checks `probar` y `origen-desa`, y no admite saltarse las reglas ni siquiera a
    administradores. `origen-desa` (`.github/workflows/origen-desa.yml`) falla si el PR no sale de `desa`.
 4. En `main` nunca se construye una imagen: si llegara código sin imagen promovida, `publicar` falla y pide pasar por `desa`.
-5. `omega-bases.yml` (actualización de la base de Trivy) también commitea en `desa`.
+5. Las [bases offline](../../docs/BASES_OFFLINE.md) se actualizan a mano en el servidor, sin commits.
 
 Emergencia: para saltarse las reglas hay que desactivar temporalmente la protección de `main` en GitHub
 (Settings > Branches) y volver a activarla después.

@@ -8249,6 +8249,28 @@
       "Get_api_settings_almacenamientoSalida200": {
         "type": "object",
         "properties": {
+          "lote_offline": {
+            "type": "object",
+            "properties": {
+              "fecha": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "format": "date-time"
+              },
+              "edad_minutos": {
+                "type": "integer",
+                "x-omega-datos": "operativo",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "fecha",
+              "edad_minutos"
+            ],
+            "nullable": true,
+            "description": "Lote offline informado por el servidor. Sin fecha comprobable se devuelve null."
+          },
           "dias_retencion": {
             "type": "integer",
             "x-omega-datos": "configuracion",
@@ -8279,6 +8301,7 @@
         },
         "additionalProperties": false,
         "required": [
+          "lote_offline",
           "dias_retencion",
           "archivos",
           "bytes",
@@ -10379,7 +10402,7 @@
             "type": "string",
             "x-omega-datos": "publico",
             "nullable": true,
-            "description": "Fecha de las bases de Trivy; null si no hay."
+            "description": "Fecha del lock de imagen de Trivy, independiente del lote local de bases."
           }
         },
         "additionalProperties": false,
@@ -14839,6 +14862,11 @@
               "branch",
               "snapshot"
             ]
+          },
+          "motor": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Solo con «missing». Motor pendiente y sus dependencias. Si se omite, todos los pendientes."
           },
           "token": {
             "type": "string",

@@ -1,14 +1,8 @@
-name: "omega · imagen: bases de trivy"
+name: "omega · imagen: motor Trivy sin bases (manual)"
 
 on:
   workflow_dispatch:
-  push:
-    branches: [desa]
-    paths:
-      - 'ops/omega/base-update-request.txt'
-      - '.github/workflows/omega-bases.yml'
 
-# El registro OCI se configura mediante OMEGA_REGISTRY y las credenciales de Actions.
 permissions:
   contents: read
 
@@ -17,16 +11,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refrescar:
+  construir:
     if: github.ref == 'refs/heads/desa'
     runs-on: [self-hosted, linux, omega]
-    timeout-minutes: 65
-    permissions:
-      contents: write
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
+          persist-credentials: false
       - name: Configuración local del registro OCI
         uses: ./.github/actions/omega-registry-auth
       - name: Espejo de Docker Hub
@@ -42,21 +34,18 @@ jobs:
           [[ "$SOURCE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Digest de proveedor inválido o inaccesible" >&2; exit 2; }
           echo "TRIVY_SOURCE=docker.io/aquasec/trivy@$SOURCE_DIGEST" >> "$GITHUB_ENV"
           echo "Imagen comunitaria resuelta por digest: $SOURCE_DIGEST"
-      - name: Construir snapshot de bases fuera del escaneo
+      - name: Construir motor y comprobar las bases persistentes en solo lectura
         env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: bases-${{ github.run_id }}-${{ github.run_attempt }}
+          TAG: motor-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -Eeuo pipefail
+          test -s /var/lib/omega/bases/current/trivy/db/trivy.db
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           OUTPUT="$OMEGA_REGISTRY/omega-v2-trivy-offline:$TAG"
-          echo "OMEGA_REGISTRY=$OMEGA_REGISTRY" >> "$GITHUB_ENV"
           printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
+          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker build --pull=false --file motores/trivy/Dockerfile.offline \
-            --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" .
-          docker run --rm "$OUTPUT" --version
-          docker run --rm --entrypoint /bin/sh "$OUTPUT" -ec \
-            'test -s /opt/trivy-cache/db/trivy.db && test -s /opt/trivy-cache/db/metadata.json'
+            --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" motores/trivy
           SMOKE="$RUNNER_TEMP/trivy-offline-smoke"
           mkdir -p "$SMOKE/repo" "$SMOKE/out"
           chmod 777 "$SMOKE/out"
@@ -66,12 +55,10 @@ jobs:
            "components":[{"type":"library","name":"lodash","version":"4.17.20",
                           "purl":"pkg:npm/lodash@4.17.20"}]}
           JSON
-          echo "Tamaño del snapshot incluido en la imagen:"
-          docker run --rm --entrypoint /bin/sh "$OUTPUT" -ec 'du -sh /opt/trivy-cache'
-          # Mismo modo que el Job de OMEGA: bases en solo lectura dentro de la imagen, sin copia ni red.
           docker run --rm --network none --read-only --user 10001:10001 \
             --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,nosuid,nodev,mode=1777 -e HOME=/tmp -e TMPDIR=/tmp --entrypoint trivy \
+            --mount type=bind,src=/var/lib/omega/bases/current/trivy,dst=/opt/trivy-cache,readonly \
             -v "$SMOKE/repo:/repo:ro" -v "$SMOKE/out:/salida" "$OUTPUT" sbom --offline-scan \
             --skip-db-update --skip-java-db-update --skip-version-check \
             --disable-telemetry --cache-dir /opt/trivy-cache --cache-backend memory --format json \
@@ -81,41 +68,5 @@ jobs:
           docker push "$OUTPUT"
           digest="$(docker buildx imagetools inspect "$OUTPUT" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
-          echo "OFFLINE_IMAGE=$OMEGA_REGISTRY/omega-v2-trivy-offline@$digest" >> "$GITHUB_ENV"
-          docker logout "${OMEGA_REGISTRY%%/*}"
-      - name: Fijar digest y procedencia del snapshot
-        env:
-          SOURCE: ${{ env.TRIVY_SOURCE }}
-          IMAGE: ${{ env.OFFLINE_IMAGE }}
-          REGISTRY: ${{ env.OMEGA_REGISTRY }}
-        run: |
-          set -Eeuo pipefail
-          [[ "$IMAGE" == "$REGISTRY"/omega-v2-trivy-offline@sha256:* && "${IMAGE##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || exit 2
-          git config user.name "omega-v2-bases"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          # main solo recibe cambios desde desa: la actualización se commitea en desa y llega a main por PR.
-          [[ "$GITHUB_REF_NAME" == desa ]] || { echo "Ejecutar este workflow sobre la rama desa" >&2; exit 2; }
-          git fetch origin desa
-          git checkout desa
-          git pull --ff-only origin desa
-          python3 - <<'PY'
-          import json,os
-          from datetime import datetime,timezone
-          from pathlib import Path
-          path=Path("omega/engine_lock.json")
-          lock=json.loads(path.read_text())
-          lock["schema"]=1
-          lock["trivy"]={
-              # Prefijo neutro del repo (config.DEFAULT_REGISTRY): el código lo traduce al registro de cada instalación.
-              # Guardar el registro real rompería el CI alojado, que no lo conoce.
-              "image":os.environ["IMAGE"].replace(os.environ["REGISTRY"], "omega-registry.invalid/omega", 1),
-              "source":os.environ["SOURCE"],
-              "created":datetime.now(timezone.utc).isoformat(),
-              "update_run":os.environ.get("GITHUB_RUN_ID","")
-          }
-          path.write_text(json.dumps(lock,indent=2,ensure_ascii=False)+"\n")
-          PY
-          git add omega/engine_lock.json
-          git commit -m "bases(v2): fijar DB Trivy offline por digest" || exit 2
-          git push origin desa
-          echo "Trivy offline con DB actualizado y publicado en lock. El workflow Core se activa automáticamente."
+          echo "Imagen: omega-registry.invalid/omega/omega-v2-trivy-offline@$digest" >> "$GITHUB_STEP_SUMMARY"
+          echo "Origen: $TRIVY_SOURCE" >> "$GITHUB_STEP_SUMMARY"
