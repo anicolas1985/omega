@@ -74,8 +74,8 @@ Convención:
 El costo de renombrar no está en la cantidad de referencias sino en el estado: los nombres de Argo y de los
 workflows se cambian con un PR, los namespaces y volúmenes requieren migrar datos. B separa esas dos cosas.
 DESA tiene datos descartables (un usuario y escaneos de prueba), así que es el lugar para ensayar la migración
-de namespaces antes de decidir si se repite en producción. C se descarta porque la confusión ya generó errores
-(búsquedas por `desa` que no encuentran `omega-dev-*`).
+de namespaces antes de decidir si se repite en producción. C se descarta porque la confusión crece con cada recurso
+nuevo: una búsqueda por `desa` no encuentra `omega-dev-*`.
 
 ## Consecuencias
 
