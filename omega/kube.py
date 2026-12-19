@@ -333,8 +333,9 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
                                   "securityContext": {"allowPrivilegeEscalation": False,
                                                       "readOnlyRootFilesystem": True,
                                                       "capabilities": {"drop": ["ALL"]}},
+                                  # Raíz de solo lectura y /tmp con tope de 512Mi: pedir más deja Jobs sin nodo en servidores chicos.
                                   "resources": {
-                                      "requests": {"cpu": "250m", "memory": "512Mi", "ephemeral-storage": "2Gi"},
+                                      "requests": {"cpu": "250m", "memory": "512Mi", "ephemeral-storage": "768Mi"},
                                       "limits": {"cpu": "2", "memory": "3Gi", "ephemeral-storage": "8Gi"}},
                                   "volumeMounts": mounts}],
                               "volumes": volumes}}}}
