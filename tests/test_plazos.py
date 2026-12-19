@@ -99,6 +99,16 @@ class EnLosInformes(unittest.TestCase):
         self.assertEqual(ejecutivo["summary"]["plazos"]["vencido"], 2)
         self.assertIn("Plazos de remediación:</strong> Vencido: 2", reporting.as_html(ejecutivo).decode())
 
+    def test_cada_rama_tiene_su_historia(self):
+        self.evaluacion("2020-01-01T00:00:00+00:00", "CVE-2023-0001")
+        otra = data.create("demo", "normal", repository_id=self.repo, branch="feature")
+        data.store_result(otra, "trivy", trivy("CVE-2023-0002"))
+        data.set_state(otra, "succeeded", "")
+        with data.connect() as con:
+            con.execute("UPDATE evaluations SET created='2020-01-05T00:00:00+00:00' WHERE id=?", (otra,))
+        principal = self.evaluacion("2020-01-10T00:00:00+00:00", "CVE-2023-0001")
+        self.assertEqual(reporting.analyze(principal)["findings"][0]["detectado"], "2020-01-01T00:00:00+00:00")
+
     def test_la_busqueda_de_una_evaluacion_trae_el_plazo(self):
         from omega.web.findings_search import search
         eid = self.evaluacion("2020-01-01T00:00:00+00:00", "CVE-2023-0001")

@@ -1,6 +1,6 @@
 """Plazo de remediación por hallazgo y su seguimiento (vencido, por vencer, resuelto) entre evaluaciones.
 
-El plazo corre desde la primera evaluación del repositorio en la que apareció el hallazgo. Se da por resuelto
+El plazo corre desde la primera evaluación del repositorio y la rama en la que apareció el hallazgo. Se da por resuelto
 cuando una evaluación posterior, en la que corrió el motor que lo encontró, ya no lo trae. Si vuelve a aparecer,
 el plazo empieza de nuevo. Sin repositorio del catálogo no hay historia: el plazo corre desde la evaluación misma.
 """
@@ -26,15 +26,18 @@ def momento(valor: str) -> datetime:
     return m if m.tzinfo else m.replace(tzinfo=timezone.utc)
 
 
-def serie(repository_id: str | None) -> list[dict]:
-    """Evaluaciones terminadas del repositorio, analizadas sin enriquecer, de la más vieja a la más nueva."""
+def serie(repository_id: str | None, branch: str | None = "") -> list[dict]:
+    """Evaluaciones terminadas del repositorio y la rama, analizadas sin enriquecer, de la más vieja a la más nueva.
+
+    Cada rama lleva su propia historia: una rama que no trae el hallazgo no lo resuelve en otra.
+    """
     if not repository_id:
         return []
     from .analisis import analyze
     with data.connect() as con:
-        rows = con.execute("SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
-                           "WHERE c.repository_id=? AND e.state IN ('succeeded','partial') "
-                           "ORDER BY e.created DESC LIMIT ?", (repository_id, HISTORIA)).fetchall()
+        rows = con.execute("SELECT id FROM evaluation_display WHERE repository_id=? AND coalesce(branch,'')=? "
+                           "AND state IN ('succeeded','partial') ORDER BY created DESC LIMIT ?",
+                           (repository_id, branch or "", HISTORIA)).fetchall()
     docs = (analyze(r["id"], enrich=False) for r in reversed(rows))
     return [d for d in docs if d]
 
@@ -83,7 +86,7 @@ def anotar(evaluation: dict, engines: set, findings: list, ahora: datetime | Non
     """
     ahora = ahora or datetime.now(timezone.utc)
     actual = {"id": evaluation["id"], "created": evaluation["created"], "findings": findings, "engines": engines}
-    docs = [d for d in serie(evaluation.get("repository_id")) if d["id"] != evaluation["id"]] + [actual]
+    docs = [d for d in serie(evaluation.get("repository_id"), evaluation.get("branch")) if d["id"] != evaluation["id"]] + [actual]
     fotos, _, resueltos = recorrer(docs)
     despues = {(r["id"], r["detectado"]): r["resuelto"] for r in resueltos if r["resuelto"] > evaluation["created"]}
     conteo = {k: 0 for k in ESTADOS}

@@ -154,7 +154,7 @@ Para consultar evaluaciones, iniciá sesión con una cuenta que tenga permiso de
 
 Cada hallazgo tiene un plazo según su prioridad: P0 2 días, P1 7, P2 30, P3 90 y P4 180. Son valores iniciales; la política vigente la fija el comité y se cambia en un solo lugar, `PLAZO_DIAS` en `omega/plazos.py`.
 
-El plazo corre desde la primera evaluación del repositorio que detectó el hallazgo. Un hallazgo figura **por vencer** cuando pasó el 75 % del plazo (`POR_VENCER`), **vencido** cuando se cumplió, y **resuelto** cuando una evaluación posterior en la que corrió su motor ya no lo trae. Si reaparece, el plazo empieza de nuevo. Las evaluaciones sin repositorio del catálogo no tienen historia: el plazo corre desde la evaluación misma. Se ve en el resultado de la evaluación, en cada hallazgo, en el informe ejecutivo y en el plan de remediación.
+El plazo corre desde la primera evaluación del repositorio, en la misma rama, que detectó el hallazgo. Un hallazgo figura **por vencer** cuando pasó el 75 % del plazo (`POR_VENCER`), **vencido** cuando se cumplió, y **resuelto** cuando una evaluación posterior en la que corrió su motor ya no lo trae. Si reaparece, el plazo empieza de nuevo. Las evaluaciones sin repositorio del catálogo no tienen historia: el plazo corre desde la evaluación misma. Se ve en el resultado de la evaluación, en cada hallazgo, en el informe ejecutivo y en el plan de remediación.
 
 ### Consultar o descargar un informe
 
