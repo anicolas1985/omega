@@ -171,6 +171,15 @@ def diagramas(item):
     base = preparar(item)
     return informe_completo.armar_diagramas(base["model"], base["repo"])
 
+def openapi_evaluacion(item):
+    """Contrato recuperable con la misma evidencia que usa el informe técnico."""
+    if item.get("source_inventory") is None:
+        raise ValueError("No hay inventario de código disponible para generar OpenAPI")
+    base = preparar(item)
+    document, _ = contrato.construir(base["repo"], "", base["eps"], base["hs"],
+                                     (base["layout"] or {}).get("campos"))
+    return document
+
 
 def render(item):
     base = preparar(item)
