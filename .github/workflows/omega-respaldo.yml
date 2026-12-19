@@ -1,4 +1,4 @@
-name: OMEGA · respaldo del estado y prueba de restauración
+name: "OMEGA · operación: respaldo y prueba de restauración"
 
 on:
   workflow_dispatch:

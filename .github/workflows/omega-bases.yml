@@ -1,4 +1,4 @@
-name: OMEGA · actualización de bases Trivy
+name: "OMEGA · imagen: bases de Trivy"
 
 on:
   workflow_dispatch:

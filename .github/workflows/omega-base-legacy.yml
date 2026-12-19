@@ -1,4 +1,4 @@
-name: OMEGA | reconstruir la base histórica omega:1.5.6
+name: "OMEGA · imagen: base histórica omega:1.5.6 (manual)"
 # Solo manual. Reconstruye la distribución OMEGA 1.5.6 (base TOOLS_IMAGE de los motores adicionales) desde el
 # commit fijo del archivo y la publica en el registro configurado. Sirve para tener la base en un registro
 # propio sin copiar la imagen original. No es idéntica bit a bit a la original: apt, pip y npm resuelven

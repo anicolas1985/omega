@@ -1,4 +1,4 @@
-name: OMEGA · resiliencia (cancelación y reinicio del Worker)
+name: "OMEGA · prueba: resiliencia del Worker"
 
 on:
   workflow_dispatch:
