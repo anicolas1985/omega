@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-98 operaciones, 1403 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+98 operaciones, 1405 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -13,7 +13,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | codigo-fuente | 132 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 186 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 784 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 232 | Ajustes de la instalación, de integraciones y de políticas. |
+| configuracion | 234 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -1899,6 +1899,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | entrada (cuerpo) | `project` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `branch` | string | codigo-fuente | no |
 | entrada (cuerpo) | `token` | string | credencial | no |
+| entrada (cuerpo) | `history` | boolean | configuracion | no |
 | salida 201 | `coverage_gaps[][]` | string | operativo | sí |
 | salida 201 | `checks[].id` | string | operativo | sí |
 | salida 201 | `checks[].label` | string | operativo | sí |
@@ -1923,6 +1924,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 201 | `input_id` | string | operativo | no |
 | salida 201 | `repository` | string | codigo-fuente | no |
 | salida 201 | `commit` | string | codigo-fuente | no |
+| salida 201 | `history` | boolean | configuracion | no |
 
 ### `POST /api/v3/launch`
 

@@ -554,11 +554,13 @@ def _evaluaciones() -> dict:
                 "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
                 "branch": cadena("codigo-fuente", maxLength=160),
                 "token": cadena("credencial", format="password", description="Token de lectura opcional; no se guarda."),
+                "history": booleano("configuracion", description="Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."),
             }, requeridas=("provider", "project"))),
             "salida": {"201": _plan_de_analisis(
                 input_id=cadena("operativo"),
                 repository=cadena("codigo-fuente"),
-                commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"))},
+                commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"),
+                history=booleano("configuracion"))},
         },
         ("POST", "/api/v3/revise-technologies"): {
             "entrada": entrada(objeto({
