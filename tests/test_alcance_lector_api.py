@@ -109,6 +109,9 @@ class AlcanceLectorApi(unittest.TestCase):
         self.assertNotEqual(lector.call("GET", "/api/reports/inf-" + "a" * 20)[0], 403)
         self.assertEqual(lector.call("GET", "/api/reports/inf-" + "b" * 20 + "/html")[0], 403)
         self.assertEqual(lector.call("GET", "/api/reports?evaluation=" + propia)[0], 403)
+        status, cuerpo = lector.call("GET", f"/api/evaluations/{propia}/report-versions")
+        self.assertEqual((status, [r["id"] for r in cuerpo["reports"]]), (200, ["inf-" + "a" * 20]))
+        self.assertEqual(lector.call("GET", f"/api/evaluations/{ajena}/report-versions")[0], 403)
 
     def test_permite_solo_mira_el_camino_de_la_evaluacion(self):
         lector = {"role": "lector", "username": "lec.dos"}

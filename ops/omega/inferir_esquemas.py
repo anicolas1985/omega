@@ -108,9 +108,9 @@ class CoreSembrado:
         with data.connect() as con:
             con.execute("UPDATE users SET must_change=0 WHERE username='admin'")
         informes_guardados.initialize()
-        from omega import alcance, defectdojo, inteligencia, oidc
+        from omega import alcance, avisos, defectdojo, inteligencia, oidc
         from omega.web import pipeline, schedules
-        for modulo in (alcance, inteligencia, defectdojo, oidc, pipeline, schedules):  # Igual que api.main().
+        for modulo in (alcance, inteligencia, defectdojo, avisos, oidc, pipeline, schedules):  # Igual que api.main().
             modulo.initialize()
         self.servidor = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
@@ -291,8 +291,20 @@ def recorrer(base: str, registrar) -> None:
     uno(revisor, "GET", "/api/reports", consulta={"evaluation": eid})
     uno(revisor, "GET", "/api/reports", consulta={"state": "otro"})
     uno(revisor, "GET", "/api/reports/{version}", ruta_inf)
+    uno(revisor, "GET", "/api/evaluations/{evaluacion}/report-versions", ruta_ev + "/report-versions")
     uno(revisor, "GET", "/api/reports/{version}", "/api/reports/inf-" + "0" * 20)
     uno(revisor, "GET", "/api/reports/{version}/{formato}", ruta_inf + "/html")
+    # Avisos de hallazgos críticos: el escenario no siembra un crítico real (eso lo cubre test_avisos), así que el
+    # aviso se registra directo sobre la evaluación sembrada.
+    with data.connect() as con:
+        con.execute("INSERT INTO avisos_criticos(evaluation_id,created,criticos,nuevos,prioridades) VALUES(?,?,1,1,?)",
+                    (eid, data.now(), json.dumps({"P0": 0, "P1": 1, "critica": 0})))
+    uno(analista, "GET", "/api/avisos")
+    uno(analista, "POST", "/api/avisos/{evaluacion}/visto", f"/api/avisos/{eid}/visto")
+    uno(admin, "GET", "/api/settings/avisos")
+    uno(admin, "POST", "/api/settings/avisos", cuerpo={"webhook": "https://hooks.ejemplo.test/servicio/token-123"})
+    uno(admin, "POST", "/api/settings/avisos", cuerpo={"webhook": "http://sin-tls.ejemplo.test/x"})
+    uno(admin, "POST", "/api/settings/avisos", cuerpo={"webhook": ""})
     uno(admin, "GET", "/api/evaluations/{evaluacion}/artifacts/{motor}", f"{ruta_ev}/artifacts/semgrep")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/artifacts/{motor}", f"{ruta_ev}/artifacts/trivy")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/gate", ruta_ev + "/gate")

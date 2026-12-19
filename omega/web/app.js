@@ -217,7 +217,8 @@ function setProviders({providers:allowed,hosts}){
 async function loadSettings(){
   settingsReady=false;el("settings-result").textContent="";
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=true;
-  const [intel,dojo,version,git,storage]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers"),api("/api/settings/almacenamiento")]);
+  const [intel,dojo,version,git,storage,alerts]=await Promise.all([api("/api/settings/inteligencia"),api("/api/settings/defectdojo"),api("/api/version"),api("/api/v3/git-providers"),api("/api/settings/almacenamiento"),api("/api/settings/avisos")]);
+  pintarAvisosAjustes(alerts);
   el("intel-enabled").checked=intel.enabled;
   el("dojo-url").value=dojo.url||"";el("dojo-product-type").value=dojo.product_type||"";el("dojo-mode").value=dojo.mode;
   el("dojo-token").textContent=dojo.token_configurado?"Token de DefectDojo configurado":"Falta configurar el token de DefectDojo";
@@ -363,6 +364,34 @@ settingsForm("git-settings",async()=>{
   setProviders(await post("/api/v3/git-providers",{providers}));
 });
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
+function pintarAvisosAjustes(a){
+  el("avisos-webhook").value="";
+  el("avisos-estado").textContent=a.webhook_configurado?"Webhook configurado: "+a.webhook_host+(a.updated_by?" · lo cargó "+a.updated_by:""):"Sin webhook: los avisos se ven solo en OMEGA.";
+}
+settingsForm("avisos-settings",async()=>{
+  const url=el("avisos-webhook").value.trim();
+  if(!url)throw new Error("Pegá la URL del webhook, o usá «Quitar webhook».");
+  pintarAvisosAjustes(await post("/api/settings/avisos",{webhook:url}));
+});
+el("avisos-quitar").onclick=async()=>{try{pintarAvisosAjustes(await post("/api/settings/avisos",{webhook:""}));}catch(err){error(err);}};
+// Aviso de hallazgos críticos arriba de todo, hasta que alguien con permiso de evaluar lo marca como visto.
+async function loadCriticalNotice(){
+  const box=el("critical-notice");
+  let lista;
+  try{({avisos:lista}=await api("/api/avisos"));}catch{box.hidden=true;return;}  // p. ej. lector sin listados
+  if(!lista.length){box.hidden=true;return;}
+  const total=lista.length;
+  box.replaceChildren(node("strong",total===1?"Una evaluación terminó con hallazgos críticos":total+" evaluaciones terminaron con hallazgos críticos"));
+  for(const a of lista.slice(0,3)){
+    const row=node("div","");row.className="row";
+    const p=a.prioridades,partes=[p.P0&&p.P0+" P0",p.P1&&p.P1+" P1",p.critica&&p.critica+" de severidad crítica"].filter(Boolean).join(", ");
+    row.append(link((a.source_name||a.evaluation_id)+(a.branch?" ("+a.branch+")":""),"#live/"+a.evaluation_id),node("span",a.criticos+(a.criticos===1?" crítico: ":" críticos: ")+partes+(a.nuevos?" · "+a.nuevos+" nuevos":"")));
+    if(canScan)row.append(action("Marcar como visto",async()=>{await post("/api/avisos/"+a.evaluation_id+"/visto",{});await loadCriticalNotice();}));
+    box.append(row);
+  }
+  if(total>3)box.append(node("p","Y "+(total-3)+" más."));
+  box.hidden=false;
+}
 settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-product-type").value.trim(),mode:el("dojo-mode").value}));
 async function start(user){
   if(user.must_change_password){
@@ -378,6 +407,7 @@ async function start(user){
   el("new-history").hidden=el("agenda-side").hidden=!canScan;el("settings-nav").hidden=false;
   el("identity").textContent=user.display||user.username;el("identity").dataset.user=user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
+  loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);
   setProviders(await api("/api/v3/git-providers"));
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   renderAccount(user);
@@ -936,7 +966,7 @@ async function drawApprovalBox(e,out){
   const box=node("div","");box.className="stack";out.append(box);
   const me=el("identity").dataset.user;
   async function paint(){
-    const {reports}=await api("/api/reports?evaluation="+encodeURIComponent(e.id));
+    const {reports}=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/report-versions");
     box.replaceChildren(node("h3","Aprobación (cuatro ojos)"));
     box.append(reports.length?table(["Versión","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,paint,false))):node("p","Sin versiones aprobables. Una versión congela el informe con su huella; la aprueba alguien distinto de quien la preparó."));
     if(!canDraft)return;
