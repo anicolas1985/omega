@@ -26,7 +26,7 @@ def _capacidad_semgrep(rule: str) -> str:
     return "SAST"
 
 
-def analyze(eid: str, enrich: bool = True) -> dict | None:
+def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -> dict | None:
     evaluation = data.get(eid)
     if not evaluation:
         return None
@@ -218,7 +218,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     # Excepciones aprobadas (con vencimiento) quitan el hallazgo del riesgo; siguen listados, marcados.
     activos = excepciones.aplicar(findings, evaluation.get("repository_id"))
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
-    previous = previous_ids(evaluation) if enrich else None
+    previous = previous_ids(evaluation, baseline_branch=baseline_branch) if enrich else None
     for f in findings:
         f["nuevo"] = previous is not None and f["id"] not in previous
     seguimiento, metricas = plazos.seguir(evaluation, validated, findings) if enrich else (None, None)
@@ -363,15 +363,39 @@ def risk_reason(findings: list) -> str:
     return f"{other} de severidad alta o media" if other else "Sin hallazgos relevantes en lo evaluado"
 
 
-def previous_ids(evaluation: dict) -> set | None:
-    """Huellas de la evaluación terminada anterior del mismo repositorio (para marcar nuevos)."""
+def previous_ids(evaluation: dict, baseline_branch: str | None = None) -> set | None:
+    """Huellas de la evaluación terminada anterior o de la rama base (para marcar nuevos)."""
     repo = evaluation.get("repository_id")
     if not repo:
         return None
+    branch = (baseline_branch or "").strip()
     with data.connect() as con:
-        row = con.execute("SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
-                          "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
-                          "ORDER BY e.created DESC LIMIT 1", (repo, evaluation["created"])).fetchone()
+        if branch:
+            if branch != (evaluation.get("branch") or ""):
+                row = con.execute(
+                    "SELECT e.id FROM evaluations e "
+                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                    "JOIN run_labels l ON l.evaluation_id=e.id "
+                    "WHERE c.repository_id=? AND l.branch=? AND e.id!=? AND e.created<=? "
+                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
+                    (repo, branch, evaluation["id"], evaluation["created"]),
+                ).fetchone()
+            else:
+                row = con.execute(
+                    "SELECT e.id FROM evaluations e "
+                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                    "JOIN run_labels l ON l.evaluation_id=e.id "
+                    "WHERE c.repository_id=? AND l.branch=? AND e.created<? "
+                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
+                    (repo, branch, evaluation["created"]),
+                ).fetchone()
+        else:
+            row = con.execute(
+                "SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
+                "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
+                "ORDER BY e.created DESC LIMIT 1",
+                (repo, evaluation["created"]),
+            ).fetchone()
     if not row:
         return None
     before = analyze(row["id"], enrich=False)

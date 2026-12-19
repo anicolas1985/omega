@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -41,11 +41,14 @@ class Client:
             return json.load(response)
 
 
-def gate(report, threshold):
+def gate(report, threshold, only_new=False):
     if report["state"] != "succeeded" or report["status"] != "completa":
         return 2
+    findings = [f for f in report["findings"] if not f.get("excepcion")]
+    if only_new and report.get("previous_evaluation"):
+        findings = [f for f in findings if f.get("nuevo")]
     levels = ["critica", "alta", "media", "baja"]
-    if threshold and any(f["severity"] in levels[:levels.index(threshold) + 1] for f in report["findings"]):
+    if threshold and any(f["severity"] in levels[:levels.index(threshold) + 1] for f in findings):
         return 1
     return 0
 
@@ -79,10 +82,20 @@ def evaluate(client, args):
         state = client.call(path)["state"]
         if state not in {"queued", "running", "cancelling"}:
             if state in {"partial", "succeeded"}:
-                report = client.call(path + "/normalized")
-                result = gate(report, args.fail_on)
-                print(json.dumps({"id": eid, "state": state, "coverage": report["status"],
-                                  "findings": report["findings_count"], "exit_code": result}))
+                normalized = path + "/normalized"
+                if args.baseline_branch:
+                    normalized += "?baseline_branch=" + quote(args.baseline_branch, safe="")
+                report = client.call(normalized)
+                if args.only_new and not report.get("previous_evaluation"):
+                    print("Aviso: sin evaluación base previa; el umbral evalúa todos los hallazgos.",
+                          file=sys.stderr, flush=True)
+                result = gate(report, args.fail_on, only_new=args.only_new)
+                summary = {"id": eid, "state": state, "coverage": report["status"],
+                           "findings": report["findings_count"], "exit_code": result}
+                if args.only_new or args.baseline_branch:
+                    summary["new_findings"] = report.get("new_findings", 0)
+                    summary["previous_evaluation"] = bool(report.get("previous_evaluation"))
+                print(json.dumps(summary))
                 return result
             print(json.dumps({"id": eid, "state": state, "exit_code": 2}))
             return 2
@@ -97,6 +110,8 @@ def main():
     mode.add_argument("--resume")
     parser.add_argument("--check", action="append")
     parser.add_argument("--branch", default="")
+    parser.add_argument("--baseline-branch")
+    parser.add_argument("--only-new", action="store_true")
     parser.add_argument("--repository-id")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--fail-on", choices=["critica", "alta", "media", "baja"])
