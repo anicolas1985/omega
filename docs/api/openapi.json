@@ -286,6 +286,101 @@
         "x-omega-acceso": "auditoria"
       }
     },
+    "/api/avisos": {
+      "get": {
+        "operationId": "get_api_avisos",
+        "summary": "Avisos de hallazgos críticos sin marcar como vistos",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_avisosSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer"
+      }
+    },
+    "/api/avisos/{evaluacion}/visto": {
+      "post": {
+        "operationId": "post_api_avisos_evaluacion_visto",
+        "summary": "Marcar como visto el aviso de hallazgos críticos de una evaluación",
+        "description": "Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_avisos_evaluacion_vistoSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "evaluar",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
     "/api/catalog": {
       "get": {
         "operationId": "get_api_catalog",
@@ -1348,6 +1443,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Get_api_evaluations_evaluacion_normalizedSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/evaluations/{evaluacion}/report-versions": {
+      "get": {
+        "operationId": "get_api_evaluations_evaluacion_report_versions",
+        "summary": "Versiones de informe de una evaluación",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Evaluaciones e informes"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_evaluations_evaluacion_report_versionsSalida200"
                 }
               }
             }
@@ -2971,6 +3120,95 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Post_api_settings_almacenamiento_limpiarEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/settings/avisos": {
+      "get": {
+        "operationId": "get_api_settings_avisos",
+        "summary": "Canal de salida de los avisos críticos (sin la URL)",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_settings_avisosSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      },
+      "post": {
+        "operationId": "post_api_settings_avisos",
+        "summary": "Configurar o quitar el webhook de los avisos críticos",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Ajustes, DefectDojo e inteligencia"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_settings_avisosSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_settings_avisosEntrada"
               }
             }
           }
@@ -5740,7 +5978,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "omega_sesion",
-        "description": "Sesión iniciada con POST /api/session o con Entra ID."
+        "description": "Sesión iniciada con POST /api/session o con Entra ID. Con OMEGA_COOKIE_SECURE=1 (perfil production) se llama «__Host-omega_sesion»."
       },
       "csrf": {
         "type": "apiKey",
@@ -6057,6 +6295,123 @@
         "additionalProperties": false,
         "required": [
           "events"
+        ]
+      },
+      "Get_api_avisosSalida200": {
+        "type": "object",
+        "properties": {
+          "avisos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "evaluation_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "criticos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "nuevos": {
+                  "type": "integer",
+                  "x-omega-datos": "hallazgo"
+                },
+                "prioridades": {
+                  "type": "object",
+                  "properties": {
+                    "P0": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "P1": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "critica": {
+                      "type": "integer",
+                      "x-omega-datos": "hallazgo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "P0",
+                    "P1",
+                    "critica"
+                  ]
+                },
+                "visto_por": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "visto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "canal": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "sin_canal",
+                    "enviado",
+                    "error"
+                  ]
+                },
+                "intentos": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "canal_detalle": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "source_name": {
+                  "type": "string",
+                  "x-omega-datos": "codigo-fuente",
+                  "nullable": true
+                },
+                "branch": {
+                  "type": "string",
+                  "x-omega-datos": "codigo-fuente",
+                  "nullable": true
+                },
+                "repository_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "evaluation_id",
+                "created",
+                "criticos",
+                "nuevos",
+                "prioridades",
+                "visto_por",
+                "visto",
+                "canal",
+                "intentos",
+                "canal_detalle",
+                "source_name",
+                "branch",
+                "repository_id"
+              ]
+            },
+            "description": "Hasta 50, los más recientes primero."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "avisos"
         ]
       },
       "Get_api_catalogSalida200": {
@@ -7939,6 +8294,134 @@
           "findings_count",
           "components_count",
           "limitations"
+        ]
+      },
+      "Get_api_evaluations_evaluacion_report_versionsSalida200": {
+        "type": "object",
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "evaluation_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "kind": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "ejecutivo",
+                    "tecnico",
+                    "remediacion"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "version": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "state": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "borrador",
+                    "en_revision",
+                    "aprobado",
+                    "rechazado",
+                    "publicado"
+                  ]
+                },
+                "partial": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "sha256": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "description": "Huella del contenido congelado."
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time"
+                },
+                "submitted_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "submitted": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "reviewed_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "reviewed": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "justification": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "published_by": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "nullable": true
+                },
+                "published": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "evaluation_id",
+                "kind",
+                "title",
+                "version",
+                "state",
+                "partial",
+                "sha256",
+                "created_by",
+                "created",
+                "submitted_by",
+                "submitted",
+                "reviewed_by",
+                "reviewed",
+                "justification",
+                "published_by",
+                "published"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reports"
         ]
       },
       "Get_api_evaluations_evaluacion_reports_informeSalida200": {
@@ -10883,6 +11366,38 @@
           "vencidas_archivos",
           "vencidas_bytes",
           "en_uso"
+        ]
+      },
+      "Get_api_settings_avisosSalida200": {
+        "type": "object",
+        "properties": {
+          "webhook_configurado": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "webhook_host": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Solo el host: la URL completa nunca se devuelve."
+          },
+          "updated": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "webhook_configurado",
+          "webhook_host",
+          "updated",
+          "updated_by"
         ]
       },
       "Get_api_settings_basesSalida200": {
@@ -13963,6 +14478,92 @@
           "error"
         ]
       },
+      "Post_api_avisos_evaluacion_vistoSalida200": {
+        "type": "object",
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "created": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time"
+          },
+          "criticos": {
+            "type": "integer",
+            "x-omega-datos": "hallazgo"
+          },
+          "nuevos": {
+            "type": "integer",
+            "x-omega-datos": "hallazgo"
+          },
+          "prioridades": {
+            "type": "object",
+            "properties": {
+              "P0": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "P1": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              },
+              "critica": {
+                "type": "integer",
+                "x-omega-datos": "hallazgo"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "P0",
+              "P1",
+              "critica"
+            ]
+          },
+          "visto_por": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          },
+          "visto": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "canal": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "sin_canal",
+              "enviado",
+              "error"
+            ]
+          },
+          "intentos": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "canal_detalle": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "evaluation_id",
+          "created",
+          "criticos",
+          "nuevos",
+          "prioridades",
+          "visto_por",
+          "visto",
+          "canal",
+          "intentos",
+          "canal_detalle"
+        ]
+      },
       "Post_api_catalogEntrada": {
         "type": "object",
         "properties": {
@@ -16049,6 +16650,53 @@
           "ejecutado",
           "borrados",
           "reporte"
+        ]
+      },
+      "Post_api_settings_avisosEntrada": {
+        "type": "object",
+        "properties": {
+          "webhook": {
+            "type": "string",
+            "x-omega-datos": "credencial",
+            "maxLength": 2048,
+            "description": "URL HTTPS del webhook (suele llevar un token); vacía para quitarlo."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "webhook"
+        ]
+      },
+      "Post_api_settings_avisosSalida200": {
+        "type": "object",
+        "properties": {
+          "webhook_configurado": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "webhook_host": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Solo el host: la URL completa nunca se devuelve."
+          },
+          "updated": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_by": {
+            "type": "string",
+            "x-omega-datos": "personal",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "webhook_configurado",
+          "webhook_host",
+          "updated",
+          "updated_by"
         ]
       },
       "Post_api_settings_bases_actualizarEntrada": {

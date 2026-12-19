@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, analisis, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
+from . import alcance, analisis, avisos, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
 from .errores import EntradaInvalida
 
 HERE = Path(__file__).parent
@@ -41,9 +41,11 @@ PATH_ARCH_RECONCILE = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})/reconc
 PATH_REPO_ARCH = re.compile(r"^/api/v3/repositories/(cat-[a-f0-9]{20})/(architecture|diagrams)$")
 PATH_REPORT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)$")
 PATH_DRAFT = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/reports/(ejecutivo|tecnico|remediacion)/drafts$")
+PATH_EVAL_VERSIONS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/report-versions$")
 PATH_VERSION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})$")
 PATH_VERSION_DOC = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(html|pdf)$")
 PATH_VERSION_ACTION = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})/(submit|review|publish)$")
+PATH_AVISO = re.compile(r"^/api/avisos/(ev-[a-f0-9]{20})/visto$")
 PATH_DOJO = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo$")
 PATH_DOJO_RESUMEN = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/defectdojo/resumen$")
 PATH_DAST = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/dast$")
@@ -185,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), headers=headers)
 
     def session_token(self) -> str | None:
-        return auth.token_from_cookie(self.headers.get("Cookie"))
+        return auth.token_from_cookie(self.headers.get("Cookie"), config.COOKIE_SECURE)
 
     def client_ip(self) -> str:
         """IP del cliente: la del socket, o la de X-Forwarded-For solo si viene de un proxy configurado."""
@@ -470,7 +472,9 @@ class Handler(BaseHTTPRequestHandler):
     def _sesion_salir(self, p: Pedido):
         user = self.current_user()
         auth.logout(self.session_token(), user["username"] if user else "-")
-        return self.json(200, {"closed": True}, {"Set-Cookie": auth.clear_cookie_header()})
+        # ASVS 5.0 V14.3.1: el navegador borra caché y almacenamiento del origen al cerrar la sesión.
+        return self.json(200, {"closed": True}, {"Set-Cookie": auth.clear_cookie_header(config.COOKIE_SECURE),
+                                                 "Clear-Site-Data": '"cache", "storage"'})
 
     def _sesion_propia(self) -> dict | None:
         """Usuario de la sesión para las acciones sobre la propia cuenta, sin permiso de rol ni alcance."""
@@ -534,15 +538,21 @@ class Handler(BaseHTTPRequestHandler):
         except oidc.OidcError as exc:
             return self.sso_page(str(exc))
         state = parse_qs(urlsplit(target).query)["state"][0]
-        secure = "; Secure" if urlsplit(oidc.config()["redirect_base"]).scheme == "https" else ""
-        return self._redirigir(target, (f"omega_oidc_state={state}; Path=/api/oidc/callback; HttpOnly; "
+        secure = "; Secure" if self._estado_oidc() != "omega_oidc_state" else ""
+        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path=/api/oidc/callback; HttpOnly; "
                                         f"SameSite=Lax; Max-Age=600{secure}",))
+
+    @staticmethod
+    def _estado_oidc() -> str:
+        """Cookie del state: con HTTPS lleva el prefijo __Secure- (ASVS 5.0 V3.3.1; __Host- exigiría Path=/)."""
+        https = urlsplit(oidc.config()["redirect_base"]).scheme == "https"
+        return "__Secure-omega_oidc_state" if https else "omega_oidc_state"
 
     def _oidc_regreso(self, p: Pedido):
         query = p.query
         state = (query.get("state") or [""])[0]
         cookies = [part.strip().partition("=")[2] for part in self.headers.get("Cookie", "").split(";")
-                   if part.strip().partition("=")[0] == "omega_oidc_state"]
+                   if part.strip().partition("=")[0] == self._estado_oidc()]
         if len(cookies) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{32}", state) or not hmac.compare_digest(cookies[0].encode(), state.encode()):
             return self.sso_page("La solicitud de ingreso no corresponde a esta sesión")
         if "error" in query:
@@ -552,7 +562,8 @@ class Handler(BaseHTTPRequestHandler):
         except (oidc.OidcError, OSError, ValueError) as exc:
             message = str(exc) if isinstance(exc, oidc.OidcError) else "No se pudo completar el ingreso con Entra ID"
             return self.sso_page(message)
-        return self._redirigir("/v3", ("omega_oidc_state=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0",
+        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0"
+                                       + ("; Secure" if self._estado_oidc() != "omega_oidc_state" else ""),
                                        auth.cookie_header(token, config.COOKIE_SECURE)))
 
     # ---------------------------------------------------------------- usuarios, ajustes y auditoría
@@ -1090,12 +1101,28 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, report.render(result), "text/html; charset=utf-8", headers)
         return self.reply(200, reporting.as_html(result), "text/html; charset=utf-8")
 
+    def _avisos_listar(self, p: Pedido):
+        return self.json(200, {"avisos": avisos.pendientes()})
+
+    def _aviso_visto(self, p: Pedido):
+        return self.json(200, avisos.marcar_visto(p.usuario["username"], p.m[1]))
+
+    def _avisos_ajustes_ver(self, p: Pedido):
+        return self.json(200, avisos.configuracion())
+
+    def _avisos_ajustes_guardar(self, p: Pedido):
+        return self.json(200, avisos.guardar(p.usuario["username"], self.json_body(4096)))
+
     def _versiones_listar(self, p: Pedido):
         try:
             return self.json(200, {"reports": informes_guardados.listing(
                 (p.query.get("evaluation") or [None])[0], (p.query.get("state") or [None])[0])})
         except informes_guardados.ApprovalError as exc:
             return self.fail(400, str(exc))
+
+    def _versiones_de_evaluacion(self, p: Pedido):
+        # Acotada por camino: el alcance del lector la habilita igual que al resto de la evaluación.
+        return self.json(200, {"reports": informes_guardados.listing(p.m[1])})
 
     def _version_ver(self, p: Pedido):
         item = informes_guardados.get(p.m[1], with_content=True)
@@ -1273,8 +1300,13 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución y procedencia de la evaluación"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
+    Ruta("GET", "/api/avisos", "leer", H._avisos_listar, "Avisos de hallazgos críticos sin marcar como vistos"),
+    Ruta("POST", PATH_AVISO, "evaluar", H._aviso_visto, "Marcar como visto el aviso de hallazgos críticos de una evaluación"),
+    Ruta("GET", "/api/settings/avisos", "ajustes", H._avisos_ajustes_ver, "Canal de salida de los avisos críticos (sin la URL)"),
+    Ruta("POST", "/api/settings/avisos", "ajustes", H._avisos_ajustes_guardar, "Configurar o quitar el webhook de los avisos críticos"),
     Ruta("POST", PATH_DRAFT, "borrador", H._version_borrador, "Congelar una versión del informe como borrador"),
     Ruta("GET", "/api/reports", "leer", H._versiones_listar, "Versiones de informe", ("evaluation", "state")),
+    Ruta("GET", PATH_EVAL_VERSIONS, "leer", H._versiones_de_evaluacion, "Versiones de informe de una evaluación"),
     Ruta("GET", PATH_VERSION, "leer", H._version_ver, "Versión de informe con su contenido congelado"),
     Ruta("GET", PATH_VERSION_DOC, "leer", H._version_documento, "Versión de informe en HTML o PDF con su registro editorial"),
     Ruta("POST", PATH_VERSION_ACTION, "borrador", H._version_accion,
@@ -1305,6 +1337,7 @@ def main() -> None:
     alcance.initialize()
     inteligencia.initialize()
     defectdojo.initialize()
+    avisos.initialize()
     oidc.initialize()
     import threading
     stop = threading.Event()
@@ -1316,6 +1349,7 @@ def main() -> None:
     if config.INTELIGENCIA_FONDO:
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
+    threading.Thread(target=avisos.background, args=(stop,), daemon=True, name="avisos").start()
     server = ThreadingHTTPServer(("0.0.0.0", config.PORT), Handler)
     print("OMEGA Core: acceso local con identidad y roles", flush=True)
     try:

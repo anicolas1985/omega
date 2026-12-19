@@ -5,6 +5,8 @@ Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué está
 | Documento | Contenido |
 | --- | --- |
 | [asvs-l2.md](asvs-l2.md) | OWASP ASVS 5.0, nivel 2, por capítulo, con estado y evidencia |
+| [asvs-l2-brechas.md](asvs-l2-brechas.md) y [asvs-l2-requisitos.csv](asvs-l2-requisitos.csv) | Relevamiento requisito por requisito de ASVS 5.0 L1/L2 y brechas abiertas |
+| [criptografia-omega.md](criptografia-omega.md) | Inventario criptográfico de OMEGA: algoritmos, claves y certificados |
 | [owasp-top-10-2025.md](owasp-top-10-2025.md) | OWASP Top 10:2025, A01 a A10 |
 | [nist-csf-2.0.md](nist-csf-2.0.md) | Perfil NIST CSF 2.0 (GV, ID, PR, DE, RS, RC), separando lo que cubre OMEGA de lo organizacional |
 | [alertas-siem.md](alertas-siem.md) | Eventos de seguridad en JSON y reglas de alerta sugeridas |
@@ -23,6 +25,10 @@ La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURIT
 | Pendiente | No está implementado o depende de una decisión que todavía no se tomó. |
 | Organizacional | Lo debe resolver la organización que opera OMEGA, no el software. |
 
+## Plazos de actualización de componentes propios
+
+Para los componentes de terceros de OMEGA (imágenes de motores, imagen base, Swagger UI vendorizado y acciones de CI), una vulnerabilidad publicada se corrige o se mitiga en: crítica 7 días, alta 30, media 90 y baja 180. Si está en el catálogo KEV de CISA, 2 días. Sin vulnerabilidades, se actualizan al menos una vez por trimestre. Son valores iniciales (ASVS 5.0 V15.1.1): los fija el comité de seguridad.
+
 ## Pendientes consolidados
 
 - **P1.** El secreto TOTP se guarda en claro en SQLite, porque se necesita para verificar el código. Evaluar cifrado con una clave externa (KMS o Secret).
@@ -33,3 +39,4 @@ La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURIT
 - **P6.** `motores/trivy/Dockerfile.offline` no lo detecta Dependabot por su nombre de archivo. Se actualiza con el workflow `omega-bases.yml`.
 - **P7.** Faltan pruebas de penetración externas y una revisión formal de ASVS por terceros.
 - **P8.** Las dependencias de los motores de terceros se controlan por digest y firma (`ops/omega/verificar_firmas.py`), pero la revisión de sus avisos de seguridad es manual.
+- **P9.** Brechas de ASVS 5.0 L1/L2 requisito por requisito: ver [asvs-l2-brechas.md](asvs-l2-brechas.md).

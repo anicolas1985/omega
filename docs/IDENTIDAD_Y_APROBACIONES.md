@@ -5,7 +5,7 @@
 OMEGA exige sesión para todo dato y toda acción. El estado, el inicio y el retorno de OIDC son públicos para permitir el ingreso, al igual que la pantalla de acceso.
 
 - **Contraseñas:** PBKDF2-HMAC-SHA256 con sal aleatoria por usuario. Mínimo 12 caracteres.
-- **Sesiones:** cookie `omega_sesion` con `HttpOnly` y `SameSite=Strict`. En la base solo queda el hash del token. Vencen a las 8 horas o después de 60 minutos sin uso.
+- **Sesiones:** cookie `omega_sesion` con `HttpOnly` y `SameSite=Strict`. Con `OMEGA_COOKIE_SECURE=1` (obligatorio en el perfil `production`) se llama `__Host-omega_sesion` y lleva `Secure`; el prefijo impide que otro host del dominio la reemplace. Al pasar a ese modo, las sesiones abiertas se cierran una vez. No hay límite de sesiones simultáneas por cuenta: cada ingreso abre una nueva, y desactivar al usuario o cambiarle el rol, la contraseña o el segundo factor cierra todas. Cambiar la propia contraseña cierra las demás. En la base solo queda el hash del token. Vencen a las 8 horas o después de 60 minutos sin uso.
 - **Bloqueo:** 5 intentos fallidos bloquean el usuario por 10 minutos. Un usuario inexistente responde igual que una contraseña incorrecta.
 - **Cambios en la cuenta:** cambiar el rol, desactivar o restablecer la contraseña cierra todas las sesiones de ese usuario. Siempre tiene que quedar un administrador activo.
 - **CSRF:** toda escritura exige la cabecera `X-OMEGA-CSRF: 1` y el mismo origen.
@@ -87,6 +87,16 @@ El **nivel de riesgo** de una evaluación es Crítico si hay un P0; Alto si hay 
 
 - **Consulta en línea:** KEV y EPSS los consulta solo el Core, cada 24 horas, con salida limitada por Cilium a `www.cisa.gov` y `api.first.org`. Se desactiva desde Administración. Si no hay red, se usa el último dato guardado y el informe dice de qué fecha es.
 - **Hallazgos nuevos:** cada hallazgo se marca como nuevo si no estaba en la evaluación terminada anterior del mismo repositorio.
+
+## Avisos de hallazgos críticos
+
+Cuando una evaluación termina (finalizada o parcial) con hallazgos **críticos**, OMEGA lo avisa. Crítico es lo que sube el nivel de riesgo a Alto o Crítico: prioridad **P0** o **P1**, o severidad **crítica**. Los hallazgos con excepción vigente no cuentan.
+
+- **En la interfaz:** un aviso arriba de todas las pantallas lista las evaluaciones con críticos (repositorio, rama, cantidades por P0, P1 y severidad crítica, y cuántos son nuevos) hasta que alguien con permiso de evaluar lo marca como visto. El lector sin alcance no lo ve, igual que los demás listados.
+- **Auditoría:** `aviso.critico` (lo registra OMEGA al detectarlo), `aviso.visto` (quién y cuándo) y `aviso.webhook` (resultado del envío).
+- **Webhook opcional:** en **Ajustes → Integraciones → Avisos de hallazgos críticos** se carga una URL HTTPS (Teams, Slack u otra). OMEGA envía un JSON con `text` (lo muestran Slack y Teams) y los datos del aviso: cantidades, repositorio, rama y el enlace a la evaluación si `OMEGA_PUBLIC_HOST` está definido. Nunca código, rutas ni evidencia. Hasta 3 intentos por aviso. La URL suele llevar un token: queda en la tabla `settings` de la base (y en sus respaldos), no vuelve a la pantalla ni a la auditoría, solo su host.
+- **Arranque:** solo se avisan las evaluaciones creadas después de la primera puesta en marcha de esta función, para no inundar con el historial. La detección corre en el Core cada 60 segundos.
+- **En el servidor:** el webhook sale desde el Core. Hay que agregar su host a `infra/k8s/omega-system/core-inteligencia-egress.yaml` (reglas DNS y `toFQDNs`), igual que DefectDojo; sin eso el envío queda en `error` y el aviso se sigue viendo en OMEGA.
 
 ## DefectDojo
 

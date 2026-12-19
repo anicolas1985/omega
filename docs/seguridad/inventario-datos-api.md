@@ -2,44 +2,49 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-103 operaciones, 1654 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+108 operaciones, 1649 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
-| credencial | 22 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 52 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
-| codigo-fuente | 150 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 286 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 892 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 241 | Ajustes de la instalación, de integraciones y de políticas. |
+| credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| codigo-fuente | 152 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| hallazgo | 246 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| operativo | 914 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 243 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
 
 - `GET /api/audit`: salida
+- `GET /api/avisos`: salida
 - `GET /api/curls`: salida
 - `GET /api/evaluations/{evaluacion}`: salida
 - `GET /api/evaluations/{evaluacion}/dast`: salida
 - `GET /api/evaluations/{evaluacion}/defectdojo`: salida
+- `GET /api/evaluations/{evaluacion}/report-versions`: salida
 - `GET /api/objetos/{repositorio}/curls`: salida
 - `GET /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `GET /api/reports`: salida
 - `GET /api/reports/{version}`: salida
 - `GET /api/session`: salida
+- `GET /api/settings/avisos`: salida
 - `GET /api/settings/bases`: salida
 - `GET /api/settings/defectdojo`: salida
 - `GET /api/settings/sso`: salida
 - `GET /api/users`: salida
 - `GET /api/v3/schedules`: salida
 - `GET /api/v3/variants`: salida
+- `POST /api/avisos/{evaluacion}/visto`: salida
 - `POST /api/evaluations/{evaluacion}/reports/{informe}/drafts`: salida
 - `POST /api/objetos/{repositorio}/curls`: salida
 - `POST /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `POST /api/reports/{version}/{accion}`: salida
 - `POST /api/session`: entrada, salida
 - `POST /api/session/password`: salida
+- `POST /api/settings/avisos`: salida
 - `POST /api/settings/bases/actualizar`: salida
 - `POST /api/settings/defectdojo`: salida
 - `POST /api/settings/sso`: salida
@@ -57,6 +62,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `POST /api/session/mfa/enable`: entrada, salida
 - `POST /api/session/mfa/setup`: salida
 - `POST /api/session/password`: entrada
+- `POST /api/settings/avisos`: entrada
 - `POST /api/settings/defectdojo/token`: entrada
 - `POST /api/settings/git-tokens`: entrada
 - `POST /api/users`: entrada
@@ -231,6 +237,51 @@ Acceso: Sesión con el permiso «auditoria» (roles: admin, auditor).
 | salida 200 | `events[].action` | string | operativo | sí |
 | salida 200 | `events[].resource` | string | personal | sí |
 | salida 200 | `events[].detail` | string | personal | sí |
+
+### `GET /api/avisos`
+
+Avisos de hallazgos críticos sin marcar como vistos.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `avisos[].evaluation_id` | string | operativo | sí |
+| salida 200 | `avisos[].created` | string | operativo | sí |
+| salida 200 | `avisos[].criticos` | integer | hallazgo | sí |
+| salida 200 | `avisos[].nuevos` | integer | hallazgo | sí |
+| salida 200 | `avisos[].prioridades.P0` | integer | hallazgo | sí |
+| salida 200 | `avisos[].prioridades.P1` | integer | hallazgo | sí |
+| salida 200 | `avisos[].prioridades.critica` | integer | hallazgo | sí |
+| salida 200 | `avisos[].visto_por` | string? | personal | sí |
+| salida 200 | `avisos[].visto` | string? | operativo | sí |
+| salida 200 | `avisos[].canal` | string | operativo | sí |
+| salida 200 | `avisos[].intentos` | integer | operativo | sí |
+| salida 200 | `avisos[].canal_detalle` | string | operativo | sí |
+| salida 200 | `avisos[].source_name` | string? | codigo-fuente | sí |
+| salida 200 | `avisos[].branch` | string? | codigo-fuente | sí |
+| salida 200 | `avisos[].repository_id` | string? | operativo | sí |
+
+### `POST /api/avisos/{evaluacion}/visto`
+
+Marcar como visto el aviso de hallazgos críticos de una evaluación.
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `evaluation_id` | string | operativo | sí |
+| salida 200 | `created` | string | operativo | sí |
+| salida 200 | `criticos` | integer | hallazgo | sí |
+| salida 200 | `nuevos` | integer | hallazgo | sí |
+| salida 200 | `prioridades.P0` | integer | hallazgo | sí |
+| salida 200 | `prioridades.P1` | integer | hallazgo | sí |
+| salida 200 | `prioridades.critica` | integer | hallazgo | sí |
+| salida 200 | `visto_por` | string? | personal | sí |
+| salida 200 | `visto` | string? | operativo | sí |
+| salida 200 | `canal` | string | operativo | sí |
+| salida 200 | `intentos` | integer | operativo | sí |
+| salida 200 | `canal_detalle` | string | operativo | sí |
 
 ### `GET /api/catalog`
 
@@ -721,6 +772,32 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `findings_count` | integer | hallazgo | sí |
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/report-versions`
+
+Versiones de informe de una evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `reports[].id` | string | operativo | sí |
+| salida 200 | `reports[].evaluation_id` | string | operativo | sí |
+| salida 200 | `reports[].kind` | string | operativo | sí |
+| salida 200 | `reports[].title` | string | operativo | sí |
+| salida 200 | `reports[].version` | integer | operativo | sí |
+| salida 200 | `reports[].state` | string | operativo | sí |
+| salida 200 | `reports[].partial` | boolean | operativo | sí |
+| salida 200 | `reports[].sha256` | string | operativo | sí |
+| salida 200 | `reports[].created_by` | string | personal | sí |
+| salida 200 | `reports[].created` | string | operativo | sí |
+| salida 200 | `reports[].submitted_by` | string? | personal | sí |
+| salida 200 | `reports[].submitted` | string? | operativo | sí |
+| salida 200 | `reports[].reviewed_by` | string? | personal | sí |
+| salida 200 | `reports[].reviewed` | string? | operativo | sí |
+| salida 200 | `reports[].justification` | string | operativo | sí |
+| salida 200 | `reports[].published_by` | string? | personal | sí |
+| salida 200 | `reports[].published` | string? | operativo | sí |
 
 ### `GET /api/evaluations/{evaluacion}/reports/{informe}`
 
@@ -1540,6 +1617,33 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | salida 200 | `reporte.vencidas_archivos` | integer | operativo | sí |
 | salida 200 | `reporte.vencidas_bytes` | integer | operativo | sí |
 | salida 200 | `reporte.en_uso` | integer | operativo | sí |
+
+### `GET /api/settings/avisos`
+
+Canal de salida de los avisos críticos (sin la URL).
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `webhook_configurado` | boolean | configuracion | sí |
+| salida 200 | `webhook_host` | string | configuracion | sí |
+| salida 200 | `updated` | string? | operativo | sí |
+| salida 200 | `updated_by` | string? | personal | sí |
+
+### `POST /api/settings/avisos`
+
+Configurar o quitar el webhook de los avisos críticos.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `webhook` | string | credencial | sí |
+| salida 200 | `webhook_configurado` | boolean | configuracion | sí |
+| salida 200 | `webhook_host` | string | configuracion | sí |
+| salida 200 | `updated` | string? | operativo | sí |
+| salida 200 | `updated_by` | string? | personal | sí |
 
 ### `GET /api/settings/bases`
 

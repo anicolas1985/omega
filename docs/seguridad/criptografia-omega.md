@@ -1,0 +1,32 @@
+# Inventario criptográfico de OMEGA
+
+Qué algoritmos, claves y certificados usa OMEGA mismo (no las aplicaciones que analiza). Responde a ASVS 5.0 V11.1.2. Actualizalo cuando cambie `omega/auth.py`, `omega/oidc.py`, `omega/destinos.py` o los Secrets de `infra/k8s/omega-system/deployment.yaml`.
+
+## Algoritmos
+
+| Uso | Algoritmo y parámetros | Dónde |
+| --- | --- | --- |
+| Contraseñas locales | PBKDF2-HMAC-SHA-256, 600000 iteraciones, sal de 16 bytes, rehash al ingresar si cambian las iteraciones | `omega/auth.py` (`_hash`) |
+| Tokens de sesión | 32 bytes de `secrets.token_urlsafe`; en la base solo el SHA-256 | `omega/auth.py` (`open_session`, `_token_hash`) |
+| TOTP | HMAC-SHA-1 según RFC 6238, 6 dígitos, paso de 30 s, semilla de 20 bytes de `secrets` | `omega/auth.py` (`hotp`, `iniciar_mfa`) |
+| Códigos de recuperación | 40 bits de `secrets.token_hex`, guardados como SHA-256 (brecha V6.5.2) | `omega/auth.py` |
+| ID token de Entra ID | Verificación RS256 con las claves del JWKS del tenant | `omega/oidc.py` |
+| Integridad de evidencia | SHA-256 de cada artefacto de motor | `omega/data.py` |
+| Firmas de imágenes de terceros | cosign, verificado contra `ops/omega/firmas.json` | `ops/omega/verificar_firmas.py` |
+| TLS saliente | `ssl` de Python con validación de certificado y anti-SSRF | `omega/destinos.py` |
+| TLS hacia el usuario | Lo termina el Ingress de la organización | Fuera de OMEGA |
+
+Todo sale de la biblioteca estándar (`hashlib`, `hmac`, `secrets`, `ssl`). OMEGA no cifra datos por sí mismo.
+
+## Claves y secretos
+
+| Secreto | Para qué | Dónde vive |
+| --- | --- | --- |
+| `omega-auth` | Contraseña inicial del administrador | Secret montado como archivo |
+| `omega-oidc` | Secreto de cliente de Entra ID | Secret montado como archivo |
+| `omega-defectdojo` | Token de la API de DefectDojo | Secret montado como archivo |
+| `omega-schedule-git` | Credencial de lectura de Git para programaciones | Secret montado como archivo |
+| `omega-dojo-ca` | CA interna de DefectDojo, si la hay | Secret montado como archivo |
+| Semillas TOTP | Segundo factor de cada usuario local | Tabla `users` de SQLite, en claro (pendiente P1) |
+
+La política de ciclo de vida de estas claves (rotación, revocación y destrucción) es una brecha abierta: ver [asvs-l2-brechas.md](asvs-l2-brechas.md).

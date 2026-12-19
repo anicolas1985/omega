@@ -1,0 +1,254 @@
+requisito,nivel,capitulo,estado,nota,evidencia
+V1.1.1,L2,V1 Encoding and Sanitization,Sin verificar,Entradas JSON y ZIP se decodifican una vez en el borde; sin revisión formal de doble decodificación.,
+V1.1.2,L2,V1 Encoding and Sanitization,Cubierto,El HTML se arma escapando al final (html.escape) o con textContent en el navegador.,omega/reporting.py;omega/web/app.js;tests/test_v3_informe_completo.py
+V1.2.1,L1,V1 Encoding and Sanitization,Cubierto,Informes HTML escapan texto y atributos; la interfaz usa textContent; CSP con hashes.,omega/reporting.py;omega/web/report.py;tests/test_v3_informe_completo.py
+V1.2.2,L1,V1 Encoding and Sanitization,Parcial,Las URL internas usan encodeURIComponent/URLSearchParams; sin prueba que lo cubra entero.,omega/web/app.js
+V1.2.3,L1,V1 Encoding and Sanitization,Cubierto,JSON con json.dumps; sin JavaScript armado con datos del usuario (sin eval ni innerHTML).,omega/api.py;omega/web/app.js
+V1.2.4,L1,V1 Encoding and Sanitization,Cubierto,Consultas SQLite parametrizadas; los identificadores dinámicos salen de listas fijas. Guardia estática en pruebas.,omega/data.py;tests/test_asvs_requisitos.py
+V1.2.5,L1,V1 Encoding and Sanitization,Cubierto,Sin shell=True ni os.system en el Core; los motores reciben argumentos en lista. Guardia estática en pruebas.,omega/ejecutor_docker.py;tests/test_ejecutor_docker.py;tests/test_asvs_requisitos.py
+V1.2.6,L2,V1 Encoding and Sanitization,No aplica,OMEGA no usa LDAP.,
+V1.2.7,L2,V1 Encoding and Sanitization,No aplica,OMEGA no usa XPath.,
+V1.2.8,L2,V1 Encoding and Sanitization,No aplica,OMEGA no usa LaTeX.,
+V1.2.9,L2,V1 Encoding and Sanitization,Sin verificar,Hay expresiones regulares armadas con texto de búsqueda; falta revisar que todas usen re.escape.,
+V1.3.1,L1,V1 Encoding and Sanitization,No aplica,No hay editores WYSIWYG ni HTML del usuario.,
+V1.3.2,L1,V1 Encoding and Sanitization,Cubierto,Sin eval ni new Function en el Core ni en la interfaz. Guardia estática en pruebas.,tests/test_asvs_requisitos.py
+V1.3.3,L2,V1 Encoding and Sanitization,Parcial,"Validación de nombres, ramas y rutas en los bordes; sin inventario de contextos peligrosos.",omega/web/git_source.py;omega/errores.py
+V1.3.4,L2,V1 Encoding and Sanitization,No aplica,No se aceptan SVG del usuario para mostrar.,
+V1.3.5,L2,V1 Encoding and Sanitization,No aplica,"No se renderiza Markdown, CSS ni XSL del usuario.",
+V1.3.6,L2,V1 Encoding and Sanitization,Cubierto,"Anti-SSRF tras resolver DNS (privadas, loopback, link-local, metadata) y lista explícita de internos.",omega/destinos.py;tests/test_seguridad_servidor.py
+V1.3.7,L2,V1 Encoding and Sanitization,Cubierto,Sin motor de plantillas del lado del servidor.,omega/reporting.py
+V1.3.8,L2,V1 Encoding and Sanitization,No aplica,Sin JNDI (no es Java).,
+V1.3.9,L2,V1 Encoding and Sanitization,No aplica,Sin memcache.,
+V1.3.10,L2,V1 Encoding and Sanitization,Sin verificar,Uso de format() con texto controlado; falta revisión sistemática.,
+V1.3.11,L2,V1 Encoding and Sanitization,No aplica,OMEGA no envía correo.,
+V1.4.1,L2,V1 Encoding and Sanitization,No aplica,Python y JavaScript administran la memoria.,
+V1.4.2,L2,V1 Encoding and Sanitization,No aplica,Enteros de precisión arbitraria en Python; rangos validados en los bordes.,
+V1.4.3,L2,V1 Encoding and Sanitization,No aplica,Memoria administrada.,
+V1.5.1,L1,V1 Encoding and Sanitization,Cubierto,El Core no parsea XML. Guardia estática en pruebas.,tests/test_asvs_requisitos.py
+V1.5.2,L2,V1 Encoding and Sanitization,Cubierto,"Sin pickle, marshal ni yaml.load inseguro en el Core. Guardia estática en pruebas.",tests/test_asvs_requisitos.py
+V2.1.1,L1,V2 Validation and Business Logic,Parcial,Las reglas de entrada están en los esquemas OpenAPI generados; no hay documento de reglas de negocio aparte.,omega/esquemas_api.py;docs/api/openapi.json
+V2.1.2,L2,V2 Validation and Business Logic,Pendiente,Falta documentar reglas de consistencia entre campos combinados.,
+V2.1.3,L2,V2 Validation and Business Logic,Parcial,"Límites documentados en partes (ZIP, intentos, plazos de Job); falta un documento único de límites.",docs/seguridad/asvs-l2.md
+V2.2.1,L1,V2 Validation and Business Logic,Cubierto,"Validación positiva en el servidor (enums, patrones, rangos) con EntradaInvalida.",omega/errores.py;tests/test_errores_api.py
+V2.2.2,L1,V2 Validation and Business Logic,Cubierto,Toda validación se repite en el Core; la interfaz no es control de seguridad.,omega/api.py
+V2.2.3,L2,V2 Validation and Business Logic,Sin verificar,Sin revisión de reglas de combinación de datos.,
+V2.3.1,L1,V2 Validation and Business Logic,Parcial,"La evaluación sigue estados (cola, ejecución, final) controlados por el Core; sin prueba de saltos de paso.",omega/data.py
+V2.3.2,L2,V2 Validation and Business Logic,Parcial,"Límites de ZIP, intentos y concurrencia implementados; falta el documento del que derivan (V2.1.3).",omega/data.py
+V2.3.3,L2,V2 Validation and Business Logic,Cubierto,Operaciones de varios pasos en transacciones SQLite (BEGIN IMMEDIATE).,omega/data.py
+V2.3.4,L2,V2 Validation and Business Logic,Cubierto,La toma de trabajos del Worker es atómica (BEGIN IMMEDIATE) y no se duplica.,omega/data.py
+V2.4.1,L2,V2 Validation and Business Logic,Parcial,Límite de intentos de ingreso por usuario y por IP; no hay límite de tasa general por usuario en la API.,omega/auth.py;tests/test_auth_endurecida.py
+V3.2.1,L1,V3 Web Frontend Security,Cubierto,"nosniff, CSP sandbox para archivos descargados y Content-Type explícito.",omega/api.py;tests/test_seguridad_servidor.py
+V3.2.2,L1,V3 Web Frontend Security,Cubierto,La interfaz crea nodos con textContent (helper node()).,omega/web/app.js
+V3.3.1,L1,V3 Web Frontend Security,Cubierto,Con OMEGA_COOKIE_SECURE=1 la sesión es __Host-omega_sesion con Secure; el state de OIDC usa __Secure-.,omega/auth.py;omega/api.py;tests/test_asvs_requisitos.py
+V3.3.2,L2,V3 Web Frontend Security,Cubierto,Sesión con SameSite=Strict; state de OIDC con SameSite=Lax (necesario para volver de Entra ID).,omega/auth.py;omega/api.py
+V3.3.3,L2,V3 Web Frontend Security,Cubierto,Prefijo __Host- en la cookie de sesión cuando es segura.,omega/auth.py;tests/test_asvs_requisitos.py
+V3.3.4,L2,V3 Web Frontend Security,Cubierto,HttpOnly en sesión y state; el token no viaja en otro lugar.,omega/auth.py
+V3.4.1,L1,V3 Web Frontend Security,Parcial,HSTS de un año con includeSubDomains si la cookie es segura o el perfil es production; sin preload.,omega/api.py;tests/test_seguridad_servidor.py
+V3.4.2,L1,V3 Web Frontend Security,Cubierto,Sin cabeceras CORS: solo mismo origen.,omega/api.py
+V3.4.3,L2,V3 Web Frontend Security,Cubierto,"CSP restrictiva en la interfaz, Swagger e informes.",omega/api.py;tests/test_seguridad_servidor.py
+V3.4.4,L2,V3 Web Frontend Security,Cubierto,nosniff en todas las respuestas.,omega/api.py;tests/test_seguridad_servidor.py
+V3.4.5,L2,V3 Web Frontend Security,Cubierto,Referrer-Policy: no-referrer.,omega/api.py;tests/test_seguridad_servidor.py
+V3.4.6,L2,V3 Web Frontend Security,Cubierto,frame-ancestors 'none' y X-Frame-Options DENY.,omega/api.py;tests/test_seguridad_servidor.py
+V3.5.1,L1,V3 Web Frontend Security,Cubierto,Todo POST exige la cabecera X-OMEGA-CSRF (fuerza preflight entre orígenes).,omega/api.py;tests/test_rutas_api.py
+V3.5.2,L1,V3 Web Frontend Security,Cubierto,Sin la cabecera propia el pedido se rechaza aunque no haya preflight.,omega/api.py;tests/test_rutas_api.py
+V3.5.3,L1,V3 Web Frontend Security,Cubierto,Los cambios de estado son POST; GET solo lee.,omega/api.py;tests/test_rutas_api.py
+V3.5.4,L2,V3 Web Frontend Security,Organizacional,El Core se publica en su propio host; lo define el Ingress de la organización.,
+V3.5.5,L2,V3 Web Frontend Security,No aplica,La interfaz no usa postMessage.,
+V3.7.1,L2,V3 Web Frontend Security,Cubierto,"Solo HTML, CSS y JavaScript estándar.",omega/web/home.html
+V3.7.2,L2,V3 Web Frontend Security,Cubierto,Las únicas redirecciones externas van al tenant de Entra ID configurado.,omega/oidc.py;tests/test_sso.py
+V4.1.1,L1,V4 API and Web Service,Cubierto,Content-Type con charset en las respuestas de texto.,omega/api.py
+V4.1.2,L2,V4 API and Web Service,Organizacional,La redirección HTTP→HTTPS la hace el Ingress.,
+V4.1.3,L2,V4 API and Web Service,Cubierto,X-Forwarded-For solo cuenta si viene de un proxy declarado.,omega/auth.py;tests/test_auth_endurecida.py
+V4.2.1,L2,V4 API and Web Service,Organizacional,Lo resuelven el Ingress y http.server; sin prueba de smuggling.,
+V4.3.1,L2,V4 API and Web Service,No aplica,Sin GraphQL.,
+V4.3.2,L2,V4 API and Web Service,No aplica,Sin GraphQL.,
+V4.4.1,L1,V4 API and Web Service,No aplica,Sin WebSocket.,
+V4.4.2,L2,V4 API and Web Service,No aplica,Sin WebSocket.,
+V4.4.3,L2,V4 API and Web Service,No aplica,Sin WebSocket.,
+V4.4.4,L2,V4 API and Web Service,No aplica,Sin WebSocket.,
+V5.1.1,L2,V5 File Handling,Parcial,"Tipo (ZIP), tope de 600 MiB, tope descomprimido y de 10000 entradas en el código y el README; falta un apartado único.",omega/data.py;README.md
+V5.2.1,L1,V5 File Handling,Cubierto,"Tope de tamaño antes de procesar, lectura a disco sin cargar todo.",omega/data.py;tests/test_zip_grande.py
+V5.2.2,L1,V5 File Handling,Cubierto,"Se valida que sea un ZIP legible; rutas, enlaces y duplicados rechazados.",omega/data.py;tests/test_zip_grande.py
+V5.2.3,L2,V5 File Handling,Cubierto,Tope descomprimido y de cantidad de entradas antes de extraer.,omega/data.py;tests/test_zip_grande.py
+V5.3.1,L1,V5 File Handling,Cubierto,Los archivos subidos nunca se sirven ni ejecutan en el Core; los motores corren sobre copia de solo lectura.,omega/data.py
+V5.3.2,L1,V5 File Handling,Cubierto,Las rutas de almacenamiento usan ids generados; las rutas internas del ZIP se validan.,omega/data.py
+V5.4.1,L2,V5 File Handling,Cubierto,"Content-Disposition con nombres generados por OMEGA, no del usuario.",omega/api.py
+V5.4.2,L2,V5 File Handling,Cubierto,Los nombres servidos son ids hexadecimales.,omega/api.py
+V5.4.3,L2,V5 File Handling,Pendiente,"Los ZIP no pasan por antivirus. Los motores no ejecutan el código, pero no hay escaneo de malware.",
+V6.1.1,L1,V6 Authentication,Parcial,"Límites por usuario (5, 10 min) y por IP (20) documentados en esta carpeta; sin respuesta adaptativa.",docs/seguridad/asvs-l2.md;omega/auth.py
+V6.1.2,L2,V6 Authentication,Parcial,"La lista propia incluye palabras del contexto (omega, argentina, bienvenido); falta documentarla como lista de contexto.",omega/auth.py
+V6.1.3,L2,V6 Authentication,Cubierto,"Contraseña local, SSO con Entra ID y acceso de emergencia documentados.",docs/IDENTIDAD_Y_APROBACIONES.md
+V6.2.1,L1,V6 Authentication,Cubierto,Mínimo 12 caracteres.,omega/auth.py;tests/test_auth_endurecida.py
+V6.2.2,L1,V6 Authentication,Cubierto,Cambio de la propia contraseña.,omega/auth.py;tests/test_auth_endurecida.py
+V6.2.3,L1,V6 Authentication,Cubierto,El cambio exige la contraseña actual.,omega/auth.py;tests/test_auth_endurecida.py
+V6.2.4,L1,V6 Authentication,Cubierto,"Se rechazan las 3000 contraseñas filtradas más comunes que cumplen la política, más la lista propia.",omega/contrasenas_comunes.txt;tests/test_asvs_requisitos.py
+V6.2.5,L1,V6 Authentication,Cubierto,Sin reglas de composición.,omega/auth.py
+V6.2.6,L1,V6 Authentication,Cubierto,Campos de contraseña con type=password.,omega/web/home.html
+V6.2.7,L1,V6 Authentication,Cubierto,No se bloquea pegar ni los gestores de contraseñas.,omega/web/home.html
+V6.2.8,L1,V6 Authentication,Cubierto,"Se verifica tal cual; espacios al borde se rechazan, no se recortan.",omega/auth.py
+V6.2.9,L2,V6 Authentication,Cubierto,Hasta 256 caracteres.,omega/auth.py
+V6.2.10,L2,V6 Authentication,Cubierto,Sin vencimiento periódico de contraseñas.,omega/auth.py
+V6.2.11,L2,V6 Authentication,Parcial,La lista de contexto se aplica; falta mantenerla documentada (V6.1.2).,omega/auth.py
+V6.2.12,L2,V6 Authentication,Parcial,Lista local de filtradas; no se consulta un servicio de contraseñas filtradas (sin salida a internet por diseño).,omega/contrasenas_comunes.txt
+V6.3.1,L1,V6 Authentication,Cubierto,"Bloqueo por usuario e IP, mensaje uniforme.",omega/auth.py;tests/test_auth_endurecida.py
+V6.3.2,L1,V6 Authentication,Parcial,El admin inicial existe con contraseña del Secret y cambio obligatorio; el nombre «admin» es predecible.,omega/auth.py;tests/test_auth_endurecida.py
+V6.3.3,L2,V6 Authentication,Parcial,TOTP disponible y SSO con MFA de Entra ID; las cuentas locales pueden no activarlo.,omega/auth.py;tests/test_auth_endurecida.py
+V6.3.4,L2,V6 Authentication,Cubierto,No hay vías de ingreso sin documentar; CI usa tokens por repositorio.,docs/IDENTIDAD_Y_APROBACIONES.md
+V6.4.1,L1,V6 Authentication,Cubierto,La contraseña inicial viene de un Secret y se cambia en el primer ingreso.,omega/auth.py;tests/test_auth_endurecida.py
+V6.4.2,L1,V6 Authentication,Cubierto,Sin preguntas secretas ni pistas.,omega/auth.py
+V6.4.3,L2,V6 Authentication,Parcial,"No hay autoservicio de olvido: lo restablece un administrador, que también puede quitar el TOTP.",omega/auth.py
+V6.4.4,L2,V6 Authentication,Organizacional,La verificación de identidad al reponer un factor es un procedimiento de la organización.,
+V6.5.1,L2,V6 Authentication,Cubierto,TOTP no reutilizable y códigos de recuperación de un solo uso.,omega/auth.py;tests/test_auth_endurecida.py
+V6.5.2,L2,V6 Authentication,Pendiente,Los códigos de recuperación tienen 40 bits y se guardan con SHA-256 sin sal; ASVS pide hash de contraseñas con sal por debajo de 112 bits.,omega/auth.py
+V6.5.3,L2,V6 Authentication,Cubierto,Semilla TOTP y códigos con secrets (CSPRNG).,omega/auth.py
+V6.5.4,L2,V6 Authentication,Cubierto,Códigos de recuperación de 40 bits; TOTP de 6 dígitos.,omega/auth.py
+V6.5.5,L2,V6 Authentication,Cubierto,TOTP con paso de 30 s y ventana acotada.,omega/auth.py;tests/test_auth_endurecida.py
+V6.6.1,L2,V6 Authentication,No aplica,Sin SMS ni teléfono.,
+V6.6.2,L2,V6 Authentication,No aplica,Sin autenticación fuera de banda.,
+V6.6.3,L2,V6 Authentication,No aplica,Sin autenticación fuera de banda.,
+V6.8.1,L2,V6 Authentication,No aplica,Un único proveedor de identidad (Entra ID).,
+V6.8.2,L2,V6 Authentication,Cubierto,Firma del id_token verificada con las claves del tenant.,omega/oidc.py;tests/test_sso.py
+V6.8.3,L2,V6 Authentication,No aplica,Sin SAML.,
+V6.8.4,L2,V6 Authentication,Sin verificar,No se verifica acr/amr del id_token; la exigencia de MFA queda en Entra ID.,omega/oidc.py
+V7.1.1,L2,V7 Session Management,Cubierto,8 horas absolutas e inactividad configurable (30 min por defecto) documentadas.,docs/seguridad/asvs-l2.md;omega/auth.py
+V7.1.2,L2,V7 Session Management,Cubierto,"Documentado: sin límite de sesiones simultáneas; desactivar, cambiar rol o contraseña cierra todas.",docs/IDENTIDAD_Y_APROBACIONES.md
+V7.1.3,L2,V7 Session Management,Parcial,SSO con Entra ID documentado; falta describir la relación de vidas de sesión con el IdP.,docs/IDENTIDAD_Y_APROBACIONES.md
+V7.2.1,L1,V7 Session Management,Cubierto,La sesión se valida en el Core contra el hash guardado.,omega/auth.py
+V7.2.2,L1,V7 Session Management,Cubierto,Tokens de referencia generados por sesión.,omega/auth.py
+V7.2.3,L1,V7 Session Management,Cubierto,secrets.token_urlsafe(32).,omega/auth.py
+V7.2.4,L1,V7 Session Management,Cubierto,Cada ingreso crea un token nuevo.,omega/auth.py
+V7.3.1,L2,V7 Session Management,Cubierto,Inactividad configurable.,omega/auth.py;tests/test_auth_endurecida.py
+V7.3.2,L2,V7 Session Management,Cubierto,Vencimiento absoluto de 8 horas.,omega/auth.py
+V7.4.1,L1,V7 Session Management,Cubierto,Al salir se borra la sesión en la base.,omega/auth.py
+V7.4.2,L1,V7 Session Management,Cubierto,"Desactivar, cambiar rol o contraseña cierra las sesiones del usuario.",omega/auth.py
+V7.4.3,L2,V7 Session Management,Parcial,Cambiar la propia contraseña cierra las demás sesiones siempre (no es opcional); al cambiar el TOTP no.,omega/auth.py
+V7.4.4,L2,V7 Session Management,Cubierto,Botón Salir visible en todas las vistas.,omega/web/home.html
+V7.4.5,L2,V7 Session Management,Parcial,El admin cierra las sesiones de un usuario al desactivarlo o cambiarle la contraseña; no hay acción directa ni para todos.,omega/auth.py
+V7.5.1,L2,V7 Session Management,Parcial,Cambiar la contraseña exige la actual; dar de baja el TOTP exige contraseña y código.,omega/auth.py;tests/test_auth_endurecida.py
+V7.5.2,L2,V7 Session Management,Pendiente,El usuario no puede ver ni cerrar sus sesiones activas.,
+V7.6.1,L2,V7 Session Management,Parcial,La sesión de OMEGA dura lo suyo aunque la de Entra ID termine; falta documentarlo.,omega/oidc.py
+V7.6.2,L2,V7 Session Management,Cubierto,La sesión se crea solo con un ingreso explícito.,omega/api.py
+V8.1.1,L1,V8 Authorization,Cubierto,Roles y permisos por ruta documentados.,docs/IDENTIDAD_Y_APROBACIONES.md;omega/auth.py
+V8.1.2,L2,V8 Authorization,Parcial,Los esquemas clasifican cada campo; no hay reglas de acceso por campo distintas por rol.,docs/seguridad/inventario-datos-api.md
+V8.2.1,L1,V8 Authorization,Cubierto,Rol requerido por ruta.,omega/api.py;tests/test_rutas_api.py
+V8.2.2,L1,V8 Authorization,Cubierto,Alcance de lector por institución y tokens de CI por repositorio.,omega/alcance.py;tests/test_alcance_lector_api.py
+V8.2.3,L2,V8 Authorization,Parcial,Los secretos nunca salen en las respuestas; sin restricción por campo según rol.,omega/secretos.py
+V8.3.1,L1,V8 Authorization,Cubierto,La autorización se decide en el Core.,omega/api.py
+V8.4.1,L2,V8 Authorization,Parcial,Alcance por institución para lectores; analistas y admin ven todo.,omega/alcance.py;tests/test_alcance_lector_api.py
+V9.1.1,L1,V9 Self-contained Tokens,Cubierto,Firma del id_token verificada.,omega/oidc.py;tests/test_sso.py
+V9.1.2,L1,V9 Self-contained Tokens,Cubierto,Solo RS256.,omega/oidc.py;tests/test_sso.py
+V9.1.3,L1,V9 Self-contained Tokens,Cubierto,Claves del JWKS del tenant configurado.,omega/oidc.py
+V9.2.1,L1,V9 Self-contained Tokens,Cubierto,exp y nbf verificados.,omega/oidc.py;tests/test_sso.py
+V9.2.2,L2,V9 Self-contained Tokens,Cubierto,Solo se acepta id_token del flujo de código.,omega/oidc.py
+V9.2.3,L2,V9 Self-contained Tokens,Cubierto,aud igual al client_id.,omega/oidc.py;tests/test_sso.py
+V9.2.4,L2,V9 Self-contained Tokens,No aplica,OMEGA no emite tokens autocontenidos.,
+V10.1.1,L2,V10 OAuth and OIDC,Cubierto,Los tokens de Entra ID quedan en el Core; el navegador solo tiene la cookie de sesión.,omega/oidc.py
+V10.1.2,L2,V10 OAuth and OIDC,Cubierto,state de un solo uso ligado a la cookie del navegador.,omega/api.py;tests/test_sso.py
+V10.2.1,L2,V10 OAuth and OIDC,Cubierto,state y PKCE.,omega/oidc.py;tests/test_sso.py
+V10.2.2,L2,V10 OAuth and OIDC,No aplica,Un único servidor de autorización.,
+V10.3.1,L2,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de recursos OAuth.,
+V10.3.2,L2,V10 OAuth and OIDC,No aplica,No es servidor de recursos.,
+V10.3.3,L2,V10 OAuth and OIDC,No aplica,No es servidor de recursos.,
+V10.3.4,L2,V10 OAuth and OIDC,No aplica,No es servidor de recursos.,
+V10.4.1,L1,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.2,L1,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.3,L1,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.4,L1,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.5,L1,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.6,L2,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.7,L2,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.8,L2,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.9,L2,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.10,L2,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.4.11,L2,V10 OAuth and OIDC,No aplica,OMEGA no es servidor de autorización (lo es Entra ID).,
+V10.5.1,L2,V10 OAuth and OIDC,Cubierto,nonce verificado.,omega/oidc.py;tests/test_sso.py
+V10.5.2,L2,V10 OAuth and OIDC,Parcial,El usuario se identifica por el claim configurado; falta confirmar que sea oid/sub y no el correo.,omega/oidc.py
+V10.5.3,L2,V10 OAuth and OIDC,Cubierto,Emisor fijo del tenant configurado.,omega/oidc.py;tests/test_sso.py
+V10.5.4,L2,V10 OAuth and OIDC,Cubierto,aud verificado.,omega/oidc.py;tests/test_sso.py
+V10.5.5,L2,V10 OAuth and OIDC,No aplica,Sin back-channel logout.,
+V10.6.1,L2,V10 OAuth and OIDC,No aplica,OMEGA no es proveedor OpenID.,
+V10.6.2,L2,V10 OAuth and OIDC,No aplica,No es proveedor OpenID.,
+V10.7.1,L2,V10 OAuth and OIDC,No aplica,No es servidor de autorización.,
+V10.7.2,L2,V10 OAuth and OIDC,No aplica,No es servidor de autorización.,
+V10.7.3,L2,V10 OAuth and OIDC,No aplica,No es servidor de autorización.,
+V11.1.1,L2,V11 Cryptography,Pendiente,"Falta una política de gestión de claves (Secrets, TOTP, tokens) con su ciclo de vida.",
+V11.1.2,L2,V11 Cryptography,Cubierto,"Inventario de algoritmos, claves y certificados de OMEGA mismo.",docs/seguridad/criptografia-omega.md
+V11.2.1,L2,V11 Cryptography,Cubierto,"Solo hashlib, hmac y secrets de la biblioteca estándar.",omega/auth.py
+V11.2.2,L2,V11 Cryptography,Parcial,Iteraciones de PBKDF2 con rehash al ingresar; el resto de los algoritmos están fijos en el código.,omega/auth.py;tests/test_auth_endurecida.py
+V11.2.3,L2,V11 Cryptography,Cubierto,"SHA-256, HMAC-SHA-256 y tokens de 256 bits; TOTP con HMAC-SHA-1 por RFC 6238.",omega/auth.py
+V11.3.1,L1,V11 Cryptography,No aplica,OMEGA no cifra datos por sí mismo.,
+V11.3.2,L1,V11 Cryptography,No aplica,No cifra datos por sí mismo.,
+V11.3.3,L2,V11 Cryptography,Pendiente,El secreto TOTP se guarda en claro (pendiente P1); no hay cifrado autenticado.,
+V11.4.1,L1,V11 Cryptography,Cubierto,SHA-256 para huellas y HMAC.,omega/auth.py
+V11.4.2,L2,V11 Cryptography,Cubierto,PBKDF2-HMAC-SHA-256 con 600000 iteraciones y sal.,omega/auth.py;tests/test_auth_endurecida.py
+V11.4.3,L2,V11 Cryptography,Cubierto,SHA-256 para integridad de evidencia.,omega/data.py;tests/test_integridad_evidencia.py
+V11.4.4,L2,V11 Cryptography,No aplica,No se derivan claves de contraseñas.,
+V11.5.1,L2,V11 Cryptography,Cubierto,Todo valor no adivinable sale de secrets.,omega/auth.py
+V11.6.1,L2,V11 Cryptography,No aplica,OMEGA no genera claves ni firmas.,
+V12.1.1,L1,V12 Secure Communication,Organizacional,Versiones de TLS hacia el usuario las fija el Ingress; salientes con ssl por defecto de Python.,
+V12.1.2,L2,V12 Secure Communication,Organizacional,Suites del Ingress.,
+V12.1.3,L2,V12 Secure Communication,No aplica,Sin mTLS.,
+V12.2.1,L1,V12 Secure Communication,Parcial,HTTPS en los destinos salientes; hacia el usuario depende del Ingress.,omega/destinos.py;tests/test_seguridad_servidor.py
+V12.2.2,L1,V12 Secure Communication,Organizacional,Certificado público del Ingress.,
+V12.3.1,L2,V12 Secure Communication,Parcial,Salientes con TLS; Core y Worker hablan por la red del clúster sin TLS.,omega/destinos.py
+V12.3.2,L2,V12 Secure Communication,Cubierto,Se validan los certificados de los destinos.,omega/destinos.py;tests/test_seguridad_servidor.py
+V12.3.3,L2,V12 Secure Communication,Pendiente,Core y Worker no usan TLS entre sí dentro del clúster.,
+V12.3.4,L2,V12 Secure Communication,Pendiente,Sin certificados internos (ver V12.3.3).,
+V13.1.1,L2,V13 Configuration,Parcial,Egresos declarados en las NetworkPolicy; falta un documento de comunicaciones.,infra/k8s/omega-system/network-policy.yaml
+V13.2.1,L2,V13 Configuration,Cubierto,Los motores entregan resultados con token por evaluación.,omega/data.py
+V13.2.2,L2,V13 Configuration,Cubierto,Pods sin privilegios y cuenta de servicio acotada.,infra/k8s/omega-system/deployment.yaml;tests/test_higiene_pods.py
+V13.2.3,L2,V13 Configuration,Cubierto,Sin credenciales por defecto: Secrets montados.,infra/k8s/omega-system/deployment.yaml
+V13.2.4,L2,V13 Configuration,Cubierto,Lista de egreso en NetworkPolicy y anti-SSRF.,infra/k8s/omega-system/network-policy.yaml;omega/destinos.py
+V13.2.5,L2,V13 Configuration,Cubierto,Igual que V13.2.4.,omega/destinos.py;tests/test_seguridad_servidor.py
+V13.3.1,L2,V13 Configuration,Parcial,Secrets de Kubernetes montados como archivos; sin bóveda externa.,infra/k8s/omega-system/deployment.yaml
+V13.3.2,L2,V13 Configuration,Cubierto,Cada componente monta solo sus Secrets.,infra/k8s/omega-system/deployment.yaml
+V13.4.1,L1,V13 Configuration,Cubierto,La imagen copia solo omega/ y la fixture; sin .git.,Dockerfile
+V13.4.2,L2,V13 Configuration,Cubierto,Sin modo debug; errores sin trazas al cliente.,omega/errores.py;tests/test_errores_api.py
+V13.4.3,L2,V13 Configuration,Cubierto,Solo se sirven archivos de una lista fija.,omega/api.py
+V13.4.4,L2,V13 Configuration,Cubierto,Solo GET y POST; TRACE responde 501.,omega/api.py;tests/test_asvs_requisitos.py
+V13.4.5,L2,V13 Configuration,Cubierto,Swagger UI solo para administradores.,omega/api.py;tests/test_rutas_api.py
+V14.1.1,L2,V14 Data Protection,Cubierto,Inventario de datos por campo de la API.,docs/seguridad/inventario-datos-api.md;tests/test_inventario_datos_api.py
+V14.1.2,L2,V14 Data Protection,Parcial,"Clases de datos definidas; faltan requisitos de protección por clase (retención, cifrado).",omega/esquemas_api.py
+V14.2.1,L1,V14 Data Protection,Cubierto,Datos sensibles en el cuerpo; el state de OIDC en la URL es el del protocolo.,omega/api.py
+V14.2.2,L2,V14 Data Protection,Cubierto,Cache-Control: no-store en las respuestas.,omega/api.py
+V14.2.3,L2,V14 Data Protection,Cubierto,Sin rastreadores ni recursos de terceros (CSP self).,omega/api.py
+V14.2.4,L2,V14 Data Protection,Parcial,Retención de fuentes y purga implementadas; cifrado en reposo depende del volumen.,omega/data.py;tests/test_retencion_fuentes.py
+V14.3.1,L1,V14 Data Protection,Cubierto,Al salir: cookie borrada y Clear-Site-Data de caché y almacenamiento.,omega/api.py;tests/test_asvs_requisitos.py
+V14.3.2,L2,V14 Data Protection,Cubierto,no-store en respuestas y fetch con cache no-store.,omega/api.py;omega/web/app.js
+V14.3.3,L2,V14 Data Protection,Cubierto,sessionStorage guarda solo el id de la evaluación en curso.,omega/web/app.js
+V15.1.1,L1,V15 Secure Coding and Architecture,Cubierto,"Plazos de actualización de componentes propios por severidad (valores iniciales, los fija el comité).",docs/seguridad/README.md
+V15.1.2,L2,V15 Secure Coding and Architecture,Cubierto,SBOM en CI e imágenes fijadas por digest.,.github/workflows/omega-ci-cd.yml;ops/omega/firmas.json
+V15.1.3,L2,V15 Secure Coding and Architecture,Parcial,Los procesos pesados (motores) están identificados y aislados en Jobs; falta documentarlo como tal.,omega/kube.py
+V15.2.1,L1,V15 Secure Coding and Architecture,Sin verificar,Hay que contrastar el último escaneo de la imagen en CI con los plazos de V15.1.1.,
+V15.2.2,L2,V15 Secure Coding and Architecture,Cubierto,"Jobs con límites de recursos y plazo, cola y timeout de socket.",omega/kube.py;tests/test_higiene_pods.py
+V15.2.3,L2,V15 Secure Coding and Architecture,Cubierto,La imagen del Core solo trae el código del Core y la fixture de demostración.,Dockerfile
+V15.3.1,L1,V15 Secure Coding and Architecture,Cubierto,Respuestas con esquema cerrado y sin secretos.,omega/esquemas_api.py;tests/test_esquemas_api.py
+V15.3.2,L2,V15 Secure Coding and Architecture,Cubierto,No se siguen redirecciones a HTTP; los destinos se revalidan.,omega/destinos.py;tests/test_seguridad_servidor.py
+V15.3.3,L2,V15 Secure Coding and Architecture,Parcial,Los manejadores toman campos puntuales del cuerpo; no se valida el cuerpo contra el esquema en tiempo de ejecución.,omega/api.py
+V15.3.4,L2,V15 Secure Coding and Architecture,Cubierto,IP real desde proxies confiables.,omega/auth.py;tests/test_auth_endurecida.py
+V15.3.5,L2,V15 Secure Coding and Architecture,Sin verificar,Sin revisión sistemática de comparaciones laxas en JavaScript.,
+V15.3.6,L2,V15 Secure Coding and Architecture,Sin verificar,Sin revisión de contaminación de prototipos en la interfaz.,
+V15.3.7,L2,V15 Secure Coding and Architecture,Parcial,Los parámetros repetidos se leen como lista y se toma el primero; sin prueba.,omega/api.py
+V16.1.1,L2,V16 Security Logging and Error Handling,Cubierto,Eventos de seguridad documentados.,docs/seguridad/alertas-siem.md
+V16.2.1,L2,V16 Security Logging and Error Handling,Cubierto,"Auditoría con quién, qué, recurso y cuándo.",omega/auth.py
+V16.2.2,L2,V16 Security Logging and Error Handling,Cubierto,Marcas de tiempo en UTC ISO-8601.,omega/auth.py
+V16.2.3,L2,V16 Security Logging and Error Handling,Cubierto,Solo SQLite y stdout.,docs/seguridad/alertas-siem.md
+V16.2.4,L2,V16 Security Logging and Error Handling,Cubierto,Eventos en JSON.,omega/auth.py;tests/test_seguridad_servidor.py
+V16.2.5,L2,V16 Security Logging and Error Handling,Cubierto,"Sin contraseñas, tokens ni códigos en los eventos.",omega/auth.py;tests/test_seguridad_servidor.py
+V16.3.1,L2,V16 Security Logging and Error Handling,Cubierto,Ingresos correctos y fallidos registrados.,omega/auth.py;tests/test_seguridad_servidor.py
+V16.3.2,L2,V16 Security Logging and Error Handling,Cubierto,Denegaciones de acceso registradas.,omega/api.py;tests/test_seguridad_servidor.py
+V16.3.3,L2,V16 Security Logging and Error Handling,Cubierto,Bloqueos y cambios de seguridad auditados.,omega/auth.py
+V16.3.4,L2,V16 Security Logging and Error Handling,Parcial,Errores internos con referencia; fallas TLS salientes no siempre generan evento de seguridad.,omega/errores.py
+V16.4.1,L2,V16 Security Logging and Error Handling,Cubierto,Eventos serializados con json.dumps.,omega/auth.py
+V16.4.2,L2,V16 Security Logging and Error Handling,Cubierto,audit_log de solo agregado con triggers.,omega/auth.py
+V16.4.3,L2,V16 Security Logging and Error Handling,Organizacional,El reenvío al SIEM lo hace el recolector del clúster (pendiente P4).,
+V16.5.1,L2,V16 Security Logging and Error Handling,Cubierto,Mensaje genérico con referencia.,omega/errores.py;tests/test_errores_api.py
+V16.5.2,L2,V16 Security Logging and Error Handling,Parcial,KEV/EPSS y DefectDojo con timeout y sin cortar el análisis; sin circuit breaker.,omega/inteligencia.py
+V16.5.3,L2,V16 Security Logging and Error Handling,Cubierto,"Las excepciones no previstas devuelven error, no aceptan el pedido.",omega/errores.py;tests/test_errores_api.py
+V17.1.1,L2,V17 WebRTC,No aplica,OMEGA no usa WebRTC.,
+V17.2.1,L2,V17 WebRTC,No aplica,OMEGA no usa WebRTC.,
+V17.2.2,L2,V17 WebRTC,No aplica,OMEGA no usa WebRTC.,
+V17.2.3,L2,V17 WebRTC,No aplica,OMEGA no usa WebRTC.,
+V17.2.4,L2,V17 WebRTC,No aplica,OMEGA no usa WebRTC.,
+V17.3.1,L2,V17 WebRTC,No aplica,OMEGA no usa WebRTC.,
+V17.3.2,L2,V17 WebRTC,No aplica,OMEGA no usa WebRTC.,
