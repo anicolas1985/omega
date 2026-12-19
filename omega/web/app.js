@@ -824,6 +824,18 @@ async function drawRawEvidence(e,out){
     for(const art of ev.artifacts||[]){
       const a=link(art.motor+" · Artefacto JSON original · SHA-256 "+art.sha256,"/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/"+art.motor);
       a.download=e.id+"-"+art.motor+".json";a.className="artifact-link";box.append(a);
+      if(art.motor==="semgrep"){
+        const status=node("p","Consultando ejecución de Semgrep y OpenGrep…");
+        status.setAttribute("role","status");box.append(status);
+        try{
+          const sarif=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/semgrep");
+          const passes=sarif.runs?.[0]?.properties?.omegaPasadas;
+          const names={ok:"completado",partial:"parcial",failed:"falló"};
+          status.textContent=passes
+            ? ["semgrep","opengrep"].map(key=>(key==="semgrep"?"Semgrep":"OpenGrep")+": "+(names[passes[key]]||"sin información")).join(" · ")
+            : "Semgrep: sin información de ejecución · OpenGrep: sin información de ejecución. La evidencia no registra el estado de cada pasada.";
+        }catch(err){status.textContent="No se pudo consultar el estado de Semgrep y OpenGrep: "+err.message;}
+      }
     }
     out.append(box);
   }catch(err){out.append(node("p",err.message));}
