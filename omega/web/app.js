@@ -461,7 +461,7 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
   try{if(provider==="archivo" && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
     if(provider==="archivo" && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
-    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value,history:el("history").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
+    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
     preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
     input=d.input_id;const p=d.profile;
