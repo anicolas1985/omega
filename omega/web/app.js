@@ -831,6 +831,8 @@ async function drawOutcome(e){
   const sev=Object.entries(s.severidades||{});
   const conteo=node("p",sev.length?sev.map(([k,n])=>n+" "+(SEV_NOMBRE[k]||k).toLowerCase()).join(" · "):"Sin hallazgos en lo evaluado.");
   out.replaceChildren(head,node("p",s.decision),conteo,node("p","Riesgo técnico: "+s.riesgo+(s.motivo_riesgo?" · "+s.motivo_riesgo:"")));
+  const plazos=Object.entries(s.plazos||{}).filter(([k,n])=>n&&k!=="resuelto").map(([k,n])=>(PLAZO[k]?.[0]||k)+": "+n);
+  if(plazos.length)out.append(node("p","Plazos de remediación: "+plazos.join(" · ")));
   if(s.temas?.length){
     const lista=node("ol","");lista.className="steps";
     for(const t of s.temas)lista.append(node("li",t.prioridad+" · "+t.tema+(t.hallazgos>1?" ("+t.hallazgos+" hallazgos)":"")));
@@ -951,6 +953,15 @@ function loadRunRoute(){
   }poll();
 }
 async function repeatRun(id,policy,motor){const ev=await post("/api/v3/repeat",{id,policy,motor});monitor(ev.id);}
+// Plazo de remediación del hallazgo (omega/plazos.py): corre desde la primera evaluación que lo detectó.
+const PLAZO={vencido:["Vencido","failed"],por_vencer:["Por vencer","partial"],en_plazo:["En plazo","succeeded"],resuelto:["Resuelto","succeeded"],exceptuado:["Con excepción vigente",""]};
+const localDay=v=>new Date(v).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});
+function plazoChip(f){
+  const [texto,state]=PLAZO[f.plazo_estado]||[f.plazo_estado,""];
+  const chip=node("span",texto);chip.className="run-badge";if(state)chip.dataset.state=state;
+  const detalle=f.resuelto?"Corregido el "+localDay(f.resuelto):f.vence&&f.plazo_estado!=="exceptuado"?"Vence el "+localDay(f.vence)+" ("+f.due_days+" días desde el "+localDay(f.detectado)+")":"";
+  const p=node("p","");p.append(chip,...(detalle?[" "+detalle]:[]));return p;
+}
 function findingRows(container,d,more,detail=false){
   for(const f of d.items){
     const article=node("article","");article.className="tarjeta";
@@ -969,6 +980,7 @@ function findingRows(container,d,more,detail=false){
     const ubicacion=[f.path,f.line].filter(Boolean).join(":");
     if(ubicacion){const p=node("p","");p.append(node("code",ubicacion));article.append(p);}
     if(f.control)article.append(node("small","Control: "+f.control));
+    if(f.plazo_estado)article.append(plazoChip(f));
     if (f.sources) {
       const evidence = node("details", "");
       evidence.append(node("summary", f.sources.length + " evidencias de motores"));

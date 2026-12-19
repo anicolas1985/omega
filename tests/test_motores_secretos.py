@@ -82,6 +82,37 @@ class MotoresSecretos(unittest.TestCase):
         self.assertEqual([(f["path"], f["line"]) for f in resultado["findings"]], [("a.py", 3)])
         self.assertFalse(resultado["truncated"])
 
+    def test_gitleaks_recorre_el_historial_cuando_la_fuente_trae_git(self):
+        # Modo dir: hallazgo actual. Modo git: hallazgo en un commit viejo, con la carpeta raíz del ZIP como prefijo.
+        commit = "a" * 40
+        script = ('echo "$@" >> "$ARGS_FALSOS"\nmodo="$1"\nwhile [ "$1" != --report-path ]; do shift; done\n'
+                  'if [ "$modo" = git ]; then echo \'[{"RuleID":"aws","File":"viejo.py","StartLine":2,'
+                  '"Commit":"' + commit + '","Secret":"CANARIO"}]\' > "$2"; '
+                  'else echo \'[{"RuleID":"aws","File":"a.py","StartLine":3}]\' > "$2"; fi\nexit 1\n')
+        with tempfile.TemporaryDirectory() as repo:
+            (Path(repo) / "proyecto-main" / ".git").mkdir(parents=True)
+            original, runner.REPO = runner.REPO, Path(repo)
+            try:
+                resultado, args = self._correr("gitleaks", script)
+            finally:
+                runner.REPO = original
+        self.assertEqual(resultado["history"], "completo")
+        self.assertIn("--log-opts=--all", args)
+        self.assertEqual([(f["path"], f.get("commit")) for f in resultado["findings"]],
+                         [("a.py", None), ("proyecto-main/viejo.py", commit)])
+        self.assertNotIn("CANARIO", json.dumps(resultado))
+
+    def test_gitleaks_sin_git_informa_el_historial_ausente(self):
+        script = ('while [ "$1" != --report-path ]; do shift; done\necho "[]" > "$2"\n'
+                  'echo x > "$ARGS_FALSOS"\nexit 0\n')
+        with tempfile.TemporaryDirectory() as repo:
+            original, runner.REPO = runner.REPO, Path(repo)
+            try:
+                resultado, _ = self._correr("gitleaks", script)
+            finally:
+                runner.REPO = original
+        self.assertEqual(resultado["history"], "sin_git")
+
     def test_codigo_de_salida_inesperado_es_error(self):
         script = 'echo "$@" > "$ARGS_FALSOS"\nexit 2\n'
         with self.assertRaises(RuntimeError):
@@ -104,3 +135,34 @@ class MotoresSecretos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HistorialEnElAnalisis(unittest.TestCase):
+    def setUp(self):
+        from omega import data
+        self.data = data
+        self.temp = tempfile.TemporaryDirectory()
+        self.original = data.ROOT
+        data.ROOT = Path(self.temp.name)
+        data.initialize()
+
+    def tearDown(self):
+        self.data.ROOT = self.original
+        self.temp.cleanup()
+
+    def analizar(self, artifact):
+        from omega import analisis
+        eid = self.data.create("demo", "normal", checks=["gitleaks"])
+        self.data.store_result(eid, "gitleaks", json.dumps({"engine": "gitleaks", "schema": 1, **artifact}).encode())
+        return analisis.analyze(eid, enrich=False)
+
+    def test_mismo_lugar_en_commits_distintos_son_hallazgos_distintos(self):
+        base = {"rule": "gitleaks/aws", "message": "m", "severity": "media", "path": "a.py", "line": 3}
+        result = self.analizar({"history": "completo", "truncated": False, "findings": [
+            base, {**base, "commit": "a" * 40}, {**base, "commit": "b" * 40}]})
+        self.assertEqual(len(result["findings"]), 3)
+        self.assertFalse(any("sin historial" in l for l in result["limitations"]))
+
+    def test_sin_git_queda_en_las_limitaciones(self):
+        result = self.analizar({"history": "sin_git", "findings": []})
+        self.assertTrue(any("la fuente no incluye la carpeta .git" in l for l in result["limitations"]))

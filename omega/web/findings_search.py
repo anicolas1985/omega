@@ -18,6 +18,7 @@ def origin_control(finding):
                      if value == framework), motor)
     capabilities = {
         ("trivy", "SCA"): "sca",
+        ("cdxgen", "Licencias"): "licenses",
         ("trivy-fs", "Secretos"): "secrets",
         ("gitleaks", "Secretos"): "gitleaks",
         ("trufflehog", "Secretos"): "trufflehog",
@@ -61,7 +62,9 @@ def search(query):
     rows, signatures, _, _ = scoped_runs(filters)
     if eid:
         rows = [r for r in rows if r["id"] == eid]
-    if current:
+        # Una sola evaluación: el análisis completo trae el plazo de remediación de cada hallazgo.
+        documents = ((r, (analisis.analyze(r["id"]) or {}).get("findings", [])) for r in rows if signatures[r["id"]])
+    elif current:
         documents = ((r, doc["findings"]) for r, doc in evidence(rows, signatures))
     else:
         documents = ((r, findings(str(data.ROOT), r["id"], signatures[r["id"]]))

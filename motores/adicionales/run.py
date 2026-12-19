@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from pathlib import PurePosixPath
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -72,6 +73,50 @@ def normalizar_trufflehog(item):
 
 
 BINARIOS = Path("/opt/omega-offline")
+REPO = Path("/repo")
+
+
+def raiz_git(repo):
+    """Carpeta con .git en la raíz del ZIP o dentro de su única carpeta raíz (como bajan GitHub y GitLab)."""
+    if not repo.is_dir():
+        return None
+    for candidate in (repo, *sorted(p for p in repo.iterdir() if p.is_dir() and not p.is_symlink())):
+        git = candidate / ".git"
+        if git.is_dir() and not git.is_symlink():
+            return candidate
+    return None
+
+
+def historial_gitleaks(binary, config, temporary):
+    """Recorre todos los commits con «gitleaks git». Devuelve (hallazgos, estado del historial)."""
+    root = raiz_git(REPO)
+    if root is None:
+        return [], "sin_git"
+    if shutil.which("git") is None:
+        return [], "sin_binario_git"
+    raw_path = Path(temporary) / "gitleaks-git-raw.json"
+    # El repositorio es de solo lectura y de otro dueño para git: safe.directory evita el rechazo.
+    env = dict(os.environ, HOME=str(temporary), GIT_CONFIG_COUNT="1",
+               GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
+    command = [str(binary), "git", "--no-banner", "--redact=100", "--config", str(config),
+               "--gitleaks-ignore-path", str(temporary), "--ignore-gitleaks-allow",
+               "--log-opts=--all", "--report-format", "json", "--report-path", str(raw_path), str(root)]
+    completed = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, check=False, env=env)
+    if completed.returncode not in {0, 1} or not raw_path.is_file():
+        raise RuntimeError("Falló el escaneo del historial de Git con gitleaks")
+    prefix = PurePosixPath(*root.relative_to(REPO).parts)
+    raw = json.loads(raw_path.read_bytes() or b"[]")
+    findings = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("File"), str):
+            continue
+        result = normalizar_gitleaks({**item, "File": (prefix / item["File"]).as_posix()})
+        commit = item.get("Commit")
+        if result is not None and isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit):
+            result.update(commit=commit, message="Secreto potencial en el historial de Git (Gitleaks)")
+            findings.append(result)
+    return findings, "completo"
 
 
 def correr_motor_secretos(engine, temporary):
@@ -116,8 +161,12 @@ def correr_motor_secretos(engine, temporary):
                     result = normalizer(item)
                     if result is not None:
                         findings.append(result)
+    artifact = {"engine": engine, "schema": 1}
+    if engine == "gitleaks":
+        history, artifact["history"] = historial_gitleaks(binary, config, temporary)
+        findings += history
     truncated = len(findings) > MAX_SECRET_FINDINGS
-    return {"engine": engine, "schema": 1, "findings": findings[:MAX_SECRET_FINDINGS], "truncated": truncated}
+    return {**artifact, "findings": findings[:MAX_SECRET_FINDINGS], "truncated": truncated}
 
 
 def correr_nuget():
