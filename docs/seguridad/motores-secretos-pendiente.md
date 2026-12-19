@@ -22,7 +22,13 @@ La política CEL se actualizó, pero queda pendiente ejecutar `ops/omega/test-ad
   reglas propias de OMEGA. Cada hallazgo del historial guarda el commit (SHA de 40 caracteres), nunca el valor.
 - El artefacto declara `history`: `completo`, `sin_git` (la fuente no trae `.git`) o `sin_binario_git` (la imagen
   no trae `git`). Si no es `completo`, el informe lo dice en sus limitaciones.
-- Las fuentes Git de GitHub/GitLab se bajan como zipball, que no trae historial: hoy solo un ZIP subido con su
-  `.git` habilita este control. Conviene `git gc` antes de comprimir (el ZIP admite hasta 10.000 archivos).
+- Dos formas de traer el historial (decisión de Gaby, 19/12/2026: las dos):
+  - **ZIP con `.git`**: conviene `git gc` antes de comprimir (el ZIP admite hasta 10.000 archivos).
+  - **Fuente Git con «Incluir el historial de Git»** (`history: true` en `/api/v3/inspect-git`): el Core corre
+    `git clone --single-branch` (historial completo de la rama), fija el commit que confirmó la API y empaqueta árbol
+    y `.git` en la entrada ZIP. El token viaja por `GIT_CONFIG_*` (no en argumentos), sin redirecciones, solo https
+    y sin hooks. Límites: 600 MiB comprimidos, 10.000 archivos y 10 minutos. En GitHub se rechaza antes de clonar si
+    el tamaño declarado supera el máximo. Requiere `git` en la imagen del backend y egress del Core a `github.com`.
+  - Sin la casilla, la fuente Git sigue bajando como zipball (sin historial). Las programaciones no la usan todavía.
 - No agrega Jobs ni almacenamiento: corre dentro del Job de Gitleaks y el reporte bruto vive en `/tmp`.
 - TruffleHog sigue en modo `filesystem`: su modo `git` clona en `/tmp` y podría superar el tope de 512 MiB.

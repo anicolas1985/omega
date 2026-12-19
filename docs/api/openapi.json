@@ -17384,6 +17384,11 @@
             "x-omega-datos": "credencial",
             "format": "password",
             "description": "Token de lectura opcional; no se guarda."
+          },
+          "history": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion",
+            "description": "Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."
           }
         },
         "additionalProperties": false,
@@ -17590,6 +17595,10 @@
             "type": "string",
             "x-omega-datos": "codigo-fuente",
             "pattern": "^[a-f0-9]{40}$"
+          },
+          "history": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
           }
         },
         "additionalProperties": false,
