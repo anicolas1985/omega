@@ -14,11 +14,6 @@ spec:
   sourceRepos:
     - https://github.com/anicolas1985/omega.git
   destinations:
-    - namespace: omega-dev-system
-      server: https://kubernetes.default.svc
-    - namespace: omega-dev-exec
-      server: https://kubernetes.default.svc
-    # Nombres nuevos (ADR-001, fase 2). Los omega-dev-* se quitan cuando DESA termine de migrar.
     - namespace: omega-system-desa
       server: https://kubernetes.default.svc
     - namespace: omega-exec-desa
