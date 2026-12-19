@@ -187,7 +187,7 @@ spec:
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:9c3b6b82b2ae24a2e5c5419ca3267a48cc1a7d5ff7a5a0baf92b94cf48a0f8a9
+        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
         livenessProbe:
           httpGet:
             path: /salud
@@ -338,10 +338,10 @@ spec:
         - name: OMEGA_REGISTRY
           value: omega-registry.home.arpa:5000/omega
         - name: OMEGA_IMAGE
-          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:9c3b6b82b2ae24a2e5c5419ca3267a48cc1a7d5ff7a5a0baf92b94cf48a0f8a9
+          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:9c3b6b82b2ae24a2e5c5419ca3267a48cc1a7d5ff7a5a0baf92b94cf48a0f8a9
+        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
         livenessProbe:
           exec:
             command:
