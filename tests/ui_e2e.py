@@ -198,7 +198,7 @@ def run(base, eid, datadir):
         doc = browser.new_page()
         doc.context.add_cookies(page.context.cookies())
         doc.goto(base + "/api/evaluations/" + eid + "/reports/ejecutivo?format=html")
-        expect(doc.locator("body")).to_contain_text("INFORME TÉCNICO GENERADO POR OMEGA")
+        expect(doc.locator("body")).to_contain_text("INFORME EJECUTIVO GENERADO POR OMEGA")
         expect(doc.locator("body")).to_contain_text("se gestiona en DefectDojo")
         shot(doc, "04-informe-por-evaluacion")
         doc.close()
@@ -269,7 +269,7 @@ def run(base, eid, datadir):
         expect(page.locator("#todo li").first).to_be_visible()
         expect(page.locator("#risk-profile .risk-bar")).to_have_count(4)
         expect(page.locator('#sidebar a[href="#resumen"]')).to_contain_text("Inicio")
-        expect(page.locator("#trend-chart")).to_be_visible()
+        expect(page.locator("article.trend")).to_be_hidden()  # una sola fecha con evidencia: no hay tendencia
         expect(page.locator("#recent a").first).to_be_visible()
         page.locator("#metrics").get_by_role("button", name="Hallazgos altos").click()
         expect(page.locator("#filter-severity")).to_have_value("alta")

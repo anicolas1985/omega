@@ -49,6 +49,8 @@ El smoke del entorno de despliegue crea o reactiva `smoke.analista` y `smoke.rev
 
 ## Circuito editorial de informes
 
+> **Retirado.** Este circuito ya no está activo; OMEGA conserva sus versiones históricas. Reconstruir la aprobación con control de cuatro ojos dentro de OMEGA es un requisito pendiente (cambio 11 de [arquitectura objetivo](ARQUITECTURA_OBJETIVO.md)). Lo que sigue describe cómo funcionaba.
+
 **Evaluación → Resultados → Borrador → Revisión SAE → Aprobación → Publicación**
 
 1. **Borrador** (analista): congela el Informe Ejecutivo, la Evaluación Técnica o el Plan de Remediación de una evaluación finalizada o parcial. Guarda el contenido JSON canónico con su SHA-256 y numera versiones por evaluación y tipo.

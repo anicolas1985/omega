@@ -58,6 +58,8 @@ function filterDates(){
   const today=new Date(Date.now()-3*3600000).toISOString().slice(0,10);
   return {to:today,from:new Date(Date.parse(today)-(Number(period)-1)*86400000).toISOString().slice(0,10)};
 }
+// Lo que el lector entiende primero es el mensaje; la regla queda como dato secundario.
+const findingTitle=f=>String(f.message||"").split("\n")[0].slice(0,160)||f.rule||"Hallazgo";
 function alertContext(f){
   const observed=f.date?new Date(f.date).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"})+" (AR)":"Sin fecha registrada";
   return ["Producto · "+(f.product||"Sin asignar"),"Rama · "+(f.branch||"Sin registrar"),"Fuente · "+f.source,"Detectado · "+observed];
@@ -96,6 +98,8 @@ async function overview(){
   summary=[note,...stats.map(([k,v])=>k+" · "+v)].join("\n");
   for(const [k,v,fn] of stats){const box=action(k,fn);box.replaceChildren();box.className="tarjeta compacta";box.append(node("span",k),node("h2",v));el("metrics").append(box);}
   el("copy").disabled=!d.runs;
+  // Con menos de dos fechas con evidencia no hay tendencia que mostrar.
+  document.querySelector(".trend").hidden=(d.series||[]).filter(p=>p.lanes).length<2;
   drawTrend(d.series);
   drawTodo(d,verHallazgos);
   el("all-alerts").onclick=()=>{findingsScope=filters;el("all-findings").reset();};
@@ -111,7 +115,7 @@ async function overview(){
     line.append(node("span",name),node("strong",d.with_evidence?count:"—"),bar);profile.append(line);
   }
   el("alerts").replaceChildren();
-  for(const f of d.top){const title=f.priority+" · "+f.rule,detail=node("details","");
+  for(const f of d.top){const title=f.priority+" · "+findingTitle(f),detail=node("details","");
     detail.append(node("summary",title),...(exploitSignal(f)?[node("p",exploitSignal(f))]:[]),node("p",alertContext(f).join("  |  ")),node("p",[f.source,f.path,f.line].filter(Boolean).join(" · ")),node("p",f.message),node("p",f.remediation||"Sin remediación informada por la herramienta."),link("Ver evidencia",evidenceUrl(f)));
     el("findings").append(detail);
     if(el("alerts").childElementCount<5){
@@ -119,8 +123,8 @@ async function overview(){
       row.className="priority-alert";row.dataset.severity=f.severity;
       signal.className=f.en_kev?"signal kev":f.epss!=null?"signal epss":"signal";
       const meta=node("div","");meta.className="alert-meta";
-      meta.append(...alertContext(f).map(value=>node("span",value)));
-      row.append(node("b",f.priority),link(f.rule,evidenceUrl(f)),...(signal.textContent?[signal]:[]),meta);
+      meta.append(...alertContext(f).map(value=>node("span",value)),node("span","Regla · "+f.rule));
+      row.append(node("b",f.priority),link(findingTitle(f),evidenceUrl(f)),...(signal.textContent?[signal]:[]),meta);
       el("alerts").append(row);
       summary+="\n"+[title,signal.textContent,...alertContext(f)].filter(Boolean).join(" | ");
     }
@@ -233,13 +237,16 @@ async function loadSettings(){
   for(const control of el("ajustes").querySelectorAll("form[id$=-settings] input,form[id$=-settings] select,form[id$=-settings] button"))control.disabled=false;
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Resumen",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
 function showView(){
   if(el("workspace").hidden)return;
   const valid=["dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",aprobaciones:"historial",publicaciones:"historial",revision:"historial"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
+  const notFound="No encontramos la página «";
+  if(hash&&view!==requested)el("error").textContent=notFound+hash+"». Te mostramos el Inicio.";
+  else if(el("error").textContent.startsWith(notFound))el("error").textContent="";
   if(view==="nuevo" && currentView!=="nuevo")clearNewEvaluation();
   if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
   currentHash=location.hash;
@@ -526,7 +533,9 @@ el("run").onclick=async()=>{const etiqueta=el("run").textContent;el("run").disab
 }catch(err){error(err,el("run"));}finally{el("run").textContent=etiqueta;updateRequestSummary();}};
 const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Recoger evidencia"],["cleanup","Liberar recursos"]];
 const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
-const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep",dast:"DAST · validación experimental"};
+const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos",semgrep:"Semgrep",dast:"DAST · validación experimental",
+  // Mismas etiquetas que omega/extended.py CATALOG.
+  grype:"Grype",osv:"OSV-Scanner",bearer:"Bearer y Dataflow",presidio:"Microsoft Presidio",scorecard:"OpenSSF Scorecard",zizmor:"zizmor",guarddog:"GuardDog",nuget:"Paquetes NuGet sospechosos (experimental)",gitleaks:"Gitleaks",trufflehog:"TruffleHog"};
 const FAILED_STATES=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
 const closedFailureLogs=new Set();
 const SVG_NS="http://www.w3.org/2000/svg";
@@ -884,7 +893,7 @@ function findingRows(container,d,more,detail=false){
   for(const f of d.items){
     const article=node("article","");article.className="tarjeta";
     article.classList.add("finding-card");
-    const title=f.rule||f.message||"Hallazgo";
+    const title=findingTitle(f);
     const heading=node("h3",detail?title:"");
     if(!detail){
       const open=link(title,evidenceUrl(f));
@@ -894,7 +903,7 @@ function findingRows(container,d,more,detail=false){
       heading.append(open);
     }
     article.append(heading,node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")));
-    if(f.message && f.message!==title)article.append(node("p",f.message));
+    article.append(node("p",f.message && f.message!==title?f.message:"Regla · "+f.rule));
     const ubicacion=[f.path,f.line].filter(Boolean).join(":");
     if(ubicacion){const p=node("p","");p.append(node("code",ubicacion));article.append(p);}
     if(f.control)article.append(node("small","Control: "+f.control));
