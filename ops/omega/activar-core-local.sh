@@ -16,7 +16,7 @@ if ! systemctl --user show-environment >/dev/null; then
 fi
 
 etapa="acceso directo al Core"
-UNIT="$HOME/.config/systemd/user/omega-v2-port-forward.service"
+UNIT="$HOME/.config/systemd/user/omega-port-forward.service"
 BACKUP="$UNIT.old"
 mkdir -p "$(dirname "$UNIT")"
 if [[ -f "$UNIT" ]]; then cp -p "$UNIT" "$BACKUP"; fi
@@ -38,8 +38,8 @@ RestartSec=5
 WantedBy=default.target
 EOF
 systemctl --user daemon-reload
-systemctl --user enable omega-v2-port-forward.service
-systemctl --user restart omega-v2-port-forward.service
+systemctl --user enable omega-port-forward.service
+systemctl --user restart omega-port-forward.service
 ok=no
 for _ in $(seq 1 30); do
   if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:28082/salud | grep -q omega-core; then
@@ -51,14 +51,14 @@ if [[ "$ok" != yes ]]; then
   if [[ -f "$BACKUP" ]]; then
     cp -p "$BACKUP" "$UNIT"
     systemctl --user daemon-reload
-    systemctl --user restart omega-v2-port-forward.service || true
+    systemctl --user restart omega-port-forward.service || true
   fi
   echo "Fallo acceso local a OMEGA v2: se restauró el unit anterior" >&2
   exit 2
 fi
 # Verificar que el puerto del host entregue la UX integrada, no solamente una respuesta /salud.
 HTML="$(curl --noproxy '*' -fsS --max-time 15 http://127.0.0.1:28082/v3)"
-[[ "$HTML" == *'id="omega-v3"'* && "$HTML" == *'id="login"'* ]] || {
+[[ "$HTML" == *'id="omega"'* && "$HTML" == *'id="login"'* ]] || {
   echo "ERROR: el puerto 28082 responde, pero no entrega OMEGA" >&2
   exit 2
 }
@@ -119,8 +119,8 @@ for unit in omega-versiones.service omega-acceso@omega2.service omega-web@omega2
     systemctl --user disable --now "$unit"
   fi
 done
-systemctl --user enable omega-acceso@omega3.service omega-web@omega3.service
-systemctl --user restart omega-acceso@omega3.service omega-web@omega3.service
+systemctl --user enable omega-acceso@omega.service omega-web@omega.service
+systemctl --user restart omega-acceso@omega.service omega-web@omega.service
 
 etapa="verificación del ingreso privado de OMEGA"
 verificar_omega() (

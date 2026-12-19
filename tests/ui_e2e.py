@@ -263,12 +263,12 @@ def run(base, eid, datadir):
             z.writestr("app.py", "print('demo')")
         page.goto(base + "/v3")
         expect(page.locator("#metrics")).to_contain_text("Hallazgos")
-        expect(page.get_by_role("heading", name="Panel de Seguridad")).to_be_visible()
-        expect(page.locator("#latest-scan")).to_contain_text("Abrir informe técnico")
-        expect(page.locator("#risk-profile meter")).to_have_count(4)
-        expect(page.locator('#sidebar a[href="#resumen"]')).to_contain_text("Panel de Seguridad")
+        expect(page.get_by_role("heading", name="Inicio", exact=True)).to_be_visible()
+        expect(page.locator("#todo li").first).to_be_visible()
+        expect(page.locator("#risk-profile .risk-bar")).to_have_count(4)
+        expect(page.locator('#sidebar a[href="#resumen"]')).to_contain_text("Inicio")
         expect(page.locator("#trend-chart")).to_be_visible()
-        expect(page.locator("#coverage-percent")).to_be_visible()
+        expect(page.locator("#recent a").first).to_be_visible()
         page.locator("#metrics").get_by_role("button", name="Hallazgos altos").click()
         expect(page.locator("#filter-severity")).to_have_value("alta")
         expect(page.locator("#search-findings h2")).to_contain_text("coincidencias")
@@ -398,7 +398,7 @@ def run(base, eid, datadir):
         page.locator('select[data-variant="sast"]').select_option("yes")
         page.get_by_role("button", name="Continuar a confirmar").click()
         page.get_by_role("button", name="Ejecutar ahora").click()
-        expect(page.locator("#progress")).to_contain_text("En cola")
+        expect(page.locator("#run-state")).to_have_text("En cola")
         expect(page.locator(".metro .metro-line-name")).to_have_count(1)
         expect(page.locator(".metro .station")).to_have_count(4)
         with sqlite3.connect(datadir / "omega-v2.sqlite3") as con:
@@ -429,7 +429,7 @@ def run(base, eid, datadir):
         expect(page.locator("#agenda-list")).to_contain_text("Semanal")
         page.add_locator_handler(confirmacion, aceptar)
         page.get_by_role("button", name="Eliminar", exact=True).click()
-        expect(page.locator("#agenda-list")).to_contain_text("Todavía no tenés")
+        expect(page.locator("#agenda-list")).to_contain_text("Todavía no hay evaluaciones programadas")
         # Las excepciones se gestionan en DefectDojo: OMEGA ya no tiene esa pantalla.
         expect(page.locator('#sidebar a[href="#excepciones"]')).to_have_count(0)
         page.locator('#sidebar a[href="#pipeline"]').click()
@@ -445,7 +445,7 @@ def run(base, eid, datadir):
         expect(page.locator("#run-results")).to_contain_text("app/config.py")
         page.goto(base + "/v3#live/" + newest)
         page.get_by_role("button",name="Repetir la misma revisión").click()
-        expect(page.locator("#run-title")).to_have_text("En cola")
+        expect(page.locator("#run-state")).to_have_text("En cola")
         repeated=page.url.split("/")[-1]
         assert repeated!=newest
         page.locator('#sidebar a[href="#historial"]').click()
@@ -455,7 +455,7 @@ def run(base, eid, datadir):
         assert page.url.endswith("#historial")
         shot(page,"v3-evaluaciones")
         page.locator("#run-notice a").click()
-        expect(page.locator("#run-title")).to_have_text("Fallida")
+        expect(page.locator("#run-state")).to_have_text("Fallida")
         # Arquitectura del componente: diagramas, reconciliación con vista previa y edición de SAE.
         page.goto(base + "/v3#arquitectura/" + repo_value)
         expect(page.locator("#arch-title")).to_contain_text("pagos-api")
@@ -511,7 +511,7 @@ def run(base, eid, datadir):
         response = page.request.get(url)
         assert response.ok and "attachment" in response.headers["content-disposition"]
         with tempfile.TemporaryDirectory() as local:
-            saved = Path(local) / "omega-v3.html"
+            saved = Path(local) / "omega.html"
             saved.write_bytes(response.body())
             offline = browser.new_context(offline=True)
             tab = offline.new_page()
@@ -528,9 +528,9 @@ def run(base, eid, datadir):
         gateway.ROOT = datadir.parent
         gateway.ROOT.joinpath("omega-password").write_text(ADMIN)
         with socketserver.ThreadingTCPServer(("127.0.0.1", 0), gateway.Handler) as server:
-            server.app = "omega3"
+            server.app = "omega"
             port = server.server_address[1]
-            gateway.TARGETS["omega3"] = (port, int(base.rsplit(":", 1)[1]))
+            gateway.TARGETS["omega"] = (port, int(base.rsplit(":", 1)[1]))
             threading.Thread(target=server.serve_forever, daemon=True).start()
             direct = browser.new_page()
             direct.goto(base + "/v3")

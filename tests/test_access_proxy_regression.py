@@ -19,10 +19,10 @@ spec.loader.exec_module(proxy)
 class ProxyTests(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), proxy.Handler)
-        self.server.app = "omega3"
+        self.server.app = "omega"
         self.port = self.server.server_port
-        self.old = proxy.TARGETS["omega3"]
-        proxy.TARGETS["omega3"] = (self.port, 28082)
+        self.old = proxy.TARGETS["omega"]
+        proxy.TARGETS["omega"] = (self.port, 28082)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.addCleanup(self.cleanup_server)
@@ -31,7 +31,7 @@ class ProxyTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
-        proxy.TARGETS["omega3"] = self.old
+        proxy.TARGETS["omega"] = self.old
 
     def request(self, method, path, upstream, body=None, headers=None):
         client = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
