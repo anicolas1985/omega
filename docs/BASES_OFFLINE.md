@@ -24,20 +24,30 @@ kubectl config current-context
 kubectl get nodes -L kubernetes.io/hostname
 kubectl apply -f bases-local-configurado.yaml
 kubectl -n omega-exec-desa get pvc omega-bases-offline
+bash ops/omega/actualizar-bases.sh --informar
 ```
 
 4. Comprobá que el PVC esté en estado `Bound` y ejecutá el Full Test. Verificá los montajes de solo lectura de los Jobs. Si el PVC existe pero no está disponible, el Worker interrumpe el motor afectado. Si el PVC aún no existe, el Worker conserva la ejecución histórica. **Activá el PVC antes de promover imágenes sin bases**. El ejecutor Docker independiente y otros nodos requieren mantener los digests históricos hasta contar con sus propias bases.
 
+## Fecha y antigüedad en Ajustes
+
+En **Ajustes → Servicio → Bases SCA**, OMEGA muestra la antigüedad del lote que el servidor confirmó y su fecha de generación en horario argentino. El indicador mide el tiempo transcurrido desde que comenzó la preparación del lote. Los proveedores pueden haber publicado el contenido de cada base antes de esa fecha.
+
+El operador necesita leer el PVC en `omega-exec-desa` y crear o actualizar el ConfigMap `omega-lote-offline` en `omega-system-desa`. El Core solo recibe la fecha UTC como archivo de lectura. Kubernetes puede demorar unos minutos en proyectar el cambio. Volvé a abrir Ajustes para consultar la antigüedad actualizada.
+
+Después de instalar el PVC, revertir el lote o recuperar una notificación fallida, ejecutá `bash ops/omega/actualizar-bases.sh --informar` desde el checkout. Esta opción informa la fecha del enlace activo sin descargar datos. Si la fecha falta, no es válida o corresponde al futuro, Ajustes indica que no hay fecha confirmada.
+
 ## Actualización manual
 
-Desde el mismo nodo y con el registro configurado, ejecutá `bash ops/omega/actualizar-bases.sh`. Se usan las imágenes fijadas por digest en el checkout. El proceso adquiere un bloqueo exclusivo, descarga a un lote nuevo y prueba sin red un SBOM sintético en Trivy y el repositorio de muestra en Grype y OSV. Solo al completar todas las pruebas cambia el enlace `current` de forma atómica. Los montajes existentes conservan su lote. Para que todos los motores de una misma evaluación usen el mismo lote, actualizá fuera de las evaluaciones activas.
+Desde el mismo nodo, con el registro configurado y el contexto correcto de Kubernetes, ejecutá `bash ops/omega/actualizar-bases.sh`. Se usan las imágenes fijadas por digest en el checkout. El proceso adquiere un bloqueo exclusivo, descarga a un lote nuevo y prueba sin red un SBOM sintético en Trivy y el repositorio de muestra en Grype y OSV. Una vez que pasan las pruebas, el script verifica el PVC de desa, limpia la fecha anterior, cambia el enlace `current` de forma atómica e informa la fecha nueva. Si el último aviso falla, el lote nuevo sigue activo. Reintentá con `--informar`. Los montajes existentes conservan su lote. Para que todos los motores de una misma evaluación usen el mismo lote, actualizá fuera de las evaluaciones activas.
 
 Cada lote conserva la fecha UTC en su nombre, las imágenes utilizadas en `images.json` y las sumas locales en `SHA256SUMS`. Estas sumas detectan cambios posteriores, sin autenticar al proveedor. Para verificar y revertir, elegí un lote anterior válido en el mismo directorio y, sin actualizaciones en curso, ejecutá lo siguiente.
 
 ```bash
-cd /var/lib/omega/bases
-(cd "$LOTE_ANTERIOR" && sha256sum -c SHA256SUMS) &&
-  ln -s "$LOTE_ANTERIOR" rollback.link && mv -Tf rollback.link current
+(cd /var/lib/omega/bases &&
+  (cd "$LOTE_ANTERIOR" && sha256sum -c SHA256SUMS) &&
+  ln -s "$LOTE_ANTERIOR" rollback.link && mv -Tf rollback.link current) &&
+  bash ops/omega/actualizar-bases.sh --informar
 ```
 
 Las bases envejecen. Los análisis pueden omitir vulnerabilidades recientes y algunos motores rechazan bases demasiado antiguas. La fecha del lock de Trivy identifica la imagen, no el lote instalado.

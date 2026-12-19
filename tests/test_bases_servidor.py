@@ -85,6 +85,16 @@ if [[ "$*" == *' sbom '* ]]; then echo '{"Results":[{"Vulnerabilities":[{}]}]}';
 if [[ "$*" == *' osv' && "${FAIL_OSV:-}" == 1 ]]; then exit 1; fi
 """)
             (root / "docker").chmod(0o755)
+            (root / "kubectl").write_text("""#!/usr/bin/env bash
+set -eu
+case "$*" in
+  '-n omega-exec-desa get pvc omega-bases-offline '*) echo "${DESTINO:-Bound/omega-bases-offline-desa}";;
+  '-n omega-system-desa create configmap omega-lote-offline '*) echo "$6";;
+  '-n omega-system-desa apply -f -') cat > "$TEST_ROOT/reportado";;
+  *) exit 2;;
+esac
+""")
+            (root / "kubectl").chmod(0o755)
             script = (ROOT / "ops/omega/actualizar-bases.sh").read_text()
             script = script.replace("root=/var/lib/omega/bases", 'root="$TEST_ROOT"')
             env = dict(os.environ, OMEGA_REGISTRY="omega-registry.invalid/omega",
@@ -93,6 +103,36 @@ if [[ "$*" == *' osv' && "${FAIL_OSV:-}" == 1 ]]; then exit 1; fi
             subprocess.run(args, env=env, check=True, capture_output=True)
             lote = (root / "current").resolve(strict=True)
             self.assertTrue((lote / "SHA256SUMS").is_file())
+            registro = root / "reportado"
+            self.assertFalse(registro.exists())
+            comando = args + ["--informar"]
+            error = subprocess.run(comando, env=dict(env, DESTINO="Bound/otro"), capture_output=True)
+            self.assertNotEqual(error.returncode, 0)
+            self.assertFalse(registro.exists())
+            subprocess.run(comando, env=env, check=True, capture_output=True)
+            from datetime import datetime
+            fecha = datetime.strptime(lote.name.split("-")[1], "%Y%m%dT%H%M%SZ")
+            self.assertEqual(registro.read_text().strip(), "--from-literal=fecha=" + fecha.isoformat() + "Z")
             result = subprocess.run(args, env=dict(env, FAIL_OSV="1"), capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual((root / "current").resolve(strict=True), lote)
+            registro.write_text("")
+            subprocess.run(args, env=env, check=True, capture_output=True)
+            self.assertNotEqual((root / "current").resolve(strict=True), lote)
+            self.assertRegex(registro.read_text(), r"^--from-literal=fecha=20")
+
+    def test_fecha_del_lote_montado(self):
+        from datetime import datetime, timezone
+        import tempfile
+        from omega.api import lote_offline
+
+        ahora = datetime(2026, 12, 19, 1, 20, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as work:
+            fecha = Path(work) / "fecha"
+            self.assertIsNone(lote_offline(fecha, ahora))
+            for valor in ("", "2026-12-50T00:00:00Z", "2026-12-20T00:00:00Z", "sin lote", "x"*300):
+                fecha.write_text(valor)
+                self.assertIsNone(lote_offline(fecha, ahora))
+            fecha.write_text("2026-12-18T00:00:00Z")
+            self.assertEqual(lote_offline(fecha, ahora),
+                             {"fecha": "2026-12-18T00:00:00Z", "edad_minutos": 1520})
