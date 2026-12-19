@@ -249,28 +249,88 @@ const CURL_CONDICIONES = {
 let curlEditando = null;
 let curlIdPaso = "paso1";
 let curlValoresPorDefecto = {};
+let curlOrigen = {};  // nombre -> "fijo" | "catalogo"
+let curlTodas = [];
+let curlNombresCatalogo = ["repo", "componente", "producto", "institucion"];
+const CURL_DEL_SISTEMA = { repo: "Nombre del repositorio", componente: "Nombre del componente", producto: "Nombre del producto", institucion: "Nombre de la institución" };
 const curlUltimo = {};  // id de prueba -> último resultado (1 o 0) de esta sesión
 const CURL_EJEMPLO = { version: 1, nombre: "Ejemplo: example.com responde", hosts_permitidos: ["example.com"], severidad: "info",
   pasos: [{ id: "paso1", curl: "curl -sS https://example.com/", criterio: { tipo: "cuerpo", regex: "Example Domain" } }] };
 
-// Variables ${nombre} del curl (sin ${SECRETO:...}); «repo» la completa OMEGA.
+// Variables ${nombre} del curl (sin ${SECRETO:...}).
 function curlVariables(texto) {
   return [...new Set([...texto.matchAll(/\$\{([a-z][a-z0-9_]{0,31})\}/g)].map(m => m[1]))];
 }
 
 function curlRenderVariables() {
-  for (const i of el("curl-vars").querySelectorAll("input")) curlValoresPorDefecto[i.dataset.variable] = i.value;
-  const campos = curlVariables(el("curl-text").value).filter(n => n !== "repo").map(nombre => {
-    const label = node("label", "Valor por defecto de ${" + nombre + "} (opcional)");
-    const entrada = node("input", "");
-    entrada.dataset.variable = nombre;
-    entrada.maxLength = 1000;
-    entrada.value = curlValoresPorDefecto[nombre] || "";
-    label.append(entrada);
-    return label;
+  for (const i of el("curl-vars").querySelectorAll("input[data-variable]")) curlValoresPorDefecto[i.dataset.variable] = i.value;
+  const filas = curlVariables(el("curl-text").value).map(nombre => {
+    curlOrigen[nombre] ??= curlNombresCatalogo.includes(nombre) ? "catalogo" : "fijo";
+    const origen = node("select", "");
+    origen.setAttribute("aria-label", "Origen de ${" + nombre + "}");
+    for (const [v, texto] of [["fijo", "Valor fijo"], ["catalogo", "Del catálogo"]]) {
+      const o = node("option", texto);
+      o.value = v;
+      o.selected = curlOrigen[nombre] === v;
+      origen.append(o);
+    }
+    const valor = node("input", "");
+    valor.dataset.variable = nombre;
+    valor.maxLength = 1000;
+    valor.setAttribute("aria-label", "Valor de ${" + nombre + "}");
+    valor.value = curlValoresPorDefecto[nombre] || "";
+    const ajustar = () => {
+      const delCatalogo = origen.value === "catalogo";
+      valor.hidden = delCatalogo;
+      ayuda.textContent = delCatalogo ? (CURL_DEL_SISTEMA[nombre] || "Se toma del catálogo de cada repositorio") : "";
+    };
+    const ayuda = node("small", "");
+    origen.onchange = () => { curlOrigen[nombre] = origen.value; ajustar(); };
+    ajustar();
+    const celda = node("div", "");
+    celda.append(valor, ayuda);
+    return [node("code", "${" + nombre + "}"), origen, celda];
   });
-  el("curl-vars").replaceChildren(...campos);
+  el("curl-vars").replaceChildren(filas.length ? table(["Variable", "Origen", "Valor"], filas) : node("p", "El curl no usa variables."));
 }
+
+function curlLlenarInsertar() {
+  const select = el("curl-insert");
+  const primera = node("option", "Elegí una variable para agregarla al curl…");
+  primera.value = "";
+  const grupo = (titulo, nombres) => {
+    const g = document.createElement("optgroup");
+    g.label = titulo;
+    for (const n of nombres) {
+      const o = node("option", "${" + n + "}" + (CURL_DEL_SISTEMA[n] ? " · " + CURL_DEL_SISTEMA[n] : ""));
+      o.value = n;
+      g.append(o);
+    }
+    return g;
+  };
+  const propias = curlNombresCatalogo.filter(n => !(n in CURL_DEL_SISTEMA));
+  const nueva = node("option", "Nueva variable de valor fijo…");
+  nueva.value = "*";
+  select.replaceChildren(primera, grupo("Del sistema", Object.keys(CURL_DEL_SISTEMA)),
+    ...(propias.length ? [grupo("Cargadas en el catálogo", propias)] : []), nueva);
+}
+
+el("curl-insert").onchange = () => {
+  let nombre = el("curl-insert").value;
+  el("curl-insert").value = "";
+  if (nombre === "*") {
+    nombre = (window.prompt("Nombre de la variable (minúsculas, números y _)") || "").trim();
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(nombre)) return;
+    curlOrigen[nombre] = "fijo";
+  }
+  if (!nombre) return;
+  const area = el("curl-text"), marca = "${" + nombre + "}";
+  const pos = area.selectionStart ?? area.value.length;
+  area.value = area.value.slice(0, pos) + marca + area.value.slice(area.selectionEnd ?? pos);
+  area.focus();
+  area.selectionStart = area.selectionEnd = pos + marca.length;
+  curlRenderVariables();
+};
 
 // El valor de «igual» es JSON (200, "texto", true, null) para que editar y guardar no cambie su tipo.
 function curlValorJson(texto) {
@@ -354,64 +414,103 @@ function curlLineas(texto) {
 function curlLimpiarFormulario() {
   curlEditando = null;
   curlIdPaso = "paso1";
-  el("curl-form-title").textContent = "Agregar nueva";
+  el("curl-form-title").textContent = "Nueva prueba";
   el("curl-name").value = "";
   el("curl-text").value = "";
   el("curl-regex").value = "";
   curlValoresPorDefecto = {};
+  curlOrigen = {};
   curlRenderVariables();
   el("curl-severity").value = "media";
   el("curl-test-hosts").value = "";
   el("curl-analysis").replaceChildren();
   el("curl-form-result").textContent = "";
-  el("curl-cancel").hidden = true;
   el("curl-conditions").replaceChildren();
 }
 
-async function renderCurls() {
-  const repos = (typeof catalogData === "undefined" || !catalogData ? [] : catalogData.nodes).filter(n => n.kind === "repository");
-  const select = el("curl-repo");
+const curlNodos = () => typeof catalogData === "undefined" || !catalogData ? [] : catalogData.nodes;
+const CURL_TIPO = { institution: "Institución", product: "Producto", component: "Componente", repository: "Repositorio" };
+// El nodo y sus ancestros: una prueba de un nodo vale para los repositorios que cuelgan de él.
+function curlLinea(id) {
+  const linea = [];
+  for (let n = curlNodos().find(x => x.id === id); n && linea.length < 8; n = curlNodos().find(x => x.id === n.parent_id)) linea.push(n.id);
+  return linea;
+}
+const curlReposDe = objeto => curlNodos().filter(n => n.kind === "repository" && curlLinea(n.id).includes(objeto));
+const curlAlcance = id => { const n = curlNodos().find(x => x.id === id); return n ? CURL_TIPO[n.kind] + " · " + fullName(id) : id; };
+
+function curlOpciones(select, nodos) {
   const actual = select.value;
-  select.replaceChildren(...repos.map(r => {
-    const option = node("option", fullName(r.id));
-    option.value = r.id;
-    option.selected = r.id === actual;
+  select.replaceChildren(...nodos.map(n => {
+    const option = node("option", CURL_TIPO[n.kind] + " · " + fullName(n.id));
+    option.value = n.id;
+    option.selected = n.id === actual;
     return option;
   }));
+}
+
+async function renderCurls() {
+  curlOpciones(el("curl-repo"), curlNodos());
+  curlOpciones(el("curl-var-node"), curlNodos());
   try {
     el("curl-hosts").value = (await api("/api/curls/ajustes")).hosts_permitidos.join("\n");
   } catch (e) {
     el("curl-hosts-result").textContent = e.message;
   }
-  if (!curlEditando && !el("curl-name").value && !el("curl-text").value) curlLimpiarFormulario();
   await renderCurlLista();
+  await renderCurlVariablesNodo();
 }
 
 async function renderCurlLista() {
   const salida = el("curl-list");
-  if (!el("curl-repo").value) {
+  if (!curlNodos().length) {
     salida.replaceChildren(node("p", "Primero creá un repositorio en el catálogo."));
     return;
   }
   try {
-    const r = await api("/api/objetos/" + el("curl-repo").value + "/curls");
-    const filas = r.pruebas.map(p => {
-      const acciones = node("div", "");
-      acciones.className = "row";
-      const editable = p.prueba.pasos.length === 1 && curlEditable(p.prueba.pasos[0]);
-      acciones.append(
-        adminButton("Ejecutar", () => ejecutarCurl(p)),
-        ...(editable ? [adminButton("Editar", () => editarCurl(p))] : []),
-        adminButton("Borrar", () => borrarCurl(p), "mini danger"));
-      const vars = Object.keys(p.prueba.variables || {});
-      const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
-      return [p.prueba.nombre, vars.length ? vars.join(", ") : "—", resultado, acciones];
-    });
-    salida.replaceChildren(filas.length ? table(["Prueba", "Variables", "Último resultado", "Acciones"], filas)
-      : node("p", "Este repositorio todavía no tiene pruebas curl."));
+    const r = await api("/api/curls");
+    curlTodas = r.pruebas;
+    curlNombresCatalogo = r.variables_catalogo;
+    curlLlenarInsertar();
+    pintarCurlLista();
   } catch (e) {
     salida.replaceChildren(node("p", e.message));
   }
+}
+
+function pintarCurlLista() {
+  const salida = el("curl-list");
+  const q = el("curl-filter").value.trim().toLocaleLowerCase("es");
+  const visibles = curlTodas.filter(p => !q || (p.prueba.nombre + " " + curlAlcance(p.objeto)).toLocaleLowerCase("es").includes(q));
+  const filas = visibles.map(p => {
+    const acciones = node("div", "");
+    acciones.className = "row";
+    const editable = p.prueba.pasos.length === 1 && curlEditable(p.prueba.pasos[0]);
+    acciones.append(
+      adminButton("Ejecutar", () => ejecutarCurl(p)),
+      ...(editable ? [adminButton("Editar", () => editarCurl(p))] : []),
+      adminButton("Borrar", () => borrarCurl(p), "mini danger"));
+    const catalogo = new Set(p.prueba.catalogo || []);
+    const vars = Object.keys(p.prueba.variables || {}).map(n => "${" + n + "}" + (catalogo.has(n) || n === "repo" ? " (catálogo)" : ""));
+    const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
+    return [p.prueba.nombre, curlAlcance(p.objeto), vars.length ? vars.join(", ") : "—", resultado, acciones];
+  });
+  salida.replaceChildren(curlTodas.length
+    ? (filas.length ? table(["Prueba", "Se aplica a", "Variables", "Último resultado", "Acciones"], filas) : node("p", "Ninguna prueba coincide con la búsqueda."))
+    : node("p", "Todavía no hay pruebas curl. Creá una con «Nueva prueba»."));
+}
+
+function curlAbrirFormulario() {
+  el("curl-form").hidden = false;
+  el("curl-new").hidden = true;
+  el("curl-form").scrollIntoView({ block: "start" });
+  el("curl-name").focus({ preventScroll: true });
+}
+
+function curlCerrarFormulario() {
+  curlLimpiarFormulario();
+  el("curl-form").hidden = true;
+  el("curl-new").hidden = false;
 }
 
 function curlEditable(paso) {
@@ -435,45 +534,59 @@ function editarCurl(p) {
   el("curl-severity").value = p.prueba.severidad || "media";
   el("curl-test-hosts").value = p.prueba.hosts_permitidos.join("\n");
   el("curl-text").value = paso.curl;
+  el("curl-repo").value = p.objeto;
   const regex = lista.find(x => x.tipo === "cuerpo" && Object.keys(x).length === 2 && "regex" in x);
   el("curl-regex").value = regex ? regex.regex : "";
   curlValoresPorDefecto = { ...(p.prueba.variables || {}) };
+  const catalogo = new Set([...(p.prueba.catalogo || []), "repo"]);
+  curlOrigen = Object.fromEntries(Object.keys(p.prueba.variables || {}).map(n => [n, catalogo.has(n) ? "catalogo" : "fijo"]));
   curlRenderVariables();
   el("curl-analysis").replaceChildren();
   el("curl-form-result").textContent = "";
-  el("curl-cancel").hidden = false;
   el("curl-conditions").replaceChildren(...lista.filter(x => x !== regex).map(x => curlFilaCondicion(...curlCondicion(x))));
-  el("curl-form").scrollIntoView();
+  curlAbrirFormulario();
 }
 
 async function borrarCurl(p) {
   if (!window.confirm("¿Borrar la prueba «" + p.prueba.nombre + "»? Las revisiones anteriores quedan en el historial.")) return;
   try {
-    await post("/api/objetos/" + el("curl-repo").value + "/curls/" + p.id + "/borrar", {});
-    if (curlEditando === p.id) curlLimpiarFormulario();
+    await post("/api/objetos/" + p.objeto + "/curls/" + p.id + "/borrar", {});
+    if (curlEditando === p.id) curlCerrarFormulario();
     await renderCurlLista();
   } catch (e) {
     el("curl-run-result").textContent = e.message;
   }
 }
 
-async function ejecutarCurl(p) {
-  const valores = {};
-  for (const [nombre, defecto] of Object.entries(p.prueba.variables || {})) {
-    if (nombre === "repo") continue;
-    const dado = window.prompt("Valor de ${" + nombre + "} para «" + p.prueba.nombre + "»", defecto);
-    if (dado === null) return;
-    valores[nombre] = dado;
+async function ejecutarCurl(p, repositorio) {
+  const salida = el("curl-run");
+  const nodo = curlNodos().find(n => n.id === p.objeto);
+  if (!repositorio && nodo?.kind !== "repository") {
+    // Prueba de un nodo superior: se elige contra qué repositorio corre (de ahí salen las variables del catálogo).
+    const repos = curlReposDe(p.objeto);
+    if (!repos.length) {
+      el("curl-run-result").textContent = "«" + p.prueba.nombre + "» no tiene repositorios debajo para ejecutarse.";
+      return;
+    }
+    const select = node("select", "");
+    select.setAttribute("aria-label", "Repositorio");
+    for (const r of repos) { const o = node("option", fullName(r.id)); o.value = r.id; select.append(o); }
+    const fila = node("div", "");
+    fila.className = "row";
+    fila.append(node("span", "Ejecutar «" + p.prueba.nombre + "» en"), select, adminButton("Ejecutar", () => ejecutarCurl(p, select.value), "mini primary"));
+    el("curl-run-result").textContent = "";
+    salida.replaceChildren(fila);
+    select.focus();
+    return;
   }
   el("curl-run-result").textContent = "Ejecutando «" + p.prueba.nombre + "»…";
-  const salida = el("curl-run");
   salida.replaceChildren();
   try {
-    const r = await post("/api/objetos/" + el("curl-repo").value + "/curls/" + p.id + "/ejecutar", { variables: valores });
+    const r = await post("/api/objetos/" + p.objeto + "/curls/" + p.id + "/ejecutar", repositorio ? { repositorio } : {});
     curlUltimo[p.id] = r.resultado;
     el("curl-run-result").textContent = "«" + p.prueba.nombre + "»: resultado " + r.resultado + (r.resultado ? " (bien)" : " (mal)") +
       " · " + r.estado.replace("_", " ");
-    renderCurlLista();
+    pintarCurlLista();
     const avisos = r.advertencias.map(a => node("p", a));
     const filas = r.pasos.map(x => {
       const aserciones = node("ul", "");
@@ -500,7 +613,8 @@ el("curl-hosts-form").onsubmit = async event => {
   }
 };
 
-el("curl-repo").onchange = renderCurlLista;
+el("curl-filter").oninput = pintarCurlLista;
+el("curl-new").onclick = () => { curlLimpiarFormulario(); curlAbrirFormulario(); };
 el("curl-text").addEventListener("input", curlRenderVariables);
 // Crea la prueba de ejemplo; si example.com no está entre los hosts permitidos, lo agrega (el botón lo dice).
 el("curl-example").onclick = async () => {
@@ -511,14 +625,16 @@ el("curl-example").onclick = async () => {
       const r = await post("/api/curls/ajustes", { hosts_permitidos: [...hosts_permitidos, "example.com"] });
       el("curl-hosts").value = r.hosts_permitidos.join("\n");
     }
-    await post("/api/objetos/" + el("curl-repo").value + "/curls", { prueba: CURL_EJEMPLO });
+    const repo = curlNodos().find(n => n.kind === "repository");
+    if (!repo) throw new Error("Primero creá un repositorio en el catálogo.");
+    await post("/api/objetos/" + repo.id + "/curls", { prueba: CURL_EJEMPLO });
     await renderCurlLista();
   } catch (e) {
     el("curl-run-result").textContent = e.message;
   }
 };
 el("curl-add-condition").onclick = () => el("curl-conditions").append(curlFilaCondicion());
-el("curl-cancel").onclick = curlLimpiarFormulario;
+el("curl-cancel").onclick = curlCerrarFormulario;
 document.querySelector('#settings-sections [data-area="curls"]').addEventListener("click", () => { renderCurls(); });
 
 el("curl-analyze").onclick = async () => {
@@ -554,18 +670,23 @@ el("curl-form").onsubmit = async event => {
   const paso = { id: curlIdPaso, curl: el("curl-text").value };
   paso.criterio = condiciones.length === 1 ? condiciones[0] : { tipo: "todas", de: condiciones };
   curlRenderVariables();
-  const variables = {};
-  for (const nombre of curlVariables(paso.curl)) variables[nombre] = nombre === "repo" ? "" : (curlValoresPorDefecto[nombre] || "");
+  const variables = {}, catalogo = [];
+  for (const nombre of curlVariables(paso.curl)) {
+    const delCatalogo = curlOrigen[nombre] === "catalogo";
+    variables[nombre] = delCatalogo ? "" : (curlValoresPorDefecto[nombre] || "");
+    if (delCatalogo) catalogo.push(nombre);
+  }
   let hosts = curlLineas(el("curl-test-hosts").value);
   if (!hosts.length) hosts = [...new Set([...paso.curl.matchAll(/https?:\/\/([^\/\s'"?#]+)/g)].map(m => m[1].toLowerCase()))];
   const prueba = { version: 1, nombre: el("curl-name").value.trim(), severidad: el("curl-severity").value,
     hosts_permitidos: hosts, pasos: [paso] };
   if (Object.keys(variables).length) prueba.variables = variables;
+  if (catalogo.length) prueba.catalogo = catalogo;
   const base = "/api/objetos/" + el("curl-repo").value + "/curls";
   try {
     await post(curlEditando ? base + "/" + curlEditando : base, { prueba });
-    curlLimpiarFormulario();
-    el("curl-form-result").textContent = "Prueba guardada.";
+    curlCerrarFormulario();
+    el("curl-run-result").textContent = "Prueba «" + prueba.nombre + "» guardada.";
     await renderCurlLista();
   } catch (e) {
     el("curl-form-result").textContent = e.message;
@@ -619,3 +740,45 @@ async function renderPlatformStatus() {
   });
   out.replaceChildren(resumen, table(["Tema", "Estado", ""], rows));
 }
+
+// Variables del catálogo: las propias de un nodo (por ejemplo la IP), que heredan sus repositorios.
+async function renderCurlVariablesNodo() {
+  const salida = el("curl-var-rows");
+  el("curl-var-result").textContent = "";
+  if (!el("curl-var-node").value) { salida.replaceChildren(); return; }
+  try {
+    const r = await api("/api/objetos/" + el("curl-var-node").value + "/curls-variables");
+    salida.replaceChildren(...Object.entries(r.variables).map(([n, v]) => curlFilaVariable(n, v)));
+    if (!salida.childElementCount) salida.append(node("p", "Este nodo no tiene variables propias."));
+  } catch (e) {
+    salida.replaceChildren(node("p", e.message));
+  }
+}
+
+function curlFilaVariable(nombre = "", valor = "") {
+  const fila = node("div", "");
+  fila.className = "row";
+  fila.dataset.curlVar = "1";
+  const n = node("input", ""), v = node("input", "");
+  n.value = nombre; n.placeholder = "ip"; n.maxLength = 32; n.setAttribute("aria-label", "Nombre de la variable");
+  v.value = valor; v.placeholder = "10.0.0.15"; v.maxLength = 1000; v.setAttribute("aria-label", "Valor");
+  fila.append(n, v, adminButton("Quitar", () => fila.remove(), "mini danger"));
+  fila.leer = () => [n.value.trim(), v.value];
+  return fila;
+}
+
+el("curl-var-node").onchange = renderCurlVariablesNodo;
+el("curl-var-add").onclick = () => {
+  el("curl-var-rows").querySelector("p")?.remove();
+  el("curl-var-rows").append(curlFilaVariable());
+};
+el("curl-var-save").onclick = async () => {
+  const variables = Object.fromEntries([...el("curl-var-rows").querySelectorAll("[data-curl-var]")].map(f => f.leer()).filter(([n]) => n));
+  try {
+    await post("/api/objetos/" + el("curl-var-node").value + "/curls-variables", { variables });
+    el("curl-var-result").textContent = "Variables guardadas.";
+    await renderCurlLista();
+  } catch (e) {
+    el("curl-var-result").textContent = e.message;
+  }
+};

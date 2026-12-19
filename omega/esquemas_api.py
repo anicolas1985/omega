@@ -1370,6 +1370,7 @@ def _curls() -> dict:
             "permitir_tls_inseguro": booleano("configuracion"),
             "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "info"]),
             "variables": mapa(cadena("configuracion")),
+            "catalogo": lista(cadena("configuracion"), description="Variables cuyo valor sale del catálogo del repositorio."),
             "pasos": lista(paso(texto)),
         }, requeridas=("version", "nombre", "hosts_permitidos", "pasos"))
 
@@ -1392,6 +1393,7 @@ def _curls() -> dict:
         "captura_hash": cadena("operativo"),
     })
     ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
+    variables_nodo = objeto({"variables": mapa(cadena("configuracion"), description="Nombre a valor; se heredan hacia abajo.")})
     ok = objeto({"ok": booleano("operativo")})
     base = "/api/objetos/{repositorio}/curls"
     return {
@@ -1408,7 +1410,15 @@ def _curls() -> dict:
         ("POST", base + "/{prueba}"): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
                                        "salida": {"200": guardada}},
         ("POST", base + "/{prueba}/borrar"): {"entrada": entrada(), "salida": {"200": ok}},
-        ("POST", base + "/{prueba}/ejecutar"): {"entrada": entrada(objeto({"variables": mapa(cadena("configuracion"))})), "salida": {"200": resultado}},
+        ("POST", base + "/{prueba}/ejecutar"): {"entrada": entrada(objeto({
+            "variables": mapa(cadena("configuracion")),
+            "repositorio": cadena("operativo", description="Repositorio contra el que corre si la prueba es de un nodo superior.")})),
+            "salida": {"200": resultado}},
+        ("GET", "/api/curls"): {"entrada": entrada(), "salida": {"200": objeto({
+            "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion"))})}},
+        ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},
+        ("POST", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(variables_nodo),
+                                                                 "salida": {"200": variables_nodo}},
     }
 
 

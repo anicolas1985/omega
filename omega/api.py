@@ -49,6 +49,7 @@ PATH_CURLS = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls$")
 PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})$")
 PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
 PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
+PATH_CURL_VARIABLES = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-variables$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
 PATH_CONTROL_COMMAND = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(command)$")
 PATH_V2 = re.compile(r"^/v2/.*$")
@@ -764,6 +765,21 @@ class Handler(BaseHTTPRequestHandler):
             hosts = almacen.hosts_globales()
         return self.json(200, {"hosts_permitidos": hosts})
 
+    def _curl_todas(self, p: Pedido):
+        from .curls import almacen
+        return self.json(200, {"pruebas": almacen.listar_todas(), "variables_catalogo": almacen.nombres_catalogo()})
+
+    def _curl_variables(self, p: Pedido):
+        """Variables propias de un nodo del catálogo (por ejemplo la IP); se heredan hacia sus repositorios."""
+        from .curls import almacen
+        objeto = p.m[1]
+        if self.command == "POST":
+            valores = almacen.guardar_variables_nodo(objeto, self.json_body(64 * 1024).get("variables"))
+            auth.audit(p.usuario["username"], "curls.variables", objeto, ",".join(valores))
+        else:
+            valores = almacen.variables_nodo(objeto)
+        return self.json(200, {"variables": valores})
+
     def _curl_pruebas(self, p: Pedido):
         """Lista, crea, lee, reemplaza, borra y ejecuta en seco las pruebas curl de un objeto evaluado."""
         from .curls import almacen
@@ -784,7 +800,9 @@ class Handler(BaseHTTPRequestHandler):
             if accion == "ejecutar":
                 if not almacen.puede_ejecutar(prueba):
                     return self.fail(429, "Esperá unos segundos antes de volver a ejecutar esta prueba")
-                resultado = almacen.ejecutar(objeto, prueba, variables_dadas=self.json_body(16 * 1024).get("variables"))
+                cuerpo = self.json_body(16 * 1024)
+                resultado = almacen.ejecutar(objeto, prueba, variables_dadas=cuerpo.get("variables"),
+                                             repo=cuerpo.get("repositorio"))
                 auth.audit(usuario, "curls.ejecucion", prueba, objeto + " " + resultado["estado"])
                 return self.json(200, resultado)
             if self.command == "GET":
@@ -1133,6 +1151,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/curls/analizar", "ajustes", H._curl_analizar, "Analizar un curl pegado, sin guardarlo ni ejecutarlo"),
     Ruta("GET", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Hosts permitidos globales de las pruebas curl"),
     Ruta("POST", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Cambiar los hosts permitidos globales de las pruebas curl"),
+    Ruta("GET", "/api/curls", "leer", H._curl_todas, "Todas las pruebas curl y los nombres de variables del catálogo"),
+    Ruta("GET", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Variables del catálogo de un nodo"),
+    Ruta("POST", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Reemplazar las variables del catálogo de un nodo"),
     Ruta("GET", PATH_CURLS, "leer", H._curl_pruebas, "Pruebas curl de un objeto evaluado"),
     Ruta("POST", PATH_CURLS, "ajustes", H._curl_pruebas, "Crear una prueba curl"),
     Ruta("GET", PATH_CURL, "leer", H._curl_pruebas, "Leer una prueba curl"),
