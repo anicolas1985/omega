@@ -145,6 +145,11 @@ def run(base, eid, datadir):
         assert page.request.get(base + "/api/openapi.json").status == 403
         page.goto(base + "/v3#live/" + eid)
         expect(page.locator("#live")).to_contain_text("pagos-api")
+        # Resumen: primero el resultado (veredicto del informe ejecutivo); el detalle por herramienta, plegado.
+        expect(page.locator("#run-outcome")).to_contain_text("Apto con condiciones")
+        expect(page.locator("#run-outcome")).to_contain_text("2 altas")
+        expect(page.get_by_role("button",name="Reintentar cdxgen",exact=True)).to_be_hidden()
+        page.locator("#run-summary details.engine-detail > summary").click()
         expect(page.get_by_role("button",name="Reintentar cdxgen",exact=True)).to_be_visible()
         expect(page.get_by_role("button",name="Reintentar Semgrep",exact=True)).to_have_count(0)
         page.locator("#run-tabs").get_by_role("tab", name="Hallazgos").click()
