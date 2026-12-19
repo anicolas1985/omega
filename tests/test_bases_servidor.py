@@ -8,6 +8,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class BasesServidor(unittest.TestCase):
+    def test_contrato_lee_solo_la_base_correspondiente(self):
+        import runpy
+        import tempfile
+        mount = runpy.run_path(str(ROOT / "ops/omega/verify-engine.py"))["offline_mount"]
+        with tempfile.TemporaryDirectory() as work:
+            current = Path(work) / "current"
+            self.assertEqual(mount("grype", current), [])
+            current.mkdir()
+            with self.assertRaises(FileNotFoundError):
+                mount("osv", current)
+            (current / "grype").mkdir()
+            self.assertEqual(mount("grype", current), [
+                "--mount", f"type=bind,src={current.resolve()}/grype,dst=/opt/omega-offline/grype,readonly"])
+            self.assertEqual(mount("gitleaks", current), [])
+
     def test_activacion_explicita(self):
         client = Mock()
         client.get.return_value = {"_missing": True}
