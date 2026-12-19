@@ -1,5 +1,7 @@
 # OMEGA v2 - Arquitectura, decisiones y backlog
 
+> **Documento histórico.** Registra el alcance y las decisiones de la PoC (noviembre de 2026). Ya se implementaron el acceso por Ingress, los fetchers de GitHub y GitLab, el catálogo completo de motores, SSO con Entra ID y las bases offline. El estado vigente está en el [README](../README.md) y en [arquitectura objetivo](ARQUITECTURA_OBJETIVO.md).
+
 ## Alcance de la PoC
 - Plataforma: clúster Kubernetes con Cilium y Argo CD, independiente del proveedor.
 - Acceso solo local por port-forward loopback; **sin exposición pública** hasta implementar identidad y TLS.

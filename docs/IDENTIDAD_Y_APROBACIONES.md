@@ -13,9 +13,10 @@ OMEGA exige sesión para todo dato y toda acción. El estado, el inicio y el ret
 | Rol | Puede |
 | --- | --- |
 | lector | Consultar tablero, evaluaciones, hallazgos, evidencias, arquitectura e informes |
-| analista | Lo anterior, más crear y cancelar evaluaciones, cargar fuentes, administrar el catálogo, editar arquitectura, crear borradores y enviarlos a revisión |
-| revisor | Lo anterior, más aprobar, rechazar y publicar informes (SAE) |
-| admin | Lo anterior, más administrar usuarios y roles, y consultar la auditoría |
+| analista | Lo anterior, más crear y cancelar evaluaciones, cargar fuentes, administrar el catálogo y editar arquitectura |
+| revisor | Lo anterior, más enviar hallazgos a DefectDojo y validar revisiones de arquitectura |
+| admin | Lo anterior, más administrar usuarios, roles y ajustes, y consultar la auditoría |
+| auditor | Fuera de la jerarquía: consultar lo mismo que un lector y la auditoría, sin acciones de escritura |
 
 La auditoría (`audit_log`) es de solo agregado: SQLite rechaza por trigger cualquier `UPDATE` o `DELETE`.
 
@@ -65,7 +66,7 @@ La aprobación editorial es independiente del envío de hallazgos a DefectDojo.
 ## Límites actuales
 
 - OMEGA admite identidad local y [SSO con Microsoft Entra ID](#sso-con-microsoft-entra-id). Configurá MFA en Entra mediante las políticas de la organización.
-- Sin TLS: el acceso sigue siendo por port-forward en loopback. Para publicar por HTTPS definí `OMEGA_PROFILE=production` en el Core. Activa cookies Secure y rechaza `OMEGA_COOKIE_SECURE=0`. El perfil predeterminado `local` queda reservado al túnel HTTP.
+- El laboratorio publica OMEGA por Ingress (puertos 80 y 443) y también por port-forward en loopback. Para publicar por HTTPS definí `OMEGA_PROFILE=production` en el Core; el overlay corporativo ya lo hace y la base de `infra/k8s` no. Activa cookies Secure y rechaza `OMEGA_COOKIE_SECURE=0`. El perfil predeterminado `local` queda reservado al túnel HTTP.
 - El PDF es de texto (Helvetica) y no lleva firma digital. La integridad se acredita con la huella SHA-256 registrada.
 
 ## Priorización por explotabilidad
