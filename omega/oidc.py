@@ -60,7 +60,7 @@ def config() -> dict:
     cfg["listo"] = bool(cfg["enabled"] and cfg["tenant"] and cfg["client_id"] and cfg["secret_configurado"])
     if settings.PUBLIC_HOST:
         cfg["redirect_base"] = "https://" + settings.PUBLIC_HOST
-    cfg["redirect_uri"] = cfg["redirect_base"].rstrip("/") + "/api/oidc/callback"
+    cfg["redirect_uri"] = cfg["redirect_base"].rstrip("/") + settings.PREFIJO + "/api/oidc/callback"
     return cfg
 
 
