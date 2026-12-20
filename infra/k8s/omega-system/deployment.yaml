@@ -52,9 +52,8 @@ spec:
             - name: OMEGA_PREFIJO
               value: /omega
             # Promoción desa → main desde la pestaña Imágenes: el token de GitHub (pull-requests: write) se guarda en
-            # la bóveda con este alias. Sin el alias en la bóveda la pestaña lo avisa y no abre nada.
-            - name: OMEGA_PROMOCION_REPO
-              value: anicolas1985/omega
+            # la bóveda con este alias. Sin el alias en la bóveda la pestaña lo avisa y no abre nada. El repositorio GitOps
+            # sale de OMEGA_PROMOCION_REPO (por defecto, el de config.py).
             - name: OMEGA_PROMOCION_ALIAS
               value: github-promocion
             # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el

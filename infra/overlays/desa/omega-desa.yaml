@@ -196,8 +196,6 @@ spec:
           value: desa
         - name: OMEGA_PREFIJO
           value: /desa/omega
-        - name: OMEGA_PROMOCION_REPO
-          value: anicolas1985/omega
         - name: OMEGA_PROMOCION_ALIAS
           value: github-promocion
         - name: OMEGA_REGISTRY

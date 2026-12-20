@@ -51,8 +51,9 @@ ENTORNO = os.getenv("OMEGA_ENTORNO", "prod")
 # Vacío: OMEGA se sirve en la raíz. Las rutas sin prefijo siguen respondiendo (Jobs internos, CI y enlaces viejos).
 PREFIJO = os.getenv("OMEGA_PREFIJO", "").rstrip("/")
 # Promoción desa → main desde Administración (spec v1 §1 y §2B): repositorio GitOps en GitHub y alias de la bóveda
-# con un token que pueda leer y abrir PR (contents: read, pull-requests: write). Vacíos = sin promoción en la consola.
-PROMOCION_REPO = os.getenv("OMEGA_PROMOCION_REPO", "")
+# con un token que pueda leer y abrir PR (contents: read, pull-requests: write). Alias vacío = sin promoción en la consola.
+# El repositorio va acá y no en el deployment: el overlay corporativo no debe llevar el dueño (test_registro.Overlay).
+PROMOCION_REPO = os.getenv("OMEGA_PROMOCION_REPO", "anicolas1985/omega")
 PROMOCION_ALIAS = os.getenv("OMEGA_PROMOCION_ALIAS", "")
 COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" else "0") == "1"
 # Perfil de reglas de la organización (ver docs/seguridad/perfil-organizacion.md). Vacío: sin perfil.
