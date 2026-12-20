@@ -164,9 +164,18 @@ async function refresh(){
     const row=node("article",""),info=node("div",""),badge=node("span",states[e.state]||e.state),actions=node("div","");
     row.className="evaluation-card";badge.className="run-badge";badge.dataset.state=e.state;actions.className="evaluation-actions";
     row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
-    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")));
+    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")),
+      node("small",[e.id,"source_type: "+e.source_type,e.secret_alias?"secretAliasUsed: "+e.secret_alias:""].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
-    if(["succeeded","partial"].includes(e.state))actions.append(link("Informe técnico",report(e.id)));
+    if(["succeeded","partial"].includes(e.state)){
+      actions.append(link("Informe técnico",report(e.id)));
+      const gate=action("OPA Gate",async()=>{
+        const g=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/opa");
+        gate.textContent="OPA Gate: "+["pasa","error técnico","violación"][g.exit_code]+" ("+g.exit_code+")";
+        gate.title=g.deny.join("\n");gate.dataset.gate=g.exit_code;
+      });
+      actions.append(gate);
+    }
     if(["running","queued","cancelling"].includes(e.state)){const live=node("button","Seguir en vivo");live.onclick=()=>monitor(e.id,false);actions.append(live);}
     if(canConfigure&&["succeeded","partial","failed","cancelled","blocked","timed_out"].includes(e.state)){
       const borrar=action("Eliminar",async()=>{
@@ -207,7 +216,6 @@ let canScan=false,canConfigure=false,canApprove=false,canDraft=false,settingsRea
 function setProviders({providers:allowed,hosts}){
   if(hosts){
     el("gitlab-host").textContent=hosts.gitlab;
-    el("git-token-repo").placeholder="https://"+hosts.gitlab+"/grupo/repositorio";
   }
   for(const box of origins){
     box.disabled=box.value!=="archivo" && !allowed.includes(box.value);
@@ -272,12 +280,16 @@ function showView(){
   if(hash&&view!==requested)el("error").textContent=notFound+hash+"». Te mostramos el Inicio.";
   else if(el("error").textContent.startsWith(notFound))el("error").textContent="";
   if(view==="nuevo" && currentView!=="nuevo")clearNewEvaluation();
+  if(view==="nuevo")wizardSummary();
   if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
   currentHash=location.hash;
   const liveBack=el("live-back");
   liveBack.href=returnView&&returnHash?returnHash:"#historial";
   liveBack.textContent="← "+(returnView&&returnHash?backLabels[returnView]||"OMEGA":"Evaluaciones");
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
+  const modo=canConfigure&&["ajustes","dast"].includes(view)?"admin":"uso";
+  document.body.dataset.modo=modo;
+  for(const b of document.querySelectorAll(".modo button"))b.setAttribute("aria-pressed",String(b.dataset.modo===modo));
   const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
   if(view==="aprobaciones")loadApprovals().catch(error);
@@ -341,11 +353,8 @@ function settingsForm(id,save){
 // Tokens de solo escritura: van a Secrets de Kubernetes y la API nunca devuelve el valor.
 async function loadTokens(){
   if(!canConfigure)return;
-  const [dojo,git]=await Promise.all([api("/api/settings/defectdojo"),api("/api/settings/git-tokens")]);
+  const dojo=await api("/api/settings/defectdojo");
   el("dojo-token-state").textContent=dojo.token_configurado?"Token configurado.":"Sin token: el envío a DefectDojo queda inactivo.";
-  const repos=git.repositorios;
-  el("git-token-list").replaceChildren(repos.length?table(["Repositorio programado","Token"],repos.map(r=>[r.repositorio,r.configurado?"Configurado":"Sin token (solo sirve si el repositorio es público)"])):node("p","Todavía no hay programaciones de repositorios Git."));
-  el("git-token-repos").replaceChildren(...repos.map(r=>new Option(r.repositorio,r.repositorio)));
 }
 function tokenForm(id,body){
   el(id).onsubmit=async event=>{
@@ -359,7 +368,6 @@ function tokenForm(id,body){
   };
 }
 tokenForm("dojo-token-form",quitar=>["/api/settings/defectdojo/token",quitar?{quitar:true}:{token:el("dojo-token-value").value}]);
-tokenForm("git-token-form",quitar=>["/api/settings/git-tokens",{repositorio:el("git-token-repo").value.trim(),...(quitar?{quitar:true}:{token:el("git-token-value").value})}]);
 settingsForm("git-settings",async()=>{
   const providers=["github","gitlab"].filter(name=>el("allow-"+name).checked);
   setProviders(await post("/api/v3/git-providers",{providers}));
@@ -405,7 +413,9 @@ async function start(user){
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
   canApprove=user.permissions.includes("aprobar");canDraft=user.permissions.includes("borrador");setArchitecturePermissions(user.permissions);
   el("approvals-nav").hidden=!canDraft;
-  el("new-history").hidden=el("agenda-side").hidden=!canScan;el("settings-nav").hidden=false;
+  el("new-history").hidden=el("agenda-side").hidden=!canScan;
+  // Administración es un modo de la consola (especificación v1, §2); sin «ajustes», Ajustes queda en el menú para Mi cuenta.
+  el("settings-nav").hidden=canConfigure;el("modo-admin").hidden=!canConfigure;el("consola").hidden=false;
   el("identity").textContent=user.display||user.username;el("identity").dataset.user=user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);
@@ -444,7 +454,7 @@ function clearNewEvaluation(){
   resetPlan();
   el("prepare").reset();
   el("run-priority").value="normal";el("run-dojo").checked=false;
-  for(const id of ["project","branch","token","file"])el(id).value="";
+  for(const id of ["project","branch","file"])el(id).value="";
   el("repo").value="";delete el("repo").dataset.auto;
   el("plan").hidden=true;el("error").textContent="";
   el("motors").replaceChildren();el("profile").replaceChildren();el("plan-summary").replaceChildren();preparedName="";
@@ -458,11 +468,21 @@ function changeOrigin(){
   el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
   el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://"+el("gitlab-host").textContent+"/grupo/subgrupo/repositorio";
   el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
-  el("token").value="";
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("secret-alias-help").hidden=archive||!provider;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;el("secret-alias").required=Boolean(provider)&&!archive;
+  if(provider&&!archive)loadSecretAliases(provider);
 };
+// §2A: selector obligatorio de alias git* del entorno, con su último test (OK / UNVERIFIED / FAIL). Nunca valores.
+async function loadSecretAliases(provider){
+  const select=el("secret-alias");
+  select.replaceChildren(new Option("Consultando la bóveda…",""));
+  try{
+    const r=await api("/api/boveda?source_type="+encodeURIComponent(provider));
+    select.replaceChildren(new Option(r.secretos.length?"Elegí un secreto":"No hay secretos git* en "+r.env,""),
+      ...r.secretos.map(s=>new Option(s.alias+" · "+s.last_test,s.alias)));
+  }catch(e){select.replaceChildren(new Option("No se pudo consultar la bóveda: "+e.message,""));}
+}
 for(const box of origins)box.onchange=changeOrigin;
-for(const id of ["project","branch","token"])el(id).addEventListener("input",resetPlan);
+for(const id of ["project","branch","secret-alias"])el(id).addEventListener("input",resetPlan);
 // Mismo máximo que data.MAX_ZIP en el servidor, que es quien lo exige en última instancia.
 const MAX_ARCHIVO=600*1024*1024;
 const mib=bytes=>(bytes/1048576).toLocaleString("es-AR",{maximumFractionDigits:1})+" MiB";
@@ -494,9 +514,9 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
   try{if(provider==="archivo" && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
     if(provider==="archivo" && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
-    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
+    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,secret_alias:el("secret-alias").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
-    preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
+    preparedName=provider==="archivo"?file.name:el("project").value;
     input=d.input_id;const p=d.profile;
     el("confirmation").hidden=true;
     el("profile").replaceChildren(...[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].map(value=>node("span",value)));
@@ -1253,6 +1273,20 @@ function scheduleDialog(payload,isGit,item=null){
   el("agenda-dialog").showModal();
 }
 el("schedule-change").onchange=()=>{el("schedule-priority").disabled=el("schedule-dojo").disabled=el("schedule-frequency").disabled=el("schedule-change").value==="next";};
+for(const b of document.querySelectorAll(".modo button"))b.onclick=()=>{location.hash=b.dataset.modo==="admin"?"ajustes":"resumen";};
+// Paso 3 del asistente: ahora, programada (cron) o compuerta de PR.
+function wizardSummary(){
+  const cuando=document.querySelector("input[name=cuando]:checked").value;
+  el("run").hidden=cuando!=="now";el("plan-schedule").hidden=cuando!=="cron";el("pr-gate-help").hidden=cuando!=="pr-gate";
+  const origen=document.querySelector("input[name=origen]:checked")?.value;
+  const alias=el("secret-alias").selectedOptions[0];
+  el("ws-rama").textContent=el("branch").value.trim()||"Rama por omisión";
+  el("ws-source").textContent=!origen?"—":origen==="archivo"?"zip":origen;
+  el("ws-alias").textContent=origen&&origen!=="archivo"&&alias?.value?alias.value:"—";
+  el("ws-perfil").textContent=el("scan-profile").selectedOptions[0]?.textContent||"—";
+  el("ws-cuando").textContent={now:"Ahora",cron:"Programada (cron)","pr-gate":"Compuerta de PR"}[cuando];
+}
+el("nuevo").addEventListener("change",wizardSummary);el("nuevo").addEventListener("input",wizardSummary);
 el("plan-schedule").onclick=()=>{try{scheduleDialog(preparedRequest(),Boolean(preparedRevision));}catch(err){error(err);}};
 el("agenda-close").onclick=()=>el("agenda-dialog").close();
 el("agenda-form").onsubmit=async e=>{
@@ -1564,6 +1598,9 @@ const scriptsListos=new Promise(listo=>document.readyState==="complete"?listo():
 Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).catch(e=>{if(el("login").hidden)error(e);});
 // Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
 fetch("/api/version").then(r=>r.json()).then(v=>{
+  const ruta=v.entorno==="desa"?"/desa/omega":"/omega";
+  document.getElementById("git-branch").textContent="Rama Git: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
+  for(const a of document.querySelectorAll(".rutas a"))if(a.getAttribute("href")===ruta)a.setAttribute("aria-current","page");
   const el=document.getElementById("release");
   if(el&&/^[0-9a-f]{7,40}$/i.test(v.release||"")){el.textContent="versión "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
 }).catch(()=>{});

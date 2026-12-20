@@ -41,7 +41,7 @@ def referencias(raiz: Path = RAIZ) -> dict[str, str]:
         if archivo.exists():
             for nombre, digest in REF.findall(archivo.read_text()):
                 encontradas[f"{nombre}@{digest}"] = nombre
-    for dockerfile in sorted((raiz / "motores").glob("*/Dockerfile")):
+    for dockerfile in sorted((raiz / "motores").glob("*/Dockerfile*")):
         for completa in FROM.findall(dockerfile.read_text()):
             nombre, digest = completa.split("@", 1)
             nombre = _normalizar(nombre)

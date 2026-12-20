@@ -270,7 +270,8 @@ class Configuracion(unittest.TestCase):
                 en_docker = engines.enabled_images()
         if "dast" in con_kubernetes:
             self.assertNotIn("dast", en_docker)
-        self.assertEqual(set(con_kubernetes) - {"dast"}, set(en_docker))
+        self.assertNotIn("dotnet", en_docker)
+        self.assertEqual(set(con_kubernetes) - {"dast", "dotnet"}, set(en_docker))
 
 
 class SecretosEnArchivos(unittest.TestCase):

@@ -37,6 +37,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
     issues = []
+    skipped = {}  # Motor -> motivo: corrió y no tenía qué analizar (openapi sin especificación, §7).
     dast = None
     for motor in available:
         try:
@@ -53,6 +54,18 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                 issues.append("DAST con resultados inválidos")
                 continue
             dast = vd.metricas(vd.resumen(artifact["resultados"]))
+            st = artifact.get("schemathesis") if isinstance(artifact.get("schemathesis"), dict) else {}
+            if isinstance(st.get("skipped"), str):
+                skipped["schemathesis"] = st["skipped"][:200]
+            if isinstance(st.get("error"), str):
+                issues.append("schemathesis: " + st["error"][:200])
+            for f in (st.get("findings") or [])[:500]:
+                if isinstance(f, dict):
+                    add_finding(findings, seen, "schemathesis", "OpenAPI", str(f.get("rule") or "schemathesis")[:120],
+                                {"media": "MEDIUM", "baja": "LOW"}.get(f.get("severity"), "LOW"),
+                                # La operación va en la ruta: el mismo chequeo en dos operaciones son dos hallazgos.
+                                (str(f.get("path") or "") + "#" + str(f.get("operation") or ""))[:300], None,
+                                str(f.get("message") or "")[:300])
         validated.add(motor)
         if motor == "semgrep":
             passes = (artifact.get("runs") or [{}])[0].get("properties", {}).get("omegaPasadas")
@@ -193,6 +206,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                     checkov_caps = {"IaC"}  # Receta histórica de infraestructura.
                 if expected - observed:
                     issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
+            if isinstance(artifact.get("skipped"), str):
+                skipped[motor] = artifact["skipped"][:200]
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
             if motor == "gitleaks" and artifact.get("history") != "completo":
@@ -253,9 +268,10 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             motors = list(dict.fromkeys([*motors, "checkov"]))
         with_evidence = [m for m in motors if m in validated and capability in
                          (checkov_caps if m == "checkov" else engines.capabilities_for(m, evaluation.get("checks")))]
-        coverage[capability] = {
-            "motores": motors,
-            "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
+        estado = "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")
+        if with_evidence and all(m in skipped for m in with_evidence):
+            estado = "skipped"
+        coverage[capability] = {"motores": motors, "estado": estado}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     artefactos_completos = not missing and evaluation["state"] == "succeeded" and not issues
     status = "completa" if artefactos_completos and dast is None else "parcial"
@@ -276,6 +292,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             "priority_counts": {p: sum(f["priority"] == p for f in activos) for p in PRIORITIES},
             "risk_level": risk_level(activos), "risk_reason": risk_reason(activos),
             "intelligence": intel, "previous_evaluation": previous is not None,
+            **origen(evaluation.get("input_id")),
             "tools": tool_versions(evaluation),
             "new_findings": sum(f["nuevo"] for f in findings), "plazos": seguimiento, "metricas": metricas,
             "findings_count": len(findings), "components_count": len(components),
@@ -303,6 +320,14 @@ PRIORITY_RULES = [("P0", "CVE en el catálogo KEV de CISA: se explota activament
                   ("P4", "Severidad baja, informativa o indeterminada")]
 RISK_RULES = [("Crítico", "Hay al menos un P0"), ("Alto", "Hay P1 o severidad crítica"),
               ("Medio", "Hay severidad alta o media"), ("Bajo", "Solo baja o informativa; no implica ausencia de riesgo")]
+
+
+def origen(input_id: str | None) -> dict:
+    """source_type y alias de la bóveda usados por la fuente (manifest.run.json, §4); nunca la credencial."""
+    with data.connect() as con:
+        row = con.execute("SELECT source_type, secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
+    # shortcut: las cargas de archivo no registran fila y figuran como zip (tar.gz incluido); distinguirlas si hace falta.
+    return {"source_type": row[0] if row else "zip", "secret_alias_used": row[1] if row else None}
 
 
 def tool_versions(evaluation: dict) -> list[dict]:

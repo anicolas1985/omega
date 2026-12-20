@@ -45,6 +45,9 @@ STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
 PROFILE = os.getenv("OMEGA_PROFILE", "local")
 # Entorno de despliegue ("prod" o "desa"): "desa" marca la interfaz como OMEGA DESA.
 ENTORNO = os.getenv("OMEGA_ENTORNO", "prod")
+# Ruta pública de la consola en el host compartido (especificación v1, §2): /omega en prod, /desa/omega en desa.
+# Vacío: OMEGA se sirve en la raíz. Las rutas sin prefijo siguen respondiendo (Jobs internos, CI y enlaces viejos).
+PREFIJO = os.getenv("OMEGA_PREFIJO", "").rstrip("/")
 COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" else "0") == "1"
 # Perfil de reglas de la organización (ver docs/seguridad/perfil-organizacion.md). Vacío: sin perfil.
 REGLAS_ORG = Path(os.environ["OMEGA_REGLAS_ORG"]) if os.getenv("OMEGA_REGLAS_ORG") else None
@@ -172,6 +175,8 @@ def errores(rol: str) -> list[str]:
             problemas.append("OMEGA_PROFILE debe ser local o production")
         if PROFILE == "production" and not COOKIE_SECURE:
             problemas.append("Producción exige OMEGA_COOKIE_SECURE=1")
+        if PREFIJO and not re.fullmatch(r"(/[a-z][a-z0-9-]{0,30}){1,3}", PREFIJO):
+            problemas.append("OMEGA_PREFIJO debe ser una ruta como /omega o /desa/omega")
         if PORT is None or not 1 <= PORT <= 65535:
             problemas.append("OMEGA_PORT debe ser un puerto entre 1 y 65535")
         if INACTIVIDAD_MINUTOS is None or not 5 <= INACTIVIDAD_MINUTOS <= 480:

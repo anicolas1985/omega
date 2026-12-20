@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "motores" / "dast"))
+sys.path.insert(0, str(RAIZ / "motores" / "adicionales"))  # openapi.py, que la imagen DAST copia junto a correr.py
 sys.path.insert(0, str(RAIZ / "ops" / "dast"))
 sys.path.insert(0, str(RAIZ))
 import correr  # noqa: E402

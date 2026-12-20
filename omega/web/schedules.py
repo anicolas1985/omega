@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from .. import auth, data, engines, secretos
+from .. import auth, data, engines
 from ..control_commands import configured_command, settings
 from .git_source import inspect_git, provider_for
 from . import variants
@@ -57,7 +57,8 @@ def source_info(input_id):
     return dict(row) if row else None
 
 
-def latest(input_id, token=""):
+def latest(input_id):
+    """Último commit de la rama, con el mismo alias de la bóveda que usó la fuente original (§4)."""
     info = source_info(input_id)
     if not info:
         raise EntradaInvalida("Esta fuente solo permite repetir la misma copia.")
@@ -65,10 +66,14 @@ def latest(input_id, token=""):
     provider = provider_for(url.hostname)
     if not provider:
         raise EntradaInvalida("El servidor de la programación ya no está configurado.")
-    # Token opcional por URL exacta: lo carga un admin en Ajustes y queda en el Secret omega-schedule-git.
-    if not token:
-        token = secretos.token_git(info["repository"])
-    return inspect_git(dict(provider=provider, project=info["repository"], branch=info["requested_ref"], token=token))["input_id"]
+    return inspect_git(dict(provider=provider, project=info["repository"], branch=info["requested_ref"],
+                            secret_alias=alias_de(input_id)))["input_id"]
+
+
+def alias_de(input_id):
+    with data.connect() as con:
+        row = con.execute("SELECT secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
+    return row[0] if row else None
 
 
 def save(obj, user):
@@ -105,6 +110,8 @@ def save(obj, user):
     payload = {k:obj.get(k) for k in ("input_id","source_name","branch","repository_id","source_policy","control_policy")}
     payload.update(month_day=month_day, priority=priority, defectdojo=dojo)
     payload["checks"] = sorted(set(checks))
+    # Alias de la bóveda (nunca el valor): impide borrarlo mientras la programación esté activa (§3).
+    payload["secret_alias"] = alias_de(source)
     for k in ("source_name","branch"):
         value = payload[k] or ""
         if not isinstance(value,str) or len(value)>160 or (value and not value.isprintable()):

@@ -22,8 +22,13 @@ def nueva_evaluacion(base, _eid, _datadir):
         page.on("pageerror", lambda exc: errores.append(str(exc)))
         ui_e2e.login(page, base, "ana.lista", ui_e2e.USERS["ana.lista"][1])
         page.locator("#new-cta").click()
+        page.route("**/api/boveda?source_type=github", lambda route: route.fulfill(json={
+            "env": "desa", "secretos": [{"alias": "git-prueba", "last_test": "OK"}]}))
         page.get_by_role("radio", name="GitHub", exact=True).press("Space")
         page.locator("#project").fill("grupo")
+        page.locator("#project").press("Enter")
+        expect(page.locator("#secret-alias")).to_be_focused()
+        page.locator("#secret-alias").select_option("git-prueba")
         page.locator("#project").press("Enter")
         expect(page.locator("#git-project")).to_contain_text("URL HTTPS completa")
         expect(page.locator("#project")).to_be_focused()

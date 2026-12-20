@@ -17,8 +17,32 @@ BASES = ("omega-system", "omega-exec")
 # Nombres de recursos de alcance global (o que los referencian): único por clúster, hay que distinguirlos.
 GLOBALES = ("omega-core-tokens", "omega-worker-jobs", "omega-worker-bases-jobs")
 CABECERA = """# GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
-# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443).
+# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443) y en /desa/omega del host de prod.
 # Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-system-desa.
+"""
+
+# Consola v1 (§2): /desa/omega en el mismo host y puertos que /omega (prod).
+RUTA_COMPARTIDA = """---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: omega-ruta-compartida
+  namespace: omega-system-desa
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+  - secretName: omega-tls
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: omega-core
+            port:
+              number: 8080
+        path: /desa/omega
+        pathType: Prefix
 """
 
 
@@ -43,10 +67,14 @@ def transformar(texto):
     marca = "- name: OMEGA_ENTORNO\n          value: prod"
     assert texto.count(marca) == 1, "No se encontró OMEGA_ENTORNO en el Core"
     texto = texto.replace(marca, "- name: OMEGA_ENTORNO\n          value: desa")
-    # El Ingress de desarrollo solo responde en el entrypoint "desa"; producción queda en websecure.
+    for antes, despues in (("- name: OMEGA_PREFIJO\n          value: /omega", "- name: OMEGA_PREFIJO\n          value: /desa/omega"),
+                           ("path: /omega\n", "path: /desa/omega\n")):
+        assert texto.count(antes) == 1, "No se encontró " + antes
+        texto = texto.replace(antes, despues)
+    # El Ingress de desarrollo responde completo en el entrypoint "desa"; en el 80/443 de producción, solo /desa/omega.
     prod = "traefik.ingress.kubernetes.io/router.entrypoints: web,websecure"
     assert texto.count(prod) == 1, "No se encontró la anotación de entrypoint del Ingress de OMEGA"
-    return texto.replace(prod, "traefik.ingress.kubernetes.io/router.entrypoints: desa")
+    return texto.replace(prod, "traefik.ingress.kubernetes.io/router.entrypoints: desa") + RUTA_COMPARTIDA
 
 
 def main():
