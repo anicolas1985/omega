@@ -164,9 +164,18 @@ async function refresh(){
     const row=node("article",""),info=node("div",""),badge=node("span",states[e.state]||e.state),actions=node("div","");
     row.className="evaluation-card";badge.className="run-badge";badge.dataset.state=e.state;actions.className="evaluation-actions";
     row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
-    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")));
+    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")),
+      node("small",[e.id,"source_type: "+e.source_type,e.secret_alias?"secretAliasUsed: "+e.secret_alias:""].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
-    if(["succeeded","partial"].includes(e.state))actions.append(link("Informe técnico",report(e.id)));
+    if(["succeeded","partial"].includes(e.state)){
+      actions.append(link("Informe técnico",report(e.id)));
+      const gate=action("OPA Gate",async()=>{
+        const g=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/opa");
+        gate.textContent="OPA Gate: "+["pasa","error técnico","violación"][g.exit_code]+" ("+g.exit_code+")";
+        gate.title=g.deny.join("\n");gate.dataset.gate=g.exit_code;
+      });
+      actions.append(gate);
+    }
     if(["running","queued","cancelling"].includes(e.state)){const live=node("button","Seguir en vivo");live.onclick=()=>monitor(e.id,false);actions.append(live);}
     if(canConfigure&&["succeeded","partial","failed","cancelled","blocked","timed_out"].includes(e.state)){
       const borrar=action("Eliminar",async()=>{
@@ -271,12 +280,16 @@ function showView(){
   if(hash&&view!==requested)el("error").textContent=notFound+hash+"». Te mostramos el Inicio.";
   else if(el("error").textContent.startsWith(notFound))el("error").textContent="";
   if(view==="nuevo" && currentView!=="nuevo")clearNewEvaluation();
+  if(view==="nuevo")wizardSummary();
   if(view!==currentView){returnView=currentView;returnHash=currentHash;currentView=view;}
   currentHash=location.hash;
   const liveBack=el("live-back");
   liveBack.href=returnView&&returnHash?returnHash:"#historial";
   liveBack.textContent="← "+(returnView&&returnHash?backLabels[returnView]||"OMEGA":"Evaluaciones");
   for(const section of el("workspace").querySelectorAll(":scope > section"))section.hidden=section.id!==view;
+  const modo=canConfigure&&["ajustes","dast"].includes(view)?"admin":"uso";
+  document.body.dataset.modo=modo;
+  for(const b of document.querySelectorAll(".modo button"))b.setAttribute("aria-pressed",String(b.dataset.modo===modo));
   const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
   if(view==="aprobaciones")loadApprovals().catch(error);
@@ -400,7 +413,9 @@ async function start(user){
   canScan=user.permissions.includes("evaluar");canConfigure=user.permissions.includes("ajustes");
   canApprove=user.permissions.includes("aprobar");canDraft=user.permissions.includes("borrador");setArchitecturePermissions(user.permissions);
   el("approvals-nav").hidden=!canDraft;
-  el("new-history").hidden=el("agenda-side").hidden=!canScan;el("settings-nav").hidden=false;
+  el("new-history").hidden=el("agenda-side").hidden=!canScan;
+  // Administración es un modo de la consola (especificación v1, §2); sin «ajustes», Ajustes queda en el menú para Mi cuenta.
+  el("settings-nav").hidden=canConfigure;el("modo-admin").hidden=!canConfigure;el("consola").hidden=false;
   el("identity").textContent=user.display||user.username;el("identity").dataset.user=user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
   loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);
@@ -1257,6 +1272,20 @@ function scheduleDialog(payload,isGit,item=null){
   el("agenda-dialog").showModal();
 }
 el("schedule-change").onchange=()=>{el("schedule-priority").disabled=el("schedule-dojo").disabled=el("schedule-frequency").disabled=el("schedule-change").value==="next";};
+for(const b of document.querySelectorAll(".modo button"))b.onclick=()=>{location.hash=b.dataset.modo==="admin"?"ajustes":"resumen";};
+// Paso 3 del asistente: ahora, programada (cron) o compuerta de PR.
+function wizardSummary(){
+  const cuando=document.querySelector("input[name=cuando]:checked").value;
+  el("run").hidden=cuando!=="now";el("plan-schedule").hidden=cuando!=="cron";el("pr-gate-help").hidden=cuando!=="pr-gate";
+  const origen=document.querySelector("input[name=origen]:checked")?.value;
+  const alias=el("secret-alias").selectedOptions[0];
+  el("ws-rama").textContent=el("branch").value.trim()||"Rama por omisión";
+  el("ws-source").textContent=!origen?"—":origen==="archivo"?"zip":origen;
+  el("ws-alias").textContent=origen&&origen!=="archivo"&&alias?.value?alias.value:"—";
+  el("ws-perfil").textContent=el("scan-profile").selectedOptions[0]?.textContent||"—";
+  el("ws-cuando").textContent={now:"Ahora",cron:"Programada (cron)","pr-gate":"Compuerta de PR"}[cuando];
+}
+el("nuevo").addEventListener("change",wizardSummary);el("nuevo").addEventListener("input",wizardSummary);
 el("plan-schedule").onclick=()=>{try{scheduleDialog(preparedRequest(),Boolean(preparedRevision));}catch(err){error(err);}};
 el("agenda-close").onclick=()=>el("agenda-dialog").close();
 el("agenda-form").onsubmit=async e=>{
@@ -1568,6 +1597,9 @@ const scriptsListos=new Promise(listo=>document.readyState==="complete"?listo():
 Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).catch(e=>{if(el("login").hidden)error(e);});
 // Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
 fetch("/api/version").then(r=>r.json()).then(v=>{
+  const ruta=v.entorno==="desa"?"/desa/omega":"/omega";
+  document.getElementById("git-branch").textContent="Rama Git: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
+  for(const a of document.querySelectorAll(".rutas a"))if(a.getAttribute("href")===ruta)a.setAttribute("aria-current","page");
   const el=document.getElementById("release");
   if(el&&/^[0-9a-f]{7,40}$/i.test(v.release||"")){el.textContent="versión "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
 }).catch(()=>{});

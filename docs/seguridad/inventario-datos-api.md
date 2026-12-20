@@ -2,19 +2,19 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-111 operaciones, 1750 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+114 operaciones, 1777 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
-| credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| credencial | 24 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 153 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 940 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 267 | Ajustes de la instalación, de integraciones y de políticas. |
-| publico | 11 | Información que el Core publica sin sesión. |
+| operativo | 952 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 279 | Ajustes de la instalación, de integraciones y de políticas. |
+| publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
 
@@ -58,6 +58,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `POST /api/curls/analizar`: entrada
 - `POST /api/objetos/{repositorio}/curls`: entrada
 - `POST /api/objetos/{repositorio}/curls/{prueba}`: entrada
+- `POST /api/opa/simular`: entrada
 - `POST /api/session`: entrada
 - `POST /api/session/mfa/disable`: entrada
 - `POST /api/session/mfa/enable`: entrada, salida
@@ -104,6 +105,19 @@ Particularidades que el esquema modela como campos opcionales o nulables, sin ca
 Inventariar las tablas y columnas de SQLite (`omega/data.py`) con el mismo criterio de clasificación, para cruzar qué datos se guardan con los que circulan por la API.
 
 ## Detalle por endpoint
+
+### `GET /api/admin/imagenes`
+
+Imágenes de los motores fijadas por @sha256.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `entorno` | string | configuracion | sí |
+| salida 200 | `release` | string | publico | sí |
+| salida 200 | `images[].motor` | string | operativo | sí |
+| salida 200 | `images[].image` | string | configuracion | sí |
 
 ### `GET /api/architectures/{repositorio}`
 
@@ -237,6 +251,7 @@ Acceso: Sesión con el permiso «auditoria» (roles: admin, auditor).
 | salida 200 | `events[].action` | string | operativo | sí |
 | salida 200 | `events[].resource` | string | personal | sí |
 | salida 200 | `events[].detail` | string | personal | sí |
+| salida 200 | `env` | string | configuracion | sí |
 
 ### `GET /api/avisos`
 
@@ -836,6 +851,21 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
 
+### `GET /api/evaluations/{evaluacion}/opa`
+
+Decisión del gate OPA (policies/omega_gate.rego) para una evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `fail_on` | string | operativo | no |
+| salida 200 | `evaluation_id` | string | operativo | sí |
+| salida 200 | `fail_on` | string | operativo | sí |
+| salida 200 | `exit_code` | integer | operativo | sí |
+| salida 200 | `deny[]` | string | operativo | sí |
+| salida 404 | `error` | string | operativo | sí |
+
 ### `GET /api/evaluations/{evaluacion}/report-versions`
 
 Versiones de informe de una evaluación.
@@ -1287,6 +1317,28 @@ Acceso: Pública.
 |---|---|---|---|---|
 | salida 200 | `enabled` | boolean | publico | sí |
 | salida 200 | `proveedor` | string | publico | sí |
+
+### `POST /api/opa/simular`
+
+Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `url` | string | configuracion | sí |
+| entrada (cuerpo) | `headers[].name` | string | configuracion | sí |
+| entrada (cuerpo) | `headers[].value` | string | credencial | no |
+| entrada (cuerpo) | `timeout_s` | number | configuracion | no |
+| salida 200 | `input.kind` | string | operativo | sí |
+| salida 200 | `input.url` | string | configuracion | sí |
+| salida 200 | `input.resolved_ips[]` | string | configuracion | sí |
+| salida 200 | `input.allowlist[]` | string | configuracion | sí |
+| salida 200 | `input.timeout_s` | number | configuracion | sí |
+| salida 200 | `input.headers[].name` | string | configuracion | sí |
+| salida 200 | `input.headers[].redacted` | boolean | operativo | sí |
+| salida 200 | `exit_code` | integer | operativo | sí |
+| salida 200 | `deny[]` | string | operativo | sí |
 
 ### `GET /api/openapi.json`
 
@@ -2238,6 +2290,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `evaluations[].product` | string? | operativo | sí |
 | salida 200 | `evaluations[].source_name` | string | codigo-fuente | sí |
 | salida 200 | `evaluations[].branch` | string | codigo-fuente | sí |
+| salida 200 | `evaluations[].source_type` | string | operativo | sí |
+| salida 200 | `evaluations[].secret_alias` | string? | configuracion | sí |
 
 ### `GET /api/v3/findings-search`
 
@@ -2807,6 +2861,7 @@ Acceso: Pública.
 | salida 200 | `product` | string | publico | sí |
 | salida 200 | `major` | integer | publico | sí |
 | salida 200 | `release` | string | publico | sí |
+| salida 200 | `entorno` | string | publico | sí |
 | salida 200 | `ui` | string | publico | sí |
 | salida 200 | `engines[]` | string | publico | sí |
 | salida 200 | `trivy_snapshot` | string? | publico | sí |

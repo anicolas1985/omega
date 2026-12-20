@@ -42,6 +42,7 @@ form, fieldset { min-width: 0; }
 #omega .app:has(.lateral[hidden]){grid-template-columns:1fr}
 #omega .lateral{max-width:none;padding:22px 10px;background:#0b111d;border-right:1px solid var(--stroke)}
 .lateral nav{display:grid;gap:5px}#omega .lateral .nav{display:flex;align-items:center;gap:12px;color:#c7d1e6;text-decoration:none;padding:10px 12px;border-radius:7px;font-size:14px;font-weight:530}
+#omega .lateral .nav[hidden]{display:none}
 .nav i{font-style:normal;width:17px;text-align:center;font-size:18px;line-height:1}
 #omega .lateral .nav[aria-current=page]{background:var(--red-dark);color:#fff}
 #omega .lateral .nav:hover{background:#202c43}.lateral hr{width:100%;border:0;border-top:1px solid var(--stroke);margin:12px 0}
@@ -409,3 +410,17 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega [data-setting="curls"] :is(input,select,textarea){max-width:100%;box-sizing:border-box}
 #omega #curl-var-rows [data-curl-var]{flex-wrap:nowrap}
 #omega .tabla-bases td:last-child,#omega .tabla-bases tbody th{width:1%;white-space:nowrap}
+/* Consola v1 (§2): rama Git, modo exclusivo Usabilidad/Administración y rutas de entorno. */
+.consola{display:flex;gap:14px;align-items:center;margin-left:auto}
+.git-branch{font-size:12px;color:var(--muted);white-space:nowrap}
+.modo{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+#omega .modo button{border:0;border-radius:0;padding:6px 12px;background:transparent}
+#omega .modo button[aria-pressed="true"]{background:var(--red);color:#fff}
+.rutas{display:flex;gap:8px;font-size:12px}
+.rutas a[aria-current="page"]{font-weight:700;color:var(--red)}
+#omega[data-modo="admin"] .lateral{display:none}#omega[data-modo="admin"] .app{grid-template-columns:1fr}
+.wizard-summary dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0}
+.wizard-summary dt{color:var(--muted)}
+.wizard-summary dd{margin:0;overflow-wrap:anywhere}
+@media(min-width:1100px){#nuevo{display:grid;grid-template-columns:minmax(0,1fr) 17rem;column-gap:20px;align-items:start}#nuevo>*{grid-column:1}#nuevo>.wizard-summary{grid-column:2;grid-row:1/span 6;position:sticky;top:16px}}
+@media(max-width:780px){.consola{order:3;width:100%;flex-wrap:wrap;margin-left:0}}
