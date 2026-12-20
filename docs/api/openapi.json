@@ -44,6 +44,145 @@
     }
   ],
   "paths": {
+    "/api/admin/imagenes": {
+      "get": {
+        "operationId": "get_api_admin_imagenes",
+        "summary": "Imágenes de los motores fijadas por @sha256",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_admin_imagenesSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      }
+    },
+    "/api/admin/promocion": {
+      "get": {
+        "operationId": "get_api_admin_promocion",
+        "summary": "PR de promoción desa → main abiertos",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_admin_promocionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_admin_promocionSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      },
+      "post": {
+        "operationId": "post_api_admin_promocion",
+        "summary": "Abrir el PR de promoción desa → main",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_admin_promocionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_admin_promocionSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      }
+    },
     "/api/architectures/{repositorio}": {
       "get": {
         "operationId": "get_api_architectures_repositorio",
@@ -379,6 +518,221 @@
             }
           }
         ]
+      }
+    },
+    "/api/boveda": {
+      "get": {
+        "operationId": "get_api_boveda",
+        "summary": "Alias de la bóveda del entorno con su último test (nunca valores)",
+        "description": "Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_bovedaSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_bovedaSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "evaluar",
+        "parameters": [
+          {
+            "name": "source_type",
+            "in": "query",
+            "required": false,
+            "description": "Solo alias compatibles con este source_type (git*, curl).",
+            "schema": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_api_boveda",
+        "summary": "Definir o rotar un secreto de la bóveda (el valor no vuelve)",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_bovedaSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_bovedaSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_bovedaEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/boveda/{alias}/{valor}": {
+      "post": {
+        "operationId": "post_api_boveda_alias_valor",
+        "summary": "Probar o borrar un secreto de la bóveda",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_boveda_alias_valorSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_boveda_alias_valorSalida404"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_boveda_alias_valorSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{1,62}$"
+            }
+          },
+          {
+            "name": "valor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "probar",
+                "borrar"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_boveda_alias_valorEntrada"
+              }
+            }
+          }
+        }
       }
     },
     "/api/catalog": {
@@ -931,7 +1285,9 @@
                 "guarddog",
                 "nuget",
                 "gitleaks",
-                "trufflehog"
+                "trufflehog",
+                "spectral",
+                "dotnet"
               ]
             }
           }
@@ -1472,6 +1828,84 @@
             "schema": {
               "type": "string",
               "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/evaluations/{evaluacion}/opa": {
+      "get": {
+        "operationId": "get_api_evaluations_evaluacion_opa",
+        "summary": "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Pipeline"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_evaluations_evaluacion_opaSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_evaluations_evaluacion_opaSalida404"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          },
+          {
+            "name": "fail_on",
+            "in": "query",
+            "required": false,
+            "description": "Severidad mínima que viola el gate OPA.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "critica",
+                "alta",
+                "media",
+                "baja"
+              ],
+              "default": "alta",
+              "x-omega-datos": "operativo"
             }
           }
         ]
@@ -2373,6 +2807,57 @@
           }
         },
         "x-omega-acceso": "publico"
+      }
+    },
+    "/api/opa/simular": {
+      "post": {
+        "operationId": "post_api_opa_simular",
+        "summary": "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Pipeline"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_opa_simularSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_opa_simularEntrada"
+              }
+            }
+          }
+        }
       }
     },
     "/api/openapi.json": {
@@ -3456,105 +3941,6 @@
         }
       }
     },
-    "/api/settings/git-tokens": {
-      "get": {
-        "operationId": "get_api_settings_git_tokens",
-        "summary": "Repositorios programados y si tienen token (nunca el valor)",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
-        "tags": [
-          "Ajustes, DefectDojo e inteligencia"
-        ],
-        "security": [
-          {
-            "sesion": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Get_api_settings_git_tokensSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "x-omega-acceso": "ajustes"
-      },
-      "post": {
-        "operationId": "post_api_settings_git_tokens",
-        "summary": "Cargar o quitar el token de lectura de un repositorio (va a un Secret)",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
-        "tags": [
-          "Ajustes, DefectDojo e inteligencia"
-        ],
-        "security": [
-          {
-            "sesion": [],
-            "csrf": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Post_api_settings_git_tokensSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          },
-          "503": {
-            "description": "Error con su motivo.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Post_api_settings_git_tokensSalida503"
-                }
-              }
-            }
-          }
-        },
-        "x-omega-acceso": "ajustes",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Post_api_settings_git_tokensEntrada"
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/settings/inteligencia": {
       "get": {
         "operationId": "get_api_settings_inteligencia",
@@ -4513,6 +4899,7 @@
                 "cdxgen",
                 "checkov",
                 "dast",
+                "dotnet",
                 "gitleaks",
                 "grype",
                 "guarddog",
@@ -4521,6 +4908,7 @@
                 "presidio",
                 "scorecard",
                 "semgrep",
+                "spectral",
                 "trivy",
                 "trivy-fs",
                 "trivy-image",
@@ -5923,7 +6311,9 @@
                 "guarddog",
                 "nuget",
                 "gitleaks",
-                "trufflehog"
+                "trufflehog",
+                "spectral",
+                "dotnet"
               ]
             }
           }
@@ -5999,6 +6389,145 @@
     },
     "schemas": {
       "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      },
+      "Get_api_admin_imagenesSalida200": {
+        "type": "object",
+        "properties": {
+          "entorno": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "release": {
+            "type": "string",
+            "x-omega-datos": "publico"
+          },
+          "cosign_verificado_en": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "nullable": true
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "motor": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "image": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "cosign": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "verificada",
+                    "firma_invalida",
+                    "sin_verificar"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "motor",
+                "image",
+                "cosign"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "entorno",
+          "release",
+          "cosign_verificado_en",
+          "images"
+        ]
+      },
+      "Get_api_admin_promocionSalida200": {
+        "type": "object",
+        "properties": {
+          "configurada": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "repo": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "desde": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "hacia": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "prs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "url": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "draft": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "author": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "number",
+                "title",
+                "url",
+                "draft",
+                "created",
+                "author"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "configurada",
+          "repo",
+          "desde",
+          "hacia",
+          "prs"
+        ]
+      },
+      "Get_api_admin_promocionSalida503": {
         "type": "object",
         "properties": {
           "error": {
@@ -6290,11 +6819,17 @@
               ]
             },
             "description": "Los últimos 300 eventos, del más nuevo al más viejo."
+          },
+          "env": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Entorno del registro (omega-prod u omega-desa)."
           }
         },
         "additionalProperties": false,
         "required": [
-          "events"
+          "events",
+          "env"
         ]
       },
       "Get_api_avisosSalida200": {
@@ -6412,6 +6947,86 @@
         "additionalProperties": false,
         "required": [
           "avisos"
+        ]
+      },
+      "Get_api_bovedaSalida200": {
+        "type": "object",
+        "properties": {
+          "env": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "secretos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "kind": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "env": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "source_match": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "created_at": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "rotated_at": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "nullable": true
+                },
+                "last_test": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "OK",
+                    "FAIL",
+                    "EXPIRED",
+                    "UNVERIFIED"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "alias",
+                "kind",
+                "env",
+                "source_match",
+                "created_at",
+                "rotated_at",
+                "last_test"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "env",
+          "secretos"
+        ]
+      },
+      "Get_api_bovedaSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Get_api_catalogSalida200": {
@@ -7836,7 +8451,8 @@
                     "sin_cobertura",
                     "cubierta",
                     "sin_evidencia",
-                    "experimental"
+                    "experimental",
+                    "skipped"
                   ]
                 }
               },
@@ -8078,6 +8694,17 @@
             "type": "boolean",
             "x-omega-datos": "operativo"
           },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "github, gitlab o zip (§4)."
+          },
+          "secret_alias_used": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Alias de la bóveda; nunca el valor.",
+            "nullable": true
+          },
           "tools": {
             "type": "array",
             "items": {
@@ -8287,6 +8914,8 @@
           "risk_reason",
           "intelligence",
           "previous_evaluation",
+          "source_type",
+          "secret_alias_used",
           "tools",
           "new_findings",
           "plazos",
@@ -8294,6 +8923,62 @@
           "findings_count",
           "components_count",
           "limitations"
+        ]
+      },
+      "Get_api_evaluations_evaluacion_opaSalida200": {
+        "type": "object",
+        "properties": {
+          "evaluation_id": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "fail_on": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "critica",
+              "alta",
+              "media",
+              "baja"
+            ]
+          },
+          "exit_code": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "description": "0 pasa, 1 error técnico, 2 violación."
+          },
+          "deny": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "evaluation_id",
+          "fail_on",
+          "exit_code",
+          "deny"
+        ]
+      },
+      "Get_api_evaluations_evaluacion_opaSalida404": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Get_api_evaluations_evaluacion_report_versionsSalida200": {
@@ -8545,7 +9230,8 @@
                     "sin_cobertura",
                     "cubierta",
                     "sin_evidencia",
-                    "experimental"
+                    "experimental",
+                    "skipped"
                   ]
                 }
               },
@@ -8786,6 +9472,17 @@
           "previous_evaluation": {
             "type": "boolean",
             "x-omega-datos": "operativo"
+          },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "github, gitlab o zip (§4)."
+          },
+          "secret_alias_used": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Alias de la bóveda; nunca el valor.",
+            "nullable": true
           },
           "tools": {
             "type": "array",
@@ -9248,9 +9945,23 @@
             },
             "description": "Solo en el informe técnico. Clave «archivo:línea»."
           },
+          "openapi_document": {
+            "type": "object",
+            "x-omega-datos": "codigo-fuente",
+            "additionalProperties": true,
+            "description": "Contrato OpenAPI conservado al crear la evaluación."
+          },
           "source_inventory": {
             "type": "object",
             "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "x-omega-datos": "codigo-fuente",
+                  "additionalProperties": true
+                }
+              },
               "parts": {
                 "type": "array",
                 "items": {
@@ -9451,6 +10162,8 @@
           "risk_reason",
           "intelligence",
           "previous_evaluation",
+          "source_type",
+          "secret_alias_used",
           "tools",
           "new_findings",
           "plazos",
@@ -10306,7 +11019,8 @@
                         "sin_cobertura",
                         "cubierta",
                         "sin_evidencia",
-                        "experimental"
+                        "experimental",
+                        "skipped"
                       ]
                     }
                   },
@@ -10547,6 +11261,17 @@
               "previous_evaluation": {
                 "type": "boolean",
                 "x-omega-datos": "operativo"
+              },
+              "source_type": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "description": "github, gitlab o zip (§4)."
+              },
+              "secret_alias_used": {
+                "type": "string",
+                "x-omega-datos": "configuracion",
+                "description": "Alias de la bóveda; nunca el valor.",
+                "nullable": true
               },
               "tools": {
                 "type": "array",
@@ -11009,9 +11734,23 @@
                 },
                 "description": "Solo en el informe técnico. Clave «archivo:línea»."
               },
+              "openapi_document": {
+                "type": "object",
+                "x-omega-datos": "codigo-fuente",
+                "additionalProperties": true,
+                "description": "Contrato OpenAPI conservado al crear la evaluación."
+              },
               "source_inventory": {
                 "type": "object",
                 "properties": {
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "x-omega-datos": "codigo-fuente",
+                      "additionalProperties": true
+                    }
+                  },
                   "parts": {
                     "type": "array",
                     "items": {
@@ -11212,6 +11951,8 @@
               "risk_reason",
               "intelligence",
               "previous_evaluation",
+              "source_type",
+              "secret_alias_used",
               "tools",
               "new_findings",
               "plazos",
@@ -11744,37 +12485,6 @@
           "verify_tls",
           "token_configurado",
           "listo"
-        ]
-      },
-      "Get_api_settings_git_tokensSalida200": {
-        "type": "object",
-        "properties": {
-          "repositorios": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repositorio": {
-                  "type": "string",
-                  "x-omega-datos": "codigo-fuente"
-                },
-                "configurado": {
-                  "type": "boolean",
-                  "x-omega-datos": "configuracion",
-                  "description": "Hay un token; su valor nunca se devuelve."
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "repositorio",
-                "configurado"
-              ]
-            }
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "repositorios"
         ]
       },
       "Get_api_settings_inteligenciaSalida200": {
@@ -12420,6 +13130,17 @@
                 "branch": {
                   "type": "string",
                   "x-omega-datos": "codigo-fuente"
+                },
+                "source_type": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "description": "zip o el proveedor git* de la fuente."
+                },
+                "secret_alias": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "description": "Alias de la bóveda usado (secretAliasUsed); nunca el valor.",
+                  "nullable": true
                 }
               },
               "additionalProperties": false,
@@ -12436,7 +13157,9 @@
                 "component",
                 "product",
                 "source_name",
-                "branch"
+                "branch",
+                "source_type",
+                "secret_alias"
               ]
             }
           }
@@ -12677,8 +13400,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           },
@@ -13582,6 +14308,12 @@
                         "x-omega-datos": "operativo"
                       }
                     },
+                    "secret_alias": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "description": "Alias git* de la bóveda; nunca el valor.",
+                      "nullable": true
+                    },
                     "profile_id": {
                       "type": "string",
                       "x-omega-datos": "operativo"
@@ -13844,6 +14576,11 @@
             "type": "string",
             "x-omega-datos": "publico"
           },
+          "entorno": {
+            "type": "string",
+            "x-omega-datos": "publico",
+            "description": "prod o desa: rama Git y ruta de la consola."
+          },
           "ui": {
             "type": "string",
             "x-omega-datos": "publico"
@@ -13868,6 +14605,7 @@
           "product",
           "major",
           "release",
+          "entorno",
           "ui",
           "engines",
           "trivy_snapshot"
@@ -13913,6 +14651,71 @@
           "status",
           "component",
           "release"
+        ]
+      },
+      "Post_api_admin_promocionSalida200": {
+        "type": "object",
+        "properties": {
+          "creado": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "pr": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "title": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "url": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "draft": {
+                "type": "boolean",
+                "x-omega-datos": "operativo"
+              },
+              "created": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "author": {
+                "type": "string",
+                "x-omega-datos": "personal"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "title",
+              "url",
+              "draft",
+              "created",
+              "author"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "creado",
+          "pr"
+        ]
+      },
+      "Post_api_admin_promocionSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_architectures_repositorioEntrada": {
@@ -14562,6 +15365,213 @@
           "canal",
           "intentos",
           "canal_detalle"
+        ]
+      },
+      "Post_api_bovedaEntrada": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "pattern": "^[a-z0-9][a-z0-9._-]{1,62}$"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "git_token",
+              "ssh_key",
+              "basic_auth",
+              "header_token",
+              "api_key",
+              "generic"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "x-omega-datos": "credencial",
+            "format": "password",
+            "description": "Solo de escritura: se cifra y no vuelve."
+          },
+          "source_match": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "git*",
+              "curl",
+              "*"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "kind",
+          "value"
+        ]
+      },
+      "Post_api_bovedaSalida200": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "env": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "source_match": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "created_at": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "rotated_at": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "nullable": true
+          },
+          "last_test": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "OK",
+              "FAIL",
+              "EXPIRED",
+              "UNVERIFIED"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "kind",
+          "env",
+          "source_match",
+          "created_at",
+          "rotated_at",
+          "last_test"
+        ]
+      },
+      "Post_api_bovedaSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      },
+      "Post_api_boveda_alias_valorEntrada": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "probar git_token: URL https del repositorio."
+          },
+          "confirm": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "borrar: el alias, para confirmar."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "confirm"
+        ]
+      },
+      "Post_api_boveda_alias_valorSalida200": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "env": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "source_match": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "created_at": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "rotated_at": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "nullable": true
+          },
+          "last_test": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "OK",
+              "FAIL",
+              "EXPIRED",
+              "UNVERIFIED"
+            ]
+          },
+          "borrado": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "kind",
+          "env",
+          "source_match",
+          "created_at",
+          "rotated_at",
+          "last_test",
+          "borrado"
+        ]
+      },
+      "Post_api_boveda_alias_valorSalida404": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      },
+      "Post_api_boveda_alias_valorSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_catalogEntrada": {
@@ -16103,6 +17113,136 @@
           "variables"
         ]
       },
+      "Post_api_opa_simularEntrada": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "maxLength": 2048
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "value": {
+                  "type": "string",
+                  "x-omega-datos": "credencial"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ]
+            },
+            "description": "Solo importa si el valor va redactado (${...}); no se guarda ni se envía."
+          },
+          "timeout_s": {
+            "type": "number",
+            "x-omega-datos": "configuracion"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ]
+      },
+      "Post_api_opa_simularSalida200": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "enum": [
+                  "probe"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "x-omega-datos": "configuracion"
+              },
+              "resolved_ips": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                }
+              },
+              "allowlist": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                }
+              },
+              "timeout_s": {
+                "type": "number",
+                "x-omega-datos": "configuracion"
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "redacted": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "redacted"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "url",
+              "resolved_ips",
+              "allowlist",
+              "timeout_s",
+              "headers"
+            ]
+          },
+          "exit_code": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "enum": [
+              0,
+              1,
+              2
+            ]
+          },
+          "deny": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "input",
+          "exit_code",
+          "deny"
+        ]
+      },
       "Post_api_reports_version_accionEntrada": {
         "type": "object",
         "properties": {
@@ -16889,62 +18029,6 @@
         ]
       },
       "Post_api_settings_defectdojo_tokenSalida503": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string",
-            "x-omega-datos": "operativo"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "error"
-        ]
-      },
-      "Post_api_settings_git_tokensEntrada": {
-        "type": "object",
-        "properties": {
-          "repositorio": {
-            "type": "string",
-            "x-omega-datos": "codigo-fuente",
-            "description": "URL HTTPS del repositorio de GitHub o GitLab."
-          },
-          "token": {
-            "type": "string",
-            "x-omega-datos": "credencial",
-            "format": "password",
-            "description": "Solo de escritura: va a un Secret y no vuelve."
-          },
-          "quitar": {
-            "type": "boolean",
-            "x-omega-datos": "operativo",
-            "description": "true para borrar el token guardado."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "repositorio"
-        ]
-      },
-      "Post_api_settings_git_tokensSalida200": {
-        "type": "object",
-        "properties": {
-          "guardado": {
-            "type": "boolean",
-            "x-omega-datos": "operativo"
-          },
-          "aviso": {
-            "type": "string",
-            "x-omega-datos": "operativo"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "guardado",
-          "aviso"
-        ]
-      },
-      "Post_api_settings_git_tokensSalida503": {
         "type": "object",
         "properties": {
           "error": {
@@ -18318,8 +19402,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           }
@@ -18338,8 +19425,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           }
@@ -18538,6 +19628,15 @@
           "input_id": {
             "type": "string",
             "x-omega-datos": "operativo"
+          },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "zip",
+              "tar",
+              "openapi-spec"
+            ]
           }
         },
         "additionalProperties": false,
@@ -18557,8 +19656,11 @@
             "type": "string",
             "x-omega-datos": "configuracion",
             "enum": [
+              "git",
               "github",
-              "gitlab"
+              "gitlab",
+              "bitbucket",
+              "azure-devops-git"
             ]
           },
           "project": {
@@ -18571,11 +19673,10 @@
             "x-omega-datos": "codigo-fuente",
             "maxLength": 160
           },
-          "token": {
+          "secret_alias": {
             "type": "string",
-            "x-omega-datos": "credencial",
-            "format": "password",
-            "description": "Token de lectura opcional; no se guarda."
+            "x-omega-datos": "configuracion",
+            "description": "Alias git* de la bóveda del entorno (§4); obligatorio."
           },
           "history": {
             "type": "boolean",
@@ -18586,7 +19687,8 @@
         "additionalProperties": false,
         "required": [
           "provider",
-          "project"
+          "project",
+          "secret_alias"
         ]
       },
       "Post_api_v3_inspect_gitSalida201": {
@@ -18790,6 +19892,14 @@
           },
           "history": {
             "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "secretAliasUsed": {
+            "type": "string",
             "x-omega-datos": "configuracion"
           }
         },

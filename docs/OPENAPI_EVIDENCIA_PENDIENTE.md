@@ -11,3 +11,11 @@ Para cada ruta y método se debe conservar la procedencia y exponer lo siguiente
 - Las diferencias entre declaración, código y comportamiento, sin presentar la ausencia de evidencia como una vulnerabilidad confirmada.
 
 El contrato generado debe estar disponible por evaluación para descargar y visualizar en Swagger. Se debe indicar si procede de una especificación existente o fue inferido. Cuando no se pueda generar, la evaluación debe mostrarlo expresamente y conservar el diagnóstico. Los repositorios sin endpoints detectables requieren un estado explícito, sin inventar rutas ni autenticación.
+
+## Estado de la conservación del contrato
+
+Las nuevas evaluaciones conservan el documento OpenAPI y su inventario al crearse, en la misma transacción. La descarga usa esa copia aunque venza el ZIP. El visor Swagger permite seleccionar la evaluación y mantiene la ejecución de operaciones deshabilitada.
+
+Se conservan los requisitos globales y las excepciones de autenticación de cada operación, parámetros, cuerpos, respuestas y componentes declarados en OpenAPI JSON o YAML. La autenticación inferida se marca como no determinada. Esto no acredita que el servidor aplique el contrato. El contraste con middleware y evidencia dinámica sigue pendiente.
+
+Las evaluaciones anteriores sin contrato guardado conservan la generación a demanda cuando sus fuentes o informes archivados están disponibles. No se puede reconstruir evidencia que ya fue eliminada. Las referencias externas no se descargan desde Swagger. El lector YAML rechaza aliases para evitar su expansión.

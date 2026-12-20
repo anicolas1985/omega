@@ -25,15 +25,28 @@ concurrency:
 
 jobs:
   construir:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, omega]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Espejo de Docker Hub
+        uses: ./.github/actions/espejo-docker-hub
       - name: Código de OMEGA 1.5.6
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,8 +69,6 @@ jobs:
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           tag="$OMEGA_REGISTRY/omega:1.5.6"
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           if docker manifest inspect "$tag" >/dev/null 2>&1 && [[ "$REEMPLAZAR" != true ]]; then
             echo "Ya existe $tag. Para reemplazarla ejecutá el workflow con «reemplazar»." >&2
             exit 2
@@ -76,6 +87,7 @@ jobs:
           docker push "$tag"
           digest="$(docker buildx imagetools inspect "$tag" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          bash ops/omega/firmar-imagen.sh "$OMEGA_REGISTRY/omega@$digest"
           {
             echo "### Base omega:1.5.6 publicada"
             echo "- Imagen: \`$OMEGA_REGISTRY/omega@$digest\`"

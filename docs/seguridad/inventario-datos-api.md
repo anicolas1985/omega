@@ -2,22 +2,23 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-108 operaciones, 1707 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+114 operaciones, 1795 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
-| codigo-fuente | 152 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| personal | 62 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 920 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 245 | Ajustes de la instalación, de integraciones y de políticas. |
-| publico | 11 | Información que el Core publica sin sesión. |
+| operativo | 964 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 282 | Ajustes de la instalación, de integraciones y de políticas. |
+| publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
 
+- `GET /api/admin/promocion`: salida
 - `GET /api/audit`: salida
 - `GET /api/avisos`: salida
 - `GET /api/curls`: salida
@@ -37,6 +38,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `GET /api/users`: salida
 - `GET /api/v3/schedules`: salida
 - `GET /api/v3/variants`: salida
+- `POST /api/admin/promocion`: salida
 - `POST /api/avisos/{evaluacion}/visto`: salida
 - `POST /api/evaluations/{evaluacion}/reports/{informe}/drafts`: salida
 - `POST /api/objetos/{repositorio}/curls`: salida
@@ -54,9 +56,11 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 ### Credenciales: endpoints donde viajan
 
 - `GET /api/oidc/callback`: entrada
+- `POST /api/boveda`: entrada
 - `POST /api/curls/analizar`: entrada
 - `POST /api/objetos/{repositorio}/curls`: entrada
 - `POST /api/objetos/{repositorio}/curls/{prueba}`: entrada
+- `POST /api/opa/simular`: entrada
 - `POST /api/session`: entrada
 - `POST /api/session/mfa/disable`: entrada
 - `POST /api/session/mfa/enable`: entrada, salida
@@ -64,10 +68,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `POST /api/session/password`: entrada
 - `POST /api/settings/avisos`: entrada
 - `POST /api/settings/defectdojo/token`: entrada
-- `POST /api/settings/git-tokens`: entrada
 - `POST /api/users`: entrada
 - `POST /api/users/{usuario}`: entrada
-- `POST /api/v3/inspect-git`: entrada
 - `POST /api/v3/pipeline-token`: salida
 - `POST /api/v3/repeat`: entrada
 
@@ -104,6 +106,58 @@ Particularidades que el esquema modela como campos opcionales o nulables, sin ca
 Inventariar las tablas y columnas de SQLite (`omega/data.py`) con el mismo criterio de clasificación, para cruzar qué datos se guardan con los que circulan por la API.
 
 ## Detalle por endpoint
+
+### `GET /api/admin/imagenes`
+
+Imágenes de los motores fijadas por @sha256.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `entorno` | string | configuracion | sí |
+| salida 200 | `release` | string | publico | sí |
+| salida 200 | `cosign_verificado_en` | string? | operativo | sí |
+| salida 200 | `images[].motor` | string | operativo | sí |
+| salida 200 | `images[].image` | string | configuracion | sí |
+| salida 200 | `images[].cosign` | string | operativo | sí |
+
+### `GET /api/admin/promocion`
+
+PR de promoción desa → main abiertos.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `configurada` | boolean | configuracion | sí |
+| salida 200 | `repo` | string | configuracion | sí |
+| salida 200 | `desde` | string | configuracion | sí |
+| salida 200 | `hacia` | string | configuracion | sí |
+| salida 200 | `prs[].number` | integer | operativo | sí |
+| salida 200 | `prs[].title` | string | operativo | sí |
+| salida 200 | `prs[].url` | string | operativo | sí |
+| salida 200 | `prs[].draft` | boolean | operativo | sí |
+| salida 200 | `prs[].created` | string | operativo | sí |
+| salida 200 | `prs[].author` | string | personal | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `POST /api/admin/promocion`
+
+Abrir el PR de promoción desa → main.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `creado` | boolean | operativo | sí |
+| salida 200 | `pr.number` | integer | operativo | sí |
+| salida 200 | `pr.title` | string | operativo | sí |
+| salida 200 | `pr.url` | string | operativo | sí |
+| salida 200 | `pr.draft` | boolean | operativo | sí |
+| salida 200 | `pr.created` | string | operativo | sí |
+| salida 200 | `pr.author` | string | personal | sí |
+| salida 503 | `error` | string | operativo | sí |
 
 ### `GET /api/architectures/{repositorio}`
 
@@ -237,6 +291,7 @@ Acceso: Sesión con el permiso «auditoria» (roles: admin, auditor).
 | salida 200 | `events[].action` | string | operativo | sí |
 | salida 200 | `events[].resource` | string | personal | sí |
 | salida 200 | `events[].detail` | string | personal | sí |
+| salida 200 | `env` | string | configuracion | sí |
 
 ### `GET /api/avisos`
 
@@ -282,6 +337,67 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 200 | `canal` | string | operativo | sí |
 | salida 200 | `intentos` | integer | operativo | sí |
 | salida 200 | `canal_detalle` | string | operativo | sí |
+
+### `GET /api/boveda`
+
+Alias de la bóveda del entorno con su último test (nunca valores).
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `source_type` | string | operativo | no |
+| salida 200 | `env` | string | configuracion | sí |
+| salida 200 | `secretos[].alias` | string | configuracion | sí |
+| salida 200 | `secretos[].kind` | string | configuracion | sí |
+| salida 200 | `secretos[].env` | string | configuracion | sí |
+| salida 200 | `secretos[].source_match` | string | configuracion | sí |
+| salida 200 | `secretos[].created_at` | string | operativo | sí |
+| salida 200 | `secretos[].rotated_at` | string? | operativo | sí |
+| salida 200 | `secretos[].last_test` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `POST /api/boveda`
+
+Definir o rotar un secreto de la bóveda (el valor no vuelve).
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `alias` | string | configuracion | sí |
+| entrada (cuerpo) | `kind` | string | configuracion | sí |
+| entrada (cuerpo) | `value` | string | credencial | sí |
+| entrada (cuerpo) | `source_match` | string | configuracion | no |
+| salida 200 | `alias` | string | configuracion | sí |
+| salida 200 | `kind` | string | configuracion | sí |
+| salida 200 | `env` | string | configuracion | sí |
+| salida 200 | `source_match` | string | configuracion | sí |
+| salida 200 | `created_at` | string | operativo | sí |
+| salida 200 | `rotated_at` | string? | operativo | sí |
+| salida 200 | `last_test` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `POST /api/boveda/{alias}/{valor}`
+
+Probar o borrar un secreto de la bóveda.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `target` | string | codigo-fuente | sí |
+| entrada (cuerpo) | `confirm` | string | operativo | sí |
+| salida 200 | `alias` | string | configuracion | sí |
+| salida 200 | `kind` | string | configuracion | sí |
+| salida 200 | `env` | string | configuracion | sí |
+| salida 200 | `source_match` | string | configuracion | sí |
+| salida 200 | `created_at` | string | operativo | sí |
+| salida 200 | `rotated_at` | string? | operativo | sí |
+| salida 200 | `last_test` | string | operativo | sí |
+| salida 200 | `borrado` | boolean | operativo | sí |
+| salida 404 | `error` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
 
 ### `GET /api/catalog`
 
@@ -748,6 +864,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `intelligence.umbral_epss` | number | configuracion | no |
 | salida 200 | `intelligence.fuentes.*` | string | configuracion | no |
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `source_type` | string | operativo | sí |
+| salida 200 | `secret_alias_used` | string? | configuracion | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -772,6 +890,21 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `findings_count` | integer | hallazgo | sí |
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/opa`
+
+Decisión del gate OPA (policies/omega_gate.rego) para una evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `fail_on` | string | operativo | no |
+| salida 200 | `evaluation_id` | string | operativo | sí |
+| salida 200 | `fail_on` | string | operativo | sí |
+| salida 200 | `exit_code` | integer | operativo | sí |
+| salida 200 | `deny[]` | string | operativo | sí |
+| salida 404 | `error` | string | operativo | sí |
 
 ### `GET /api/evaluations/{evaluacion}/report-versions`
 
@@ -863,6 +996,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `intelligence.umbral_epss` | number | configuracion | no |
 | salida 200 | `intelligence.fuentes.*` | string | configuracion | no |
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `source_type` | string | operativo | sí |
+| salida 200 | `secret_alias_used` | string? | configuracion | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -920,6 +1055,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.archivo` | string | codigo-fuente | sí |
+| salida 200 | `openapi_document` | object | codigo-fuente | no |
+| salida 200 | `source_inventory.fields[]` | object | codigo-fuente | no |
 | salida 200 | `source_inventory.parts[].id` | string | operativo | sí |
 | salida 200 | `source_inventory.parts[].carpeta` | string | codigo-fuente | sí |
 | salida 200 | `source_inventory.parts[].lenguaje` | string | operativo | sí |
@@ -1223,6 +1360,28 @@ Acceso: Pública.
 | salida 200 | `enabled` | boolean | publico | sí |
 | salida 200 | `proveedor` | string | publico | sí |
 
+### `POST /api/opa/simular`
+
+Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `url` | string | configuracion | sí |
+| entrada (cuerpo) | `headers[].name` | string | configuracion | sí |
+| entrada (cuerpo) | `headers[].value` | string | credencial | no |
+| entrada (cuerpo) | `timeout_s` | number | configuracion | no |
+| salida 200 | `input.kind` | string | operativo | sí |
+| salida 200 | `input.url` | string | configuracion | sí |
+| salida 200 | `input.resolved_ips[]` | string | configuracion | sí |
+| salida 200 | `input.allowlist[]` | string | configuracion | sí |
+| salida 200 | `input.timeout_s` | number | configuracion | sí |
+| salida 200 | `input.headers[].name` | string | configuracion | sí |
+| salida 200 | `input.headers[].redacted` | boolean | operativo | sí |
+| salida 200 | `exit_code` | integer | operativo | sí |
+| salida 200 | `deny[]` | string | operativo | sí |
+
 ### `GET /api/openapi.json`
 
 Esta especificación OpenAPI.
@@ -1345,6 +1504,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.intelligence.umbral_epss` | number | configuracion | no |
 | salida 200 | `content.intelligence.fuentes.*` | string | configuracion | no |
 | salida 200 | `content.previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `content.source_type` | string | operativo | sí |
+| salida 200 | `content.secret_alias_used` | string? | configuracion | sí |
 | salida 200 | `content.tools[].motor` | string | operativo | sí |
 | salida 200 | `content.tools[].label` | string | operativo | sí |
 | salida 200 | `content.tools[].capabilities[]` | string | operativo | sí |
@@ -1402,6 +1563,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.archivo` | string | codigo-fuente | sí |
+| salida 200 | `content.openapi_document` | object | codigo-fuente | no |
+| salida 200 | `content.source_inventory.fields[]` | object | codigo-fuente | no |
 | salida 200 | `content.source_inventory.parts[].id` | string | operativo | sí |
 | salida 200 | `content.source_inventory.parts[].carpeta` | string | codigo-fuente | sí |
 | salida 200 | `content.source_inventory.parts[].lenguaje` | string | operativo | sí |
@@ -1744,32 +1907,6 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
-| entrada (cuerpo) | `token` | string | credencial | no |
-| entrada (cuerpo) | `quitar` | boolean | operativo | no |
-| salida 200 | `guardado` | boolean | operativo | sí |
-| salida 200 | `aviso` | string | operativo | sí |
-| salida 503 | `error` | string | operativo | sí |
-
-### `GET /api/settings/git-tokens`
-
-Repositorios programados y si tienen token (nunca el valor).
-
-Acceso: Sesión con el permiso «ajustes» (roles: admin).
-
-| Dirección | Campo | Tipo | Clasificación | Obligatorio |
-|---|---|---|---|---|
-| salida 200 | `repositorios[].repositorio` | string | codigo-fuente | sí |
-| salida 200 | `repositorios[].configurado` | boolean | configuracion | sí |
-
-### `POST /api/settings/git-tokens`
-
-Cargar o quitar el token de lectura de un repositorio (va a un Secret).
-
-Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
-
-| Dirección | Campo | Tipo | Clasificación | Obligatorio |
-|---|---|---|---|---|
-| entrada (cuerpo) | `repositorio` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `token` | string | credencial | no |
 | entrada (cuerpo) | `quitar` | boolean | operativo | no |
 | salida 200 | `guardado` | boolean | operativo | sí |
@@ -2171,6 +2308,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `evaluations[].product` | string? | operativo | sí |
 | salida 200 | `evaluations[].source_name` | string | codigo-fuente | sí |
 | salida 200 | `evaluations[].branch` | string | codigo-fuente | sí |
+| salida 200 | `evaluations[].source_type` | string | operativo | sí |
+| salida 200 | `evaluations[].secret_alias` | string? | configuracion | sí |
 
 ### `GET /api/v3/findings-search`
 
@@ -2287,6 +2426,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 201 | `opciones.tecnologias[]` | string | operativo | sí |
 | salida 201 | `opciones.marcos_iac[]` | string | operativo | sí |
 | salida 201 | `input_id` | string | operativo | no |
+| salida 201 | `source_type` | string | operativo | no |
 
 ### `POST /api/v3/inspect-git`
 
@@ -2299,7 +2439,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | entrada (cuerpo) | `provider` | string | configuracion | sí |
 | entrada (cuerpo) | `project` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `branch` | string | codigo-fuente | no |
-| entrada (cuerpo) | `token` | string | credencial | no |
+| entrada (cuerpo) | `secret_alias` | string | configuracion | sí |
 | entrada (cuerpo) | `history` | boolean | configuracion | no |
 | salida 201 | `coverage_gaps[][]` | string | operativo | sí |
 | salida 201 | `checks[].id` | string | operativo | sí |
@@ -2326,6 +2466,8 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 201 | `repository` | string | codigo-fuente | no |
 | salida 201 | `commit` | string | codigo-fuente | no |
 | salida 201 | `history` | boolean | configuracion | no |
+| salida 201 | `source_type` | string | operativo | no |
+| salida 201 | `secretAliasUsed` | string | configuracion | no |
 
 ### `POST /api/v3/launch`
 
@@ -2621,6 +2763,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin).
 | salida 200 | `items[].payload.priority` | string | operativo | sí |
 | salida 200 | `items[].payload.defectdojo` | boolean | configuracion | sí |
 | salida 200 | `items[].payload.checks[]` | string | operativo | sí |
+| salida 200 | `items[].payload.secret_alias` | string? | configuracion | no |
 | salida 200 | `items[].payload.profile_id` | string | operativo | no |
 | salida 200 | `items[].payload.selection.*` | boolean? | configuracion | no |
 | salida 200 | `items[].payload.pinned_variants[]` | object | configuracion | no |
@@ -2737,6 +2880,7 @@ Acceso: Pública.
 | salida 200 | `product` | string | publico | sí |
 | salida 200 | `major` | integer | publico | sí |
 | salida 200 | `release` | string | publico | sí |
+| salida 200 | `entorno` | string | publico | sí |
 | salida 200 | `ui` | string | publico | sí |
 | salida 200 | `engines[]` | string | publico | sí |
 | salida 200 | `trivy_snapshot` | string? | publico | sí |

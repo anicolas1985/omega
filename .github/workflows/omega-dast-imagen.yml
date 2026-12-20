@@ -9,21 +9,34 @@ on:
       - 'omega/dast_plan.py'
       - 'omega/dast_rutas.py'
       - 'omega/dependencias.py'
+      - 'motores/adicionales/openapi.py'
       - '.github/workflows/omega-dast-imagen.yml'
-# El registro OCI y su acceso se leen del archivo protegido del servidor.
+# El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
 permissions:
   contents: read
 jobs:
   publicar:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, omega]
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Construir, probar y publicar
@@ -36,14 +49,15 @@ jobs:
           docker build -f motores/dast/Dockerfile -t "$tag" .
           # Los runtimes que necesitan las apps a validar deben estar presentes antes de publicar.
           docker run --rm --entrypoint sh "$tag" -c 'node --version && python3 --version && java -version && mvn -v >/dev/null'
+          # schemathesis (openapi) y su adaptador cargan dentro de la imagen.
+          docker run --rm --entrypoint sh "$tag" -c '/opt/schemathesis/bin/st --version && cd /opt/omega-dast && python3 -c "import schemathesis_omega"'
           # Sin plan, el arnés debe salir con código 2 (plan inválido), nunca ejecutar nada.
           set +e
           docker run --rm --entrypoint python3 "$tag" /opt/omega-dast/arnes.py >/dev/null 2>&1
           codigo=$?
           set -e
           [ "$codigo" -eq 2 ] || { echo "el arnés no rechazó un plan ausente: $codigo"; exit 1; }
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          bash ops/omega/firmar-imagen.sh "$digest"
           echo "Imagen publicada: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"

@@ -19,10 +19,63 @@ async function loadAdministration(permissions) {
     // Quien administra entra a Ajustes por el estado de la plataforma.
     if (settingsArea === "controls") selectSettings("overview");
     await renderSso();
+    await renderVault();
     await renderIntel();
     await renderCurls();
+    await renderImages();
+    await renderPromotion();
   }
 }
+
+async function renderImages() {
+  const out = el("images-body");
+  try {
+    const r = await api("/api/admin/imagenes");
+    el("gitops-status").textContent = "Entorno " + r.entorno + " · rama Git " + (r.entorno === "desa" ? "desa" : "main") + " · versión " + (r.release || "sin dato");
+    const cosign = { verificada: "Cosign OK", firma_invalida: "Firma inválida", sin_verificar: "Sin verificar" };
+    el("gitops-status").textContent += r.cosign_verificado_en ? " · firmas verificadas por CI el " + localTime(r.cosign_verificado_en) : " · sin verificación de firmas en esta construcción";
+    out.replaceChildren(table(["Motor", "Imagen", "Digest", "Cosign"], r.images.map(i => [i.motor, i.image.split("@")[0], i.image.split("@")[1] || "sin digest", Object.assign(node("span", cosign[i.cosign] || i.cosign), { className: "chip " + (i.cosign === "verificada" ? "estado-validado" : "estado-no_determinado") })])));
+  } catch (e) {
+    out.replaceChildren(node("p", "No se pudieron consultar las imágenes: " + e.message));
+  }
+}
+
+el("opa-sim").onsubmit = async event => {
+  event.preventDefault();
+  const headers = el("opa-headers").value.split("\n").filter(l => l.includes(":"))
+    .map(l => ({ name: l.slice(0, l.indexOf(":")).trim(), value: l.slice(l.indexOf(":") + 1).trim() }));
+  try {
+    const r = await post("/api/opa/simular", { url: el("opa-url").value.trim(), headers, timeout_s: Number(el("opa-timeout").value) });
+    el("opa-result").textContent = r.exit_code === 0 ? "Pasa: el pedido cumple la política." :
+      (r.exit_code === 2 ? "Violación: " : "Error técnico: ") + r.deny.join(" · ");
+  } catch (e) {
+    el("opa-result").textContent = e.message;
+  }
+};
+
+async function renderPromotion() {
+  const out = el("promo-body");
+  try {
+    const r = await api("/api/admin/promocion");
+    el("promo-abrir").hidden = !r.configurada;
+    if (!r.configurada) return out.replaceChildren(node("p", "Sin configurar: definí OMEGA_PROMOCION_REPO y OMEGA_PROMOCION_ALIAS (token de GitHub en la bóveda)."));
+    out.replaceChildren(r.prs.length ? table(["PR", "Título", "Autor", "Abierto"], r.prs.map(pr => [
+      Object.assign(node("a", "#" + pr.number + (pr.draft ? " (borrador)" : "")), { href: pr.url, target: "_blank", rel: "noopener" }),
+      pr.title, pr.author, localTime(pr.created)])) : node("p", "No hay PR abiertos de " + r.desde + " hacia " + r.hacia + " en " + r.repo + "."));
+  } catch (e) {
+    out.replaceChildren(node("p", "No se pudo consultar la promoción: " + e.message));
+  }
+}
+
+el("promo-abrir").onclick = async () => {
+  try {
+    const r = await post("/api/admin/promocion", {});
+    el("promo-result").textContent = (r.creado ? "PR abierto: #" : "Ya había un PR abierto: #") + r.pr.number;
+    await renderPromotion();
+  } catch (e) {
+    el("promo-result").textContent = e.message;
+  }
+};
 
 async function reloadAdministration() {
   if (adminPermissions.includes("usuarios")) await renderUsers();
@@ -97,8 +150,13 @@ async function renderAudit() {
   const out = el("audit-body");
   try {
     const r = await api("/api/audit");
-    const rows = r.events.slice(0, 200).map(ev => [localTime(ev.at), ev.actor, ev.action, ev.resource, ev.detail]);
-    out.replaceChildren(rows.length ? table(["Momento", "Actor", "Acción", "Recurso", "Detalle"], rows) : node("p", "Sin eventos registrados."));
+    // Los eventos de la bóveda traen {action, alias, env} (especificación v1, §4): se muestran en columnas.
+    const rows = r.events.slice(0, 200).map(ev => {
+      let b = null;
+      if (ev.action.startsWith("boveda.")) try { b = JSON.parse(ev.detail); } catch { b = null; }
+      return [localTime(ev.at), ev.actor, b?.action || ev.action, b?.alias || ev.resource, b?.env || r.env, b ? "" : ev.detail];
+    });
+    out.replaceChildren(rows.length ? table(["Momento", "Actor", "Acción", "Recurso o alias", "Entorno", "Detalle"], rows) : node("p", "Sin eventos registrados."));
   } catch (e) {
     out.replaceChildren(node("p", "No se pudo consultar la auditoría: " + e.message));
   }
@@ -780,5 +838,67 @@ el("curl-var-save").onclick = async () => {
     await renderCurlLista();
   } catch (e) {
     el("curl-var-result").textContent = e.message;
+  }
+};
+
+// Bóveda de secretos (especificación v1, §3): metadatos y acciones; el valor nunca vuelve del servidor.
+async function renderVault() {
+  const out = el("vault-body");
+  try {
+    const r = await api("/api/boveda");
+    el("vault-env").textContent = r.env;
+    const rows = r.secretos.map(s => {
+      const actions = node("div", "");
+      actions.className = "row";
+      actions.append(
+        adminButton("Probar", () => probarSecreto(s)),
+        adminButton("Rotar", () => { el("vault-alias").value = s.alias; el("vault-kind").value = s.kind; el("vault-value").focus(); }),
+        adminButton("Borrar", () => borrarSecreto(s), "mini danger"));
+      return [s.alias, s.kind, s.source_match, s.last_test, localTime(s.rotated_at || s.created_at), actions];
+    });
+    out.replaceChildren(rows.length ? table(["Alias", "Tipo", "Uso", "Último test", "Creado o rotado", ""], rows) : node("p", "Todavía no hay secretos en este entorno."));
+  } catch (e) {
+    out.replaceChildren(node("p", "No se pudo consultar la bóveda: " + e.message));
+  }
+}
+
+async function probarSecreto(s) {
+  const body = {};
+  if (s.kind === "git_token") {
+    body.target = window.prompt("Repositorio para probar el token (URL https):");
+    if (!body.target) return;
+  }
+  try {
+    const r = await post("/api/boveda/" + s.alias + "/probar", body);
+    el("vault-result").textContent = s.alias + ": " + r.last_test;
+  } catch (e) {
+    el("vault-result").textContent = e.message;
+  }
+  await renderVault();
+}
+
+async function borrarSecreto(s) {
+  const confirm = window.prompt("Para borrar «" + s.alias + "», escribí el alias:");
+  if (confirm === null) return;
+  try {
+    await post("/api/boveda/" + s.alias + "/borrar", { confirm });
+    el("vault-result").textContent = "Secreto borrado.";
+  } catch (e) {
+    el("vault-result").textContent = e.message;
+  }
+  await renderVault();
+}
+
+el("vault-form").onsubmit = async event => {
+  event.preventDefault();
+  const body = { alias: el("vault-alias").value.trim(), kind: el("vault-kind").value, value: el("vault-value").value };
+  if (el("vault-match").value) body.source_match = el("vault-match").value;
+  try {
+    const r = await post("/api/boveda", body);
+    el("vault-value").value = "";
+    el("vault-result").textContent = "Guardado " + r.alias + " (" + r.last_test + ").";
+    await renderVault();
+  } catch (e) {
+    el("vault-result").textContent = e.message;
   }
 };

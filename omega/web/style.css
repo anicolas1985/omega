@@ -1,6 +1,6 @@
 /* Portada y navegación OMEGA 3 */
-:root{color-scheme:light;--bg:#f5f7fa;--surface:#ffffff;--stroke:#e2e6ee;--fg:#1c1f26;--muted:#5b6270;--accent:#8c0a26;--brand:#8c0a26;--focus:#8c0a26;--sev-critica:#b3203a;--sev-alta:#a65200;--sev-media:#7d6a00;--sev-ok:#1f7a5a;--sev-info:#2f6f9f}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#090e19;--surface:#111a29;--stroke:#2a3850;--fg:#edf1ff;--muted:#a2b1c8;--accent:#e0556f;--brand:#8c0a26;--focus:#b9b5ff;--sev-critica:#ff768d;--sev-alta:#ffba75;--sev-media:#ebd676;--sev-ok:#72cbaa;--sev-info:#83b5df}
+:root{color-scheme:light;--bg:#F5F6F8;--surface:#FFFFFF;--border:#E2E5EA;--text:#1A1D21;--muted:#5F6672;--red:#D6001C;--red-dark:#B00017;--graphite:#1A1D21;--green:#0F9D58;--amber:#D97706;--stroke:var(--border);--fg:var(--text);--accent:var(--red);--brand:var(--red);--focus:var(--red);--sev-critica:#b3203a;--sev-alta:#a65200;--sev-media:#7d6a00;--sev-ok:#1f7a5a;--sev-info:#2f6f9f}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#090e19;--surface:#111a29;--stroke:#2a3850;--fg:#edf1ff;--muted:#a2b1c8;--accent:#e0556f;--brand:#D6001C;--red:#D6001C;--red-dark:#B00017;--graphite:#1A1D21;--green:#0F9D58;--amber:#D97706;--focus:#b9b5ff;--sev-critica:#ff768d;--sev-alta:#ffba75;--sev-media:#ebd676;--sev-ok:#72cbaa;--sev-info:#83b5df}
 body { margin: 0; }
 main, .contenido, .stack { min-width: 0; }
 .contenido { margin: 0 auto; display: grid; }
@@ -27,10 +27,10 @@ form, fieldset { min-width: 0; }
 #omega a{color:#f08a9a}
 #omega button,#omega .action,#omega input,#omega select,#omega textarea{background:#101a2b;color:var(--fg);border:1px solid var(--stroke);border-radius:12px;font:inherit}
 #omega button,#omega .action{padding:8px 15px}
-#omega button:hover,#omega .action:hover{border-color:#b3203a}
+#omega button:hover,#omega .action:hover{border-color:var(--red-dark)}
 #omega input[type=checkbox],#omega input[type=radio]{accent-color:#c2223f;width:18px;height:18px}
 #omega :focus-visible{outline:2px solid var(--focus);outline-offset:3px}
-#omega .primary{background:var(--brand);border-color:#b3203a;color:white;font-weight:650;text-decoration:none}
+#omega .primary{background:var(--brand);border-color:var(--red-dark);color:white;font-weight:650;text-decoration:none}
 .omega-bar{display:flex;gap:24px;align-items:center;padding:0 22px;min-height:68px;background:#0c1220;border-bottom:1px solid var(--stroke);position:relative;z-index:3}
 #omega .omega-brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:white;min-width:185px;line-height:1.15;font-size:22px;font-weight:750}.omega-brand small{display:block;font-size:12px;font-weight:500;letter-spacing:.025em;color:var(--muted);margin-top:3px}
 #omega .release-hash{display:block;font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;font-style:normal;opacity:.6;letter-spacing:.02em}
@@ -42,8 +42,9 @@ form, fieldset { min-width: 0; }
 #omega .app:has(.lateral[hidden]){grid-template-columns:1fr}
 #omega .lateral{max-width:none;padding:22px 10px;background:#0b111d;border-right:1px solid var(--stroke)}
 .lateral nav{display:grid;gap:5px}#omega .lateral .nav{display:flex;align-items:center;gap:12px;color:#c7d1e6;text-decoration:none;padding:10px 12px;border-radius:7px;font-size:14px;font-weight:530}
+#omega .lateral .nav[hidden]{display:none}
 .nav i{font-style:normal;width:17px;text-align:center;font-size:18px;line-height:1}
-#omega .lateral .nav[aria-current=page]{background:#6e1426;color:#fff}
+#omega .lateral .nav[aria-current=page]{background:var(--red-dark);color:#fff}
 #omega .lateral .nav:hover{background:#202c43}.lateral hr{width:100%;border:0;border-top:1px solid var(--stroke);margin:12px 0}
 #omega main{padding:clamp(16px,2vw,32px);background:radial-gradient(ellipse at 80% 0%,#11182c 0,transparent 55%),var(--bg)}
 #omega .contenido{max-width:1640px;gap:0}.hero{align-items:center}.hero p{margin-top:5px}
@@ -150,7 +151,7 @@ form, fieldset { min-width: 0; }
 #omega #ajustes{grid-template-columns:minmax(0,1fr)}
 #settings-sections,.history-filters{display:flex;gap:.65rem;flex-wrap:wrap;align-items:end}
 #settings-sections{border-bottom:1px solid var(--stroke);padding-bottom:1rem}
-#settings-sections button[aria-pressed=true]{background:#6e1426;color:white;border-color:#b3203a}
+#settings-sections button[aria-pressed=true]{background:var(--red-dark);color:white;border-color:var(--red-dark)}
 #ajustes>label,#ajustes>#setting-count,#settings-sections{grid-column:1/-1}
 #setting-count:empty,#settings-result:empty{display:none}
 .history-filters label:first-child{flex:1 1 15rem}
@@ -174,7 +175,7 @@ form, fieldset { min-width: 0; }
 
 /* Detalle de evaluación, pestañas y progreso */
 .tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--stroke);padding-bottom:8px}
-#omega .tabs button[aria-selected=true]{background:#6e1426;border-color:#b3203a;color:#fff}
+#omega .tabs button[aria-selected=true]{background:var(--red-dark);border-color:var(--red-dark);color:#fff}
 .run-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .run-head p{margin-top:6px}
 .progress-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--stroke);border-radius:10px;background:#101a2b}
@@ -291,11 +292,11 @@ form, fieldset { min-width: 0; }
 :root:not([data-theme="dark"]) #omega button:hover,:root:not([data-theme="dark"]) #omega .action:hover{border-color:var(--brand)}
 :root:not([data-theme="dark"]) #omega .primary{background:var(--brand);border-color:var(--brand);color:#fff}
 /* El fondo blanco de los botones en tema claro pisaba el de los estados: texto blanco sobre blanco. */
-:root:not([data-theme="dark"]) #omega .tabs button[aria-selected=true],:root:not([data-theme="dark"]) #settings-sections button[aria-pressed=true]{background:#6e1426;border-color:#b3203a;color:#fff}
-:root:not([data-theme="dark"]) #omega button.danger{background:#b3203a;border-color:#b3203a;color:#fff}
-:root:not([data-theme="dark"]) #omega button.danger:hover{background:#8c0a26}
+:root:not([data-theme="dark"]) #omega .tabs button[aria-selected=true],:root:not([data-theme="dark"]) #settings-sections button[aria-pressed=true]{background:var(--red-dark);border-color:var(--red-dark);color:#fff}
+:root:not([data-theme="dark"]) #omega button.danger{background:var(--red);border-color:var(--red-dark);color:#fff}
+:root:not([data-theme="dark"]) #omega button.danger:hover{background:var(--red-dark)}
 :root:not([data-theme="dark"]) #omega .tarjeta,:root:not([data-theme="dark"]) #omega .panel{background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.08)}
-:root:not([data-theme="dark"]) #omega #priority-panel{background:var(--surface);border-color:#e6d3d9}
+:root:not([data-theme="dark"]) #omega #priority-panel{background:var(--surface);border-color:var(--border)}
 :root:not([data-theme="dark"]) #omega .metrics .tarjeta span{color:var(--muted)}
 :root:not([data-theme="dark"]) #omega table{color:var(--fg)}
 :root:not([data-theme="dark"]) #omega th{background:#f1f3f7;color:var(--muted)}
@@ -341,8 +342,8 @@ form, fieldset { min-width: 0; }
 .skip{position:absolute;left:8px;top:-60px;z-index:1000;padding:8px 14px;border-radius:8px;background:var(--brand);color:#fff;text-decoration:none}
 .skip:focus{top:8px}
 dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem;line-height:1.5}dialog.confirmar .row{justify-content:flex-end}
-#omega button.danger{background:#b3203a;border-color:#b3203a;color:#fff}
-#omega button.danger:hover{background:#8c0a26}
+#omega button.danger{background:var(--red);border-color:var(--red-dark);color:#fff}
+#omega button.danger:hover{background:var(--red-dark)}
 
 /* Entorno de desarrollo (OMEGA DESA): marca naranja para no confundirlo con producción. */
 .entorno-desa .omega-bar{border-bottom:3px solid #f5a623}
@@ -409,3 +410,17 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega [data-setting="curls"] :is(input,select,textarea){max-width:100%;box-sizing:border-box}
 #omega #curl-var-rows [data-curl-var]{flex-wrap:nowrap}
 #omega .tabla-bases td:last-child,#omega .tabla-bases tbody th{width:1%;white-space:nowrap}
+/* Consola v1 (§2): rama Git, modo exclusivo Usabilidad/Administración y rutas de entorno. */
+.consola{display:flex;gap:14px;align-items:center;margin-left:auto}
+.git-branch{font-size:12px;color:var(--muted);white-space:nowrap}
+.modo{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+#omega .modo button{border:0;border-radius:0;padding:6px 12px;background:transparent}
+#omega .modo button[aria-pressed="true"]{background:var(--red);color:#fff}
+.rutas{display:flex;gap:8px;font-size:12px}
+.rutas a[aria-current="page"]{font-weight:700;color:var(--red)}
+#omega[data-modo="admin"] .lateral{display:none}#omega[data-modo="admin"] .app{grid-template-columns:1fr}
+.wizard-summary dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0}
+.wizard-summary dt{color:var(--muted)}
+.wizard-summary dd{margin:0;overflow-wrap:anywhere}
+@media(min-width:1100px){#nuevo{display:grid;grid-template-columns:minmax(0,1fr) 17rem;column-gap:20px;align-items:start}#nuevo>*{grid-column:1}#nuevo>.wizard-summary{grid-column:2;grid-row:1/span 6;position:sticky;top:16px}}
+@media(max-width:780px){.consola{order:3;width:100%;flex-wrap:wrap;margin-left:0}}

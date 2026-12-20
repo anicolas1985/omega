@@ -1,5 +1,6 @@
 """Catálogo de variantes y perfiles. Los argumentos se construyen con las recetas del motor."""
 import json
+import sqlite3
 import shlex
 from uuid import uuid4
 
@@ -53,8 +54,31 @@ def catalog(con):
     return defaults
 
 
+# Perfiles de la especificación v1 (§7). Los mantiene OMEGA: se rehacen con los controles habilitados en este
+# entorno (un motor sin imagen no entra) y no se pueden editar ni borrar desde la interfaz.
+PERFILES_SPEC = {
+    "core-only": ("Solo núcleo: SBOM, SCA, SAST, secretos e IaC",
+                  ("sbom", "sca", "sast", "secrets", "iac")),
+    "full-api-containers": ("Completo con API y contenedores: núcleo, dotnet, imagen, openapi (spectral, schemathesis) y DAST",
+                            ("sbom", "sca", "sast", "secrets", "iac", "dotnet", "image", "spectral", "schemathesis", "dast")),
+}
+
+
+def perfiles_spec(con):
+    disponibles = catalog(con)
+    for key, (descripcion, checks) in PERFILES_SPEC.items():
+        seleccion = {c: None for c in checks if c in disponibles and disponibles[c]["active"]}
+        try:
+            con.execute("""INSERT INTO scan_profiles VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                description=excluded.description,selection=excluded.selection""",
+                        (key, key, descripcion, json.dumps(seleccion)))
+        except sqlite3.IntegrityError:
+            pass  # Ya hay un perfil propio con ese nombre: se respeta.
+
+
 def listing():
     with data.connect() as con:
+        perfiles_spec(con)
         variants=list(catalog(con).values())
         for v in variants:
             motor=v["motor"]
@@ -108,6 +132,8 @@ def save_profile(obj):
     with data.connect() as con:
         con.execute("BEGIN IMMEDIATE")
         key=obj.get("id") or "perfil-"+uuid4().hex
+        if key in PERFILES_SPEC or obj.get("name") in PERFILES_SPEC:
+            raise EntradaInvalida("Los perfiles de la especificación los mantiene OMEGA.")
         if obj.get("delete"):
             if con.execute("SELECT 1 FROM schedules WHERE json_extract(payload,'$.profile_id')=?", (key,)).fetchone():
                 raise EntradaInvalida("El perfil está en uso en una programación.")

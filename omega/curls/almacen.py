@@ -2,8 +2,8 @@
 
 Cada alta o cambio crea una revisión nueva; las anteriores quedan para auditar. Borrar es una baja lógica.
 La prueba se guarda con el curl ya tapado por el analizador (nunca con secretos pegados): los valores de
-${SECRETO:nombre} no se guardan acá. Todavía no hay almacén de secretos (decisión D3 sin confirmar), así que
-una prueba que usa secretos se puede guardar pero se informa «no ejecutada» hasta que existan.
+${SECRETO:nombre} no se guardan acá: se leen de la bóveda (omega/boveda.py) al ejecutar. Si falta alguno,
+la prueba se informa «no ejecutada».
 """
 from __future__ import annotations
 
@@ -333,16 +333,17 @@ def _repositorio(objeto: str, repo: str | None) -> str:
 
 
 def ejecutar(objeto: str, id_: str, ejecutar_pedido=None, variables_dadas=None, repo: str | None = None) -> dict:
-    """Ejecución en seco. Sin almacén de secretos, una prueba que los usa se informa «no_ejecutada» sin abrir red.
+    """Ejecución en seco. Si falta en la bóveda un secreto que la prueba usa, se informa «no_ejecutada» sin abrir red.
     «resultado» es 1 si la prueba se cumplió y 0 en cualquier otro caso (incumplida, con error o sin ejecutar)."""
     actual = leer(objeto, id_)
     actual["prueba"] = _con_valores(actual["prueba"], _repositorio(objeto, repo), variables_dadas)
-    faltan = actual["secretos_requeridos"]
+    secretos = variables.SecretosDeBoveda()
+    faltan = [n for n in actual["secretos_requeridos"] if secretos.obtener(n) is None]
     if faltan:
         return {"estado": "no_ejecutada", "resultado": 0, "pasos": [],
-                "advertencias": ["Faltan los secretos " + ", ".join(faltan) + ": todavía no hay dónde cargarlos."],
+                "advertencias": ["Faltan en la bóveda (o no son de uso curl) los secretos " + ", ".join(faltan) + "."],
                 "captura_hash": ""}
-    resultado = variables.ejecutar_prueba(actual["prueba"], secretos={}, hosts_globales=hosts_globales(),
+    resultado = variables.ejecutar_prueba(actual["prueba"], secretos=secretos, hosts_globales=hosts_globales(),
                                           ejecutar_pedido=ejecutar_pedido)
     resultado["resultado"] = int(resultado["estado"] == "cumplida")
     resultado["captura_hash"] = captura.hash_captura(captura.generar(resultado, nombre=actual["prueba"]["nombre"]))

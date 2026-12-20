@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, analisis, avisos, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
+from . import alcance, analisis, avisos, config, architecture, auth, boveda, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
 from .errores import EntradaInvalida
 
 HERE = Path(__file__).parent
@@ -34,6 +34,7 @@ PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/(cdxgen|s
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
 PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
+PATH_OPA = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/opa$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_RUNTIME = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/runtime-contract$")
 PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
@@ -56,6 +57,7 @@ PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20}
 PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
 PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
 PATH_CURL_VARIABLES = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-variables$")
+PATH_BOVEDA = re.compile(r"^/api/boveda/([a-z0-9][a-z0-9._-]{1,62})/(probar|borrar)$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
 PATH_CONTROL_COMMAND = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(command)$")
 PATH_V2 = re.compile(r"^/v2/.*$")
@@ -93,6 +95,19 @@ def marcar_desa(html: str) -> str:
         assert html.count(antes) == 1, "home.html cambió: no se encontró " + antes
         html = html.replace(antes, despues)
     return html
+
+
+def con_prefijo(valor):
+    """Antepone OMEGA_PREFIJO a las rutas absolutas /api, /v3 y /salud de una URL o de un archivo estático.
+
+    shortcut: reemplazo textual de literales "/api…" y "/v3…" en HTML, JS y CSS propios; si un archivo arma
+    rutas de otra forma, hay que sumarlo acá.
+    """
+    if not config.PREFIJO:
+        return valor
+    if isinstance(valor, str):
+        return config.PREFIJO + valor if re.match(r"/(api|v3|salud)\b|/$", valor) else valor
+    return re.sub(rb"""(["'`(])/(api|v3|salud)\b""", lambda m: m[1] + config.PREFIJO.encode() + b"/" + m[2], valor)
 
 
 CSP_SWAGGER = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -364,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _despachar(self, metodo: str) -> None:
         partes = urlsplit(self.path)
+        if config.PREFIJO and (partes.path == config.PREFIJO or partes.path.startswith(config.PREFIJO + "/")):
+            partes = partes._replace(path=partes.path[len(config.PREFIJO):] or "/v3")
         ruta, m = buscar(metodo, partes.path)
         if metodo == "POST" and (ruta is None or ruta.acceso != INTERNO) and not self.browser_request():
             return
@@ -393,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _redirigir(self, destino: str, cookies: tuple[str, ...] = ()) -> None:
         self.send_response(302)
-        self.send_header("Location", destino)
+        self.send_header("Location", con_prefijo(destino))
         for cookie in cookies:
             self.send_header("Set-Cookie", cookie)
         if cookies:
@@ -407,7 +424,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _version(self, p: Pedido):
         return self.json(200, {"product": "OMEGA", "major": 3,
-                               "release": config.RELEASE,
+                               "release": config.RELEASE, "entorno": config.ENTORNO,
                                "ui": "security-workspace-v2",
                                "engines": engines.enabled_names(),
                                "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
@@ -421,11 +438,11 @@ class Handler(BaseHTTPRequestHandler):
         contenido = (HERE / "web" / name).read_bytes()
         if p.ruta == "/v3" and config.ENTORNO == "desa":
             contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
-        return self.reply(200, contenido, mime + "; charset=utf-8")
+        return self.reply(200, con_prefijo(contenido), mime + "; charset=utf-8")
 
     def _swagger(self, p: Pedido):
         name, mime = SWAGGER[p.ruta]
-        return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8",
+        return self.reply(200, con_prefijo((HERE / "web" / name).read_bytes()), mime + "; charset=utf-8",
                           {"Content-Security-Policy": CSP_SWAGGER})
 
     def _diagramas_css(self, p: Pedido):
@@ -539,7 +556,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.sso_page(str(exc))
         state = parse_qs(urlsplit(target).query)["state"][0]
         secure = "; Secure" if self._estado_oidc() != "omega_oidc_state" else ""
-        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path=/api/oidc/callback; HttpOnly; "
+        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path={con_prefijo('/api/oidc/callback')}; HttpOnly; "
                                         f"SameSite=Lax; Max-Age=600{secure}",))
 
     @staticmethod
@@ -562,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
         except (oidc.OidcError, OSError, ValueError) as exc:
             message = str(exc) if isinstance(exc, oidc.OidcError) else "No se pudo completar el ingreso con Entra ID"
             return self.sso_page(message)
-        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0"
+        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path={con_prefijo('/api/oidc/callback')}; HttpOnly; SameSite=Lax; Max-Age=0"
                                        + ("; Secure" if self._estado_oidc() != "omega_oidc_state" else ""),
                                        auth.cookie_header(token, config.COOKIE_SECURE)))
 
@@ -601,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, openapi.especificacion())
 
     def _auditoria_ver(self, p: Pedido):
-        return self.json(200, {"events": auth.audit_events()})
+        return self.json(200, {"events": auth.audit_events(), "env": "omega-" + config.ENTORNO})
 
     def _sso_ver(self, p: Pedido):
         return self.json(200, oidc.config())
@@ -621,18 +638,37 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.fail(400, str(exc))
 
-    def _git_tokens_ver(self, p: Pedido):
-        # Solo estado (configurado o no) de cada repositorio programado; nunca el valor.
-        return self.json(200, {"repositorios": secretos.estado_git()})
-
     def _token_guardar(self, p: Pedido):
         # Tokens de solo escritura: van a un Secret de Kubernetes y no vuelven nunca en la respuesta.
-        guardar = secretos.guardar_token_defectdojo if p.ruta.endswith("/token") else secretos.guardar_token_git
         try:
-            return self.json(200, guardar(p.usuario["username"], self.json_body(4096)))
+            return self.json(200, secretos.guardar_token_defectdojo(p.usuario["username"], self.json_body(4096)))
         except ValueError as exc:
             return self.fail(400, str(exc))
         except secretos.SinAcceso as exc:
+            return self.fail(503, str(exc))
+
+    def _boveda_listar(self, p: Pedido):
+        # Metadatos de la bóveda, nunca valores (zero-read). Con source_type, solo los compatibles.
+        try:
+            return self.json(200, {"env": boveda.entorno(), "secretos": boveda.listar(p.query.get("source_type", [""])[0] or None)})
+        except boveda.SinBoveda as exc:
+            return self.fail(503, str(exc))
+
+    def _boveda_definir(self, p: Pedido):
+        try:
+            return self.json(200, boveda.definir(p.usuario["username"], self.json_body(32 * 1024)))
+        except boveda.SinBoveda as exc:
+            return self.fail(503, str(exc))
+
+    def _boveda_accion(self, p: Pedido):
+        alias, accion = p.m[1], p.m[2]
+        try:
+            if accion == "probar":
+                return self.json(200, boveda.probar(p.usuario["username"], alias, self.json_body(4096)))
+            return self.json(200, boveda.borrar(p.usuario["username"], alias, self.json_body(1024).get("confirm")))
+        except KeyError:
+            return self.fail(404, "Alias inexistente")
+        except boveda.SinBoveda as exc:
             return self.fail(503, str(exc))
 
     def _dojo_envios(self, p: Pedido):
@@ -729,6 +765,64 @@ class Handler(BaseHTTPRequestHandler):
         if not evaluation or (p.alcance_ci and evaluation["repository_id"] != p.alcance_ci):
             return self.fail(404, "Evaluación inexistente")
         return self.json(200, pipeline.result(p.m[1]))
+
+    def _gate_opa(self, p: Pedido):
+        from . import gate
+        umbral = (p.query.get("fail_on") or ["alta"])[0]
+        if umbral not in ("critica", "alta", "media", "baja"):
+            return self.fail(400, "Umbral inválido")
+        report = analisis.analyze(p.m[1])
+        if not report:
+            return self.fail(404, "Evaluación no encontrada")
+        return self.json(200, {"evaluation_id": p.m[1], "fail_on": umbral, **gate.decision(report, p.m[1], umbral)})
+
+    def _opa_simular(self, p: Pedido):
+        # Simulador anti-SSRF de la consola: evalúa la política de un paso curl sin enviarlo.
+        from . import gate
+        from .curls import almacen, variables
+        obj = self.json_body(16384)
+        url, cabeceras, tiempo = obj.get("url"), obj.get("headers") or [], obj.get("timeout_s", 10)
+        if (not isinstance(url, str) or len(url) > 2048 or not isinstance(cabeceras, list)
+                or not all(isinstance(c, dict) and isinstance(c.get("name"), str) and isinstance(c.get("value", ""), str)
+                           for c in cabeceras) or type(tiempo) not in (int, float)):
+            return self.fail(400, "Pedido de simulación inválido")
+        entrada = variables.entrada_gate({"url": url, "tiempo_maximo_s": tiempo,
+                                          "cabeceras": [(c["name"], c.get("value", "")) for c in cabeceras[:50]]},
+                                         almacen.hosts_globales())
+        try:
+            motivos = gate.evaluar(entrada)
+        except gate.ErrorGate as exc:
+            return self.json(200, {"input": entrada, "exit_code": gate.ERROR_TECNICO, "deny": [str(exc)]})
+        return self.json(200, {"input": entrada, "exit_code": gate.codigo(motivos), "deny": motivos})
+
+    def _imagenes(self, p: Pedido):
+        # Lo escribe CI (ops/omega/verificar_firmas.py --propias --json) al construir la imagen del Core.
+        archivo = Path(__file__).with_name("firmas_estado.json")
+        firmas = json.loads(archivo.read_text()) if archivo.is_file() else {}
+        estados = firmas.get("imagenes", {})
+        return self.json(200, {"entorno": config.ENTORNO, "release": config.RELEASE,
+                               "cosign_verificado_en": firmas.get("verificado_en"),
+                               "images": [{"motor": m, "image": i,
+                                           "cosign": estados.get(i.rsplit("@", 1)[-1], "sin_verificar")}
+                                          for m, i in sorted(engines.enabled_images().items())]})
+
+    def _promocion_ver(self, p: Pedido):
+        from . import promocion
+        base = {"configurada": promocion.configurada(), "repo": config.PROMOCION_REPO,
+                "desde": promocion.DESDE, "hacia": promocion.HACIA, "prs": []}
+        if not base["configurada"]:
+            return self.json(200, base)
+        try:
+            return self.json(200, {**base, "prs": promocion.listar()})
+        except promocion.SinPromocion as exc:
+            return self.fail(503, str(exc))
+
+    def _promocion_abrir(self, p: Pedido):
+        from . import promocion
+        try:
+            return self.json(200, promocion.abrir(p.usuario["username"]))
+        except promocion.SinPromocion as exc:
+            return self.fail(503, str(exc))
 
     def _pipeline_historial(self, p: Pedido):
         from .web import pipeline
@@ -895,7 +989,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"id": child})
             if not ev or obj.get("policy") not in ("branch", "snapshot"):
                 raise EntradaInvalida("Evaluación o revisión inválida.")
-            src = schedules.latest(ev["input_id"], obj.get("token", "")) if obj["policy"] == "branch" else ev["input_id"]
+            src = schedules.latest(ev["input_id"]) if obj["policy"] == "branch" else ev["input_id"]
             opts = {"checks": ev["checks"]} if ev["checks"] else {"motors": ev["motors"]}
             eid = data.create(src, "normal", ev["repository_id"], source_name=ev["source_name"], branch=ev["branch"], **opts)
             auth.audit(user["username"], "evaluacion.alta", eid, "Repetición de " + ev["id"])
@@ -1063,7 +1157,10 @@ class Handler(BaseHTTPRequestHandler):
                                "state": ev["state"], "artifacts": ev["artifacts"]})
 
     def _normalizado(self, p: Pedido):
-        result = analisis.analyze(p.m[1])
+        baseline_branch = ((p.query.get("baseline_branch") or [""])[0]).strip() or None
+        if baseline_branch is not None and (len(baseline_branch) > 120 or any(ord(c) < 32 for c in baseline_branch)):
+            return self.fail(400, "Rama base inválida")
+        result = analisis.analyze(p.m[1], baseline_branch=baseline_branch)
         return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
 
     def _informe(self, p: Pedido):
@@ -1223,8 +1320,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/settings/defectdojo", "leer", H._dojo_ajustes_ver, "Configuración del envío a DefectDojo (sin el token)"),
     Ruta("POST", "/api/settings/defectdojo", "ajustes", H._dojo_ajustes_guardar, "Guardar la configuración de DefectDojo"),
     Ruta("POST", "/api/settings/defectdojo/token", "ajustes", H._token_guardar, "Cargar o quitar el token de DefectDojo (va a un Secret)"),
-    Ruta("GET", "/api/settings/git-tokens", "ajustes", H._git_tokens_ver, "Repositorios programados y si tienen token (nunca el valor)"),
-    Ruta("POST", "/api/settings/git-tokens", "ajustes", H._token_guardar, "Cargar o quitar el token de lectura de un repositorio (va a un Secret)"),
+    Ruta("GET", "/api/boveda", "evaluar", H._boveda_listar, "Alias de la bóveda del entorno con su último test (nunca valores)", ("source_type",)),
+    Ruta("POST", "/api/boveda", "ajustes", H._boveda_definir, "Definir o rotar un secreto de la bóveda (el valor no vuelve)"),
+    Ruta("POST", PATH_BOVEDA, "ajustes", H._boveda_accion, "Probar o borrar un secreto de la bóveda"),
     Ruta("GET", PATH_DOJO, "leer", H._dojo_envios, "Envíos a DefectDojo de la evaluación y datos que faltan"),
     Ruta("POST", PATH_DOJO, "aprobar", H._dojo_enviar, "Enviar los hallazgos de la evaluación a DefectDojo"),
     Ruta("GET", PATH_DOJO_RESUMEN, "leer", H._dojo_resumen, "Vista previa de lo que se enviaría a DefectDojo"),
@@ -1242,6 +1340,11 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/v3/git-providers", "ajustes", H._proveedores_guardar, "Elegir los proveedores Git habilitados"),
     # Compuerta y pipeline.
     Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta, "Resultado de la compuerta para el pipeline"),
+    Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
+    Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
+    Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
+    Ruta("GET", "/api/admin/promocion", "ajustes", H._promocion_ver, "PR de promoción desa → main abiertos"),
+    Ruta("POST", "/api/admin/promocion", "ajustes", H._promocion_abrir, "Abrir el PR de promoción desa → main"),
     Ruta("GET", "/api/v3/pipeline", "leer", H._pipeline_historial, "Historial de evaluaciones del pipeline"),
     Ruta("POST", "/api/v3/pipeline-token", "ajustes", H._token_pipeline, "Emitir o revocar el token de CI de un repositorio"),
     # Pantallas de v3.

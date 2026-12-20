@@ -1,7 +1,7 @@
 """Tokens que OMEGA guarda en Secrets de Kubernetes desde Ajustes, sin consola ni kubectl.
 
 En Docker local (OMEGA_EJECUTOR=docker) no hay Secrets: cada clave queda como archivo 0600 en las mismas
-rutas que lee OMEGA (OMEGA_DEFECTDOJO_TOKEN_FILE y OMEGA_SCHEDULE_GIT_DIR), dentro del volumen de datos.
+ruta que lee OMEGA (OMEGA_DEFECTDOJO_TOKEN_FILE), dentro del volumen de datos.
 
 - Solo los cambia quien tiene el permiso «ajustes» (lo valida la API, no la pantalla).
 - El Core solo puede crear y actualizar (patch) los Secrets de NOMBRES en omega-system: el RBAC no le da
@@ -13,20 +13,18 @@ rutas que lee OMEGA (OMEGA_DEFECTDOJO_TOKEN_FILE y OMEGA_SCHEDULE_GIT_DIR), dent
 from __future__ import annotations
 
 import base64
-import hashlib
 import os
 import re
 import urllib.error
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from . import auth, config, data
+from . import auth, config
 from .errores import EntradaInvalida
 
 NS = config.NS_SYSTEM
 DEFECTDOJO = "omega-defectdojo"
-GIT = "omega-schedule-git"
-NOMBRES = (DEFECTDOJO, GIT)
+# Los tokens de Git van en la bóveda (omega/boveda.py), por alias.
+NOMBRES = (DEFECTDOJO,)
 COLECCION = "/api/v1/namespaces/" + NS + "/secrets"
 CLAVE = re.compile(r"[-._a-zA-Z0-9]{1,253}")
 TOKEN = re.compile(r"[\x21-\x7e]{8,512}")  # ASCII imprimible, sin espacios ni saltos de línea
@@ -58,7 +56,7 @@ def _validar_token(valor: object) -> str:
 
 def carpeta(nombre: str) -> Path:
     """Carpeta donde OMEGA lee las claves del Secret: la misma que monta Kubernetes."""
-    return config.DEFECTDOJO_TOKEN_FILE.parent if nombre == DEFECTDOJO else config.SCHEDULE_GIT_DIR
+    return config.DEFECTDOJO_TOKEN_FILE.parent
 
 
 def escribir_archivo(nombre: str, clave: str, valor: str | None) -> None:
@@ -115,67 +113,4 @@ def guardar_token_defectdojo(actor: str, obj: dict, *, cliente=None) -> dict:
         return {"guardado": True, "aviso": aviso()}
     escribir(DEFECTDOJO, "token", _validar_token(obj.get("token")), cliente=cliente)
     auth.audit(actor, "ajustes.token", "defectdojo", "token reemplazado")
-    return {"guardado": True, "aviso": aviso()}
-
-
-# Git de las programaciones ------------------------------------------------------------------------------
-
-def clave_repositorio(url: str) -> str:
-    """Nombre de archivo del token de un repositorio: la URL no es una clave válida de Secret."""
-    return "repo-" + hashlib.sha256(url.encode()).hexdigest()[:40]
-
-
-def validar_repositorio(url: object) -> str:
-    """URL canónica, igual a la que guarda una fuente Git (git_source): host en minúsculas y sin «.git» final.
-
-    Si no coincidiera, el token se guardaría con otra clave y la programación no lo encontraría.
-    """
-    from .web.git_source import PROVIDERS, normalize_project, provider_for
-    error = f"El repositorio debe ser https://github.com/grupo/repo o https://{PROVIDERS['gitlab']}/grupo/repo"
-    if not isinstance(url, str) or len(url.strip()) > 400:
-        raise EntradaInvalida(error)
-    parts = urlsplit(url.strip())
-    host = (parts.hostname or "").lower()
-    proveedor = provider_for(host)
-    if (parts.scheme.lower() != "https" or not proveedor or parts.username or parts.password or parts.port
-            or parts.query or parts.fragment):
-        raise EntradaInvalida(error)
-    proyecto = normalize_project(proveedor, "https://" + host + parts.path)
-    if len([p for p in proyecto.split("/") if p]) < 2:
-        raise EntradaInvalida(error)
-    return "https://" + host + "/" + proyecto
-
-
-def token_git(url: str) -> str:
-    """Token de lectura del repositorio para las programaciones; vacío si no hay."""
-    archivo = config.SCHEDULE_GIT_DIR / clave_repositorio(url)
-    try:
-        return archivo.read_text().strip()
-    except OSError:
-        return ""
-
-
-def repositorios_programados() -> list[str]:
-    with data.connect() as con:
-        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schedules'").fetchone():
-            return []
-        rows = con.execute(
-            "SELECT DISTINCT r.repository FROM schedules s JOIN input_revisions r "
-            "ON r.input_id=json_extract(s.payload,'$.input_id') ORDER BY r.repository").fetchall()
-    return [r["repository"] for r in rows]
-
-
-def estado_git() -> list[dict]:
-    """Repositorios con programaciones y si tienen token (nunca el valor)."""
-    return [{"repositorio": url, "configurado": bool(token_git(url))} for url in repositorios_programados()]
-
-
-def guardar_token_git(actor: str, obj: dict, *, cliente=None) -> dict:
-    url = validar_repositorio(obj.get("repositorio"))
-    if obj.get("quitar") is True:
-        escribir(GIT, clave_repositorio(url), None, cliente=cliente)
-        auth.audit(actor, "ajustes.token", url, "token de Git quitado")
-        return {"guardado": True, "aviso": aviso()}
-    escribir(GIT, clave_repositorio(url), _validar_token(obj.get("token")), cliente=cliente)
-    auth.audit(actor, "ajustes.token", url, "token de Git reemplazado")
     return {"guardado": True, "aviso": aviso()}

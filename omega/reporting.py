@@ -163,10 +163,16 @@ def report(eid: str, kind: str) -> dict | None:
     result = {"report_type": kind,
               "generated_at": datetime.now(timezone.utc).isoformat(), **base}
     if kind == "tecnico":
-        try:
-            result["source_inventory"] = source_map.inventory(eid)
-        except (OSError, ValueError):
-            result["source_inventory"] = None
+        with data.connect() as con:
+            saved = con.execute("SELECT document,inventory FROM evaluation_contracts WHERE evaluation_id=?", (eid,)).fetchone()
+        if saved:
+            result["openapi_document"] = json.loads(saved["document"])
+            result["source_inventory"] = json.loads(saved["inventory"])
+        else:
+            try:
+                result["source_inventory"] = source_map.inventory(eid)
+            except (OSError, ValueError):
+                result["source_inventory"] = None
         result["fragmentos"] = _fragmentos(eid, result.get("findings") or [])
     if kind == "ejecutivo":
         result["summary"] = {
@@ -267,7 +273,7 @@ def as_html(item: dict) -> bytes:
             for f in group:
                 attrs=" ".join("data-"+key+"='"+esc(f.get(key,""))+"'" for key in ("priority","severity","engine"))
                 parts.append("<li "+attrs+"><strong>"+esc(titulo(f))+"</strong> · "+esc(f.get("severity",""))+
-                             " · "+esc(f.get("engine",""))+"<br>"+esc(f.get("path",""))+
+                             " · "+esc(", ".join(f.get("motores") or [f.get("engine", "")]))+"<br>"+esc(f.get("path",""))+
                              (":"+esc(f["line"]) if f.get("line") else "")+" · Regla "+esc(f.get("rule",""))+
                              ("<p>"+esc(f["message"])+"</p>" if f.get("message") and titulo(f) != str(f["message"]).strip() else ""))
                 if f.get("remediation") and str(f["remediation"]).strip() != str(f.get("message","")).strip():
@@ -329,7 +335,7 @@ def as_html(item: dict) -> bytes:
             for f in item.get("findings",[]):
                 label = "Secreto" if f["capability"] == "Secretos" else sensitive_types.get(f["rule"].rsplit(".",1)[-1])
                 if label:
-                    parts.append("<li>"+esc(label)+" · "+esc(f["path"])+":"+esc(f.get("line") or "—")+" · "+esc(f["engine"])+"</li>")
+                    parts.append("<li>"+esc(label)+" · "+esc(f["path"])+":"+esc(f.get("line") or "—")+" · "+esc(", ".join(f.get("motores") or [f["engine"]]))+"</li>")
                     locations += 1
             if not locations:
                 parts.append("<li>Sin ubicaciones informadas por las reglas disponibles.</li>")

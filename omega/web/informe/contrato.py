@@ -12,6 +12,7 @@ Se escribe en OpenAPI 3.0.3, el formato que mejor importan ZAP y la mayoría de 
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 from collections import Counter
 
 from .endpoints import Endpoint
@@ -132,7 +133,7 @@ def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list
                             + ("Base: la especificación del repo, más rutas del código que no están documentadas."
                                if especificaciones else
                                "Inferido del código: rutas, métodos, parámetros y, cuando se pudieron leer, los campos "
-                               "de entrada y salida. Sin autenticación.")),
+                               "de entrada y salida. Autenticación no determinada.")),
             "x-omega-origen": origen, "x-omega-especificaciones": especificaciones,
         },
         "servers": [{"url": "{protocolo}://{servidor}",
@@ -151,6 +152,7 @@ def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list
         operacion = {
             "operationId": identificador, "summary": f"{metodo.upper()} {ruta}",
             "responses": {"default": {"description": "Respuesta no documentada"}},
+            "x-omega-autenticacion": "no-determinada",
             "x-omega-documentado": op["documentado"], "x-omega-en-codigo": op["en_codigo"],
             "x-omega-archivos": op["archivos"], "x-omega-hallazgos": op["hallazgos"],
         }
@@ -165,6 +167,26 @@ def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list
             if leidos:
                 _aplicar_campos(operacion, leidos)
         documento["paths"].setdefault(ruta, {})[metodo] = operacion
+
+    declared_version = None
+    for endpoint in endpoints:
+        if not endpoint.declaracion:
+            continue
+        version = endpoint.declaracion.get("version", "3.0.3")
+        if declared_version and declared_version != version:
+            raise ValueError("Especificaciones OpenAPI con versiones incompatibles")
+        declared_version = documento["openapi"] = version
+        operation = documento["paths"][normalizar_ruta(endpoint.ruta)][endpoint.metodo.lower()]
+        declared = deepcopy(endpoint.declaracion["operation"])
+        # Preserve the declared response, authentication and payload schemas.
+        operation.update(declared)
+        operation["x-omega-autenticacion"] = "declarada" if "security" in declared else "no-determinada"
+        for category, entries in endpoint.declaracion["components"].items():
+            target = documento.setdefault("components", {}).setdefault(category, {})
+            for name, value in entries.items():
+                if name in target and target[name] != value:
+                    raise ValueError("Especificaciones OpenAPI con componentes incompatibles")
+                target[name] = deepcopy(value)
 
     filas = sorted(operaciones.values(), key=lambda o: (-o["hallazgos"], not o["sin_documentar"], o["ruta"], o["metodo"]))
     resumen = {

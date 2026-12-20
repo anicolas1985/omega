@@ -13,23 +13,35 @@ permissions:
 
 jobs:
   publicar:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, omega]
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Construir, probar y publicar
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           tag="$OMEGA_REGISTRY/omega-v2-cdxgen:${GITHUB_SHA::12}"
-          [[ -n "$REGISTRY_USER" && -n "$REGISTRY_PASSWORD" ]] || exit 2
           docker build --file motores/cdxgen/Dockerfile --tag "$tag" .
           mkdir -p "$RUNNER_TEMP/cdxgen"
+          chmod 0777 "$RUNNER_TEMP/cdxgen"  # la imagen corre sin root
           docker run --rm --network none \
             -v "$PWD/prueba/repo-demo:/repo:ro" -v "$RUNNER_TEMP/cdxgen:/salida" \
             "$tag" -r /repo --no-install-deps -o /salida/sbom.json
@@ -39,9 +51,8 @@ jobs:
           assert bom.get("bomFormat") == "CycloneDX", bom.get("bomFormat")
           assert bom.get("components"), "cdxgen no produjo componentes"
           PY
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           [[ "$digest" =~ ^$OMEGA_REGISTRY/omega-v2-cdxgen@sha256:[a-f0-9]{64}$ ]] || exit 2
-          echo "Imagen publicada: `$digest`" >> "$GITHUB_STEP_SUMMARY"
+          bash ops/omega/firmar-imagen.sh "$digest"
+          echo "Imagen publicada: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"

@@ -66,7 +66,7 @@ class MaleabilidadTest(unittest.TestCase):
     def test_head_quita_cabecera_y_acota_tiempos(self):
         r = analizar("curl -H 'Accept:' --max-time 999 --max-redirs 99 -L https://h/")
         p = r["pedidos"][0]
-        self.assertEqual((cab(p, "Accept"), p["tiempo_maximo_s"], p["max_redirecciones"]), ([], 30, 10))
+        self.assertEqual((cab(p, "Accept"), p["tiempo_maximo_s"], p["max_redirecciones"]), ([], 10, 10))
         self.assertEqual(len(r["advertencias"]), 2)
 
     def test_marcadores_se_aceptan(self):

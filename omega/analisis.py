@@ -26,7 +26,7 @@ def _capacidad_semgrep(rule: str) -> str:
     return "SAST"
 
 
-def analyze(eid: str, enrich: bool = True) -> dict | None:
+def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -> dict | None:
     evaluation = data.get(eid)
     if not evaluation:
         return None
@@ -37,6 +37,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
     issues = []
+    skipped = {}  # Motor -> motivo: corrió y no tenía qué analizar (openapi sin especificación, §7).
     dast = None
     for motor in available:
         try:
@@ -53,13 +54,34 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                 issues.append("DAST con resultados inválidos")
                 continue
             dast = vd.metricas(vd.resumen(artifact["resultados"]))
+            st = artifact.get("schemathesis") if isinstance(artifact.get("schemathesis"), dict) else {}
+            if isinstance(st.get("skipped"), str):
+                skipped["schemathesis"] = st["skipped"][:200]
+            if isinstance(st.get("error"), str):
+                issues.append("schemathesis: " + st["error"][:200])
+            for f in (st.get("findings") or [])[:500]:
+                if isinstance(f, dict):
+                    add_finding(findings, seen, "schemathesis", "OpenAPI", str(f.get("rule") or "schemathesis")[:120],
+                                {"media": "MEDIUM", "baja": "LOW"}.get(f.get("severity"), "LOW"),
+                                # La operación va en la ruta: el mismo chequeo en dos operaciones son dos hallazgos.
+                                (str(f.get("path") or "") + "#" + str(f.get("operation") or ""))[:300], None,
+                                str(f.get("message") or "")[:300])
         validated.add(motor)
         if motor == "semgrep":
+            first_run = (artifact.get("runs") or [{}])[0]
+            passes = first_run.get("properties", {}).get("omegaPasadas") if isinstance(first_run, dict) else None
+            if not isinstance(passes, dict):
+                issues.append("Semgrep/OpenGrep: evidencia sin estado de cada pasada")
+            else:
+                for name in ("semgrep", "opengrep"):
+                    if passes.get(name) != "ok":
+                        issues.append(name + ": pasada " + str(passes.get(name, "sin evidencia")))
             for run in artifact.get("runs", []):
                 if not isinstance(run, dict):
                     continue
                 rules_help = {}
                 rules_level = {}
+                rules_cwe = {}
                 rules_low = set()
                 for r in ((run.get("tool") or {}).get("driver") or {}).get("rules") or []:
                     if isinstance(r, dict) and r.get("id"):
@@ -71,8 +93,12 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                             rules_level[r["id"]] = str(config_level["level"])
                         # `metadata.confidence: LOW` de la regla llega como la etiqueta "LOW CONFIDENCE".
                         properties = r.get("properties")
-                        if isinstance(properties, dict) and "LOW CONFIDENCE" in (properties.get("tags") or []):
-                            rules_low.add(r["id"])
+                        if isinstance(properties, dict):
+                            if "LOW CONFIDENCE" in (properties.get("tags") or []):
+                                rules_low.add(r["id"])
+                            cwe = _extraer_cwe(properties.get("cwe"), properties.get("tags"))
+                            if cwe:
+                                rules_cwe[r["id"]] = cwe
                 for item in run.get("results", []):
                     if not isinstance(item, dict):
                         continue
@@ -98,9 +124,13 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                "remediation": rules_help.get(rule, ""),
                                "severity": SEVERITIES.get(level, "indeterminada"),
                                "priority": "pendiente_contexto",
-                               "path": path, "line": line, "message": message}
+                               "path": path, "line": line, "message": message,
+                               "motores": [n for n in item.get("properties", {}).get("omegaEngines", [])
+                                           if n in ("semgrep", "opengrep")] or ["semgrep/opengrep (sin atribución)"]}
                     if item.get("ruleId") in rules_low:
                         finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
+                    if rule in rules_cwe:
+                        finding["cwe"] = rules_cwe[rule]
                     findings.append(finding)
         elif motor in ("trivy", "trivy-image"):
             capability = "SCA" if motor == "trivy" else "Imagen"
@@ -177,6 +207,8 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                     checkov_caps = {"IaC"}  # Receta histórica de infraestructura.
                 if expected - observed:
                     issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
+            if isinstance(artifact.get("skipped"), str):
+                skipped[motor] = artifact["skipped"][:200]
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
             if motor == "gitleaks" and artifact.get("history") != "completo":
@@ -215,10 +247,12 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
     _controles_fallidos(evaluation, validated, findings)
     _identidad_estable(findings)
     findings = unir_sca(findings)
+    findings = unir_secretos(findings)
+    findings = unir_sast(findings)
     # Excepciones aprobadas (con vencimiento) quitan el hallazgo del riesgo; siguen listados, marcados.
     activos = excepciones.aplicar(findings, evaluation.get("repository_id"))
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
-    previous = previous_ids(evaluation) if enrich else None
+    previous = previous_ids(evaluation, baseline_branch=baseline_branch) if enrich else None
     for f in findings:
         f["nuevo"] = previous is not None and f["id"] not in previous
     seguimiento, metricas = plazos.seguir(evaluation, validated, findings) if enrich else (None, None)
@@ -235,9 +269,10 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             motors = list(dict.fromkeys([*motors, "checkov"]))
         with_evidence = [m for m in motors if m in validated and capability in
                          (checkov_caps if m == "checkov" else engines.capabilities_for(m, evaluation.get("checks")))]
-        coverage[capability] = {
-            "motores": motors,
-            "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
+        estado = "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")
+        if with_evidence and all(m in skipped for m in with_evidence):
+            estado = "skipped"
+        coverage[capability] = {"motores": motors, "estado": estado}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     artefactos_completos = not missing and evaluation["state"] == "succeeded" and not issues
     status = "completa" if artefactos_completos and dast is None else "parcial"
@@ -258,6 +293,7 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             "priority_counts": {p: sum(f["priority"] == p for f in activos) for p in PRIORITIES},
             "risk_level": risk_level(activos), "risk_reason": risk_reason(activos),
             "intelligence": intel, "previous_evaluation": previous is not None,
+            **origen(evaluation.get("input_id")),
             "tools": tool_versions(evaluation),
             "new_findings": sum(f["nuevo"] for f in findings), "plazos": seguimiento, "metricas": metricas,
             "findings_count": len(findings), "components_count": len(components),
@@ -285,6 +321,14 @@ PRIORITY_RULES = [("P0", "CVE en el catálogo KEV de CISA: se explota activament
                   ("P4", "Severidad baja, informativa o indeterminada")]
 RISK_RULES = [("Crítico", "Hay al menos un P0"), ("Alto", "Hay P1 o severidad crítica"),
               ("Medio", "Hay severidad alta o media"), ("Bajo", "Solo baja o informativa; no implica ausencia de riesgo")]
+
+
+def origen(input_id: str | None) -> dict:
+    """source_type y alias de la bóveda usados por la fuente (manifest.run.json, §4); nunca la credencial."""
+    with data.connect() as con:
+        row = con.execute("SELECT source_type, secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
+    # shortcut: las cargas de archivo no registran fila y figuran como zip (tar.gz incluido); distinguirlas si hace falta.
+    return {"source_type": row[0] if row else "zip", "secret_alias_used": row[1] if row else None}
 
 
 def tool_versions(evaluation: dict) -> list[dict]:
@@ -363,15 +407,39 @@ def risk_reason(findings: list) -> str:
     return f"{other} de severidad alta o media" if other else "Sin hallazgos relevantes en lo evaluado"
 
 
-def previous_ids(evaluation: dict) -> set | None:
-    """Huellas de la evaluación terminada anterior del mismo repositorio (para marcar nuevos)."""
+def previous_ids(evaluation: dict, baseline_branch: str | None = None) -> set | None:
+    """Huellas de la evaluación terminada anterior o de la rama base (para marcar nuevos)."""
     repo = evaluation.get("repository_id")
     if not repo:
         return None
+    branch = (baseline_branch or "").strip()
     with data.connect() as con:
-        row = con.execute("SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
-                          "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
-                          "ORDER BY e.created DESC LIMIT 1", (repo, evaluation["created"])).fetchone()
+        if branch:
+            if branch != (evaluation.get("branch") or ""):
+                row = con.execute(
+                    "SELECT e.id FROM evaluations e "
+                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                    "JOIN run_labels l ON l.evaluation_id=e.id "
+                    "WHERE c.repository_id=? AND l.branch=? AND e.id!=? AND e.created<=? "
+                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
+                    (repo, branch, evaluation["id"], evaluation["created"]),
+                ).fetchone()
+            else:
+                row = con.execute(
+                    "SELECT e.id FROM evaluations e "
+                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                    "JOIN run_labels l ON l.evaluation_id=e.id "
+                    "WHERE c.repository_id=? AND l.branch=? AND e.created<? "
+                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
+                    (repo, branch, evaluation["created"]),
+                ).fetchone()
+        else:
+            row = con.execute(
+                "SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
+                "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
+                "ORDER BY e.created DESC LIMIT 1",
+                (repo, evaluation["created"]),
+            ).fetchone()
     if not row:
         return None
     before = analyze(row["id"], enrich=False)
@@ -408,7 +476,46 @@ def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> Non
                          "remediation": "Revisar el diagnóstico de la ejecución, corregir la causa y repetir la evaluación."})
 
 
+CWE_RE = re.compile(r"CWE-\d{1,5}", re.IGNORECASE)
 SCA_MOTORES = frozenset({"trivy", "trivy-fs", "osv", "grype"})
+SAST_MOTORES = frozenset({"semgrep", "bearer"})
+
+
+def _normalizar_ruta(path: object) -> str:
+    ruta = str(path or "").strip().replace("\\", "/")
+    while ruta.startswith("./"):
+        ruta = ruta[2:]
+    if ruta.startswith("/repo/"):
+        ruta = ruta[6:]
+    return ruta.lstrip("/")
+
+
+def _extraer_cwe(*fuentes: object) -> str:
+    for fuente in fuentes:
+        if isinstance(fuente, (list, tuple)):
+            texto = " ".join(str(x) for x in fuente)
+        else:
+            texto = str(fuente or "")
+        m = CWE_RE.search(texto)
+        if m:
+            return m.group(0).upper()
+    return ""
+
+
+def _combinar_grupo(miembros: list[dict], prefijo: str, clave: tuple[str, ...]) -> dict:
+    miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), str(m.get("engine") or "")))
+    fila = dict(miembros[0])
+    fila["id"] = hashlib.sha256("\x00".join([prefijo, *clave]).encode("utf-8")).hexdigest()[:24]
+    motores = sorted({str(m["engine"]) for m in miembros if m.get("engine")})
+    if motores:
+        fila["engine"] = motores[0]
+        fila["motores"] = motores
+    reglas = sorted({str(m["rule"]) for m in miembros if m.get("rule")})
+    if len(reglas) > 1:
+        fila["reglas"] = reglas
+    fila["description"] = next((m["description"] for m in miembros if m.get("description")), fila.get("description", ""))
+    fila["remediation"] = next((m["remediation"] for m in miembros if m.get("remediation")), fila.get("remediation", ""))
+    return fila
 
 
 def unir_sca(findings: list) -> list:
@@ -428,16 +535,51 @@ def unir_sca(findings: list) -> list:
             resto.append(f)
     unidos = []
     for clave, miembros in grupos.items():
-        miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), m["engine"]))
-        fila = dict(miembros[0])
-        fila["id"] = hashlib.sha256("\x00".join(["sca", *clave]).encode("utf-8")).hexdigest()[:24]
-        motores = sorted({m["engine"] for m in miembros})
-        fila["engine"] = motores[0]
-        fila["motores"] = motores
+        fila = _combinar_grupo(miembros, "sca", clave)
         fila["rutas"] = sorted({m["path"] for m in miembros if m.get("path")})
         fila["path"] = fila["rutas"][0] if fila["rutas"] else fila.get("path", "")
         fila["fixed"] = next((m["fixed"] for m in miembros if m.get("fixed")), "")
-        fila["description"] = next((m["description"] for m in miembros if m.get("description")), "")
+        unidos.append(fila)
+    return resto + unidos
+
+
+def unir_secretos(findings: list) -> list:
+    """Una fila por secreto en la misma ubicación (ruta, línea y commit) entre motores distintos."""
+    grupos: dict[tuple, list] = {}
+    resto = []
+    for f in findings:
+        line = f.get("line")
+        ruta = _normalizar_ruta(f.get("path"))
+        if f.get("capability") == "Secretos" and isinstance(line, int) and line > 0 and ruta:
+            clave = (ruta, str(line), str(f.get("commit") or ""))
+            grupos.setdefault(clave, []).append(f)
+        else:
+            resto.append(f)
+    unidos = [_combinar_grupo(miembros, "secreto", clave) for clave, miembros in grupos.items()]
+    return resto + unidos
+
+
+def unir_sast(findings: list) -> list:
+    """Una fila cuando distintos motores SAST/flujo coinciden en ruta, línea y CWE."""
+    grupos: dict[tuple, list] = {}
+    resto = []
+    for f in findings:
+        line = f.get("line")
+        ruta = _normalizar_ruta(f.get("path"))
+        cwe = _extraer_cwe(f.get("cwe"), f.get("rule"), f.get("message"))
+        if (f.get("engine") in SAST_MOTORES
+                and f.get("capability") in ("SAST", "Flujo de datos")
+                and isinstance(line, int) and line > 0 and ruta and cwe):
+            clave = (ruta, str(line), cwe)
+            grupos.setdefault(clave, []).append(f)
+        else:
+            resto.append(f)
+    unidos = []
+    for clave, miembros in grupos.items():
+        fila = _combinar_grupo(miembros, "sast", clave)
+        fila["cwe"] = clave[2]
+        if any(m.get("capability") == "Flujo de datos" for m in miembros):
+            fila["capability"] = "Flujo de datos"
         unidos.append(fila)
     return resto + unidos
 

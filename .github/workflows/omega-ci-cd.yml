@@ -17,7 +17,9 @@ on:
       - '.github/workflows/omega-ci-cd.yml'
   workflow_dispatch:
 
-# El runner publica desde el servidor usando la configuración local creada por ops/instalar.sh.
+# Las imágenes viven en GHCR y se autentican con GITHUB_TOKEN. `probar`, `registro` y `publicar` corren en
+# ubuntu-24.04; `cadena`, `desplegar` y `smoke-desa` necesitan el laboratorio (bases persistentes y Kubernetes)
+# y siguen en el runner omega.
 
 permissions:
   contents: read
@@ -27,6 +29,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  registro:
+    # Falla cerrado si al registro le falta alguna imagen por digest que fija el repositorio, o la base omega:1.5.6.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
+      - name: Autenticar el registro OCI (GHCR)
+        uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Verificar que las imágenes existen
+        run: |
+          set -Eeuo pipefail
+          faltan=0
+          while read -r ref; do
+            if docker manifest inspect "$ref" >/dev/null 2>&1; then echo "OK    $ref"; else echo "::error::Falta $ref"; faltan=1; fi
+          # omega-backend no: si falta, `publicar` lo construye y promueve en desa.
+          done < <(python3 ops/omega/migrar_registro.py listar --origen "$OMEGA_REGISTRY" | grep -v '/omega-backend@'; echo "$OMEGA_REGISTRY/omega:1.5.6")
+          exit "$faltan"
+      - name: Verificar la firma cosign de las imágenes propias
+        run: |
+          set -Eeuo pipefail
+          # Spec v1 §5: imágenes fijadas por @sha256 y verificadas con Cosign. Falla cerrado si alguna no tiene
+          # firma keyless de un workflow de este repositorio (ops/omega/firmar-imagen.sh al publicar).
+          python3 ops/omega/verificar_firmas.py --propias --exigir
+
   probar:
     runs-on: ubuntu-24.04
     env:
@@ -47,8 +86,15 @@ jobs:
           set -Eeuo pipefail
           IMAGE="$(bash ops/omega/validar-digest-gitops.sh imagen)"
           [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[a-f0-9]{64}$ ]]
+      - uses: ./.github/actions/opa
+      - name: Políticas OPA (omega_gate.rego)
+        run: |
+          opa fmt --list --fail policies
+          opa check --strict policies
+          opa test policies -v
       - name: Probar contratos Python
         run: |
+          python3 -m pip install PyYAML==6.0.3
           python3 -m omega.engines
           python3 -m compileall -q omega
           python3 -m unittest discover -s tests -p 'test_*.py' -v
@@ -173,8 +219,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 -m venv "$RUNNER_TEMP/ui"
-          "$RUNNER_TEMP/ui/bin/pip" install --quiet 'playwright==1.63.0'
+          "$RUNNER_TEMP/ui/bin/pip" install --quiet 'playwright==1.63.0' 'PyYAML==6.0.3'
           test -x /usr/bin/google-chrome
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_openapi_evaluacion.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_nueva_evaluacion.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
       - name: Capturas de la E2E de interfaz
@@ -189,20 +236,24 @@ jobs:
   cadena:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: probar
+    # Se queda en el servidor: usa las bases persistentes de /var/lib/omega/bases/current.
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 25
     permissions:
       contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Preparar imágenes del escaneo
         run: |
           set -Eeuo pipefail
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin >/dev/null
           docker build --file Dockerfile --tag omega-v2-local .
       - name: Trivy offline en solo lectura con la imagen fijada
         run: |
@@ -334,16 +385,21 @@ jobs:
       - name: Resolver versión de Trivy
         id: trivy
         run: python3 -c 'from omega.engines import enabled_images; print("image="+enabled_images()["trivy"])' >> "$GITHUB_OUTPUT"
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true
   publicar:
     # En desa construye y promueve la imagen; main solo verifica que ya viene promovida desde desa.
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/desa')
-    needs: probar
-    # Este job solo corre sobre main o desa, después de que CI alojada valida el cambio.
-    # El runner `omega` vive en el servidor y publica en su registro OCI privado.
-    runs-on: [self-hosted, linux, omega]
+    needs: [probar, registro]
+    # Solo corre sobre main o desa, después de que `probar` y `registro` pasan, y publica en GHCR con GITHUB_TOKEN.
+    # El commit del digest a desa usa las credenciales que deja actions/checkout (el mismo GITHUB_TOKEN de antes).
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
       contents: write
+      packages: write
+      id-token: write
       pull-requests: write
     outputs:
       digest: ${{ steps.promocion.outputs.digest }}
@@ -353,8 +409,16 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
-      - name: Configuración local del registro OCI
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Verificar digest aprobado o preparar candidato por PR
@@ -367,8 +431,6 @@ jobs:
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin >/dev/null
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}" >/dev/null' EXIT
           rc=0
           bash ops/omega/validar-digest-gitops.sh verificar || rc=$?
           if [[ "$rc" == 0 ]]; then
@@ -383,12 +445,15 @@ jobs:
           # main solo recibe cambios desde desa: una imagen nueva se construye y se promueve en desa, nunca en main.
           [[ "$GITHUB_REF_NAME" == desa ]] || {
             echo "main contiene código sin imagen promovida: construir y promover en desa y luego pasarlo a main por PR" >&2; exit 2; }
+          # La pestaña Imágenes de la consola muestra este resultado (no se versiona: lo genera cada construcción).
+          python3 ops/omega/verificar_firmas.py --propias --exigir --json omega/firmas_estado.json
           IMAGE="$OMEGA_REGISTRY/omega-backend:candidate-$GITHUB_SHA"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
             --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
           docker push "$IMAGE"
           digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          bash ops/omega/firmar-imagen.sh "$OMEGA_REGISTRY/omega-backend@$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "promoted=false" >> "$GITHUB_OUTPUT"
           # No promover una imagen si la rama avanzo mientras se construia.
@@ -448,6 +513,7 @@ jobs:
   desplegar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.publicar.outputs.promoted == 'true'
     needs: publicar
+    # Se queda en el servidor: despliega en Kubernetes y usa Argo CD.
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 75
     permissions:
@@ -507,6 +573,7 @@ jobs:
   smoke-desa:
     needs: publicar
     if: github.ref == 'refs/heads/desa' && needs.publicar.outputs.promoted == 'false'
+    # Se queda en el servidor: consulta el clúster con kubectl.
     runs-on: [self-hosted, linux, omega]
     timeout-minutes: 15
     permissions:

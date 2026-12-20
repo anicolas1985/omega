@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "trivy": {
-    "image": "omega-registry.invalid/omega/omega-v2-trivy-offline@sha256:6c13231bef777c0f5196c5d70c72b75cfeeeed41223065133039bce3867bee25",
+    "image": "omega-registry.invalid/omega/omega-v2-trivy-offline@sha256:bbdc611fb2a6b430411492e453248060dbc591ee7107dc4291439e5699146011",
     "source": "docker.io/aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
     "created": "2026-12-19T11:54:21.160098+00:00",
-    "update_run": "50484123204"
+    "update_run": "50620355325"
   },
   "note": "El workflow independiente de bases incorpora Trivy solo tras publicar imagen offline con DB verificada.",
   "dast": {
-    "image": "omega-registry.invalid/omega/omega-v2-dast@sha256:ed2b0a11b452ed711c2b22d23ccd3e98ae10698d72122e03b4cf724229e0ea40",
-    "source_commit": "c5ac34f",
-    "publish_run": "47653857722"
+    "image": "omega-registry.invalid/omega/omega-v2-dast@sha256:2c6ec931ebf9f505b1dd1427d0126b81d7ff5623ef4c62ded7f7d08dcbce3bcd",
+    "source_commit": "fdad7b4",
+    "publish_run": "50635396495"
   }
 }

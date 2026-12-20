@@ -25,7 +25,10 @@ CREDENCIAL_EN_SALIDA: dict[tuple[str, str, str], str] = {
 }
 
 # Rutas con esquema que el escenario sembrado no puede recorrer con éxito, con el motivo.
-NO_ALCANZABLES: dict[tuple[str, str], str] = {}
+NO_ALCANZABLES: dict[tuple[str, str], str] = {
+    ("POST", "/api/boveda"): "Necesita age y una identidad montada; lo cubre tests/test_boveda.py.",
+    ("POST", "/api/boveda/{alias}/{valor}"): "Necesita age y una identidad montada; lo cubre tests/test_boveda.py.",
+}
 
 # Códigos que toda ruta puede devolver con el esquema genérico de error.
 CODIGOS_DE_ERROR = {"400", "401", "403", "404", "500"}

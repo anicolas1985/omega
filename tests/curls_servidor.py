@@ -96,6 +96,10 @@ class ServidorBase(unittest.TestCase):
         parche = patch.object(config, "DESTINOS_INTERNOS", ("127.0.0.1", "localhost"))
         parche.start()
         self.addCleanup(parche.stop)
+        # El servidor de prueba es http en loopback, que el gate OPA rechaza: acá se prueba el ejecutor, no la política.
+        gate = patch("omega.gate.evaluar", return_value=[])
+        gate.start()
+        self.addCleanup(gate.stop)
         self.servidor.estado.clear()
         self.host = f"127.0.0.1:{self.puerto}"
 

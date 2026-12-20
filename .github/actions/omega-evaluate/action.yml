@@ -25,6 +25,13 @@ inputs:
   repository-id:
     description: ID del repositorio en el catálogo OMEGA
     required: false
+  baseline-branch:
+    description: Rama base contra la cual comparar hallazgos nuevos (ej. main o desa)
+    required: false
+  only-new:
+    description: Aplicar el umbral fail-on solo a los hallazgos nuevos respecto de la base
+    required: false
+    default: "false"
 outputs:
   evaluation-id:
     description: ID para consultar o reanudar la evaluación
@@ -32,6 +39,9 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: opa
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../opa/instalar.sh"
     - id: scan
       shell: bash
       env:
@@ -43,10 +53,14 @@ runs:
         BRANCH_INPUT: ${{ inputs.branch }}
         REPO_INPUT: ${{ inputs.repository-id }}
         FAIL_INPUT: ${{ inputs.fail-on }}
+        BASELINE_INPUT: ${{ inputs.baseline-branch }}
+        ONLY_NEW_INPUT: ${{ inputs.only-new }}
       run: |
         args=(--zip "$ARCHIVE_INPUT" --branch "$BRANCH_INPUT")
         IFS=, read -ra checks <<< "$CHECK_INPUT"
         for check in "${checks[@]}"; do args+=(--check "$check"); done
         if [[ -n "$FAIL_INPUT" ]]; then args+=(--fail-on "$FAIL_INPUT"); fi
         if [[ -n "$REPO_INPUT" ]]; then args+=(--repository-id "$REPO_INPUT"); fi
+        if [[ -n "$BASELINE_INPUT" ]]; then args+=(--baseline-branch "$BASELINE_INPUT"); fi
+        if [[ "$ONLY_NEW_INPUT" == "true" ]]; then args+=(--only-new); fi
         python3 "$GITHUB_ACTION_PATH/../../../ops/omega/omega-ci.py" "${args[@]}"

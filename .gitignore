@@ -9,3 +9,5 @@ omega-datos/
 .pytest_cache/
 /docker/secretos/
 /docker/respaldos/
+/manifest.run.json
+/omega/firmas_estado.json

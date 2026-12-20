@@ -1,5 +1,5 @@
 # GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
-# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443).
+# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443) y en /desa/omega del host de prod.
 # Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-system-desa.
 apiVersion: v1
 kind: ResourceQuota
@@ -53,7 +53,6 @@ rules:
   - ""
   resourceNames:
   - omega-defectdojo
-  - omega-schedule-git
   resources:
   - secrets
   verbs:
@@ -150,6 +149,20 @@ spec:
     requests:
       storage: 5Gi
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+  name: pvc-secrets
+  namespace: omega-system-desa
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 64Mi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -181,13 +194,17 @@ spec:
           value: omega-exec-desa
         - name: OMEGA_ENTORNO
           value: desa
+        - name: OMEGA_PREFIJO
+          value: /desa/omega
+        - name: OMEGA_PROMOCION_ALIAS
+          value: github-promocion
         - name: OMEGA_REGISTRY
-          value: omega-registry.home.arpa:5000/omega
+          value: ghcr.io/anicolas1985/omega
         - name: OMEGA_BOOTSTRAP_ADMIN_FILE
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:0255edd773e887d8d8ae88e74209be8b7a495712f52f2b04a6687758a5df28e6
         livenessProbe:
           httpGet:
             path: /salud
@@ -250,8 +267,10 @@ spec:
         - mountPath: /run/omega-oidc
           name: oidc
           readOnly: true
-        - mountPath: /run/omega-schedule-git
-          name: schedule-git
+        - mountPath: /run/omega-boveda
+          name: boveda
+        - mountPath: /run/omega-boveda-clave
+          name: boveda-clave
           readOnly: true
       imagePullSecrets:
       - name: omega-registry
@@ -293,11 +312,14 @@ spec:
           defaultMode: 288
           optional: true
           secretName: omega-defectdojo
-      - name: schedule-git
+      - name: boveda
+        persistentVolumeClaim:
+          claimName: pvc-secrets
+      - name: boveda-clave
         secret:
           defaultMode: 288
           optional: true
-          secretName: omega-schedule-git
+          secretName: omega-boveda-clave
       - name: oidc
         secret:
           defaultMode: 288
@@ -336,12 +358,12 @@ spec:
         - name: OMEGA_NS_EXEC
           value: omega-exec-desa
         - name: OMEGA_REGISTRY
-          value: omega-registry.home.arpa:5000/omega
+          value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:0255edd773e887d8d8ae88e74209be8b7a495712f52f2b04a6687758a5df28e6
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:0255edd773e887d8d8ae88e74209be8b7a495712f52f2b04a6687758a5df28e6
         livenessProbe:
           exec:
             command:
@@ -412,10 +434,9 @@ spec:
       resources:
       - secrets
   validations:
-  - expression: object.metadata.name in ['omega-defectdojo', 'omega-schedule-git']
-      && object.type == 'Opaque'
-    message: El Core de OMEGA solo puede escribir los Secrets omega-defectdojo y omega-schedule-git,
-      de tipo Opaque
+  - expression: object.metadata.name == 'omega-defectdojo' && object.type == 'Opaque'
+    message: El Core de OMEGA solo puede escribir el Secret omega-defectdojo, de tipo
+      Opaque
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -481,6 +502,8 @@ spec:
         - matchName: codeload.github.com
         - matchName: github.com
         - matchName: gitlab.com
+        - matchName: bitbucket.org
+        - matchName: dev.azure.com
         - matchName: www.cisa.gov
         - matchName: api.first.org
         - matchName: login.microsoftonline.com
@@ -489,6 +512,8 @@ spec:
     - matchName: codeload.github.com
     - matchName: github.com
     - matchName: gitlab.com
+    - matchName: bitbucket.org
+    - matchName: dev.azure.com
     - matchName: www.cisa.gov
     - matchName: api.first.org
     - matchName: login.microsoftonline.com
@@ -557,6 +582,13 @@ spec:
             port:
               number: 8080
         path: /api
+        pathType: Prefix
+      - backend:
+          service:
+            name: omega-core
+            port:
+              number: 8080
+        path: /desa/omega
         pathType: Prefix
   tls:
   - secretName: omega-tls
@@ -786,7 +818,7 @@ spec:
          (e.name == 'GRYPE_DB_CACHE_DIR' && variables.motor == 'grype' && has(e.value) && e.value == '/data'))))
     message: Variables de entorno fuera de la lista permitida o tomadas de Secrets/ConfigMaps.
   variables:
-  - expression: '''omega-registry.home.arpa:5000/omega'''
+  - expression: '''ghcr.io/anicolas1985/omega'''
     name: registry
   - expression: variables.registry + '/omega-v2-'
     name: imgPrefix
@@ -852,7 +884,7 @@ spec:
   - expression: |-
       variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
 
-        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$'))) &&
+        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
         c.securityContext.allowPrivilegeEscalation == false &&
         c.securityContext.readOnlyRootFilesystem == true &&
         c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -866,24 +898,26 @@ spec:
       (variables.role == 'scanner' &&
 
        variables.pod.containers.all(c,
-         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$')))))  ||
+         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
       (variables.role == 'dependencias' &&
 
        variables.pod.containers.all(c,
-         (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(dast)@sha256:[a-f0-9]{64}$'))))
+         (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(dast|dotnet)@sha256:[a-f0-9]{64}$'))))
     message: Los Jobs de transferencia, scanner y dependencias requieren las imágenes
       de su rol.
   - expression: |-
       variables.role != 'dependencias' || variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
 
-        c.command == ['python3', '/opt/omega-dast/correr.py', 'deps'])
-    message: La etapa de dependencias solo ejecuta el subcomando deps del motor DAST.
+        ((c.image.startsWith(variables.imgPrefix + 'dast@') && c.command == ['python3', '/opt/omega-dast/correr.py', 'deps']) ||
+         (c.image.startsWith(variables.imgPrefix + 'dotnet@') && c.command == ['/opt/omega-scan', 'dotnet', 'deps'])))
+    message: La etapa de dependencias solo ejecuta el subcomando deps de DAST o de
+      dotnet, cada uno con su imagen.
   - expression: |-
       variables.role != 'transfer' || variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
 
         c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
         c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
+        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet', 'dast'])
     message: La transferencia solo ejecuta omega.transfer para su propia evaluación.
   - expression: |-
       variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
@@ -898,10 +932,10 @@ spec:
             c.command == ['timeout', string(c.command[1])] + variables.checkovCmd + [c.command[16]] &&
             c.command[16].matches('^[a-z_]+(,[a-z_]+)*$')))) ||
          (c.image.startsWith(variables.imgPrefix + 'dast@') && c.command == ['python3', '/opt/omega-dast/correr.py']) ||
-         (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog'] &&
+         (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet'] &&
           c.image.startsWith(variables.imgPrefix + c.command[1] + '@')) ||
          (c.command.size() == 4 && c.command[0] == 'timeout' && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
-          c.command[2] == '/opt/omega-scan' && c.command[3] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog'] &&
+          c.command[2] == '/opt/omega-scan' && c.command[3] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet'] &&
           c.image.startsWith(variables.imgPrefix + c.command[3] + '@'))))
     message: Cada scanner ejecuta únicamente el binario de su propia imagen.
   - expression: |-
@@ -928,6 +962,8 @@ spec:
           'omega-' + variables.suffix + '-nuget',
           'omega-' + variables.suffix + '-gitleaks',
           'omega-' + variables.suffix + '-trufflehog',
+          'omega-' + variables.suffix + '-spectral',
+          'omega-' + variables.suffix + '-dotnet',
           'omega-' + variables.suffix + '-dast']) ||
         (variables.role == 'transfer' && has(v.secret) &&
          v.secret.secretName == 'omega-cred-' + variables.suffix))
@@ -958,7 +994,7 @@ spec:
       s.name == ''omega-registry'')'
     message: Solo se admite el imagePullSecret de lectura omega-registry.
   variables:
-  - expression: '''omega-registry.home.arpa:5000/omega'''
+  - expression: '''ghcr.io/anicolas1985/omega'''
     name: registry
   - expression: variables.registry + '/omega-v2-'
     name: imgPrefix
@@ -1064,12 +1100,14 @@ spec:
         - matchName: files.pythonhosted.org
         - matchName: repo.maven.apache.org
         - matchName: repo1.maven.org
+        - matchName: api.nuget.org
   - toFQDNs:
     - matchName: registry.npmjs.org
     - matchName: pypi.org
     - matchName: files.pythonhosted.org
     - matchName: repo.maven.apache.org
     - matchName: repo1.maven.org
+    - matchName: api.nuget.org
     toPorts:
     - ports:
       - port: "443"
@@ -1123,3 +1161,24 @@ spec:
       omega-role: transfer
   policyTypes:
   - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: omega-ruta-compartida
+  namespace: omega-system-desa
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+spec:
+  tls:
+  - secretName: omega-tls
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: omega-core
+            port:
+              number: 8080
+        path: /desa/omega
+        pathType: Prefix

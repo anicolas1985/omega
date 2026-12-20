@@ -1,4 +1,7 @@
-"""Importación de archivos desde las APIs de GitHub.com y GitLab."""
+"""Importación de repositorios: GitHub.com y GitLab por su API; Bitbucket, Azure DevOps y Git genérico clonando.
+
+source_type git* de la spec v1 (§2A): git, github, gitlab, bitbucket, azure-devops-git. Todos exigen un alias
+de la bóveda verificado con git ls-remote antes de bajar nada (§4)."""
 import base64
 import json
 import os
@@ -26,7 +29,12 @@ class ArchiveRedirect(HTTPRedirectHandler):
             raise EntradaInvalida("El proveedor redirigió a un destino no admitido.")
         return Request(newurl, headers={"User-Agent": "OMEGA-v3"})
 
-PROVIDERS = {"github":"github.com", "gitlab":config.GITLAB_HOST}
+PROVIDERS = {"github": "github.com", "gitlab": config.GITLAB_HOST, "bitbucket": "bitbucket.org",
+             "azure-devops-git": "dev.azure.com", **({"git": config.GIT_HOST} if config.GIT_HOST else {})}
+# Sin API de archivo en OMEGA: el commit se resuelve con ls-remote y el código se clona.
+SOLO_CLON = {"bitbucket", "azure-devops-git", "git"}
+# Usuario de la autenticación Basic que acepta cada servidor con un token de acceso.
+USUARIO = {"github": "x-access-token", "bitbucket": "x-token-auth", "azure-devops-git": "pat"}
 
 def provider_for(host):
     return next((key for key, domain in PROVIDERS.items() if host == domain), None)
@@ -68,24 +76,77 @@ def _descargar(response, destino):
 CLON_SEGUNDOS = 600
 
 
-def _clonar(provider, project, branch, revision, token, destino):
-    """Clona con historial completo, fija el commit confirmado por la API y empaqueta árbol y .git en un ZIP."""
-    url = "https://" + PROVIDERS[provider] + "/" + project + ".git"
+def _git_env(provider, token, home):
+    """Entorno de git endurecido: solo https, sin redirecciones ni hooks; el token va por variables de entorno."""
     config = {"http.followRedirects": "false", "core.hooksPath": "/dev/null",
               "protocol.allow": "never", "protocol.https.allow": "always", "advice.detachedHead": "false"}
     if token:
-        usuario = "x-access-token" if provider == "github" else "oauth2"
+        usuario = USUARIO.get(provider, "oauth2")
         # Por variables de entorno y no por argumentos: el token no queda visible en la lista de procesos.
         config["http.extraHeader"] = "Authorization: Basic " + base64.b64encode((usuario + ":" + token).encode()).decode()
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "GIT_TERMINAL_PROMPT": "0",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1",
+           "GIT_CONFIG_COUNT": str(len(config))}
+    for i, (key, value) in enumerate(config.items()):
+        env["GIT_CONFIG_KEY_%d" % i], env["GIT_CONFIG_VALUE_%d" % i] = key, value
+    return env
+
+
+def repositorio(url):
+    """(proveedor, proyecto) de una URL https de un servidor Git permitido, o EntradaInvalida."""
+    partes = urlsplit(url if isinstance(url, str) else "")
+    provider = provider_for((partes.hostname or "").lower())
+    project = partes.path.strip("/").removesuffix(".git")
+    if (partes.scheme != "https" or partes.username or partes.password or partes.port or not provider
+            or provider not in allowed_providers() or not re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+", project)):
+        raise EntradaInvalida("Indicá la URL https de un repositorio de un servidor Git permitido")
+    return provider, project
+
+
+def ls_remote(url, token):
+    """Prueba en memoria de una credencial git* (bóveda, §3): OK, EXPIRED (401/403) o FAIL. No clona nada."""
+    provider, project = repositorio(url)
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            r = subprocess.run(["git", "ls-remote", "--heads", "--", _url_clon(provider, project)],
+                               env=_git_env(provider, token, tmp), stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, timeout=20, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return "FAIL"
+    if r.returncode == 0:
+        return "OK"
+    return "EXPIRED" if re.search(r"\b(401|403)\b", r.stderr) else "FAIL"
+
+
+def _url_clon(provider, project):
+    # Azure DevOps no acepta el sufijo .git en la ruta org/proyecto/_git/repositorio.
+    return "https://" + PROVIDERS[provider] + "/" + project + ("" if provider == "azure-devops-git" else ".git")
+
+
+def _resolver(provider, project, branch, token):
+    """Commit de la rama (o de HEAD) con git ls-remote, para los servidores que se clonan sin API."""
+    ref = "refs/heads/" + branch if branch else "HEAD"
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            r = subprocess.run(["git", "ls-remote", "--", _url_clon(provider, project), ref],
+                               env=_git_env(provider, token, tmp), stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, timeout=30, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            raise EntradaInvalida("No se pudo consultar el repositorio con git ls-remote.") from None
+    linea = next((l.split("\t") for l in r.stdout.splitlines() if l.endswith("\t" + ref)), None)
+    if r.returncode != 0 or not linea or not re.fullmatch("[a-f0-9]{40}", linea[0]):
+        raise EntradaInvalida("El servidor Git no confirmó el commit de la rama. Revisá repositorio y rama.")
+    return linea[0]
+
+
+def _clonar(provider, project, branch, revision, token, destino, historia=True):
+    """Clona, fija el commit confirmado y empaqueta en un ZIP: árbol y .git con historia, solo el árbol sin ella."""
+    url = _url_clon(provider, project)
     with tempfile.TemporaryDirectory(dir=destino.parent) as tmp:
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "GIT_TERMINAL_PROMPT": "0",
-               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1",
-               "GIT_CONFIG_COUNT": str(len(config))}
-        for i, (key, value) in enumerate(config.items()):
-            env["GIT_CONFIG_KEY_%d" % i], env["GIT_CONFIG_VALUE_%d" % i] = key, value
+        env = _git_env(provider, token, tmp)
         repo = Path(tmp) / "repo"
-        clone = ["git", "clone", "--quiet", "--no-tags", "--single-branch", *(["--branch", branch] if branch else []),
-                 "--", url, str(repo)]
+        clone = ["git", "clone", "--quiet", "--no-tags", "--single-branch", *([] if historia else ["--depth", "1"]),
+                 *(["--branch", branch] if branch else []), "--", url, str(repo)]
         try:
             for command in (clone, ["git", "-C", str(repo), "checkout", "--quiet", "--detach", revision]):
                 subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -99,6 +160,8 @@ def _clonar(provider, project, branch, revision, token, destino):
             for path in sorted(repo.rglob("*")):
                 if path.is_symlink() or not path.is_file():
                     continue  # Los enlaces simbólicos no se aceptan en las entradas de OMEGA.
+                if not historia and path.relative_to(repo).parts[0] == ".git":
+                    continue
                 archivos += 1
                 if archivos > data.MAX_ARCHIVOS_ZIP:
                     raise EntradaInvalida(f"El repositorio con historial supera los {data.MAX_ARCHIVOS_ZIP} archivos que acepta OMEGA.")
@@ -112,25 +175,65 @@ def normalize_project(provider, project):
         raise EntradaInvalida("Usá la URL HTTPS completa de GitLab corporativo.")
     if "://" in project:
         u = urlsplit(project)
-        if u.scheme != "https" or u.netloc.lower() != PROVIDERS.get(provider) or u.query or u.fragment:
+        # Azure DevOps copia la URL como https://org@dev.azure.com/...: el usuario se descarta, nunca se usa.
+        if (u.scheme != "https" or (u.hostname or "") != PROVIDERS.get(provider) or u.password or u.port
+                or u.query or u.fragment):
             raise EntradaInvalida("Pegá la URL HTTPS del repositorio del proveedor elegido.")
         project = u.path
     return project.strip("/").removesuffix(".git")
+
+def credencial_git(provider, project, alias):
+    """Alias obligatorio de la bóveda del mismo entorno, verificado con ls-remote ANTES de clonar (§4).
+
+    Falla con EntradaInvalida (precondición, no es una violación del gate OPA) si falta el alias, no existe,
+    no es compatible con git*, está vencido o la verificación previa no da OK. Devuelve (alias, token)."""
+    from .. import boveda
+    if not isinstance(alias, str) or not alias:
+        raise EntradaInvalida("Precondición git*: elegí un secreto de la bóveda para esta fuente.")
+    try:
+        token, meta = boveda.valor(alias, provider)
+    except KeyError:
+        raise EntradaInvalida(f"Precondición git*: el alias «{alias}» no existe en la bóveda de este entorno.") from None
+    except boveda.SinBoveda as exc:
+        raise EntradaInvalida("Precondición git*: la bóveda no está disponible (" + str(exc) + ").") from None
+    if any(ord(c) < 32 for c in token):
+        raise EntradaInvalida(f"Precondición git*: el secreto «{alias}» tiene caracteres de control. Rotalo en Ajustes.")
+    if meta["last_test"] == "EXPIRED":
+        raise EntradaInvalida(f"Precondición git*: el secreto «{alias}» está vencido. Rotalo en Ajustes.")
+    resultado = ls_remote("https://" + PROVIDERS[provider] + "/" + project, token)
+    if resultado != meta["last_test"]:
+        boveda.marcar(alias, resultado)
+    if resultado != "OK":
+        raise EntradaInvalida(f"Precondición git*: «{alias}» no pasó la verificación previa ({resultado}). No se clonó nada.")
+    return alias, token
+
 
 def inspect_git(obj, desired=None):
     provider = obj.get("provider")
     project = str(obj.get("project") or "").strip().strip("/")
     branch = str(obj.get("branch") or "").strip()
-    token = str(obj.get("token") or "")
     history = obj.get("history") is True
     if provider not in allowed_providers():
         raise EntradaInvalida("El proveedor está deshabilitado en Ajustes.")
+    if "token" in obj:
+        raise EntradaInvalida("Los tokens se cargan en la bóveda de secretos: elegí un alias.")
     project = normalize_project(provider, project)
     parts = project.split("/")
-    if (provider not in ("github","gitlab") or len(parts) < 2 or provider == "github" and len(parts) != 2
+    if (provider not in PROVIDERS or len(parts) < 2 or provider in ("github", "bitbucket") and len(parts) != 2
+            or provider == "azure-devops-git" and (len(parts) != 4 or parts[2] != "_git")
             or any(not re.fullmatch(r"[\w.-]{1,120}", p, re.ASCII) or p in (".","..") for p in parts)
-            or len(project) > 350 or len(branch) > 160 or any(ord(c) < 32 for c in branch+token)):
+            or len(project) > 350 or len(branch) > 160 or any(ord(c) < 32 for c in branch)):
         raise EntradaInvalida("Revisá el proveedor, el proyecto (grupo/repositorio) y la rama.")
+    alias, token = credencial_git(provider, project, obj.get("secret_alias"))
+    if provider in SOLO_CLON:
+        temporal = data.temp_input()
+        try:
+            revision = _resolver(provider, project, branch, token)
+            _clonar(provider, project, branch, revision, token, temporal, historia=history)
+            result = source.inspect_file(temporal, "application/zip", desired)
+        finally:
+            temporal.unlink(missing_ok=True)
+        return _registrar(result, provider, project, revision, branch, alias, history)
     headers = {"User-Agent": "OMEGA-v3"}
     if provider == "github":
         base = "https://api.github.com/repos/" + project
@@ -174,7 +277,13 @@ def inspect_git(obj, desired=None):
         result = source.inspect_file(temporal,"application/zip",desired)
     finally:
         temporal.unlink(missing_ok=True)
+    return _registrar(result, provider, project, revision, branch, alias, history)
+
+
+def _registrar(result, provider, project, revision, branch, alias, history):
     repository = "https://"+PROVIDERS[provider]+"/"+project
     with data.connect() as con:
         con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",(result["input_id"],repository,revision,branch))
-    return {**result,"repository":repository,"commit":revision,"history":history}
+        # manifest.run.json (§4): solo el alias y el tipo de fuente, nunca la credencial.
+        con.execute("INSERT OR REPLACE INTO input_sources VALUES(?,?,?)", (result["input_id"], provider, alias))
+    return {**result,"repository":repository,"commit":revision,"history":history,"source_type":provider,"secretAliasUsed":alias}
