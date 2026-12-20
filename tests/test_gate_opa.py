@@ -152,6 +152,26 @@ class GateSeveridadTest(unittest.TestCase):
         self.assertEqual(self._motivos("baja", "informativa"), [])
 
 
+@unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
+class GateAliasGitTest(unittest.TestCase):
+    TIPOS = ("git", "github", "gitlab", "bitbucket", "azure-devops-git")
+
+    def test_todos_los_tipos_git_exigen_alias(self):
+        for tipo in self.TIPOS:
+            with self.subTest(tipo=tipo):
+                base = {"kind": "run", "sourceType": tipo, "findings": []}
+                self.assertEqual(gate.evaluar(base), ["fuente git* sin secretAliasUsed"])
+                self.assertEqual(gate.evaluar({**base, "secretAliasUsed": "git-corp-ro"}), [])
+
+    def test_la_lista_de_la_politica_coincide_con_git_source(self):
+        import re
+        from omega.web import git_source
+        texto = (RAIZ / "policies/omega_gate.rego").read_text()
+        en_politica = set(re.findall(r'"([a-z-]+)"', re.search(r"tipos_git := \{([^}]*)\}", texto).group(1)))
+        self.assertEqual(en_politica, set(self.TIPOS))
+        self.assertLessEqual(set(git_source.PROVIDERS), en_politica)
+
+
 class GateSinOpaTest(unittest.TestCase):
     def test_sin_opa_es_error_tecnico_y_no_aprueba(self):
         with patch.object(gate, "OPA", "/no/existe/opa"):

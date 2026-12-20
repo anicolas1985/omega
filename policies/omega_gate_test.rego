@@ -61,6 +61,14 @@ test_git_sin_alias_rechaza if {
 	gate.allow with input as object.union(corrida, {"sourceType": "zip"})
 }
 
+test_todos_los_tipos_git_exigen_alias if {
+	every tipo in ["git", "github", "gitlab", "bitbucket", "azure-devops-git"] {
+		not gate.allow with input as object.union(corrida, {"sourceType": tipo})
+		gate.allow with input as object.union(corrida, {"sourceType": tipo, "secretAliasUsed": "git-corp-ro"})
+	}
+	gate.allow with input as object.union(corrida, {"sourceType": "gitoso"})
+}
+
 test_secreto_en_claro_rechaza if {
 	not gate.allow with input as object.union(corrida, {"logs": ["token ghp_0123456789abcdefghijABCDEFGHIJ0123456789"]})
 	not gate.allow with input as object.union(corrida, {"defectdojo": {"d": "AKIAABCDEFGHIJKLMNOP"}})

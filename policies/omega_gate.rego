@@ -21,6 +21,9 @@ alias_severidad := {
 	"informativa": "informativa", "info": "informativa",
 }
 
+# Tipos de fuente git de la especificación v1 (§2A); la lista vigente está en omega/web/git_source.py.
+tipos_git := {"git", "github", "gitlab", "bitbucket", "azure-devops-git"}
+
 timeout_max_s := 10
 
 cidrs_bloqueados := [
@@ -71,7 +74,7 @@ deny contains sprintf("hallazgo %s alcanza el umbral %s: %s", [severidad_efectiv
 
 deny contains "fuente git* sin secretAliasUsed" if {
 	input.kind == "run"
-	startswith(input.sourceType, "git")
+	input.sourceType in tipos_git
 	not alias_informado
 }
 
