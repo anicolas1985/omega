@@ -39,6 +39,9 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: opa
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../opa/instalar.sh"
     - id: scan
       shell: bash
       env:

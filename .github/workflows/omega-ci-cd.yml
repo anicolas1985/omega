@@ -75,6 +75,12 @@ jobs:
           set -Eeuo pipefail
           IMAGE="$(bash ops/omega/validar-digest-gitops.sh imagen)"
           [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[a-f0-9]{64}$ ]]
+      - uses: ./.github/actions/opa
+      - name: Políticas OPA (omega_gate.rego)
+        run: |
+          opa fmt --list --fail policies
+          opa check --strict policies
+          opa test policies -v
       - name: Probar contratos Python
         run: |
           python3 -m omega.engines

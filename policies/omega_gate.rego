@@ -1,0 +1,122 @@
+# Gate de políticas de OMEGA (especificación v1, §6). Se evalúa con OPA contra:
+#   - manifest.run.json de una corrida (input.kind == "run")
+#   - la configuración de una prueba curl antes de ejecutarla (input.kind == "probe")
+# Cada elemento de `deny` es un motivo de rechazo. Con al menos uno, el gate sale con código 2.
+package omega.gate
+
+import rego.v1
+
+severidades := ["critica", "alta", "media", "baja"]
+
+timeout_max_s := 10
+
+cidrs_bloqueados := [
+	"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+	"0.0.0.0/8", "100.64.0.0/10", "::1/128", "fc00::/7", "fe80::/10",
+]
+
+cabeceras_sensibles := {"authorization", "proxy-authorization", "cookie", "x-api-key", "x-auth-token", "private-token"}
+
+# Patrones de secretos en claro (tokens de GitHub, GitLab, AWS, Slack y claves privadas).
+patrones_secreto := [
+	`gh[pousr]_[A-Za-z0-9]{36,}`, `github_pat_[A-Za-z0-9_]{60,}`, `glpat-[A-Za-z0-9_-]{20,}`,
+	`AKIA[0-9A-Z]{16}`, `xox[abposr]-[A-Za-z0-9-]{10,}`, `-----BEGIN [A-Z ]*PRIVATE KEY-----`,
+]
+
+default allow := false
+
+allow if count(deny) == 0
+
+# --- Corrida -------------------------------------------------------------------------------------
+
+indice(sev) := i if severidades[i] == sev
+
+cuenta(f) if {
+	not f.excepcion
+	not solo_nuevos_excluye(f)
+}
+
+solo_nuevos_excluye(f) if {
+	input.only_new
+	input.previous_evaluation
+	not f.nuevo
+}
+
+deny contains sprintf("hallazgo %s alcanza el umbral %s: %s", [f.severity, input.fail_on, f.rule]) if {
+	input.kind == "run"
+	input.fail_on
+	some f in input.findings
+	cuenta(f)
+	indice(f.severity) <= indice(input.fail_on)
+}
+
+deny contains "fuente git* sin secretAliasUsed" if {
+	input.kind == "run"
+	startswith(input.sourceType, "git")
+	not alias_informado
+}
+
+alias_informado if {
+	is_string(input.secretAliasUsed)
+	input.secretAliasUsed != ""
+}
+
+deny contains sprintf("secreto en claro en %s", [donde]) if {
+	some donde in ["manifest", "logs", "defectdojo"]
+	texto := contenido(donde)
+	some patron in patrones_secreto
+	regex.match(patron, texto)
+}
+
+contenido("manifest") := json.marshal(object.remove(input, ["logs", "defectdojo"])) if input.kind == "run"
+
+contenido("logs") := concat("\n", input.logs) if input.kind == "run"
+
+contenido("defectdojo") := json.marshal(input.defectdojo) if input.kind == "run"
+
+# --- Prueba curl ---------------------------------------------------------------------------------
+
+partes := urlquery_partes(input.url) if input.kind == "probe"
+
+urlquery_partes(u) := {"esquema": lower(m[1]), "host": lower(m[2])} if {
+	m := regex.find_all_string_submatch_n(`^([A-Za-z][A-Za-z0-9+.-]*)://(?:[^@/]*@)?(\[[^\]]+\]|[^:/?#]+)`, u, 1)[0]
+}
+
+deny contains "la URL debe usar https://" if {
+	input.kind == "probe"
+	partes.esquema != "https"
+}
+
+deny contains "URL inválida" if {
+	input.kind == "probe"
+	not partes
+}
+
+deny contains sprintf("host %s fuera de la lista permitida", [partes.host]) if {
+	input.kind == "probe"
+	not partes.host in {lower(h) | some h in input.allowlist}
+}
+
+deny contains sprintf("destino %s en red bloqueada %s", [ip, cidr]) if {
+	input.kind == "probe"
+	some ip in direcciones
+	some cidr in cidrs_bloqueados
+	net.cidr_contains(cidr, ip)
+}
+
+# Direcciones a revisar: las resueltas por el Core y el host si es una IP literal.
+direcciones contains ip if some ip in input.resolved_ips
+
+direcciones contains trim(partes.host, "[]") if regex.match(`^\[?[0-9a-fA-F:.]+\]?$`, partes.host)
+
+deny contains sprintf("timeout de %v s supera el máximo de %d s", [input.timeout_s, timeout_max_s]) if {
+	input.kind == "probe"
+	input.timeout_s > timeout_max_s
+}
+
+deny contains sprintf("la cabecera %s no está tapada antes de ejecutar", [h.name]) if {
+	input.kind == "probe"
+	some h in input.headers
+	lower(h.name) in cabeceras_sensibles
+	not h.redacted
+}
