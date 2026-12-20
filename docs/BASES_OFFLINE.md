@@ -7,16 +7,13 @@ Trivy (DB y Java DB), Grype y OSV leen un lote persistente. Solo el operador des
 Este procedimiento apunta al nodo del laboratorio que aloja Docker, el runner y Kubernetes de **desa**. Usá un sistema de archivos con espacio para el lote actual, el nuevo y el anterior. La capacidad declarada de 16 GiB del PV local no limita el consumo real del directorio. El administrador debe vigilar el espacio y retirar lotes obsoletos cuando ya no los use ningún Job.
 
 1. Desplegá la política de admisión y el Worker actualizados en desa. Las imágenes fijadas anteriormente aún incluyen bases y permiten la transición sin PVC.
-2. En un checkout confiable de desa, como operador del nodo con acceso a GHCR (PAT clásico con `read:packages`; las imágenes son privadas), prepará el directorio y publicá el primer lote.
+2. En un checkout confiable de desa, como operador del nodo, prepará el directorio y publicá el primer lote.
 
 ```bash
 sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /var/lib/omega/bases
 # No hagas `source` de ~/.config/omega/registry.env: además de OMEGA_REGISTRY carga REGISTRY_USER y
 # REGISTRY_PASSWORD (credenciales de publicación que dejó ops/instalar.sh) en tu sesión.
-export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega
-read -r -s -p "PAT de lectura (read:packages): " PAT; echo
-printf '%s' "$PAT" | docker login ghcr.io -u TU_USUARIO_GITHUB --password-stdin
-unset PAT
+export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega   # paquetes públicos: no hace falta docker login
 bash ops/omega/actualizar-bases.sh
 ```
 

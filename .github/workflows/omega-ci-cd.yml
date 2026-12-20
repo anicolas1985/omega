@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   registro:
-    # Falla cerrado si el registro no tiene las imágenes por digest o si la visibilidad no es la declarada.
+    # Falla cerrado si al registro le falta alguna imagen por digest que fija el repositorio, o la base omega:1.5.6.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -45,17 +45,14 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           registro: ${{ vars.OMEGA_REGISTRY }}
-      - name: Verificar imágenes y visibilidad
-        env:
-          # La base omega:1.5.6 (código legado propio) se verifica siempre: su digest se resuelve por la etiqueta en
-          # el registro. OMEGA_BASE_DIGEST es opcional y, si está, se verifica además.
-          OMEGA_BASE_DIGEST: ${{ vars.OMEGA_BASE_DIGEST }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verificar que las imágenes existen
         run: |
           set -Eeuo pipefail
-          args=(--base-etiqueta 1.5.6)
-          [[ -z "$OMEGA_BASE_DIGEST" ]] || args+=(--base "$OMEGA_BASE_DIGEST")
-          python3 ops/omega/verificar_registro.py "${args[@]}"
+          faltan=0
+          while read -r ref; do
+            if docker manifest inspect "$ref" >/dev/null 2>&1; then echo "OK    $ref"; else echo "::error::Falta $ref"; faltan=1; fi
+          done < <(python3 ops/omega/migrar_registro.py listar --origen "$OMEGA_REGISTRY"; echo "$OMEGA_REGISTRY/omega:1.5.6")
+          exit "$faltan"
 
   probar:
     runs-on: ubuntu-24.04

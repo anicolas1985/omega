@@ -40,13 +40,11 @@ jobs:
       - id: inventory
         run: echo "engines=$(python3 ops/omega/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
   contract:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: inventory
-    # Grype y OSV montan las bases persistentes de /var/lib/omega/bases/current (ops/omega/verify-engine.py::offline_mount),
-    # que solo existen en el servidor: esos dos motores siguen en el runner omega. El resto corre en ubuntu-24.04.
-    # Para pasar Grype y OSV a hosted hay que descargar sus bases dentro del job (ver docs/BASES_OFFLINE.md).
-    runs-on: ${{ (matrix.engine == 'grype' || matrix.engine == 'osv') && fromJSON('["self-hosted", "linux", "omega"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 24
+    # Grype y OSV bajan su base en el job (verify-engine.py la monta desde /var/lib/omega/bases/current).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: read
@@ -63,6 +61,15 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Bases temporales de Grype y OSV
+        if: matrix.engine == 'grype' || matrix.engine == 'osv'
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -Eeuo pipefail
+          imagen="$(python3 -c 'import os; from omega.engines import enabled_images; print(enabled_images()[os.environ["ENGINE"]])')"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/omega/bases/current
+          bash ops/omega/bases-temporales.sh "$imagen" "$ENGINE" /var/lib/omega/bases/current
       - name: Ejecutar y validar evidencia
         env:
           ENGINE: ${{ matrix.engine }}

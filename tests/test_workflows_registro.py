@@ -100,27 +100,20 @@ class Runners(unittest.TestCase):
                              ("omega-ci-cd.yml", "smoke-desa"), ("omega-bases.yml", "construir")):
             self.assertEqual(self.runs_on(archivo, job), ["self-hosted", "linux", "omega"], (archivo, job))
 
-    def test_motores_con_bases_persistentes_quedan_en_el_runner_propio(self):
+    def test_grype_y_osv_bajan_su_base_en_el_runner_alojado(self):
         for archivo, job in (("omega-engine-contracts.yml", "contract"), ("omega-motores-adicionales.yml", "verificar")):
-            expresion = self.runs_on(archivo, job)
-            self.assertIn("matrix.engine == 'grype'", expresion)
-            self.assertIn("matrix.engine == 'osv'", expresion)
-            self.assertIn("ubuntu-24.04", expresion)
+            self.assertEqual(self.runs_on(archivo, job), "ubuntu-24.04", (archivo, job))
+            cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / archivo).read_text(encoding="utf-8"))
+            pasos = " ".join(p.get("run", "") for p in cfg["jobs"][job]["steps"])
+            self.assertIn("ops/omega/bases-temporales.sh", pasos, archivo)
 
     def test_publicar_exige_el_job_registro(self):
         cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))
         self.assertIn("registro", cfg["jobs"]["publicar"]["needs"])
         pasos = " ".join(p.get("run", "") for p in cfg["jobs"]["registro"]["steps"])
-        self.assertIn("ops/omega/verificar_registro.py", pasos)
+        self.assertIn("migrar_registro.py listar", pasos)
+        self.assertIn("omega:1.5.6", pasos)  # la base se verifica siempre por etiqueta
         self.assertEqual(permisos(cfg, cfg["jobs"]["registro"]), {"contents": "read", "packages": "read"})
-
-    def test_base_legado_se_verifica_siempre_por_etiqueta(self):
-        cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))
-        pasos = [p for p in cfg["jobs"]["registro"]["steps"] if "verificar_registro.py" in p.get("run", "")]
-        self.assertEqual(len(pasos), 1)
-        run = pasos[0]["run"]
-        self.assertIn("args=(--base-etiqueta 1.5.6)", run)  # fuera de cualquier condición sobre OMEGA_BASE_DIGEST
-        self.assertNotIn("if", pasos[0])
 
     def test_acciones_de_terceros_no_ven_la_sesion_del_registro(self):
         """Tras autenticar GHCR, ninguna acción de terceros corre sin un `docker logout` antes."""
