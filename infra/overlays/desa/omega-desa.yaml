@@ -53,7 +53,6 @@ rules:
   - ""
   resourceNames:
   - omega-defectdojo
-  - omega-schedule-git
   resources:
   - secrets
   verbs:
@@ -266,9 +265,6 @@ spec:
         - mountPath: /run/omega-oidc
           name: oidc
           readOnly: true
-        - mountPath: /run/omega-schedule-git
-          name: schedule-git
-          readOnly: true
         - mountPath: /run/omega-boveda
           name: boveda
         - mountPath: /run/omega-boveda-clave
@@ -314,11 +310,6 @@ spec:
           defaultMode: 288
           optional: true
           secretName: omega-defectdojo
-      - name: schedule-git
-        secret:
-          defaultMode: 288
-          optional: true
-          secretName: omega-schedule-git
       - name: boveda
         persistentVolumeClaim:
           claimName: pvc-secrets
@@ -441,10 +432,9 @@ spec:
       resources:
       - secrets
   validations:
-  - expression: object.metadata.name in ['omega-defectdojo', 'omega-schedule-git']
-      && object.type == 'Opaque'
-    message: El Core de OMEGA solo puede escribir los Secrets omega-defectdojo y omega-schedule-git,
-      de tipo Opaque
+  - expression: object.metadata.name == 'omega-defectdojo' && object.type == 'Opaque'
+    message: El Core de OMEGA solo puede escribir el Secret omega-defectdojo, de tipo
+      Opaque
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

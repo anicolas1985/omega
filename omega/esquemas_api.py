@@ -243,20 +243,16 @@ def _sesion_y_acceso(sesion: dict) -> dict:
             })},
         },
         ("POST", "/api/settings/defectdojo/token"): _guardar_token(),
-        ("POST", "/api/settings/git-tokens"): _guardar_token(repositorio=True),
     }
 
 
-def _guardar_token(repositorio: bool = False) -> dict:
+def _guardar_token() -> dict:
     propiedades = {
         "token": cadena("credencial", format="password", description="Solo de escritura: va a un Secret y no vuelve."),
         "quitar": booleano("operativo", description="true para borrar el token guardado."),
     }
-    if repositorio:
-        propiedades = {"repositorio": cadena("codigo-fuente", description="URL HTTPS del repositorio de GitHub o GitLab."),
-                       **propiedades}
     return {
-        "entrada": entrada(objeto(propiedades, requeridas=("repositorio",) if repositorio else ())),
+        "entrada": entrada(objeto(propiedades, requeridas=())),
         "salida": {
             "200": objeto({"guardado": booleano("operativo"), "aviso": cadena("operativo")}),
             "503": ERROR,
@@ -1432,13 +1428,6 @@ def _ajustes() -> dict:
                 "images": lista(objeto({"motor": cadena("operativo"), "image": cadena("configuracion"),
                                         "cosign": cadena("operativo", enum=["verificada", "firma_invalida", "sin_verificar"])})),
             })},
-        },
-        ("GET", "/api/settings/git-tokens"): {
-            "entrada": entrada(),
-            "salida": {"200": objeto({"repositorios": lista(objeto({
-                "repositorio": cadena("codigo-fuente"),
-                "configurado": booleano("configuracion", description="Hay un token; su valor nunca se devuelve."),
-            }))})},
         },
         ("GET", "/api/evaluations/{evaluacion}/defectdojo"): {
             "entrada": entrada(),

@@ -2,18 +2,18 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-114 operaciones, 1779 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+112 operaciones, 1771 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
-| credencial | 24 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
-| codigo-fuente | 153 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| codigo-fuente | 151 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 954 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 279 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 950 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 278 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -66,7 +66,6 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `POST /api/session/password`: entrada
 - `POST /api/settings/avisos`: entrada
 - `POST /api/settings/defectdojo/token`: entrada
-- `POST /api/settings/git-tokens`: entrada
 - `POST /api/users`: entrada
 - `POST /api/users/{usuario}`: entrada
 - `POST /api/v3/pipeline-token`: salida
@@ -1865,32 +1864,6 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
-| entrada (cuerpo) | `token` | string | credencial | no |
-| entrada (cuerpo) | `quitar` | boolean | operativo | no |
-| salida 200 | `guardado` | boolean | operativo | sí |
-| salida 200 | `aviso` | string | operativo | sí |
-| salida 503 | `error` | string | operativo | sí |
-
-### `GET /api/settings/git-tokens`
-
-Repositorios programados y si tienen token (nunca el valor).
-
-Acceso: Sesión con el permiso «ajustes» (roles: admin).
-
-| Dirección | Campo | Tipo | Clasificación | Obligatorio |
-|---|---|---|---|---|
-| salida 200 | `repositorios[].repositorio` | string | codigo-fuente | sí |
-| salida 200 | `repositorios[].configurado` | boolean | configuracion | sí |
-
-### `POST /api/settings/git-tokens`
-
-Cargar o quitar el token de lectura de un repositorio (va a un Secret).
-
-Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
-
-| Dirección | Campo | Tipo | Clasificación | Obligatorio |
-|---|---|---|---|---|
-| entrada (cuerpo) | `repositorio` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `token` | string | credencial | no |
 | entrada (cuerpo) | `quitar` | boolean | operativo | no |
 | salida 200 | `guardado` | boolean | operativo | sí |
