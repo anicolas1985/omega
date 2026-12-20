@@ -208,8 +208,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 -m venv "$RUNNER_TEMP/ui"
-          "$RUNNER_TEMP/ui/bin/pip" install --quiet 'playwright==1.63.0'
+          "$RUNNER_TEMP/ui/bin/pip" install --quiet 'playwright==1.63.0' 'PyYAML==6.0.3'
           test -x /usr/bin/google-chrome
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_openapi_evaluacion.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_nueva_evaluacion.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
       - name: Capturas de la E2E de interfaz
