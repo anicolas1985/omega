@@ -12,10 +12,8 @@ concurrency:
 
 jobs:
   construir:
-    if: github.ref == 'refs/heads/desa'
-    # Se queda en el servidor: el smoke monta las bases persistentes de /var/lib/omega/bases/current.
-    # Pasarlo a ubuntu-24.04 exige descargar las bases dentro del job (ver docs/BASES_OFFLINE.md).
-    runs-on: [self-hosted, linux, omega]
+    # El smoke usa una base de Trivy bajada en el job (ops/omega/bases-temporales.sh), no la del servidor.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -47,11 +45,13 @@ jobs:
           TAG: motor-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -Eeuo pipefail
-          test -s /var/lib/omega/bases/current/trivy/db/trivy.db
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           OUTPUT="$OMEGA_REGISTRY/omega-v2-trivy-offline:$TAG"
           docker build --pull=false --file motores/trivy/Dockerfile.offline \
             --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" motores/trivy
+          BASES="$RUNNER_TEMP/bases"
+          bash ops/omega/bases-temporales.sh "$OUTPUT" trivy "$BASES"
+          test -s "$BASES/trivy/db/trivy.db"
           SMOKE="$RUNNER_TEMP/trivy-offline-smoke"
           mkdir -p "$SMOKE/repo" "$SMOKE/out"
           chmod 777 "$SMOKE/out"
@@ -64,7 +64,7 @@ jobs:
           docker run --rm --network none --read-only --user 10001:10001 \
             --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,nosuid,nodev,mode=1777 -e HOME=/tmp -e TMPDIR=/tmp --entrypoint trivy \
-            --mount type=bind,src=/var/lib/omega/bases/current/trivy,dst=/opt/trivy-cache,readonly \
+            --mount type=bind,src=$BASES/trivy,dst=/opt/trivy-cache,readonly \
             -v "$SMOKE/repo:/repo:ro" -v "$SMOKE/out:/salida" "$OUTPUT" sbom --offline-scan \
             --skip-db-update --skip-java-db-update --skip-version-check \
             --disable-telemetry --cache-dir /opt/trivy-cache --cache-backend memory --format json \

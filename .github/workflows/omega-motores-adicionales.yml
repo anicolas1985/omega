@@ -11,13 +11,9 @@ permissions:
   contents: read
 jobs:
   verificar:
-    if: github.ref == 'refs/heads/main'
-    # Grype y OSV usan las bases persistentes de /var/lib/omega/bases/current del servidor. No se pasan a hosted
-    # porque el repositorio no permite acotar el tamaño de las bases de OSV (se generan con la tarea de bases de la
-    # distribución 1.5.6, que no está acá) ni comprobar que entran en el disco libre de ubuntu-24.04 (~14 GB).
-    # Falta medir ese tamaño y agregar un paso con red que las descargue, separado del escáner sin red
-    # (como ops/omega/actualizar-bases.sh). Mientras tanto esos dos motores quedan en el runner omega.
-    runs-on: ${{ (matrix.engine == 'grype' || matrix.engine == 'osv') && fromJSON('["self-hosted", "linux", "omega"]') || 'ubuntu-24.04' }}
+    # A mano (workflow_dispatch) corre desde cualquier rama: así se reconstruyen los motores sin pasar por main.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
       contents: read
@@ -59,8 +55,8 @@ jobs:
           cache="$RUNNER_TEMP/snapshots"
           mkdir -p "$cache"
           if [[ "$ENGINE" == grype || "$ENGINE" == osv ]]; then
-            cache=/var/lib/omega/bases/current
-            test -d "$cache/$ENGINE" || { echo "::error::Inicializá las bases en el servidor (docs/BASES_OFFLINE.md)"; exit 2; }
+            # La base 1.5.6 trae los dos binarios: baja la base para el smoke; la imagen no la incluye.
+            bash ops/omega/bases-temporales.sh "$base" "$ENGINE" "$cache"
           fi
           if [[ "$ENGINE" == gitleaks ]]; then
             mkdir -p "$cache/gitleaks"
@@ -94,3 +90,36 @@ jobs:
       - name: Cerrar sesión del registro
         if: always()
         run: docker logout ghcr.io || true
+
+  registrar:
+    # Junta los digests de cada motor en omega/extended_lock.json y los commitea en la rama que se ejecutó.
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    needs: verificar
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Commitear los digests nuevos
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          gh run download "$GITHUB_RUN_ID" --pattern 'lock-*' --dir locks
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+          lock = Path("omega/extended_lock.json")
+          valores = json.loads(lock.read_text())
+          for archivo in sorted(Path("locks").glob("lock-*/extended_lock.json")):
+              motor = archivo.parent.name.removeprefix("lock-")
+              valores[motor] = json.loads(archivo.read_text())[motor]
+          lock.write_text(json.dumps(valores, sort_keys=True, indent=2) + "\n")
+          PYTHON
+          git diff --stat
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "build(motores): registrar digests de motores adicionales"
+          git push origin "HEAD:$GITHUB_REF_NAME"

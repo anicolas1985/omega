@@ -49,7 +49,9 @@ def publish(name,base,snapshots,fixture):
             raise ValueError("El smoke no produjo un artefacto válido")
         subprocess.run(["docker","push",tag],check=True)
         refs=json.loads(subprocess.check_output(["docker","image","inspect","--format","{{json .RepoDigests}}",tag]))
-        return next(x for x in refs if re.fullmatch(re.escape(prefix)+r"@sha256:[a-f0-9]{64}",x))
+        ref=next(x for x in refs if re.fullmatch(re.escape(prefix)+r"@sha256:[a-f0-9]{64}",x))
+        # El lock guarda el placeholder; config.registro_imagen lo relocaliza al registro vigente.
+        return config.DEFAULT_REGISTRY+ref[len(config.REGISTRY):]
 
 
 if __name__=="__main__":

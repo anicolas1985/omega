@@ -56,6 +56,10 @@ class RegistroFalso:
         _, accion, *resto = comando
         if accion == "digest":
             ref = resto[0]
+            repo = ref.split("@")[0]
+            if "@" in ref and "/nueva/" in ref and ref not in self.contenido and not any(
+                    k.startswith(repo + ":") for k in self.contenido):
+                return SimpleNamespace(returncode=1, stdout="", stderr="MANIFEST_UNKNOWN")  # aún no copiada
             if ref.split("@")[-1].startswith("sha256:") and "@" in ref:
                 return SimpleNamespace(returncode=0, stdout=ref.split("@")[1] + "\n", stderr="")
             valor = self.contenido.get(ref)
@@ -140,6 +144,13 @@ class Copia(unittest.TestCase):
                                                   f"omega-v2-cdxgen@{D1}"), f"ghcr.io/nueva/omega-v2-cdxgen@{D1}")
         self.assertIn(["crane", "copy", f"ghcr.io/vieja/omega-v2-cdxgen@{D1}",
                        f"ghcr.io/nueva/omega-v2-cdxgen:migrado-{D1[7:19]}"], falso.llamadas)
+
+    def test_imagen_que_ya_esta_en_el_destino_no_se_copia(self):
+        falso = RegistroFalso({f"ghcr.io/nueva/omega-v2-grype@{D3}": D3})
+        resultado = migrar.copiar_imagen(migrar.Herramienta("crane", falso), "ghcr.io/vieja", "ghcr.io/nueva",
+                                         f"omega-v2-grype@{D3}")
+        self.assertIn("ya estaba", resultado)
+        self.assertFalse(any(c[1] == "copy" for c in falso.llamadas))
 
     def test_aplicar_con_base_deja_la_etiqueta_1_5_6_con_el_mismo_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -256,6 +267,17 @@ class Copia(unittest.TestCase):
                                  capture_output=True, text=True)
         self.assertEqual(res.returncode, 2)
         self.assertIn("ERROR:", res.stderr)
+
+
+class Listar(unittest.TestCase):
+    def test_imprime_cada_imagen_con_el_registro_dado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arbol("ghcr.io/vieja", Path(tmp))
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                codigo = migrar.main(["--raiz", tmp, "listar", "--origen", "ghcr.io/vieja"])
+        self.assertEqual(codigo, 0)
+        self.assertIn(f"ghcr.io/vieja/omega-v2-grype@{D3}", buffer.getvalue().splitlines())
 
 
 class Reescritura(unittest.TestCase):

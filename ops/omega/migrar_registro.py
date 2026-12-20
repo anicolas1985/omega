@@ -137,6 +137,11 @@ def copiar_imagen(herramienta: Herramienta, origen: str, destino: str, paquete: 
     """Copia `paquete` (`nombre@digest`) y falla si el digest del destino no es el del origen."""
     nombre, digest = paquete.split("@")
     ref_origen = f"{origen}/{paquete}"
+    try:  # ya está en el destino (p. ej. los motores que se reconstruyen en GHCR): no se copia
+        if herramienta.digest(f"{destino}/{paquete}") == digest:
+            return f"{destino}/{paquete} (ya estaba)"
+    except ErrorMigracion:
+        pass
     if herramienta.digest(ref_origen) != digest:
         raise ErrorMigracion(f"El origen devuelve otro digest para {ref_origen}")
     # Se escribe con una etiqueta (skopeo no admite digest como destino); el digest se comprueba después.
@@ -191,6 +196,13 @@ def comando_copiar(args) -> int:
     return 0
 
 
+def comando_listar(args) -> int:
+    origen = validar_registro(args.origen)
+    for paquete in referencias(args.raiz, origen):
+        print(f"{origen}/{paquete}")
+    return 0
+
+
 def elegir_herramienta(preferida: str) -> str:
     candidatas = ("crane", "skopeo") if preferida == "auto" else (preferida,)
     for nombre in candidatas:
@@ -234,6 +246,9 @@ def parser() -> argparse.ArgumentParser:
             s.add_argument("--base", help="digest (sha256:...) de la base omega:1.5.6 del origen; no figura en el repositorio")
             s.add_argument("--herramienta", choices=("auto", "crane", "skopeo"), default="auto")
         s.set_defaults(funcion=funcion, herramienta_obj=None)
+    s = sub.add_parser("listar", help="imprime las imágenes por digest que fija el repositorio, con el registro dado")
+    s.add_argument("--origen", default=config.DEFAULT_REGISTRY)
+    s.set_defaults(funcion=comando_listar)
     return p
 
 
