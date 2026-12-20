@@ -2,7 +2,7 @@
 
 Las imágenes de OMEGA (el backend y los motores, siempre fijadas por digest) viven en GitHub Container Registry: `ghcr.io/anicolas1985/omega`. Los workflows alojados en GitHub se autentican con el `GITHUB_TOKEN` de cada ejecución, sin credenciales guardadas. El clúster las baja con el secreto de solo lectura `omega-registry`.
 
-De momento los paquetes se publican como **públicos** para avanzar rápido: así el clúster, el nodo y los runners los bajan sin credenciales de lectura. Ojo: varias imágenes contienen código del producto (ver [visibilidad](#visibilidad)).
+De momento los motores, la base 1.5.6 y las imágenes de terceros son **públicos**, para que el nodo y los runners los bajen sin credenciales. El backend, semgrep y dast siguen privados (ver [visibilidad](#visibilidad)).
 
 ## Qué fallaba y por qué
 
@@ -56,9 +56,9 @@ En `pull_request` de forks o de Dependabot `GITHUB_TOKEN` no puede leer paquetes
 
 ## Visibilidad
 
-Decisión del 20/12/2026: **todas públicas de momento**, para no depender de PAT de lectura ni del acceso de Actions por paquete. Se cambia a mano en GitHub, paquete por paquete: **Package settings → Danger Zone → Change visibility → Public**. El código no controla la visibilidad: el job `registro` solo comprueba que cada imagen exista.
+Decisión de Gaby (20/12/2026): de momento son **públicos** la base `omega` (1.5.6), los 11 motores `omega-v2-{grype,osv,checkov,bearer,presidio,scorecard,zizmor,guarddog,nuget,gitleaks,trufflehog}`, `omega-v2-cdxgen` y `omega-v2-trivy-offline`. Siguen **privados** `omega-backend` (código actual y fixtures vulnerables), `omega-v2-semgrep` (reglas propias) y `omega-v2-dast` (arnés). Ojo: los motores y la base llevan el código legado de la 1.5.6 en `/opt/secops/app`.
 
-Qué queda expuesto al hacerlas públicas: `omega-backend` (código de `omega/` y fixtures vulnerables de `prueba/repo-demo`), la base `omega:1.5.6` y los 11 motores derivados (código legado en `/opt/secops/app`), `omega-v2-semgrep` (reglas propias) y `omega-v2-dast` (arnés). `omega-v2-cdxgen` y `omega-v2-trivy-offline` no tienen código propio. Para volver a privado: misma pantalla, **Private**, y recrear el secreto de lectura del clúster (paso 5).
+Se cambia a mano en GitHub, paquete por paquete: **Package settings → Danger Zone → Change visibility**. El código no controla la visibilidad: el job `registro` solo comprueba que cada imagen exista. Los privados los bajan la CI con `GITHUB_TOKEN` y el clúster con el secreto `omega-registry` (paso 5).
 
 ## Procedimiento para dejar todo en GHCR
 
@@ -80,8 +80,8 @@ El orden importa: al mergear, Argo CD empieza a bajar de GHCR. Todo se resuelve 
    ```
 
    Copia `omega-backend`, `omega-v2-cdxgen`, `-semgrep`, `-dast` y `-trivy-offline` con el mismo digest. Las que ya están en GHCR (los motores del paso 2) las saltea.
-4. **Visibilidad y escritura.** Pasar cada paquete a público (ver [Visibilidad](#visibilidad)). En los cinco copiados en el paso 3 (no los creó un workflow), además: **Package settings → Manage Actions access → agregar `anicolas1985/omega` con rol Write**, para que `publicar` y los workflows de imagen puedan volver a publicarlos.
-5. **Secreto del clúster.** La política de admisión exige el `imagePullSecret` `omega-registry`. Recrearlo apuntando a `ghcr.io` (usuario de GitHub y un PAT con `read:packages`; con paquetes públicos alcanza con que sea válido):
+4. **Visibilidad y escritura.** Pasar a públicos los paquetes que indica [Visibilidad](#visibilidad). En los cinco copiados en el paso 3 (no los creó un workflow), además: **Package settings → Manage Actions access → agregar `anicolas1985/omega` con rol Write**, para que `publicar` y los workflows de imagen puedan volver a publicarlos.
+5. **Secreto del clúster.** La política de admisión exige el `imagePullSecret` `omega-registry`. Recrearlo apuntando a `ghcr.io` (usuario de GitHub y un PAT clásico con `read:packages`: el backend, semgrep y dast son privados):
 
    ```bash
    for ns in omega-system omega-exec omega-system-desa omega-exec-desa; do
@@ -96,7 +96,7 @@ El orden importa: al mergear, Argo CD empieza a bajar de GHCR. Todo se resuelve 
 
 ## Seguridad
 
-- **Qué viaja a GHCR**: las 17 imágenes. Mientras sean públicas, cualquiera puede bajar el código que contienen (ver [Visibilidad](#visibilidad)).
+- **Qué viaja a GHCR**: las 17 imágenes. Las públicas las puede bajar cualquiera, con el código 1.5.6 que llevan (ver [Visibilidad](#visibilidad)).
 - `GITHUB_TOKEN` escribe en un paquete solo si lo creó un workflow de este repositorio o el paquete le da rol Write en **Manage Actions access**.
 - Los pull requests desde forks no reciben el token con permisos de paquetes: el job `registro` y los que bajan imágenes privadas no funcionan en esos PR, y es lo esperado.
 - Los PAT de los pasos 3 y 5 se usan solo en la sesión o en el secreto del clúster. No se guardan en Git ni en secretos de Actions. El de lectura del clúster tiene `read:packages` y nada más.

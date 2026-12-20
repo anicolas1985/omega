@@ -13,7 +13,7 @@ Este procedimiento apunta al nodo del laboratorio que aloja Docker, el runner y 
 sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /var/lib/omega/bases
 # No hagas `source` de ~/.config/omega/registry.env: además de OMEGA_REGISTRY carga REGISTRY_USER y
 # REGISTRY_PASSWORD (credenciales de publicación que dejó ops/instalar.sh) en tu sesión.
-export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega   # paquetes públicos: no hace falta docker login
+export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega   # trivy-offline, grype y osv son públicos: no hace falta docker login
 bash ops/omega/actualizar-bases.sh
 ```
 
