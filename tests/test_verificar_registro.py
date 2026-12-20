@@ -52,13 +52,23 @@ class RegistroSimulado(BaseHTTPRequestHandler):
                 return self.responder(401)
             token = TOKEN_BEARER if auth else "anonimo"
             return self.responder(200, json.dumps({"token": token}).encode())
-        m = re.fullmatch(r"/v2/ns/([a-z0-9-]+)/manifests/(sha256:[0-9a-f]{64})", self.path)
+        m = re.fullmatch(r"/v2/ns/([a-z0-9-]+)/manifests/(sha256:[0-9a-f]{64}|[A-Za-z0-9_.-]{1,64})", self.path)
         if not m:
             return self.responder(404)
         paquete = m.group(1)
         auth = self.headers.get("Authorization", "")
-        if paquete == "omega-pub":
+        if not m.group(2).startswith("sha256:"):  # etiqueta: solo existe omega:1.5.6, que resuelve a D3
+            if paquete != "omega" or m.group(2) != "1.5.6":
+                return self.responder(404)
+            cabecera = {"Docker-Content-Digest": D3}
+            if getattr(self.server, "omega_publico", False) or auth == f"Bearer {TOKEN_BEARER}":
+                return self.responder(200, b"{}", cabecera)
+            return self.responder(401, cabeceras=self.desafio(puerto))
+        if paquete == "omega-pub" or (paquete == "omega" and getattr(self.server, "omega_publico", False)):
             return self.responder(200, b"{}")
+        if paquete == "omega-ajeno":
+            return self.responder(401, cabeceras={
+                "WWW-Authenticate": f'Bearer realm="http://localhost:{puerto}/token",service="ajeno"'})
         if paquete == "omega-falta":
             return self.responder(404 if auth else 401, cabeceras=self.desafio(puerto) if not auth else None)
         if auth != f"Bearer {TOKEN_BEARER}" and paquete != "omega-veda":
@@ -258,6 +268,85 @@ class ConServidor(ServidorBase):
                                   str(self.tabla(tmp, {"omega-priv": "privada"})), "--usuario", USUARIO, "--token-stdin"],
                                  input=TOKEN + "\n", capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+
+class BaseLegada(ConServidor):
+    """La base omega:1.5.6 se resuelve por etiqueta y se verifica sin pasar `--base` ni OMEGA_BASE_DIGEST."""
+    CRED = {"REGISTRY_USER": USUARIO, "REGISTRY_PASSWORD": TOKEN}
+
+    def test_base_verificada_solo_con_la_etiqueta(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self.correr(tmp, ["omega-priv"], self.tabla(tmp), extra=["--base-etiqueta", "1.5.6"], entorno=self.CRED)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertIn("omega@" + D3[:19], res.stdout)
+        self.assertNotIn(TOKEN, res.stdout + res.stderr)
+
+    def test_sin_la_etiqueta_la_base_no_figura(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self.correr(tmp, ["omega-priv"], self.tabla(tmp), entorno=self.CRED)
+        self.assertNotIn("omega@", res.stdout)
+
+    def test_base_legible_sin_credenciales_es_exposicion(self):
+        self.servidor.omega_publico = True
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                res = self.correr(tmp, ["omega-priv"], self.tabla(tmp), extra=["--base-etiqueta", "1.5.6"], entorno=self.CRED)
+        finally:
+            self.servidor.omega_publico = False
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        self.assertIn("omega@" + D3[:19], res.stdout)
+        self.assertIn("observada=publica", res.stdout)
+        self.assertIn("cambiá la visibilidad del paquete a privada en GitHub", res.stdout)
+
+    def test_etiqueta_inexistente_falla_con_mensaje_claro(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self.correr(tmp, ["omega-priv"], self.tabla(tmp), extra=["--base-etiqueta", "9.9.9"], entorno=self.CRED)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("No se encontró", res.stderr)
+        self.assertIn("omega:9.9.9", res.stderr)
+
+    def test_base_ilegible_sin_credenciales_falla_con_mensaje_claro(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self.correr(tmp, ["omega-priv"], self.tabla(tmp), extra=["--base-etiqueta", "1.5.6", "--sin-credenciales"])
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("No se encontró", res.stderr)
+
+
+class RealmAjeno(ServidorBase):
+    def test_no_se_envian_credenciales_a_un_realm_de_otro_host(self):
+        with self.assertRaises(verificar.ErrorUso) as ctx:
+            self.cliente().manifiesto("omega-ajeno", D1, CREDENCIALES)
+        self.assertIn("no se envían credenciales", str(ctx.exception))
+        self.assertNotIn(TOKEN, str(ctx.exception))
+
+    def test_el_error_llega_al_usuario_con_salida_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp) / "repo"
+            for relativo in verificar.migrar.ARCHIVOS_REFERENCIAS:
+                (raiz / relativo).parent.mkdir(parents=True, exist_ok=True)
+                (raiz / relativo).write_text("")
+            (raiz / "omega/engines.py").write_text(f'"{config.DEFAULT_REGISTRY}/omega-ajeno@{D1}"')
+            res = subprocess.run(["python3", str(RAIZ / "ops/omega/verificar_registro.py"), "--registro", self.registro,
+                                  "--raiz", str(raiz), "--inseguro", "--usuario", USUARIO, "--token-stdin"],
+                                 input=TOKEN + "\n", capture_output=True, text=True)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("no se envían credenciales", res.stderr)
+        self.assertNotIn(TOKEN, res.stdout + res.stderr)
+
+    def test_anonimo_no_se_bloquea(self):
+        self.assertEqual(self.cliente().manifiesto("omega-ajeno", D1), "denegado")
+
+    def test_realm_del_mismo_host_y_de_la_plataforma_conocida(self):
+        reg = verificar.Registro("ghcr.io/org")
+        pedidos = []
+        reg._pedir = lambda url, cab: (pedidos.append((url, cab)), (200, {}, b'{"token":"t"}'))[1]
+        self.assertEqual(reg._token('Bearer realm="https://ghcr.io/token",service="ghcr.io"', "org/x", CREDENCIALES), "t")
+        self.assertIn("Authorization", pedidos[0][1])
+        with self.assertRaises(verificar.ErrorUso):
+            reg._token('Bearer realm="https://ghcr.io.evil.example/token"', "org/x", CREDENCIALES)
+        with self.assertRaises(verificar.ErrorUso):
+            reg._token('Bearer realm="https://auth.docker.io/token"', "org/x", CREDENCIALES)
+        self.assertEqual(len(pedidos), 1)
 
 
 class Uso(unittest.TestCase):

@@ -47,12 +47,13 @@ jobs:
           registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Verificar imágenes y visibilidad
         env:
-          # Digest de omega:1.5.6 (base histórica); opcional, no figura en el repositorio.
+          # La base omega:1.5.6 (código legado propio) se verifica siempre: su digest se resuelve por la etiqueta en
+          # el registro. OMEGA_BASE_DIGEST es opcional y, si está, se verifica además.
           OMEGA_BASE_DIGEST: ${{ vars.OMEGA_BASE_DIGEST }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -Eeuo pipefail
-          args=()
+          args=(--base-etiqueta 1.5.6)
           [[ -z "$OMEGA_BASE_DIGEST" ]] || args+=(--base "$OMEGA_BASE_DIGEST")
           python3 ops/omega/verificar_registro.py "${args[@]}"
 

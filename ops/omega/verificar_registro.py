@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import importlib.util
 import json
 import os
@@ -48,6 +49,8 @@ ACCEPT = ", ".join((
     "application/vnd.docker.distribution.manifest.v2+json"))
 HOSTS_LOCALES = ("localhost", "127.0.0.1")
 ESTADOS_BIEN_PRIVADOS = ("privada", "no_anonima")
+# Hosts de la misma plataforma que pueden emitir tokens para un registro (el realm de GHCR es https://ghcr.io/token).
+HOSTS_DE_TOKEN = {"ghcr.io": ("ghcr.io",)}
 
 ACCIONES = {
     "ausente": "copiá la imagen con ops/omega/migrar_registro.py copiar --aplicar (docs/MIGRAR_REGISTRO.md)",
@@ -100,6 +103,9 @@ class Registro:
         analizado = urllib.parse.urlparse(reino)
         if analizado.scheme != "https" and not (self.inseguro and analizado.scheme == "http"):
             return None
+        if credenciales and analizado.netloc.lower() not in (self.host.lower(), *HOSTS_DE_TOKEN.get(self.host.lower(), ())):
+            raise ErrorUso(f"El registro {self.host} pidió autenticarse en {analizado.netloc or reino!r}, que no es "
+                           "su propio host ni uno conocido de su plataforma: no se envían credenciales a ese realm")
         consulta = {"scope": parametros.get("scope") or f"repository:{repo}:pull"}
         if parametros.get("service"):
             consulta["service"] = parametros["service"]
@@ -119,32 +125,47 @@ class Registro:
 
     def manifiesto(self, paquete: str, digest: str, credenciales=None) -> str:
         """Devuelve 'ok', 'ausente', 'denegado' o 'inalcanzable: <detalle>' para el manifiesto."""
+        return self._leer(paquete, digest, credenciales)[0]
+
+    def digest_de(self, paquete: str, etiqueta: str, credenciales=None) -> str | None:
+        """Digest que el registro resuelve para una etiqueta, primero sin credenciales y después con ellas."""
+        for creds in (None, credenciales) if credenciales else (None,):
+            resultado, cabeceras, cuerpo = self._leer(paquete, etiqueta, creds)
+            if resultado == "ok":
+                declarado = cabeceras.get("Docker-Content-Digest", "") if cabeceras else ""
+                return declarado if re.fullmatch(migrar.DIGEST, declarado) else "sha256:" + hashlib.sha256(cuerpo).hexdigest()
+            if resultado.startswith("inalcanzable"):
+                raise ErrorUso(f"No se pudo consultar {paquete}:{etiqueta}: {resultado.partition(': ')[2]}")
+        return None
+
+    def _leer(self, paquete: str, digest: str, credenciales=None):
+        """(resultado, cabeceras, cuerpo) del manifiesto; el resultado es el de `manifiesto`."""
         repo = f"{self.espacio}/{paquete}"
         url = f"{self.esquema}://{self.host}/v2/{repo}/manifests/{digest}"
         cabeceras = {"Accept": ACCEPT}
         estado, respuesta, cuerpo = self._pedir(url, cabeceras)
         if estado is None:
-            return "inalcanzable: " + str(cuerpo)
+            return "inalcanzable: " + str(cuerpo), None, b""
         if estado == 401:
             desafio = respuesta.get("WWW-Authenticate", "")
             if desafio.lower().startswith("bearer"):
                 token = self._token(desafio, repo, credenciales)
                 if token is None:
-                    return "denegado"
+                    return "denegado", None, b""
                 cabeceras["Authorization"] = "Bearer " + token
             elif credenciales and desafio.lower().startswith("basic"):
                 cabeceras["Authorization"] = "Basic " + base64.b64encode(
                     f"{credenciales[0]}:{credenciales[1]}".encode()).decode()
             else:
-                return "denegado"
+                return "denegado", None, b""
             estado, respuesta, cuerpo = self._pedir(url, cabeceras)
             if estado is None:
-                return "inalcanzable: " + str(cuerpo)
+                return "inalcanzable: " + str(cuerpo), None, b""
         if estado == 200:
-            return "ok"
+            return "ok", respuesta, cuerpo
         if estado == 404:
-            return "ausente"
-        return "denegado"
+            return "ausente", None, b""
+        return "denegado", None, b""
 
 
 def clasificar(cliente: Registro, paquete: str, digest: str, credenciales) -> tuple[str, str]:
@@ -263,7 +284,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--usuario", help="usuario del registro (o REGISTRY_USER / GITHUB_ACTOR)")
     p.add_argument("--token-stdin", action="store_true", help="leer el token de la entrada estándar")
     p.add_argument("--sin-credenciales", action="store_true", help="omitir la parte autenticada")
-    p.add_argument("--base", help="digest (sha256:...) de la base omega:1.5.6, que no figura en el repositorio")
+    p.add_argument("--base", help="digest (sha256:...) de la base omega:1.5.6, que no figura en el repositorio (opcional si se usa --base-etiqueta)")
+    p.add_argument("--base-etiqueta", metavar="ETIQUETA",
+                   help="etiqueta de omega:<etiqueta> (la base 1.5.6): se resuelve su digest en el registro y se "
+                        "verifica; falla si no existe o no es legible con las credenciales dadas")
     p.add_argument("--json", action="store_true", help="salida en JSON")
     p.add_argument("--inseguro", action="store_true", help="HTTP sin TLS; solo para localhost y pruebas")
     p.add_argument("--visibilidad", type=Path, default=VISIBILIDAD, help=argparse.SUPPRESS)
@@ -278,9 +302,15 @@ def main(argv=None) -> int:
             raise ErrorUso(f"Registro inválido o sin definir: {args.registro!r}. Pasá --registro u OMEGA_REGISTRY "
                            "con host y espacio de nombres en minúsculas, sin esquema, por ejemplo ghcr.io/mi-organizacion")
         credenciales = credenciales_de(args)
-        base = args.base
-        imagenes = descubrir(args.raiz, args.registro, base)
         cliente = Registro(args.registro, inseguro=args.inseguro, timeout=args.timeout)
+        imagenes = descubrir(args.raiz, args.registro, args.base)
+        if args.base_etiqueta:
+            digest = cliente.digest_de("omega", args.base_etiqueta, credenciales)
+            if digest is None:
+                raise ErrorUso(f"No se encontró {args.registro}/omega:{args.base_etiqueta}: la base no está en el "
+                               "registro o no es legible con estas credenciales. Copiala con "
+                               "ops/omega/migrar_registro.py (docs/MIGRAR_REGISTRO.md) y dale acceso de Actions")
+            imagenes[f"omega@{digest}"] = digest
         filas = verificar(cliente, imagenes, credenciales, args.visibilidad)
     except (ErrorUso, migrar.ErrorMigracion, OSError, ValueError) as error:
         print("ERROR:", error, file=sys.stderr)
