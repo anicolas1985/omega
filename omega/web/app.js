@@ -439,7 +439,7 @@ function clearNewEvaluation(){
   resetPlan();
   el("prepare").reset();
   el("run-priority").value="normal";el("run-dojo").checked=false;
-  for(const id of ["project","branch","token","file"])el(id).value="";
+  for(const id of ["project","branch","file"])el(id).value="";
   el("repo").value="";delete el("repo").dataset.auto;
   el("plan").hidden=true;el("error").textContent="";
   el("motors").replaceChildren();el("profile").replaceChildren();el("plan-summary").replaceChildren();preparedName="";
