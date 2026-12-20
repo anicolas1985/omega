@@ -5,6 +5,7 @@
     "docker.io/library/python",
     "docker.io/library/node",
     "docker.io/aquasec/trivy",
-    "ghcr.io/bridgecrewio/checkov"
+    "ghcr.io/bridgecrewio/checkov",
+    "mcr.microsoft.com/dotnet/sdk"
   ]
 }
