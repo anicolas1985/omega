@@ -22,8 +22,33 @@ async function loadAdministration(permissions) {
     await renderVault();
     await renderIntel();
     await renderCurls();
+    await renderImages();
   }
 }
+
+async function renderImages() {
+  const out = el("images-body");
+  try {
+    const r = await api("/api/admin/imagenes");
+    el("gitops-status").textContent = "Entorno " + r.entorno + " · rama Git " + (r.entorno === "desa" ? "desa" : "prod") + " · versión " + (r.release || "sin dato");
+    out.replaceChildren(table(["Motor", "Imagen", "Digest"], r.images.map(i => [i.motor, i.image.split("@")[0], i.image.split("@")[1] || "sin digest"])));
+  } catch (e) {
+    out.replaceChildren(node("p", "No se pudieron consultar las imágenes: " + e.message));
+  }
+}
+
+el("opa-sim").onsubmit = async event => {
+  event.preventDefault();
+  const headers = el("opa-headers").value.split("\n").filter(l => l.includes(":"))
+    .map(l => ({ name: l.slice(0, l.indexOf(":")).trim(), value: l.slice(l.indexOf(":") + 1).trim() }));
+  try {
+    const r = await post("/api/opa/simular", { url: el("opa-url").value.trim(), headers, timeout_s: Number(el("opa-timeout").value) });
+    el("opa-result").textContent = r.exit_code === 0 ? "Pasa: el pedido cumple la política." :
+      (r.exit_code === 2 ? "Violación: " : "Error técnico: ") + r.deny.join(" · ");
+  } catch (e) {
+    el("opa-result").textContent = e.message;
+  }
+};
 
 async function reloadAdministration() {
   if (adminPermissions.includes("usuarios")) await renderUsers();
@@ -98,8 +123,13 @@ async function renderAudit() {
   const out = el("audit-body");
   try {
     const r = await api("/api/audit");
-    const rows = r.events.slice(0, 200).map(ev => [localTime(ev.at), ev.actor, ev.action, ev.resource, ev.detail]);
-    out.replaceChildren(rows.length ? table(["Momento", "Actor", "Acción", "Recurso", "Detalle"], rows) : node("p", "Sin eventos registrados."));
+    // Los eventos de la bóveda traen {action, alias, env} (especificación v1, §4): se muestran en columnas.
+    const rows = r.events.slice(0, 200).map(ev => {
+      let b = null;
+      if (ev.action.startsWith("boveda.")) try { b = JSON.parse(ev.detail); } catch { b = null; }
+      return [localTime(ev.at), ev.actor, b?.action || ev.action, b?.alias || ev.resource, b?.env || r.env, b ? "" : ev.detail];
+    });
+    out.replaceChildren(rows.length ? table(["Momento", "Actor", "Acción", "Recurso o alias", "Entorno", "Detalle"], rows) : node("p", "Sin eventos registrados."));
   } catch (e) {
     out.replaceChildren(node("p", "No se pudo consultar la auditoría: " + e.message));
   }

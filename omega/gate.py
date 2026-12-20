@@ -32,5 +32,25 @@ def evaluar(entrada: dict) -> list[str]:
     return sorted(resultado[0]["expressions"][0]["value"])
 
 
+def manifiesto(report: dict, eid: str, umbral: str, only_new: bool = False) -> dict:
+    """manifest.run.json (§5 y §6); el mismo que arma ops/omega/omega-ci.py, que corre sin este paquete."""
+    return {"kind": "run", "run_id": eid, "state": report["state"], "coverage": report["status"],
+            "sourceType": report.get("source_type"), "secretAliasUsed": report.get("secret_alias_used"),
+            "fail_on": umbral, "only_new": only_new, "previous_evaluation": bool(report.get("previous_evaluation")),
+            "findings": [{k: f[k] for k in ("severity", "rule", "excepcion", "nuevo") if f.get(k) is not None}
+                         for f in report["findings"]]}
+
+
+def decision(report: dict, eid: str, umbral: str) -> dict:
+    """Resultado del gate para mostrar: incompleto o falla de OPA = error técnico (1), nunca aprobado."""
+    if report["state"] != "succeeded" or report["status"] != "completa":
+        return {"exit_code": ERROR_TECNICO, "deny": ["Evaluación incompleta: no hay evidencia para aprobar"]}
+    try:
+        motivos = evaluar(manifiesto(report, eid, umbral))
+    except ErrorGate as exc:
+        return {"exit_code": ERROR_TECNICO, "deny": [str(exc)]}
+    return {"exit_code": codigo(motivos), "deny": motivos}
+
+
 def codigo(motivos: list[str]) -> int:
     return VIOLACION if motivos else PASA

@@ -190,7 +190,7 @@ def valor(alias: str, source_type: str | None = None) -> tuple[str, dict]:
     return e["value"], _meta(alias, e)
 
 
-def _marcar(alias: str, resultado: str) -> dict:
+def marcar(alias: str, resultado: str) -> dict:
     with _transaccion() as contenido:
         e = contenido["entries"].get(alias)
         if e is None:
@@ -218,6 +218,6 @@ def probar(actor: str, alias: str, obj: dict) -> dict:
         resultado = git_source.ls_remote(objetivo, v)
     else:
         resultado = _probar_formato(meta["kind"], v)
-    meta = _marcar(alias, resultado)
+    meta = marcar(alias, resultado)
     _auditar(actor, "TEST_OK" if resultado == "OK" else "TEST_FAIL", alias)
     return meta

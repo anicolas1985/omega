@@ -96,6 +96,8 @@ def initialize() -> None:
           created TEXT NOT NULL, updated TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS input_versions(input_id TEXT PRIMARY KEY, version TEXT NOT NULL,
             origen TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS input_sources(input_id TEXT PRIMARY KEY, source_type TEXT NOT NULL,
+          secret_alias TEXT);
         CREATE TABLE IF NOT EXISTS input_revisions(input_id TEXT PRIMARY KEY, repository TEXT NOT NULL,
             revision TEXT NOT NULL, requested_ref TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS artifacts(
@@ -436,7 +438,10 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
 def list_display() -> list[dict]:
     """Todas las evaluaciones para las pantallas de v3, de la más nueva a la más vieja."""
     with connect() as con:
-        return [public(row) for row in con.execute("SELECT * FROM evaluation_display ORDER BY created DESC,id DESC")]
+        rows = con.execute("""SELECT d.*, s.source_type, s.secret_alias FROM evaluation_display d
+            LEFT JOIN input_sources s ON s.input_id=d.input_id ORDER BY d.created DESC,d.id DESC""")
+        return [{**public(row), "source_type": row["source_type"] or "zip", "secret_alias": row["secret_alias"]}
+                for row in rows]
 
 
 def public(row: sqlite3.Row) -> dict:

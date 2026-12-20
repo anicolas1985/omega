@@ -43,6 +43,12 @@ class GateOpaTest(unittest.TestCase):
             self.assertTrue((Path(os.environ["RUNNER_TEMP"]) / "manifest.run.json").is_file())
         self.assertEqual(omega_ci.gate({**rep, "status": "parcial"}, "alta"), 1)
 
+    def test_decision_de_la_consola_coincide_con_el_cliente_ci(self):
+        rep = {"state": "succeeded", "status": "completa", "findings": [{"severity": "critica", "rule": "r"}]}
+        self.assertEqual(gate.decision(rep, "ev-x", "alta")["exit_code"], gate.VIOLACION)
+        self.assertEqual(gate.decision({**rep, "findings": []}, "ev-x", "alta"), {"exit_code": gate.PASA, "deny": []})
+        self.assertEqual(gate.decision({**rep, "state": "partial"}, "ev-x", "alta")["exit_code"], gate.ERROR_TECNICO)
+
 
 class GateSinOpaTest(unittest.TestCase):
     def test_sin_opa_es_error_tecnico_y_no_aprueba(self):
@@ -53,6 +59,9 @@ class GateSinOpaTest(unittest.TestCase):
                 with self.assertRaises(cliente.ErrorCliente) as ctx:
                     variables._con_gate({"url": "https://ejemplo.com/"}, ["ejemplo.com"])
         self.assertEqual(ctx.exception.codigo, "politica")
+        rep = {"state": "succeeded", "status": "completa", "findings": []}
+        with patch.object(gate, "OPA", "/no/existe/opa"):
+            self.assertEqual(gate.decision(rep, "ev-x", "alta")["exit_code"], gate.ERROR_TECNICO)
 
 
 if __name__ == "__main__":

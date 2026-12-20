@@ -51,9 +51,11 @@ class Recorrido(unittest.TestCase):
                              RespuestaPorPartes(archive({"app.py":"print(1)"})))
             with tempfile.TemporaryDirectory() as tmp, patch.object(source.data,"ROOT",Path(tmp)), \
                  patch.object(git_source,"build_opener",return_value=opener), \
-                 patch.object(git_source,"allowed_providers",return_value=[provider]):
+                 patch.object(git_source,"allowed_providers",return_value=[provider]), \
+                 patch.object(git_source,"credencial_git",return_value=("git-corp-ro","test")):
                 source.data.initialize()
-                result = git_source.inspect_git({"provider":provider,"project":project,"branch":"release","token":"test"})
+                result = git_source.inspect_git({"provider":provider,"project":project,"branch":"release","secret_alias":"git-corp-ro"})
+                self.assertEqual((result["source_type"], result["secretAliasUsed"]), (provider, "git-corp-ro"))
                 self.assertEqual(opener.pedidos[-1].full_url,endpoint.replace("release","a"*40))
                 self.assertEqual(result["profile"]["lenguajes"],["python"])
         with self.assertRaises(ValueError):

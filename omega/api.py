@@ -34,6 +34,7 @@ PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/(cdxgen|s
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
 PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
+PATH_OPA = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/opa$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_RUNTIME = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/runtime-contract$")
 PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
@@ -94,6 +95,19 @@ def marcar_desa(html: str) -> str:
         assert html.count(antes) == 1, "home.html cambió: no se encontró " + antes
         html = html.replace(antes, despues)
     return html
+
+
+def con_prefijo(valor):
+    """Antepone OMEGA_PREFIJO a las rutas absolutas /api, /v3 y /salud de una URL o de un archivo estático.
+
+    shortcut: reemplazo textual de literales "/api…" y "/v3…" en HTML, JS y CSS propios; si un archivo arma
+    rutas de otra forma, hay que sumarlo acá.
+    """
+    if not config.PREFIJO:
+        return valor
+    if isinstance(valor, str):
+        return config.PREFIJO + valor if re.match(r"/(api|v3|salud)\b|/$", valor) else valor
+    return re.sub(rb"""(["'`(])/(api|v3|salud)\b""", lambda m: m[1] + config.PREFIJO.encode() + b"/" + m[2], valor)
 
 
 CSP_SWAGGER = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -365,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _despachar(self, metodo: str) -> None:
         partes = urlsplit(self.path)
+        if config.PREFIJO and (partes.path == config.PREFIJO or partes.path.startswith(config.PREFIJO + "/")):
+            partes = partes._replace(path=partes.path[len(config.PREFIJO):] or "/v3")
         ruta, m = buscar(metodo, partes.path)
         if metodo == "POST" and (ruta is None or ruta.acceso != INTERNO) and not self.browser_request():
             return
@@ -394,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _redirigir(self, destino: str, cookies: tuple[str, ...] = ()) -> None:
         self.send_response(302)
-        self.send_header("Location", destino)
+        self.send_header("Location", con_prefijo(destino))
         for cookie in cookies:
             self.send_header("Set-Cookie", cookie)
         if cookies:
@@ -408,7 +424,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _version(self, p: Pedido):
         return self.json(200, {"product": "OMEGA", "major": 3,
-                               "release": config.RELEASE,
+                               "release": config.RELEASE, "entorno": config.ENTORNO,
                                "ui": "security-workspace-v2",
                                "engines": engines.enabled_names(),
                                "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
@@ -422,11 +438,11 @@ class Handler(BaseHTTPRequestHandler):
         contenido = (HERE / "web" / name).read_bytes()
         if p.ruta == "/v3" and config.ENTORNO == "desa":
             contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
-        return self.reply(200, contenido, mime + "; charset=utf-8")
+        return self.reply(200, con_prefijo(contenido), mime + "; charset=utf-8")
 
     def _swagger(self, p: Pedido):
         name, mime = SWAGGER[p.ruta]
-        return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8",
+        return self.reply(200, con_prefijo((HERE / "web" / name).read_bytes()), mime + "; charset=utf-8",
                           {"Content-Security-Policy": CSP_SWAGGER})
 
     def _diagramas_css(self, p: Pedido):
@@ -540,7 +556,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.sso_page(str(exc))
         state = parse_qs(urlsplit(target).query)["state"][0]
         secure = "; Secure" if self._estado_oidc() != "omega_oidc_state" else ""
-        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path=/api/oidc/callback; HttpOnly; "
+        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path={con_prefijo('/api/oidc/callback')}; HttpOnly; "
                                         f"SameSite=Lax; Max-Age=600{secure}",))
 
     @staticmethod
@@ -563,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
         except (oidc.OidcError, OSError, ValueError) as exc:
             message = str(exc) if isinstance(exc, oidc.OidcError) else "No se pudo completar el ingreso con Entra ID"
             return self.sso_page(message)
-        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0"
+        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path={con_prefijo('/api/oidc/callback')}; HttpOnly; SameSite=Lax; Max-Age=0"
                                        + ("; Secure" if self._estado_oidc() != "omega_oidc_state" else ""),
                                        auth.cookie_header(token, config.COOKIE_SECURE)))
 
@@ -602,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, openapi.especificacion())
 
     def _auditoria_ver(self, p: Pedido):
-        return self.json(200, {"events": auth.audit_events()})
+        return self.json(200, {"events": auth.audit_events(), "env": "omega-" + config.ENTORNO})
 
     def _sso_ver(self, p: Pedido):
         return self.json(200, oidc.config())
@@ -754,6 +770,39 @@ class Handler(BaseHTTPRequestHandler):
         if not evaluation or (p.alcance_ci and evaluation["repository_id"] != p.alcance_ci):
             return self.fail(404, "Evaluación inexistente")
         return self.json(200, pipeline.result(p.m[1]))
+
+    def _gate_opa(self, p: Pedido):
+        from . import gate
+        umbral = (p.query.get("fail_on") or ["alta"])[0]
+        if umbral not in ("critica", "alta", "media", "baja"):
+            return self.fail(400, "Umbral inválido")
+        report = analisis.analyze(p.m[1])
+        if not report:
+            return self.fail(404, "Evaluación no encontrada")
+        return self.json(200, {"evaluation_id": p.m[1], "fail_on": umbral, **gate.decision(report, p.m[1], umbral)})
+
+    def _opa_simular(self, p: Pedido):
+        # Simulador anti-SSRF de la consola: evalúa la política de un paso curl sin enviarlo.
+        from . import gate
+        from .curls import almacen, variables
+        obj = self.json_body(16384)
+        url, cabeceras, tiempo = obj.get("url"), obj.get("headers") or [], obj.get("timeout_s", 10)
+        if (not isinstance(url, str) or len(url) > 2048 or not isinstance(cabeceras, list)
+                or not all(isinstance(c, dict) and isinstance(c.get("name"), str) and isinstance(c.get("value", ""), str)
+                           for c in cabeceras) or type(tiempo) not in (int, float)):
+            return self.fail(400, "Pedido de simulación inválido")
+        entrada = variables.entrada_gate({"url": url, "tiempo_maximo_s": tiempo,
+                                          "cabeceras": [(c["name"], c.get("value", "")) for c in cabeceras[:50]]},
+                                         almacen.hosts_globales())
+        try:
+            motivos = gate.evaluar(entrada)
+        except gate.ErrorGate as exc:
+            return self.json(200, {"input": entrada, "exit_code": gate.ERROR_TECNICO, "deny": [str(exc)]})
+        return self.json(200, {"input": entrada, "exit_code": gate.codigo(motivos), "deny": motivos})
+
+    def _imagenes(self, p: Pedido):
+        return self.json(200, {"entorno": config.ENTORNO, "release": config.RELEASE,
+                               "images": [{"motor": m, "image": i} for m, i in sorted(engines.enabled_images().items())]})
 
     def _pipeline_historial(self, p: Pedido):
         from .web import pipeline
@@ -920,7 +969,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"id": child})
             if not ev or obj.get("policy") not in ("branch", "snapshot"):
                 raise EntradaInvalida("Evaluación o revisión inválida.")
-            src = schedules.latest(ev["input_id"], obj.get("token", "")) if obj["policy"] == "branch" else ev["input_id"]
+            src = schedules.latest(ev["input_id"]) if obj["policy"] == "branch" else ev["input_id"]
             opts = {"checks": ev["checks"]} if ev["checks"] else {"motors": ev["motors"]}
             eid = data.create(src, "normal", ev["repository_id"], source_name=ev["source_name"], branch=ev["branch"], **opts)
             auth.audit(user["username"], "evaluacion.alta", eid, "Repetición de " + ev["id"])
@@ -1273,6 +1322,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/v3/git-providers", "ajustes", H._proveedores_guardar, "Elegir los proveedores Git habilitados"),
     # Compuerta y pipeline.
     Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta, "Resultado de la compuerta para el pipeline"),
+    Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
+    Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
+    Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
     Ruta("GET", "/api/v3/pipeline", "leer", H._pipeline_historial, "Historial de evaluaciones del pipeline"),
     Ruta("POST", "/api/v3/pipeline-token", "ajustes", H._token_pipeline, "Emitir o revocar el token de CI de un repositorio"),
     # Pantallas de v3.
