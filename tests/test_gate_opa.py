@@ -1,7 +1,10 @@
 """Gate OPA (especificación v1, §6): policies/omega_gate.rego desde el Core, el ejecutor de curl y el cliente CI."""
 import importlib.util
+import json
 import os
 import shutil
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -48,6 +51,73 @@ class GateOpaTest(unittest.TestCase):
         self.assertEqual(gate.decision(rep, "ev-x", "alta")["exit_code"], gate.VIOLACION)
         self.assertEqual(gate.decision({**rep, "findings": []}, "ev-x", "alta"), {"exit_code": gate.PASA, "deny": []})
         self.assertEqual(gate.decision({**rep, "state": "partial"}, "ev-x", "alta")["exit_code"], gate.ERROR_TECNICO)
+
+
+def _cargar_ci():
+    spec = importlib.util.spec_from_file_location("omega_ci", RAIZ / "ops/omega/omega-ci.py")
+    omega_ci = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(omega_ci)
+    return omega_ci
+
+
+@unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
+class GatePoliticaAusenteTest(unittest.TestCase):
+    """Un directorio sin la política hace que `opa eval` devuelva `{}` con código 0: nunca debe leerse como aprobado."""
+
+    def _directorios(self):
+        base = Path(self.enterContext(__import__("tempfile").TemporaryDirectory()))
+        vacio = base / "vacio"
+        vacio.mkdir()
+        otro = base / "otro-paquete"
+        otro.mkdir()
+        (otro / "otra.rego").write_text("package otro.nombre\n\nimport rego.v1\n\ndeny contains \"x\" if false\n")
+        sin_rego = base / "sin-rego"
+        sin_rego.mkdir()
+        (sin_rego / "notas.txt").write_text("no es una política\n")
+        return [vacio, otro, sin_rego]
+
+    def test_api_exige_resultado_de_la_politica(self):
+        entrada = {"kind": "run", "fail_on": "alta", "findings": [{"severity": "critica", "rule": "r"}]}
+        for carpeta in self._directorios():
+            with self.subTest(carpeta=carpeta.name), patch.object(gate, "POLITICAS", carpeta):
+                with self.assertRaises(gate.ErrorGate):
+                    gate.evaluar(entrada)
+                rep = {"state": "succeeded", "status": "completa", "findings": []}
+                self.assertEqual(gate.decision(rep, "ev-x", "alta")["exit_code"], gate.ERROR_TECNICO)
+
+    def test_cli_exige_resultado_de_la_politica(self):
+        omega_ci = _cargar_ci()
+        rep = {"state": "succeeded", "status": "completa", "findings": []}
+        temporal = self.enterContext(__import__("tempfile").TemporaryDirectory())
+        for carpeta in self._directorios():
+            with self.subTest(carpeta=carpeta.name), patch.object(omega_ci, "POLITICAS", carpeta), \
+                    patch.dict(os.environ, {"RUNNER_TEMP": temporal}):
+                with self.assertRaises(OSError):
+                    omega_ci.opa_deny({"kind": "run"})
+                with self.assertRaises(OSError):
+                    omega_ci.gate(rep, "alta")
+
+    def test_variable_omega_politicas_a_carpeta_sin_rego(self):
+        carpeta = self.enterContext(__import__("tempfile").TemporaryDirectory())
+        codigo = ("import json; from omega import gate; "
+                  "print(json.dumps(gate.decision({'state':'succeeded','status':'completa','findings':[]}, 'ev-x', 'alta')))")
+        r = subprocess.run([sys.executable, "-c", codigo], cwd=RAIZ, capture_output=True, text=True, timeout=60,
+                           env={**os.environ, "OMEGA_POLITICAS": carpeta})
+        self.assertEqual(json.loads(r.stdout)["exit_code"], gate.ERROR_TECNICO, r.stdout + r.stderr)
+
+    def test_salida_que_no_es_json_es_error_tecnico(self):
+        falso = subprocess.CompletedProcess([], 0, stdout="no es json", stderr="")
+        with patch.object(gate.subprocess, "run", return_value=falso):
+            with self.assertRaises(gate.ErrorGate):
+                gate.evaluar({"kind": "run"})
+        omega_ci = _cargar_ci()
+        with patch.object(omega_ci.subprocess, "run", return_value=falso):
+            with self.assertRaises(OSError):
+                omega_ci.opa_deny({"kind": "run"})
+
+    def test_politica_vigente_sigue_aprobando_y_rechazando(self):
+        self.assertEqual(gate.evaluar({"kind": "run", "fail_on": "alta", "findings": []}), [])
+        self.assertTrue(gate.evaluar({"kind": "run", "fail_on": "alta", "findings": [{"severity": "critica", "rule": "r"}]}))
 
 
 class GateSinOpaTest(unittest.TestCase):

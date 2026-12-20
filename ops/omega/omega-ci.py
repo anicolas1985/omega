@@ -64,8 +64,11 @@ def opa_deny(entrada):
                        input=json.dumps(entrada), capture_output=True, text=True, timeout=30, check=False)
     if r.returncode != 0:
         raise OSError("OPA no pudo evaluar la política: " + r.stderr.strip()[-300:])
-    resultado = json.loads(r.stdout).get("result") or [{"expressions": [{"value": []}]}]
-    return sorted(resultado[0]["expressions"][0]["value"])
+    # Sin `result` la política no se cargó (OPA devuelve `{}` con código 0): error técnico, nunca aprobado.
+    try:
+        return sorted(json.loads(r.stdout)["result"][0]["expressions"][0]["value"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise OSError("OPA no devolvió resultado: la política no está cargada o la salida no es válida") from None
 
 
 def gate(report, threshold, only_new=False, eid="ev-local"):
