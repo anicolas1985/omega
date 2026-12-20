@@ -55,7 +55,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             dast = vd.metricas(vd.resumen(artifact["resultados"]))
         validated.add(motor)
         if motor == "semgrep":
-            passes = (artifact.get("runs") or [{}])[0].get("properties", {}).get("omegaPasadas")
+            first_run = (artifact.get("runs") or [{}])[0]
+            passes = first_run.get("properties", {}).get("omegaPasadas") if isinstance(first_run, dict) else None
             if not isinstance(passes, dict):
                 issues.append("Semgrep/OpenGrep: evidencia sin estado de cada pasada")
             else:

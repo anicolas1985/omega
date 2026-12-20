@@ -152,6 +152,7 @@ def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list
         operacion = {
             "operationId": identificador, "summary": f"{metodo.upper()} {ruta}",
             "responses": {"default": {"description": "Respuesta no documentada"}},
+            "x-omega-autenticacion": "no-determinada",
             "x-omega-documentado": op["documentado"], "x-omega-en-codigo": op["en_codigo"],
             "x-omega-archivos": op["archivos"], "x-omega-hallazgos": op["hallazgos"],
         }
@@ -167,9 +168,14 @@ def construir(repo: str, commit: str, endpoints: list[Endpoint], hallazgos: list
                 _aplicar_campos(operacion, leidos)
         documento["paths"].setdefault(ruta, {})[metodo] = operacion
 
+    declared_version = None
     for endpoint in endpoints:
         if not endpoint.declaracion:
             continue
+        version = endpoint.declaracion.get("version", "3.0.3")
+        if declared_version and declared_version != version:
+            raise ValueError("Especificaciones OpenAPI con versiones incompatibles")
+        declared_version = documento["openapi"] = version
         operation = documento["paths"][normalizar_ruta(endpoint.ruta)][endpoint.metodo.lower()]
         declared = deepcopy(endpoint.declaracion["operation"])
         # Preserve the declared response, authentication and payload schemas.

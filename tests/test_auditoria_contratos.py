@@ -51,3 +51,16 @@ class ContratosAuditados(unittest.TestCase):
         eps = endpoints.extraer_de_openapi_yaml('openapi: 3.0.3\nsecurity: [{bearer: []}]\npaths:\n  /privado:\n    get:\n      responses: {}\n', 'openapi.yaml')
         doc, _ = contrato.construir('demo', '', eps, [])
         self.assertEqual(doc['paths']['/privado']['get']['security'], [{'bearer':[]}])
+
+    def test_yaml_alias_no_se_expande(self):
+        with self.assertRaises(ValueError):
+            endpoints.extraer_de_openapi_yaml('a: &a [1]\nb: *a', 'openapi.yaml')
+
+    def test_parametro_de_operacion_reemplaza_el_de_ruta(self):
+        spec = {'openapi': '3.1.0', 'paths': {'/x': {
+            'parameters': [{'name': 'q', 'in': 'query', 'schema': {'type': 'string'}}],
+            'get': {'parameters': [{'name': 'q', 'in': 'query', 'schema': {'type': 'integer'}}]}}}}
+        doc, _ = contrato.construir('demo', '', endpoints.extraer_de_openapi_json(spec, 'openapi.json'), [])
+        self.assertEqual(doc['openapi'], '3.1.0')
+        self.assertEqual(len(doc['paths']['/x']['get']['parameters']), 1)
+        self.assertEqual(doc['paths']['/x']['get']['parameters'][0]['schema']['type'], 'integer')

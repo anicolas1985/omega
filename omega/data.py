@@ -428,6 +428,9 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
             desired = backlog.desired_functions(con, checks or ())
             con.executemany("INSERT INTO coverage_backlog VALUES(?,?,?)",
                             [(eid, group, technology) for group, technology in backlog.missing(*profile, desired)])
+        revision = con.execute("SELECT revision FROM input_revisions WHERE input_id=?", (input_id,)).fetchone()
+        if revision:
+            document["info"]["version"] = revision[0]
         con.execute("INSERT INTO evaluation_contracts VALUES(?,?,?)",
                     (eid, json.dumps(document), json.dumps(inventory)))
         if on_create:

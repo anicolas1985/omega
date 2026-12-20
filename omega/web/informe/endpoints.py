@@ -105,8 +105,10 @@ def extraer_de_openapi_json(datos: object, archivo: str) -> list[Endpoint]:
                 if "security" not in operation and "security" in datos:
                     operation["security"] = deepcopy(datos["security"])
                 if "parameters" in operaciones:
-                    operation["parameters"] = deepcopy(operaciones["parameters"]) + operation.get("parameters", [])
-                declaration = {"operation": operation, "components": deepcopy(datos.get("components", {})) if not encontrados else {}}
+                    parameters = deepcopy(operaciones["parameters"]) + operation.get("parameters", [])
+                    operation["parameters"] = list({(p.get("name"), p.get("in"), p.get("$ref")): p
+                                                    for p in parameters}.values())
+                declaration = {"version": datos.get("openapi", "3.0.3"), "operation": operation, "components": deepcopy(datos.get("components", {})) if not encontrados else {}}
                 encontrados.append(Endpoint(metodo.upper(), _limpiar_ruta(str(ruta)), archivo, 0, "OpenAPI", declaration))
     return encontrados
 
