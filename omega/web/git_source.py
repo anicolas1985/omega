@@ -68,21 +68,53 @@ def _descargar(response, destino):
 CLON_SEGUNDOS = 600
 
 
-def _clonar(provider, project, branch, revision, token, destino):
-    """Clona con historial completo, fija el commit confirmado por la API y empaqueta árbol y .git en un ZIP."""
-    url = "https://" + PROVIDERS[provider] + "/" + project + ".git"
+def _git_env(provider, token, home):
+    """Entorno de git endurecido: solo https, sin redirecciones ni hooks; el token va por variables de entorno."""
     config = {"http.followRedirects": "false", "core.hooksPath": "/dev/null",
               "protocol.allow": "never", "protocol.https.allow": "always", "advice.detachedHead": "false"}
     if token:
         usuario = "x-access-token" if provider == "github" else "oauth2"
         # Por variables de entorno y no por argumentos: el token no queda visible en la lista de procesos.
         config["http.extraHeader"] = "Authorization: Basic " + base64.b64encode((usuario + ":" + token).encode()).decode()
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "GIT_TERMINAL_PROMPT": "0",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1",
+           "GIT_CONFIG_COUNT": str(len(config))}
+    for i, (key, value) in enumerate(config.items()):
+        env["GIT_CONFIG_KEY_%d" % i], env["GIT_CONFIG_VALUE_%d" % i] = key, value
+    return env
+
+
+def repositorio(url):
+    """(proveedor, proyecto) de una URL https de un servidor Git permitido, o EntradaInvalida."""
+    partes = urlsplit(url if isinstance(url, str) else "")
+    provider = provider_for((partes.hostname or "").lower())
+    project = partes.path.strip("/").removesuffix(".git")
+    if (partes.scheme != "https" or partes.username or partes.password or partes.port or not provider
+            or provider not in allowed_providers() or not re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+", project)):
+        raise EntradaInvalida("Indicá la URL https de un repositorio de un servidor Git permitido")
+    return provider, project
+
+
+def ls_remote(url, token):
+    """Prueba en memoria de una credencial git* (bóveda, §3): OK, EXPIRED (401/403) o FAIL. No clona nada."""
+    provider, project = repositorio(url)
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            r = subprocess.run(["git", "ls-remote", "--heads", "--", "https://" + PROVIDERS[provider] + "/" + project + ".git"],
+                               env=_git_env(provider, token, tmp), stdin=subprocess.DEVNULL, capture_output=True,
+                               text=True, timeout=20, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return "FAIL"
+    if r.returncode == 0:
+        return "OK"
+    return "EXPIRED" if re.search(r"\b(401|403)\b", r.stderr) else "FAIL"
+
+
+def _clonar(provider, project, branch, revision, token, destino):
+    """Clona con historial completo, fija el commit confirmado por la API y empaqueta árbol y .git en un ZIP."""
+    url = "https://" + PROVIDERS[provider] + "/" + project + ".git"
     with tempfile.TemporaryDirectory(dir=destino.parent) as tmp:
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "GIT_TERMINAL_PROMPT": "0",
-               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1",
-               "GIT_CONFIG_COUNT": str(len(config))}
-        for i, (key, value) in enumerate(config.items()):
-            env["GIT_CONFIG_KEY_%d" % i], env["GIT_CONFIG_VALUE_%d" % i] = key, value
+        env = _git_env(provider, token, tmp)
         repo = Path(tmp) / "repo"
         clone = ["git", "clone", "--quiet", "--no-tags", "--single-branch", *(["--branch", branch] if branch else []),
                  "--", url, str(repo)]

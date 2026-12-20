@@ -65,7 +65,7 @@ class ErrorPrueba(ValueError):
 # ------------------------------------------------------------------------------------------------------------ secretos
 
 class AlmacenSecretos:
-    """Interfaz del almacén de secretos. La implementación real llega con la etapa 2; los tests usan la de memoria."""
+    """Interfaz del almacén de secretos: SecretosDeBoveda en producción, SecretosEnMemoria en los tests."""
 
     def obtener(self, nombre: str) -> str | None:
         raise NotImplementedError
@@ -77,6 +77,18 @@ class SecretosEnMemoria(AlmacenSecretos):
 
     def obtener(self, nombre: str) -> str | None:
         return self._valores.get(nombre)
+
+
+class SecretosDeBoveda(AlmacenSecretos):
+    """${SECRETO:alias} desde omega-secrets.enc (bóveda del entorno, §3). Solo alias de uso curl o general."""
+
+    def obtener(self, nombre: str) -> str | None:
+        from .. import boveda
+        try:
+            valor, meta = boveda.valor(nombre)
+        except (KeyError, ValueError, boveda.SinBoveda):
+            return None  # sin bóveda o sin el alias, la prueba queda «no ejecutada» sin abrir red
+        return valor if meta["source_match"] in ("curl", "*") else None
 
 
 class SinSecretos(AlmacenSecretos):

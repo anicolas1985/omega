@@ -1,5 +1,5 @@
-name: Instalar OPA
-description: Instala OPA (binario estático fijado por SHA-256) para evaluar policies/omega_gate.rego.
+name: Instalar OPA y age
+description: Instala OPA (gate, §6) y age (bóveda, §3), fijados por SHA-256.
 runs:
   using: composite
   steps:

@@ -5,6 +5,7 @@ resources:
   - network-policy.yaml
   - state-pvc.yaml
   - inputs-pvc.yaml
+  - secrets-pvc.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
