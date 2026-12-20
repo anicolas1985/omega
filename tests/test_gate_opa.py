@@ -172,6 +172,18 @@ class GateAliasGitTest(unittest.TestCase):
         self.assertLessEqual(set(git_source.PROVIDERS), en_politica)
 
 
+@unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
+class GateSecretosTest(unittest.TestCase):
+    def test_defectdojo_con_secreto_se_rechaza(self):
+        motivos = gate.evaluar({"kind": "run", "defectdojo": {"d": "AKIAABCDEFGHIJKLMNOP"}})
+        self.assertEqual(motivos, ["secreto en claro en defectdojo"])
+
+    def test_no_existe_regla_de_logs(self):
+        # Nadie le pasa logs al gate: la regla se quitó en vez de dejarla como control aparente.
+        motivos = gate.evaluar({"kind": "run", "logs": ["ghp_0123456789abcdefghijABCDEFGHIJ0123456789"]})
+        self.assertFalse([m for m in motivos if "logs" in m], motivos)
+
+
 class GateSinOpaTest(unittest.TestCase):
     def test_sin_opa_es_error_tecnico_y_no_aprueba(self):
         with patch.object(gate, "OPA", "/no/existe/opa"):

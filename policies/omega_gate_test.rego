@@ -70,8 +70,14 @@ test_todos_los_tipos_git_exigen_alias if {
 }
 
 test_secreto_en_claro_rechaza if {
-	not gate.allow with input as object.union(corrida, {"logs": ["token ghp_0123456789abcdefghijABCDEFGHIJ0123456789"]})
 	not gate.allow with input as object.union(corrida, {"defectdojo": {"d": "AKIAABCDEFGHIJKLMNOP"}})
+	not gate.allow with input as object.union(corrida, {"findings": [{"severity": "baja", "rule": "ghp_0123456789abcdefghijABCDEFGHIJ0123456789"}]})
+}
+
+# La regla "secreto en claro en logs" se quitó por no recibir nunca datos: este test fija que no existe (ver la política).
+test_no_hay_regla_de_logs if {
+	motivos := gate.deny with input as object.union(corrida, {"logs": ["ghp_0123456789abcdefghijABCDEFGHIJ0123456789"]})
+	count({m | some m in motivos; contains(m, "logs")}) == 0
 }
 
 sonda := {"kind": "probe", "url": "https://api.ejemplo.com/salud", "allowlist": ["api.ejemplo.com"], "timeout_s": 10, "headers": [{"name": "Authorization", "redacted": true}]}

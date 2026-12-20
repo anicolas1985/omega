@@ -84,15 +84,15 @@ alias_informado if {
 }
 
 deny contains sprintf("secreto en claro en %s", [donde]) if {
-	some donde in ["manifest", "logs", "defectdojo"]
+	some donde in ["manifest", "defectdojo"]
 	texto := contenido(donde)
 	some patron in patrones_secreto
 	regex.match(patron, texto)
 }
 
-contenido("manifest") := json.marshal(object.remove(input, ["logs", "defectdojo"])) if input.kind == "run"
-
-contenido("logs") := concat("\n", input.logs) if input.kind == "run"
+# Los logs no se evalúan: ningún emisor del gate (manifiesto de la corrida, CLI de CI, envío a DefectDojo) los recibe
+# ni el informe normalizado los trae. Si algún día se agregan, hace falta una regla nueva y quien los pase.
+contenido("manifest") := json.marshal(object.remove(input, ["defectdojo"])) if input.kind == "run"
 
 contenido("defectdojo") := json.marshal(input.defectdojo) if input.kind == "run"
 
