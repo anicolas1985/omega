@@ -16,7 +16,7 @@ CHECKOV_NATIVE_IMAGE = "ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab3
 
 BASE_IMAGES = {
     "cdxgen": "omega-registry.invalid/omega/omega-v2-cdxgen@sha256:60583d29b8dee91acf5fd1c0551405ae96a7e505649a8c101c617a570a5fc39c",
-    "semgrep": "omega-registry.invalid/omega/omega-v2-semgrep@sha256:283bfa5b55db7ed31ec4bb35e61ad7217fca7d5b47f2bf3e6af5fc639b926bd4",
+    "semgrep": "omega-registry.invalid/omega/omega-v2-semgrep@sha256:8b9abe834a076b30ac1668df645edb349b48f4d87ee175d2d570ec06e5ac719f",
 }
 TRIVY_PATTERN = config.patron_imagen("trivy-offline")
 DAST_PATTERN = config.patron_imagen("dast")
