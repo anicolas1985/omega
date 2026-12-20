@@ -20,7 +20,13 @@ python3 ops/omega/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
   --baseline-branch "$GITHUB_BASE_REF" --only-new --check semgrep --fail-on alta
 ```
 
-Cuando existe una evaluación previa en la rama base, `--only-new` aplica `--fail-on` únicamente a los hallazgos nuevos (excluyendo excepciones activas). Si aún no hay evaluación base para ese repositorio, el cliente emite un aviso por stderr y evalúa todos los hallazgos activos.
+`--only-new` exige `--baseline-branch`: sin la rama base el cliente termina con código 1 y el motivo, antes de crear la evaluación. Sin ella la comparación caería en la última evaluación del repositorio, que al reintentar el job de un PR es la del propio PR, y el hallazgo pasaría como si ya existiera.
+
+Cuando existe una evaluación previa en la rama base, `--only-new` aplica `--fail-on` únicamente a los hallazgos nuevos (excluyendo excepciones activas). Si aún no hay evaluación base para ese repositorio, el cliente emite un aviso por stderr y evalúa todos los hallazgos activos. Un reintento del mismo PR se compara siempre contra la rama base, no contra el intento anterior.
+
+La evaluación base tiene que estar en estado `succeeded`: una `partial` (con motores sin evidencia) no sirve de base, porque le faltarían hallazgos y los dejaría pasar como nuevos o como viejos según el caso.
+
+**Quién elige la rama base.** La rama base la fija el cliente con `--baseline-branch`; OMEGA no verifica que sea la rama protegida del repositorio. Quien pueda editar el workflow del PR puede apuntar la base a una rama propia que contenga el hallazgo y así dejarlo pasar con `--only-new`. Control compensatorio recomendado: tomar el valor de `github.base_ref` en un workflow protegido (CODEOWNERS sobre `.github/workflows/`, ramas protegidas y revisión obligatoria de los cambios al workflow) y no de entradas editables del PR. Fijar la rama base por configuración del repositorio en OMEGA queda como decisión de producto pendiente.
 
 El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en stdout al obtener un resultado terminal. El código 0 indica cobertura completa dentro de la política elegida. El 1 indica evaluación incompleta o falla técnica, incluido timeout. El 2 indica violación de la política: hallazgos que alcanzan el umbral de severidad (contrato de la especificación v1, §6). El umbral lo decide OPA con `policies/omega_gate.rego` sobre el `manifest.run.json` que el cliente escribe en `$RUNNER_TEMP`; la acción instala OPA fijado por SHA-256 (`.github/actions/opa`). Sin OPA el resultado es 1, nunca aprobado. El mismo gate corre en el Core antes de cada paso de una prueba curl: exige https, host en la lista, ninguna IP de loopback, RFC1918 o metadata, timeout de 10 s como máximo y cabeceras sensibles tapadas. Sin --fail-on, el paso informa hallazgos sin bloquear por severidad. El timeout de espera por defecto es de 900 segundos. El timeout de red de una petición en curso es de 30 segundos.
 

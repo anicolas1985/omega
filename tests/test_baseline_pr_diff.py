@@ -106,6 +106,55 @@ class BaselinePrDiffTest(unittest.TestCase):
         self.assertFalse(rep["previous_evaluation"])
         self.assertEqual(omega_ci.gate(rep, "alta", only_new=True), 2)
 
+    def test_reintento_del_mismo_pr_no_hace_pasar_su_propio_hallazgo(self):
+        """Repetir el job de un PR no puede tomar al primer intento como base: la base es la rama indicada."""
+        omega_ci = _cargar_omega_ci()
+        base = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="desa")
+        _guardar_trivy(base, ("CVE-2023-0001", "a", "HIGH"))
+        intentos = []
+        for _ in range(2):
+            eid = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="feat/x")
+            _guardar_trivy(eid, ("CVE-2023-0001", "a", "HIGH"), ("CVE-2023-0002", "b", "HIGH"))
+            intentos.append(eid)
+        reintento = reporting.analyze(intentos[1], baseline_branch="desa")
+        self.assertEqual(reintento["new_findings"], 1)
+        self.assertEqual(omega_ci.gate(reintento, "alta", only_new=True), 2)
+        # Sin rama base la comparación cae en el primer intento: por eso el CLI no lo permite.
+        self.assertEqual(reporting.analyze(intentos[1])["new_findings"], 0)
+
+    def test_sin_rama_base_la_anterior_sale_de_la_misma_rama(self):
+        otra = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="otra/rama")
+        _guardar_trivy(otra, ("CVE-2023-0002", "b", "HIGH"))
+        pr = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="feat/x")
+        _guardar_trivy(pr, ("CVE-2023-0002", "b", "HIGH"))
+        rep = reporting.analyze(pr)
+        self.assertFalse(rep["previous_evaluation"])
+        self.assertEqual(rep["new_findings"], 0)
+
+    def test_la_base_debe_ser_una_evaluacion_succeeded(self):
+        parcial = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="desa")
+        data.store_result(parcial, "trivy", _trivy(("CVE-2023-0001", "a", "HIGH")))
+        data.set_state(parcial, "partial", "")
+        pr = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="feat/x")
+        _guardar_trivy(pr, ("CVE-2023-0001", "a", "HIGH"))
+        rep = reporting.analyze(pr, baseline_branch="desa")
+        self.assertFalse(rep["previous_evaluation"])
+        with data.connect() as con:
+            con.execute("UPDATE evaluations SET state='succeeded' WHERE id=?", (parcial,))
+        self.assertTrue(reporting.analyze(pr, baseline_branch="desa")["previous_evaluation"])
+
+    def test_cli_only_new_exige_baseline_branch(self):
+        import os
+        script = Path(__file__).resolve().parents[1] / "ops/omega/omega-ci.py"
+        res = subprocess.run(
+            [sys.executable, str(script), "--resume", "ev-" + "0" * 20, "--only-new", "--fail-on", "alta"],
+            env={**os.environ, "OMEGA_URL": "http://127.0.0.1:9", "OMEGA_USER": "x", "OMEGA_PASSWORD": "x"},
+            capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertIn("--only-new exige --baseline-branch", res.stderr)
+        self.assertEqual(res.stdout, "")
+
     def test_omega_ci_cli_baseline_branch_y_only_new_end_to_end(self):
         import os
         import threading

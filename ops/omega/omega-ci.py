@@ -147,6 +147,11 @@ def main():
     args = parser.parse_args()
     if args.timeout < 1:
         parser.error("--timeout debe ser positivo")
+    if args.only_new and not (args.baseline_branch or "").strip():
+        # Sin rama base la comparación cae en la última evaluación del repositorio, que al reintentar un PR es la suya.
+        print("Error técnico de OMEGA: --only-new exige --baseline-branch (la rama contra la que se comparan los hallazgos nuevos)",
+              file=sys.stderr)
+        return ERROR_TECNICO
     try:
         client = Client(os.environ["OMEGA_URL"])
         client.call("/api/session", {"username": os.environ["OMEGA_USER"], "password": os.environ["OMEGA_PASSWORD"]})
