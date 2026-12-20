@@ -66,21 +66,8 @@ El orden importa: al mergear, Argo CD empieza a bajar de GHCR. Todo se resuelve 
 
 1. **Base 1.5.6.** En Actions, correr a mano **omega · imagen: base histórica omega:1.5.6** sobre la rama del PR. La construye desde el commit fijo del archivo y la publica como `omega:1.5.6`. Su digest es nuevo (apt/pip/npm resuelven al construir).
 2. **Motores adicionales.** Correr a mano **omega · imagen: motores adicionales** sobre la misma rama. Reconstruye los 11 motores sobre esa base (grype y osv bajan su base en el job), los prueba sin red, los publica y el job `registrar` commitea los digests nuevos en `omega/extended_lock.json` de esa rama.
-3. **El resto, copiado por digest.** En el nodo del laboratorio, que ve los dos registros, con `crane` o `skopeo` autenticados en ambos (PAT clásico con `write:packages`, solo en esa sesión):
-
-   ```bash
-   crane auth login omega-registry.home.arpa:5000 -u USUARIO --password-stdin
-   read -r -s -p "PAT de GHCR: " PAT; echo
-   printf '%s' "$PAT" | crane auth login ghcr.io -u anicolas1985 --password-stdin
-   unset PAT
-   python3 ops/omega/migrar_registro.py copiar --origen omega-registry.home.arpa:5000/omega \
-     --destino ghcr.io/anicolas1985/omega            # simulación
-   python3 ops/omega/migrar_registro.py copiar --origen omega-registry.home.arpa:5000/omega \
-     --destino ghcr.io/anicolas1985/omega --aplicar
-   ```
-
-   Copia `omega-backend`, `omega-v2-cdxgen`, `-semgrep`, `-dast` y `-trivy-offline` con el mismo digest. Las que ya están en GHCR (los motores del paso 2) las saltea.
-4. **Visibilidad y escritura.** Pasar a públicos los paquetes que indica [Visibilidad](#visibilidad). En los cinco copiados en el paso 3 (no los creó un workflow), además: **Package settings → Manage Actions access → agregar `anicolas1985/omega` con rol Write**, para que `publicar` y los workflows de imagen puedan volver a publicarlos.
+3. **El resto, construido en GitHub.** Correr a mano sobre la rama **omega · imagen: cdxgen**, **semgrep**, **dast** y **motor Trivy sin bases** (este baja la base de Trivy en el job) y fijar los digests que imprimen en `omega/engines.py` (cdxgen, semgrep) y `omega/engine_lock.json` (dast, trivy), con el prefijo placeholder `omega-registry.invalid/omega`. El backend no hace falta: si falta en el registro, `publicar` lo construye y promueve al fusionar en `desa`. Alternativa: copiar por digest desde el registro interno con `python3 ops/omega/migrar_registro.py copiar --origen omega-registry.home.arpa:5000/omega --destino ghcr.io/anicolas1985/omega --aplicar` (saltea lo que ya está).
+4. **Visibilidad y escritura.** Pasar a públicos los paquetes que indica [Visibilidad](#visibilidad). Si copiaste alguna imagen con un PAT (no la creó un workflow), dale además **Manage Actions access → `anicolas1985/omega` con rol Write**.
 5. **Secreto del clúster.** La política de admisión exige el `imagePullSecret` `omega-registry`. Recrearlo apuntando a `ghcr.io` (usuario de GitHub y un PAT clásico con `read:packages`: el backend, semgrep y dast son privados):
 
    ```bash
