@@ -29,7 +29,7 @@ jobs:
         run: python -m unittest discover -s tests -p test_engine_evidence.py
   equivalence-main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, omega]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -38,18 +38,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
-      - name: Autenticar registro privado
-        run: printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Instalar verificador de firmas
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
         with:
           cosign-release: v2.5.3
-      - name: Autenticar lectura de la imagen histórica
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Verificar procedencia y comparar evidencia
         env:
           PYTHONPATH: .

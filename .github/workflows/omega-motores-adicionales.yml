@@ -6,14 +6,22 @@ on:
     paths:
       - 'motores/adicionales/**'
       - '.github/workflows/omega-motores-adicionales.yml'
-# El registro OCI y su acceso se leen del archivo protegido del servidor.
+# El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
 permissions:
   contents: read
 jobs:
   verificar:
     if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, omega]
+    # Grype y OSV usan las bases persistentes de /var/lib/omega/bases/current del servidor. No se pasan a hosted
+    # porque el repositorio no permite acotar el tamaño de las bases de OSV (se generan con la tarea de bases de la
+    # distribución 1.5.6, que no está acá) ni comprobar que entran en el disco libre de ubuntu-24.04 (~14 GB).
+    # Falta medir ese tamaño y agregar un paso con red que las descargue, separado del escáner sin red
+    # (como ops/omega/actualizar-bases.sh). Mientras tanto esos dos motores quedan en el runner omega.
+    runs-on: ${{ (matrix.engine == 'grype' || matrix.engine == 'osv') && fromJSON('["self-hosted", "linux", "omega"]') || 'ubuntu-24.04' }}
     timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -23,8 +31,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Espacio libre antes de bajar la base
+        run: |
+          set -Eeuo pipefail
+          df -h "$RUNNER_TEMP"
+          libre_kb="$(df --output=avail -k "$RUNNER_TEMP" | tail -n 1 | tr -d ' ')"
+          # Tope: la base 1.5.6 y los motores se bajan completos; menos de 6 GB libres es señal de falla inminente.
+          (( libre_kb >= 6 * 1024 * 1024 )) || { echo "::error::Menos de 6 GB libres en el runner"; exit 2; }
       - name: Resolver la distribución histórica y verificar el motor sin red
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -35,8 +53,6 @@ jobs:
           # publicar.py toma el mismo registro de OMEGA_REGISTRY y exige la base 1.5.6 en ese registro.
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           tag="$OMEGA_REGISTRY/omega:1.5.6"
           docker pull "$tag"
           base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
@@ -75,3 +91,6 @@ jobs:
         with:
           name: lock-${{ matrix.engine }}
           path: omega/extended_lock.json
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true

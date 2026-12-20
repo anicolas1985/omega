@@ -42,8 +42,14 @@ jobs:
   contract:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: inventory
-    runs-on: [self-hosted, linux, omega]
+    # Grype y OSV montan las bases persistentes de /var/lib/omega/bases/current (ops/omega/verify-engine.py::offline_mount),
+    # que solo existen en el servidor: esos dos motores siguen en el runner omega. El resto corre en ubuntu-24.04.
+    # Para pasar Grype y OSV a hosted hay que descargar sus bases dentro del job (ver docs/BASES_OFFLINE.md).
+    runs-on: ${{ (matrix.engine == 'grype' || matrix.engine == 'osv') && fromJSON('["self-hosted", "linux", "omega"]') || 'ubuntu-24.04' }}
     timeout-minutes: 24
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -52,10 +58,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
-      - name: Autenticar lectura local de imágenes
-        run: printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Ejecutar y validar evidencia
         env:
           ENGINE: ${{ matrix.engine }}
@@ -82,16 +89,21 @@ jobs:
           artifact-name: omega-${{ matrix.engine }}.cdx.json
           syft-version: v1.30.0
           upload-release-assets: false
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true
   contract-pr:
     if: github.event_name == 'pull_request'
     needs: inventory
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Validar contratos sin acceder al registro privado
+      - name: Validar contratos sin acceder al registro
         run: |
           set -Eeuo pipefail
           python3 -m omega.engines

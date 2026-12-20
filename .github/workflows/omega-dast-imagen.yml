@@ -10,20 +10,26 @@ on:
       - 'omega/dast_rutas.py'
       - 'omega/dependencias.py'
       - '.github/workflows/omega-dast-imagen.yml'
-# El registro OCI y su acceso se leen del archivo protegido del servidor.
+# El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
 permissions:
   contents: read
 jobs:
   publicar:
     if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, omega]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Construir, probar y publicar
@@ -42,8 +48,6 @@ jobs:
           codigo=$?
           set -e
           [ "$codigo" -eq 2 ] || { echo "el arnés no rechazó un plan ausente: $codigo"; exit 1; }
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           echo "Imagen publicada: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
