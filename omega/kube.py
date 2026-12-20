@@ -263,11 +263,16 @@ def secret_spec(eid: str, token: str) -> dict:
             "data": {"token": base64.b64encode(token.encode()).decode()}}
 
 
+# Motores con etapa de dependencias (red solo a registros de paquetes, omega-deps-egress) y su comando.
+ETAPA_DEPS = {"dast": ["python3", "/opt/omega-dast/correr.py", "deps"],
+              "dotnet": ["/opt/omega-scan", "dotnet", "deps"]}
+
+
 def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, checks=None, *, core_url=None, offline_bases=False) -> dict:
     if motor not in CONTRACTS or stage not in ("prepare", "deps", "scan", "collect"):
         raise ValueError("Motor/etapa no autorizada")
-    if stage == "deps" and motor != "dast":
-        raise ValueError("Solo DAST tiene etapa de dependencias")
+    if stage == "deps" and motor not in ETAPA_DEPS:
+        raise ValueError("Solo DAST y dotnet tienen etapa de dependencias")
     name = "omega-" + eid[3:] + "-" + motor + "-" + stage
     if stage == "scan":
         cmd = scan_command(motor, checks)
@@ -275,7 +280,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/salida", "subPath": "out"},
                   {"name": "tmp", "mountPath": "/tmp"}]
-        if motor == "dast":
+        if motor in ETAPA_DEPS:
             # Dependencias instaladas por la etapa previa: solo lectura, sin red.
             mounts.append({"name": "data", "mountPath": "/deps", "subPath": "deps", "readOnly": True})
         # Las selecciones históricas aún usan el adaptador /opt/omega-scan.
@@ -286,7 +291,7 @@ def job_spec(eid: str, motor: str, stage: str, image: str, backend_image: str, c
     elif stage == "deps":
         # Lee el repo (solo lectura) e instala en su subPath «deps», que el scan monta en solo lectura.
         # Red solo a los registros de paquetes (política omega-deps-egress).
-        cmd = ["python3", "/opt/omega-dast/correr.py", "deps"]
+        cmd = ETAPA_DEPS[motor]
         labels = tags(eid, "dependencias")
         mounts = [{"name": "data", "mountPath": "/repo", "subPath": "repo", "readOnly": True},
                   {"name": "data", "mountPath": "/deps", "subPath": "deps"},

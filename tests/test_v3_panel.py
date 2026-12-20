@@ -24,7 +24,7 @@ class Panel(unittest.TestCase):
             rows = backlog.listing()
             self.assertEqual([r["technology"] for r in rows if r["capability"]=="SAST"], ["rust"])
             self.assertTrue(all(r["evaluation_id"]==run for r in rows))
-            self.assertEqual({c["motor"] for c in controls() if c["group"]=="SCA"}, {"trivy","grype","osv"})
+            self.assertEqual({c["motor"] for c in controls() if c["group"]=="SCA"}, {"trivy","grype","osv","dotnet"})
             controls(["secrets"])
             other = data.create(src, "normal", checks=["secrets"])
             self.assertFalse(any(r["evaluation_id"]==other for r in backlog.listing()))

@@ -203,7 +203,7 @@ spec:
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:55388b4cb6a05f8f17584743b6e68fa31a273fdd8b5a2dcb21ac206823a509b6
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:cb9c02f82d41fb4df2d558efa4876dab02e5eb39040df4be07037a3269d0b44f
         livenessProbe:
           httpGet:
             path: /salud
@@ -367,10 +367,10 @@ spec:
         - name: OMEGA_REGISTRY
           value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:55388b4cb6a05f8f17584743b6e68fa31a273fdd8b5a2dcb21ac206823a509b6
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:cb9c02f82d41fb4df2d558efa4876dab02e5eb39040df4be07037a3269d0b44f
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:55388b4cb6a05f8f17584743b6e68fa31a273fdd8b5a2dcb21ac206823a509b6
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:cb9c02f82d41fb4df2d558efa4876dab02e5eb39040df4be07037a3269d0b44f
         livenessProbe:
           exec:
             command:
@@ -888,7 +888,7 @@ spec:
   - expression: |-
       variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
 
-        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$'))) &&
+        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
         c.securityContext.allowPrivilegeEscalation == false &&
         c.securityContext.readOnlyRootFilesystem == true &&
         c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -902,24 +902,26 @@ spec:
       (variables.role == 'scanner' &&
 
        variables.pod.containers.all(c,
-         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|dast)@sha256:[a-f0-9]{64}$')))))  ||
+         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
       (variables.role == 'dependencias' &&
 
        variables.pod.containers.all(c,
-         (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(dast)@sha256:[a-f0-9]{64}$'))))
+         (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(dast|dotnet)@sha256:[a-f0-9]{64}$'))))
     message: Los Jobs de transferencia, scanner y dependencias requieren las imágenes
       de su rol.
   - expression: |-
       variables.role != 'dependencias' || variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
 
-        c.command == ['python3', '/opt/omega-dast/correr.py', 'deps'])
-    message: La etapa de dependencias solo ejecuta el subcomando deps del motor DAST.
+        ((c.image.startsWith(variables.imgPrefix + 'dast@') && c.command == ['python3', '/opt/omega-dast/correr.py', 'deps']) ||
+         (c.image.startsWith(variables.imgPrefix + 'dotnet@') && c.command == ['/opt/omega-scan', 'dotnet', 'deps'])))
+    message: La etapa de dependencias solo ejecuta el subcomando deps de DAST o de
+      dotnet, cada uno con su imagen.
   - expression: |-
       variables.role != 'transfer' || variables.pod.containers.all(c, has(c.command) && !has(c.args) &&
 
         c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
         c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'dast'])
+        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet', 'dast'])
     message: La transferencia solo ejecuta omega.transfer para su propia evaluación.
   - expression: |-
       variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
@@ -934,10 +936,10 @@ spec:
             c.command == ['timeout', string(c.command[1])] + variables.checkovCmd + [c.command[16]] &&
             c.command[16].matches('^[a-z_]+(,[a-z_]+)*$')))) ||
          (c.image.startsWith(variables.imgPrefix + 'dast@') && c.command == ['python3', '/opt/omega-dast/correr.py']) ||
-         (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog'] &&
+         (c.command.size() == 2 && c.command[0] == '/opt/omega-scan' && c.command[1] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet'] &&
           c.image.startsWith(variables.imgPrefix + c.command[1] + '@')) ||
          (c.command.size() == 4 && c.command[0] == 'timeout' && c.command[1].matches('^([1-9][0-9]?|[1-8][0-9][0-9]|900)$') &&
-          c.command[2] == '/opt/omega-scan' && c.command[3] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog'] &&
+          c.command[2] == '/opt/omega-scan' && c.command[3] in ['grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet'] &&
           c.image.startsWith(variables.imgPrefix + c.command[3] + '@'))))
     message: Cada scanner ejecuta únicamente el binario de su propia imagen.
   - expression: |-
@@ -964,6 +966,8 @@ spec:
           'omega-' + variables.suffix + '-nuget',
           'omega-' + variables.suffix + '-gitleaks',
           'omega-' + variables.suffix + '-trufflehog',
+          'omega-' + variables.suffix + '-spectral',
+          'omega-' + variables.suffix + '-dotnet',
           'omega-' + variables.suffix + '-dast']) ||
         (variables.role == 'transfer' && has(v.secret) &&
          v.secret.secretName == 'omega-cred-' + variables.suffix))
@@ -1100,12 +1104,14 @@ spec:
         - matchName: files.pythonhosted.org
         - matchName: repo.maven.apache.org
         - matchName: repo1.maven.org
+        - matchName: api.nuget.org
   - toFQDNs:
     - matchName: registry.npmjs.org
     - matchName: pypi.org
     - matchName: files.pythonhosted.org
     - matchName: repo.maven.apache.org
     - matchName: repo1.maven.org
+    - matchName: api.nuget.org
     toPorts:
     - ports:
       - port: "443"

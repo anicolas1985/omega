@@ -29,7 +29,7 @@ _TRIVY_OFFLINE = ["--skip-db-update", "--skip-java-db-update", "--skip-version-c
 
 # Capacidades que SAE espera cubrir. Las que ningún motor habilitado aporta se informan
 # explícitamente como «sin cobertura»; nunca se infieren.
-CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos", "Prácticas", "Paquetes sospechosos", "Licencias", "Imagen")
+CAPABILITIES = ("SBOM", "SCA", "SAST", "Secretos", "IaC", "Datos sensibles", "Flujo de datos", "Prácticas", "Paquetes sospechosos", "Licencias", "Imagen", "OpenAPI")
 
 CONTRACTS: dict[str, dict] = {
     "cdxgen": {
@@ -100,6 +100,8 @@ def enabled_images() -> dict[str, str]:
         if isinstance(image, str) and DAST_PATTERN.fullmatch(image):
             result["dast"] = image
     result.update(extended.images())
+    if config.EJECUTOR == "docker":
+        result.pop("dotnet", None)  # Su etapa de dependencias necesita salida filtrada a api.nuget.org: solo Kubernetes.
     return result
 
 

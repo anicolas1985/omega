@@ -37,6 +37,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
     issues = []
+    skipped = {}  # Motor -> motivo: corrió y no tenía qué analizar (openapi sin especificación, §7).
     dast = None
     for motor in available:
         try:
@@ -53,6 +54,18 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                 issues.append("DAST con resultados inválidos")
                 continue
             dast = vd.metricas(vd.resumen(artifact["resultados"]))
+            st = artifact.get("schemathesis") if isinstance(artifact.get("schemathesis"), dict) else {}
+            if isinstance(st.get("skipped"), str):
+                skipped["schemathesis"] = st["skipped"][:200]
+            if isinstance(st.get("error"), str):
+                issues.append("schemathesis: " + st["error"][:200])
+            for f in (st.get("findings") or [])[:500]:
+                if isinstance(f, dict):
+                    add_finding(findings, seen, "schemathesis", "OpenAPI", str(f.get("rule") or "schemathesis")[:120],
+                                {"media": "MEDIUM", "baja": "LOW"}.get(f.get("severity"), "LOW"),
+                                # La operación va en la ruta: el mismo chequeo en dos operaciones son dos hallazgos.
+                                (str(f.get("path") or "") + "#" + str(f.get("operation") or ""))[:300], None,
+                                str(f.get("message") or "")[:300])
         validated.add(motor)
         if motor == "semgrep":
             first_run = (artifact.get("runs") or [{}])[0]
@@ -194,6 +207,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                     checkov_caps = {"IaC"}  # Receta histórica de infraestructura.
                 if expected - observed:
                     issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
+            if isinstance(artifact.get("skipped"), str):
+                skipped[motor] = artifact["skipped"][:200]
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
             if motor == "gitleaks" and artifact.get("history") != "completo":
@@ -254,9 +269,10 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             motors = list(dict.fromkeys([*motors, "checkov"]))
         with_evidence = [m for m in motors if m in validated and capability in
                          (checkov_caps if m == "checkov" else engines.capabilities_for(m, evaluation.get("checks")))]
-        coverage[capability] = {
-            "motores": motors,
-            "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
+        estado = "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")
+        if with_evidence and all(m in skipped for m in with_evidence):
+            estado = "skipped"
+        coverage[capability] = {"motores": motors, "estado": estado}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     artefactos_completos = not missing and evaluation["state"] == "succeeded" and not issues
     status = "completa" if artefactos_completos and dast is None else "parcial"

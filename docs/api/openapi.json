@@ -1186,7 +1186,9 @@
                 "guarddog",
                 "nuget",
                 "gitleaks",
-                "trufflehog"
+                "trufflehog",
+                "spectral",
+                "dotnet"
               ]
             }
           }
@@ -4897,6 +4899,7 @@
                 "cdxgen",
                 "checkov",
                 "dast",
+                "dotnet",
                 "gitleaks",
                 "grype",
                 "guarddog",
@@ -4905,6 +4908,7 @@
                 "presidio",
                 "scorecard",
                 "semgrep",
+                "spectral",
                 "trivy",
                 "trivy-fs",
                 "trivy-image",
@@ -6307,7 +6311,9 @@
                 "guarddog",
                 "nuget",
                 "gitleaks",
-                "trufflehog"
+                "trufflehog",
+                "spectral",
+                "dotnet"
               ]
             }
           }
@@ -8346,7 +8352,8 @@
                     "sin_cobertura",
                     "cubierta",
                     "sin_evidencia",
-                    "experimental"
+                    "experimental",
+                    "skipped"
                   ]
                 }
               },
@@ -9124,7 +9131,8 @@
                     "sin_cobertura",
                     "cubierta",
                     "sin_evidencia",
-                    "experimental"
+                    "experimental",
+                    "skipped"
                   ]
                 }
               },
@@ -10912,7 +10920,8 @@
                         "sin_cobertura",
                         "cubierta",
                         "sin_evidencia",
-                        "experimental"
+                        "experimental",
+                        "skipped"
                       ]
                     }
                   },

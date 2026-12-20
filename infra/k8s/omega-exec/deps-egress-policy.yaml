@@ -26,12 +26,14 @@ spec:
               - matchName: files.pythonhosted.org
               - matchName: repo.maven.apache.org
               - matchName: repo1.maven.org
+              - matchName: api.nuget.org
     - toFQDNs:
         - matchName: registry.npmjs.org
         - matchName: pypi.org
         - matchName: files.pythonhosted.org
         - matchName: repo.maven.apache.org
         - matchName: repo1.maven.org
+        - matchName: api.nuget.org
       toPorts:
         - ports:
             - port: "443"

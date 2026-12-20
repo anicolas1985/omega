@@ -31,7 +31,8 @@ TECHNOLOGIES = {
     "secrets": ["Archivos"], "iac": ["Dockerfile", "Kubernetes", "Terraform"],
     "image": ["Imagen OCI/Docker"],
     "presidio": ["Texto"], "zizmor": ["GitHub Actions"], "scorecard": ["Git"],
-    "gitleaks": ["Archivos"], "trufflehog": ["Archivos"],
+    "gitleaks": ["Archivos"], "trufflehog": ["Archivos"], "spectral": ["OpenAPI 3.x", "Swagger 2.0"],
+    "dotnet": [".csproj", ".fsproj", ".vbproj"],
     "dast": ["Aplicaciones web (Node, Python, Java)"],
 }
 
@@ -66,6 +67,8 @@ def applicability(check):
         "scorecard":"Repositorio local y sus archivos de configuración",
         "gitleaks":"Archivos del repositorio, con credenciales redactadas en el resultado",
         "trufflehog":"Archivos del repositorio, sin verificación en servicios externos",
+        "dotnet":"Proyectos .NET: restaura con salida solo a api.nuget.org y consulta los avisos de NuGet",
+        "spectral":"Especificaciones OpenAPI o Swagger del repositorio; sin especificación queda skipped",
         "dast":"Hallazgos de reflexión (XSS) de Semgrep en una aplicación con ruta HTTP identificable",
     }[check]
 

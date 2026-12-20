@@ -13,6 +13,10 @@ CATALOG = {
     "guarddog": ("GuardDog", "Paquetes sospechosos"),
     "nuget": ("Paquetes NuGet sospechosos (experimental)", "Paquetes sospechosos"),
     "gitleaks": ("Gitleaks", "Secretos"), "trufflehog": ("TruffleHog", "Secretos"),
+    # openapi (especificación v1, §7): sin especificación en el repositorio queda «skipped» y la evaluación sigue.
+    "spectral": ("Spectral (OpenAPI)", "OpenAPI"),
+    # csharp (§7): restaura en la etapa de dependencias (salida solo a api.nuget.org) y consulta los avisos de NuGet.
+    "dotnet": (".NET · dotnet list package --vulnerable", "SCA"),
 }
 LOCK = Path(__file__).with_name("extended_lock.json")
 
@@ -33,6 +37,7 @@ LANGUAGES = {
     "semgrep": {"python", "javascript", "typescript", "java", "csharp"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
     "nuget": {"csharp"},
+    "dotnet": {"csharp"},
     "bearer": {"python", "golang", "ruby", "typescript", "javascript", "java", "php"},
 }
 
