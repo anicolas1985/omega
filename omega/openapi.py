@@ -31,6 +31,7 @@ CONSULTA = {
     "download": ("Con «1», descarga el informe JSON (format=json) o HTML técnico (format=v3).", {"type": "string", "enum": ["1"]}),
     "days": ("Período del panel, en días.", {"type": "string", "enum": ["7", "30", "90"], "default": "30"}),
     "scope": ("Alcance: producto, componente o colección.", {"type": "string"}),
+    "source_type": ("Solo alias compatibles con este source_type (git*, curl).", {"type": "string"}),
     "product": ("Producto del catálogo (identificador) para ver solo sus controles aplicables.", {"type": "string"}),
     "producto_hallazgo": ("Solo hallazgos de este producto (nombre exacto).", {"type": "string"}),
     "repo": ("Solo hallazgos de este repositorio (nombre exacto).", {"type": "string"}),
@@ -109,6 +110,8 @@ def _parametro(contenido: str) -> tuple[str, dict]:
         return "version", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("cu-"):
         return "prueba", {"type": "string", "pattern": "^" + contenido + "$"}
+    if contenido.startswith("[a-z0-9][a-z0-9._-]"):
+        return "alias", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido.startswith("[a-z][a-z0-9._-]"):
         return "usuario", {"type": "string", "pattern": "^" + contenido + "$"}
     if contenido == "[a-z0-9-]+":

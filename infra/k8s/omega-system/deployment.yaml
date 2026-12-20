@@ -91,6 +91,12 @@ spec:
             - name: schedule-git
               mountPath: /run/omega-schedule-git
               readOnly: true
+            # Bóveda (§3): el Core es el único que la monta, y en rw. Ningún runner la monta.
+            - name: boveda
+              mountPath: /run/omega-boveda
+            - name: boveda-clave
+              mountPath: /run/omega-boveda-clave
+              readOnly: true
           startupProbe:
             httpGet: {path: /salud, port: http}
             periodSeconds: 5
@@ -140,6 +146,15 @@ spec:
         - name: schedule-git
           secret:
             secretName: omega-schedule-git
+            optional: true
+            defaultMode: 0440
+        - name: boveda
+          persistentVolumeClaim: {claimName: pvc-secrets}
+        # Identidad age de la bóveda de ESTE entorno (tmpfs). 0440 y no 0400: el archivo es root:fsGroup y el Core
+        # corre como 10001 en ese grupo. Opcional: sin ella la bóveda responde 503 y el resto del Core sigue.
+        - name: boveda-clave
+          secret:
+            secretName: omega-boveda-clave
             optional: true
             defaultMode: 0440
         # Secreto del cliente de Entra ID (SSO). Opcional: sin él solo funciona el ingreso local.

@@ -150,6 +150,20 @@ spec:
     requests:
       storage: 5Gi
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+  name: pvc-secrets
+  namespace: omega-system-desa
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 64Mi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -253,6 +267,11 @@ spec:
         - mountPath: /run/omega-schedule-git
           name: schedule-git
           readOnly: true
+        - mountPath: /run/omega-boveda
+          name: boveda
+        - mountPath: /run/omega-boveda-clave
+          name: boveda-clave
+          readOnly: true
       imagePullSecrets:
       - name: omega-registry
       securityContext:
@@ -298,6 +317,14 @@ spec:
           defaultMode: 288
           optional: true
           secretName: omega-schedule-git
+      - name: boveda
+        persistentVolumeClaim:
+          claimName: pvc-secrets
+      - name: boveda-clave
+        secret:
+          defaultMode: 288
+          optional: true
+          secretName: omega-boveda-clave
       - name: oidc
         secret:
           defaultMode: 288

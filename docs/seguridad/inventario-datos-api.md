@@ -2,18 +2,18 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-108 operaciones, 1707 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+111 operaciones, 1741 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
-| credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| credencial | 24 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
-| codigo-fuente | 152 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| codigo-fuente | 153 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 920 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 245 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 936 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 261 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -54,6 +54,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 ### Credenciales: endpoints donde viajan
 
 - `GET /api/oidc/callback`: entrada
+- `POST /api/boveda`: entrada
 - `POST /api/curls/analizar`: entrada
 - `POST /api/objetos/{repositorio}/curls`: entrada
 - `POST /api/objetos/{repositorio}/curls/{prueba}`: entrada
@@ -282,6 +283,67 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 200 | `canal` | string | operativo | sí |
 | salida 200 | `intentos` | integer | operativo | sí |
 | salida 200 | `canal_detalle` | string | operativo | sí |
+
+### `GET /api/boveda`
+
+Alias de la bóveda del entorno con su último test (nunca valores).
+
+Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `source_type` | string | operativo | no |
+| salida 200 | `env` | string | configuracion | sí |
+| salida 200 | `secretos[].alias` | string | configuracion | sí |
+| salida 200 | `secretos[].kind` | string | configuracion | sí |
+| salida 200 | `secretos[].env` | string | configuracion | sí |
+| salida 200 | `secretos[].source_match` | string | configuracion | sí |
+| salida 200 | `secretos[].created_at` | string | operativo | sí |
+| salida 200 | `secretos[].rotated_at` | string? | operativo | sí |
+| salida 200 | `secretos[].last_test` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `POST /api/boveda`
+
+Definir o rotar un secreto de la bóveda (el valor no vuelve).
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `alias` | string | configuracion | sí |
+| entrada (cuerpo) | `kind` | string | configuracion | sí |
+| entrada (cuerpo) | `value` | string | credencial | sí |
+| entrada (cuerpo) | `source_match` | string | configuracion | no |
+| salida 200 | `alias` | string | configuracion | sí |
+| salida 200 | `kind` | string | configuracion | sí |
+| salida 200 | `env` | string | configuracion | sí |
+| salida 200 | `source_match` | string | configuracion | sí |
+| salida 200 | `created_at` | string | operativo | sí |
+| salida 200 | `rotated_at` | string? | operativo | sí |
+| salida 200 | `last_test` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `POST /api/boveda/{alias}/{valor}`
+
+Probar o borrar un secreto de la bóveda.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `target` | string | codigo-fuente | sí |
+| entrada (cuerpo) | `confirm` | string | operativo | sí |
+| salida 200 | `alias` | string | configuracion | sí |
+| salida 200 | `kind` | string | configuracion | sí |
+| salida 200 | `env` | string | configuracion | sí |
+| salida 200 | `source_match` | string | configuracion | sí |
+| salida 200 | `created_at` | string | operativo | sí |
+| salida 200 | `rotated_at` | string? | operativo | sí |
+| salida 200 | `last_test` | string | operativo | sí |
+| salida 200 | `borrado` | boolean | operativo | sí |
+| salida 404 | `error` | string | operativo | sí |
+| salida 503 | `error` | string | operativo | sí |
 
 ### `GET /api/catalog`
 

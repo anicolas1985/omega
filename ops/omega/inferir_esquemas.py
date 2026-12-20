@@ -323,6 +323,7 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/settings/defectdojo", cuerpo={"mode": "no"})
     uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
     uno(admin, "GET", "/api/settings/git-tokens")
+    uno(admin, "GET", "/api/boveda", consulta={"source_type": "github"})
     with patch("omega.secretos.escribir"):  # Sin Kubernetes: el Secret no se escribe.
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"quitar": True})
