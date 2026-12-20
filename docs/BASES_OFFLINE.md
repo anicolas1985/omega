@@ -11,8 +11,9 @@ Este procedimiento apunta al nodo del laboratorio que aloja Docker, el runner y 
 
 ```bash
 sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /var/lib/omega/bases
-source "$HOME/.config/omega/registry.env"   # solo para cargar OMEGA_REGISTRY (ghcr.io/anicolas1985/omega)
-export OMEGA_REGISTRY
+# No hagas `source` de ~/.config/omega/registry.env: además de OMEGA_REGISTRY carga REGISTRY_USER y
+# REGISTRY_PASSWORD (credenciales de publicación que dejó ops/instalar.sh) en tu sesión.
+export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega
 read -r -s -p "PAT de lectura (read:packages): " PAT; echo
 printf '%s' "$PAT" | docker login ghcr.io -u TU_USUARIO_GITHUB --password-stdin
 unset PAT
@@ -76,7 +77,7 @@ Las bases envejecen. Los análisis pueden omitir vulnerabilidades recientes y al
 
 ## Imágenes y CI
 
-Las imágenes están en GHCR (`ghcr.io/anicolas1985/omega`, ver [MIGRAR_REGISTRO.md](MIGRAR_REGISTRO.md)). El operador se autentica con un PAT de lectura, como en el paso 2. `registry.env` solo aporta el valor de `OMEGA_REGISTRY` a `actualizar-bases.sh`: ya no lo lee ningún workflow.
+Las imágenes están en GHCR (`ghcr.io/anicolas1985/omega`, ver [MIGRAR_REGISTRO.md](MIGRAR_REGISTRO.md)). El operador se autentica con un PAT de lectura, como en el paso 2. `actualizar-bases.sh` toma `OMEGA_REGISTRY` del entorno: exportalo como arriba en vez de cargar `registry.env`, que ningún workflow lee y que guarda también `REGISTRY_USER` y `REGISTRY_PASSWORD`.
 
 Los workflows alojados (`ubuntu-24.04`) se autentican con `GITHUB_TOKEN` y no descargan bases por sí mismos. Los jobs que dependen del lote persistente del nodo siguen en el runner `omega`: `omega-bases` (smoke con las bases de Trivy) y Grype y OSV en `omega-engine-contracts` y `omega-motores-adicionales`. Si el lote no está inicializado, fallan con «Inicializá las bases en el servidor». Para pasarlos a runners alojados hay que medir el tamaño de las bases de OSV y agregar un paso de descarga con red, separado del scanner, que corre sin red.
 

@@ -31,7 +31,7 @@ Runner propio omega (nodo del laboratorio): cadena, desplegar, smoke-desa, full-
 
 `omega-ci-cd` (probar, registro, publicar), `omega-cdxgen-imagen`, `omega-dast-imagen`, `omega-semgrep-imagen`, `omega-base-legacy`, `checkov-equivalence` y los contratos y motores adicionales de todos los motores salvo grype y osv. Cada job declara `permissions` mínimos (`packages: read`, o `packages: write` solo donde publica) y se autentica con la acción local `.github/actions/omega-registry-auth`. Esa acción exige que el registro sea `ghcr.io` y no exporta credenciales.
 
-`OMEGA_REGISTRY` como variable del repositorio es opcional: sin ella se usa `ghcr.io/<dueño del repositorio>/omega`, que es el mismo valor. Si la definís, tiene que estar en `ghcr.io`. La variable `OMEGA_BASE_DIGEST` (digest `sha256:...` de la base `omega:1.5.6`, que no figura en el repositorio) hace que el job `registro` también compruebe esa base.
+`OMEGA_REGISTRY` como variable del repositorio es opcional: sin ella se usa `ghcr.io/<dueño del repositorio>/omega`, que es el mismo valor. Si la definís, tiene que estar en `ghcr.io`. El job `registro` comprueba siempre la base `omega:1.5.6` (código legado propio, no figura en el repositorio): resuelve su digest por la etiqueta `1.5.6` en el registro, verifica que no sea legible sin credenciales y falla con un mensaje claro si la etiqueta no está o no se puede leer. La variable opcional `OMEGA_BASE_DIGEST` (digest `sha256:...`) agrega una segunda comprobación de ese digest exacto.
 
 ### Qué sigue en el runner propio `omega` y por qué
 
@@ -48,8 +48,12 @@ Para moverlos a runners alojados falta (1) medir el tamaño de las bases de OSV 
 
 - **Runners alojados**: `GITHUB_TOKEN` de la ejecución. No hace falta ningún secreto ni variable de Actions con credenciales del registro. Los workflows ya no usan `registry.env`, `REGISTRY_USER` ni `REGISTRY_PASSWORD`.
 - **Clúster**: el secreto `omega-registry` (tipo `kubernetes.io/dockerconfigjson`) en los namespaces de OMEGA. El nombre es fijo: la política de admisión solo admite `omega-registry` como `imagePullSecret`. Lo crea `ops/instalar.sh`, que pide `OMEGA_REGISTRY` (host y espacio de nombres, sin `https://`), el usuario y la clave de solo lectura (variables `OMEGA_REGISTRY_READ_USER` y `OMEGA_REGISTRY_READ_PASSWORD`, o por consola). Con GHCR el usuario es tu usuario de GitHub y la clave un PAT clásico con `read:packages`. El secreto se crea solo si falta en `omega-system` o en `omega-exec`; si ya existe con las credenciales del registro viejo, `instalar.sh` no lo reemplaza (ver el paso 7).
-- **Archivo `~/.config/omega/registry.env`**: `ops/instalar.sh` lo sigue escribiendo (modo `0600`, fuera del checkout) con `OMEGA_REGISTRY`, `REGISTRY_USER` y `REGISTRY_PASSWORD` de publicación, y además exige esas credenciales y que el usuario sea distinto del de lectura. Ningún workflow lo lee. Hoy sirve para que el operador cargue `OMEGA_REGISTRY` en su sesión (`source`) antes de correr `ops/omega/actualizar-bases.sh`. Las credenciales de publicación que guarda ya no se usan para publicar: la publicación la hace `GITHUB_TOKEN`.
+- **Archivo `~/.config/omega/registry.env`**: `ops/instalar.sh` lo sigue escribiendo (modo `0600`, fuera del checkout) con `OMEGA_REGISTRY`, `REGISTRY_USER` y `REGISTRY_PASSWORD` de publicación, y además exige esas credenciales y que el usuario sea distinto del de lectura. Ningún workflow lo lee. No hagas `source` de ese archivo: carga también `REGISTRY_USER` y `REGISTRY_PASSWORD` en tu sesión. Para `ops/omega/actualizar-bases.sh` exportá `OMEGA_REGISTRY` a mano. Las credenciales de publicación que guarda ya no se usan para publicar (lo hace `GITHUB_TOKEN`); con GHCR no hay dos cuentas distintas con un mismo PAT, así que el instalador acepta cualquier valor y conviene borrar esas dos líneas del archivo. El instalador sigue así porque no tiene pruebas que cubran cambiarlo.
 - **Operador en el nodo**: para correr `actualizar-bases.sh` y los jobs del runner `omega`, el Docker del nodo tiene que poder bajar de GHCR: `docker login ghcr.io` con un PAT de lectura.
+
+### Job `registro` en PRs de forks y Dependabot
+
+En `pull_request` de forks o de Dependabot `GITHUB_TOKEN` no puede leer paquetes privados, así que el job `registro` queda rojo aunque el registro esté bien. No lo marques como check requerido para esos casos (ni en la regla de la rama `desa`, si los aceptás). El job no tiene variable de salto: corre siempre y el que lo ve rojo en un PR externo debe revisar el PR sin confiar en ese check.
 
 ## Visibilidad por imagen
 
@@ -106,7 +110,7 @@ Todo se resuelve primero en `desa`; `main` solo se actualiza después, con el fl
 
 4. **Paquetes en GitHub.** Por cada paquete, en **Package settings**: enlazalo al repositorio `anicolas1985/omega` y, en **Manage Actions access**, agregá el repositorio con rol **Write**. Todos los paquetes lo necesitan porque algún workflow los publica: `omega-backend` (`publicar`), `omega` (`omega-base-legacy`), `omega-v2-cdxgen`, `omega-v2-dast`, `omega-v2-semgrep`, `omega-v2-trivy-offline` (`omega-bases`) y los 11 derivados de la base (`omega-motores-adicionales`). Los jobs que solo leen usan `packages: read`. La visibilidad queda privada salvo decisión (ver la tabla).
 
-5. **Variables (opcional).** En Settings → Secrets and variables → Actions → Variables: `OMEGA_REGISTRY=ghcr.io/anicolas1985/omega` (no es obligatoria, es el valor por defecto) y `OMEGA_BASE_DIGEST=sha256:...` para que el job `registro` compruebe también la base.
+5. **Variables (opcional).** En Settings → Secrets and variables → Actions → Variables: `OMEGA_REGISTRY=ghcr.io/anicolas1985/omega` (no es obligatoria, es el valor por defecto) y `OMEGA_BASE_DIGEST=sha256:...` para que el job `registro` compruebe además ese digest exacto de la base (la etiqueta `1.5.6` se verifica siempre).
 
 6. **Verificación.** Corré localmente, o esperá al job `registro` del PR hasta que quede verde. Verifica que cada imagen por digest existe y que su visibilidad coincide con el JSON:
 

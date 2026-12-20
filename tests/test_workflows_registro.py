@@ -114,6 +114,79 @@ class Runners(unittest.TestCase):
         self.assertIn("ops/omega/verificar_registro.py", pasos)
         self.assertEqual(permisos(cfg, cfg["jobs"]["registro"]), {"contents": "read", "packages": "read"})
 
+    def test_base_legado_se_verifica_siempre_por_etiqueta(self):
+        cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))
+        pasos = [p for p in cfg["jobs"]["registro"]["steps"] if "verificar_registro.py" in p.get("run", "")]
+        self.assertEqual(len(pasos), 1)
+        run = pasos[0]["run"]
+        self.assertIn("args=(--base-etiqueta 1.5.6)", run)  # fuera de cualquier condición sobre OMEGA_BASE_DIGEST
+        self.assertNotIn("if", pasos[0])
+
+    def test_acciones_de_terceros_no_ven_la_sesion_del_registro(self):
+        """Tras autenticar GHCR, ninguna acción de terceros corre sin un `docker logout` antes."""
+        revisados = 0
+        for nombre, _cfg, job_id, job in trabajos():
+            autenticado = False
+            for paso in job.get("steps", []):
+                usa = paso.get("uses", "")
+                if usa == AUTH:
+                    autenticado = True
+                elif "docker logout" in paso.get("run", "") and "if" not in paso:
+                    autenticado = False
+                elif autenticado and usa and not usa.startswith(("./", "actions/")):
+                    self.fail(f"{nombre}:{job_id}: {usa} corre con la sesión de GHCR abierta")
+                elif autenticado and usa:
+                    continue
+                revisados += 1
+        self.assertGreater(revisados, 0)
+
+    def test_sbom_de_checkov_y_contratos_usan_el_daemon_tras_cerrar_sesion(self):
+        for archivo, job_id in (("checkov-equivalence.yml", "equivalence-main"), ("omega-engine-contracts.yml", "contract")):
+            cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / archivo).read_text(encoding="utf-8"))
+            pasos = cfg["jobs"][job_id]["steps"]
+            sbom = [i for i, p in enumerate(pasos) if p.get("uses", "").startswith("anchore/sbom-action@")]
+            self.assertEqual(len(sbom), 1, archivo)
+            self.assertTrue(pasos[sbom[0]]["with"]["image"].startswith("docker:"), archivo)
+            self.assertIn("docker logout", pasos[sbom[0] - 1].get("run", ""), archivo)
+            self.assertIn("docker logout", pasos[-1]["run"], archivo)
+            self.assertEqual(pasos[-1]["if"], "always()", archivo)
+
+    def test_cosign_se_instala_antes_de_autenticar(self):
+        cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "checkov-equivalence.yml").read_text(encoding="utf-8"))
+        usos = [p.get("uses", "") for p in cfg["jobs"]["equivalence-main"]["steps"]]
+        indice = next(i for i, u in enumerate(usos) if u.startswith("sigstore/cosign-installer@"))
+        self.assertLess(indice, usos.index(AUTH))
+
+
+class DocumentacionDeCredenciales(unittest.TestCase):
+    """README, BASES_OFFLINE y MIGRAR_REGISTRO describen lo que ops/instalar.sh guarda en registry.env."""
+
+    def leer(self, ruta):
+        return (RAIZ / ruta).read_text(encoding="utf-8")
+
+    def test_el_instalador_guarda_credenciales_de_publicacion(self):
+        instalador = self.leer("ops/instalar.sh")
+        self.assertIn("REGISTRY_PASSWORD=%q", instalador)  # si esto cambia, hay que revisar las tres docs
+
+    def test_readme_no_dice_que_solo_guarda_el_endpoint(self):
+        readme = self.leer("README.md")
+        self.assertIn("credenciales de publicación", readme)
+        self.assertIn("`REGISTRY_PASSWORD`", readme)
+        self.assertNotIn("el endpoint que usa `ops/omega/actualizar-bases.sh`", readme)
+
+    def test_bases_offline_no_carga_registry_env_en_la_sesion(self):
+        texto = self.leer("docs/BASES_OFFLINE.md")
+        self.assertNotIn('source "$HOME/.config/omega/registry.env"', texto)
+        self.assertRegex(texto, r"export OMEGA_REGISTRY=ghcr\.io/[a-z0-9-]+/omega")
+        self.assertIn("REGISTRY_PASSWORD", texto)
+
+    def test_migrar_registro_documenta_base_prs_externos_y_source(self):
+        texto = self.leer("docs/MIGRAR_REGISTRO.md")
+        self.assertIn("comprueba siempre la base `omega:1.5.6`", texto)
+        self.assertIn("PRs de forks y Dependabot", texto)
+        self.assertIn("No lo marques como check requerido", texto)
+        self.assertIn("No hagas `source` de ese archivo", texto)
+
 
 if __name__ == "__main__":
     unittest.main()
