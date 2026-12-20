@@ -74,6 +74,9 @@ def opa_deny(entrada):
 def gate(report, threshold, only_new=False, eid="ev-local"):
     if report["state"] != "succeeded" or report["status"] != "completa":
         return ERROR_TECNICO
+    if not threshold:
+        print("Aviso: sin --fail-on no se bloquea por severidad; el paso solo informa los hallazgos.",
+              file=sys.stderr, flush=True)
     entrada = manifest(report, eid, threshold, only_new)
     Path(os.environ.get("RUNNER_TEMP", "."), "manifest.run.json").write_text(json.dumps(entrada, indent=2))
     motivos = opa_deny(entrada)

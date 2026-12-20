@@ -46,6 +46,17 @@ class GateOpaTest(unittest.TestCase):
             self.assertTrue((Path(os.environ["RUNNER_TEMP"]) / "manifest.run.json").is_file())
         self.assertEqual(omega_ci.gate({**rep, "status": "parcial"}, "alta"), 1)
 
+    def test_cliente_ci_avisa_si_corre_sin_fail_on(self):
+        omega_ci = _cargar_ci()
+        rep = {"state": "succeeded", "status": "completa", "findings": [{"severity": "critica", "rule": "r"}]}
+        with patch.dict(os.environ, {"RUNNER_TEMP": self.enterContext(__import__("tempfile").TemporaryDirectory())}):
+            with patch("sys.stderr", new_callable=__import__("io").StringIO) as err:
+                self.assertEqual(omega_ci.gate(rep, None), 0)
+            self.assertIn("sin --fail-on no se bloquea por severidad", err.getvalue())
+            with patch("sys.stderr", new_callable=__import__("io").StringIO) as err:
+                self.assertEqual(omega_ci.gate(rep, "alta"), 2)
+            self.assertNotIn("--fail-on", err.getvalue())
+
     def test_decision_de_la_consola_coincide_con_el_cliente_ci(self):
         rep = {"state": "succeeded", "status": "completa", "findings": [{"severity": "critica", "rule": "r"}]}
         self.assertEqual(gate.decision(rep, "ev-x", "alta")["exit_code"], gate.VIOLACION)
