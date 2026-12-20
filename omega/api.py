@@ -34,6 +34,7 @@ PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/(cdxgen|s
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
 PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
+PATH_OPA = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/opa$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
 PATH_RUNTIME = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/runtime-contract$")
 PATH_ARCH = re.compile(r"^/api/architectures/(cat-[a-f0-9]{20})$")
@@ -408,7 +409,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _version(self, p: Pedido):
         return self.json(200, {"product": "OMEGA", "major": 3,
-                               "release": config.RELEASE,
+                               "release": config.RELEASE, "entorno": config.ENTORNO,
                                "ui": "security-workspace-v2",
                                "engines": engines.enabled_names(),
                                "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
@@ -602,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, openapi.especificacion())
 
     def _auditoria_ver(self, p: Pedido):
-        return self.json(200, {"events": auth.audit_events()})
+        return self.json(200, {"events": auth.audit_events(), "env": "omega-" + config.ENTORNO})
 
     def _sso_ver(self, p: Pedido):
         return self.json(200, oidc.config())
@@ -754,6 +755,39 @@ class Handler(BaseHTTPRequestHandler):
         if not evaluation or (p.alcance_ci and evaluation["repository_id"] != p.alcance_ci):
             return self.fail(404, "Evaluación inexistente")
         return self.json(200, pipeline.result(p.m[1]))
+
+    def _gate_opa(self, p: Pedido):
+        from . import gate
+        umbral = (p.query.get("fail_on") or ["alta"])[0]
+        if umbral not in ("critica", "alta", "media", "baja"):
+            return self.fail(400, "Umbral inválido")
+        report = analisis.analyze(p.m[1])
+        if not report:
+            return self.fail(404, "Evaluación no encontrada")
+        return self.json(200, {"evaluation_id": p.m[1], "fail_on": umbral, **gate.decision(report, p.m[1], umbral)})
+
+    def _opa_simular(self, p: Pedido):
+        # Simulador anti-SSRF de la consola: evalúa la política de un paso curl sin enviarlo.
+        from . import gate
+        from .curls import almacen, variables
+        obj = self.json_body(16384)
+        url, cabeceras, tiempo = obj.get("url"), obj.get("headers") or [], obj.get("timeout_s", 10)
+        if (not isinstance(url, str) or len(url) > 2048 or not isinstance(cabeceras, list)
+                or not all(isinstance(c, dict) and isinstance(c.get("name"), str) and isinstance(c.get("value", ""), str)
+                           for c in cabeceras) or type(tiempo) not in (int, float)):
+            return self.fail(400, "Pedido de simulación inválido")
+        entrada = variables.entrada_gate({"url": url, "tiempo_maximo_s": tiempo,
+                                          "cabeceras": [(c["name"], c.get("value", "")) for c in cabeceras[:50]]},
+                                         almacen.hosts_globales())
+        try:
+            motivos = gate.evaluar(entrada)
+        except gate.ErrorGate as exc:
+            return self.json(200, {"input": entrada, "exit_code": gate.ERROR_TECNICO, "deny": [str(exc)]})
+        return self.json(200, {"input": entrada, "exit_code": gate.codigo(motivos), "deny": motivos})
+
+    def _imagenes(self, p: Pedido):
+        return self.json(200, {"entorno": config.ENTORNO, "release": config.RELEASE,
+                               "images": [{"motor": m, "image": i} for m, i in sorted(engines.enabled_images().items())]})
 
     def _pipeline_historial(self, p: Pedido):
         from .web import pipeline
@@ -1273,6 +1307,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/v3/git-providers", "ajustes", H._proveedores_guardar, "Elegir los proveedores Git habilitados"),
     # Compuerta y pipeline.
     Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta, "Resultado de la compuerta para el pipeline"),
+    Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
+    Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
+    Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
     Ruta("GET", "/api/v3/pipeline", "leer", H._pipeline_historial, "Historial de evaluaciones del pipeline"),
     Ruta("POST", "/api/v3/pipeline-token", "ajustes", H._token_pipeline, "Emitir o revocar el token de CI de un repositorio"),
     # Pantallas de v3.

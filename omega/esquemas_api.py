@@ -230,7 +230,8 @@ def _sesion_y_acceso(sesion: dict) -> dict:
                 "resource": cadena("personal", description="Recurso afectado: nombre de usuario en las acciones de "
                                                            "usuarios, MFA y alcance; evaluación o repositorio en el resto (campo mixto)."),
                 "detail": cadena("personal", description="Texto libre; en eventos de sesión incluye `ip=<dirección>` (campo mixto)."),
-            }), description="Los últimos 300 eventos, del más nuevo al más viejo.")})},
+            }), description="Los últimos 300 eventos, del más nuevo al más viejo."),
+                "env": cadena("configuracion", description="Entorno del registro (omega-prod u omega-desa).")})},
         },
         ("POST", "/api/v3/pipeline-token"): {
             "entrada": entrada(objeto({
@@ -512,7 +513,18 @@ def _evaluaciones() -> dict:
             "entrada": entrada(consulta={"repository": "operativo"}),
             "salida": {"200": listado},
         },
-        ("GET", "/api/v3/evaluations"): {"entrada": entrada(), "salida": {"200": listado}},
+        ("GET", "/api/v3/evaluations"): {"entrada": entrada(), "salida": {"200": objeto({"evaluations": lista(_evaluacion_publica(
+            source_type=cadena("operativo", description="zip o el proveedor git* de la fuente."),
+            secret_alias=anulable(cadena("configuracion", description="Alias de la bóveda usado (secretAliasUsed); nunca el valor."))))})}},
+        ("GET", "/api/evaluations/{evaluacion}/opa"): {
+            "entrada": entrada(consulta={"fail_on": "operativo"}),
+            "salida": {"200": objeto({
+                "evaluation_id": cadena("operativo"),
+                "fail_on": cadena("operativo", enum=["critica", "alta", "media", "baja"]),
+                "exit_code": entero("operativo", enum=[0, 1, 2], description="0 pasa, 1 error técnico, 2 violación."),
+                "deny": lista(cadena("operativo")),
+            }), "404": ERROR},
+        },
         ("POST", "/api/evaluations"): {
             "entrada": entrada(objeto({
                 "input_id": cadena("operativo", pattern=ID_ENTRADA),
@@ -1394,6 +1406,31 @@ def _ajustes() -> dict:
             "salida": {"200": objeto({
                 **_secreto_boveda()["properties"], "borrado": booleano("operativo")}), "404": ERROR, "503": ERROR},
         },
+        ("POST", "/api/opa/simular"): {
+            "entrada": entrada(objeto({
+                "url": cadena("configuracion", maxLength=2048),
+                "headers": lista(objeto({"name": cadena("configuracion"), "value": cadena("credencial")}, requeridas=("name",)),
+                                 description="Solo importa si el valor va redactado (${...}); no se guarda ni se envía."),
+                "timeout_s": numero("configuracion"),
+            }, requeridas=("url",))),
+            "salida": {"200": objeto({
+                "input": objeto({
+                    "kind": cadena("operativo", enum=["probe"]), "url": cadena("configuracion"),
+                    "resolved_ips": lista(cadena("configuracion")), "allowlist": lista(cadena("configuracion")),
+                    "timeout_s": numero("configuracion"),
+                    "headers": lista(objeto({"name": cadena("configuracion"), "redacted": booleano("operativo")})),
+                }),
+                "exit_code": entero("operativo", enum=[0, 1, 2]),
+                "deny": lista(cadena("operativo")),
+            })},
+        },
+        ("GET", "/api/admin/imagenes"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "entorno": cadena("configuracion"), "release": cadena("publico"),
+                "images": lista(objeto({"motor": cadena("operativo"), "image": cadena("configuracion")})),
+            })},
+        },
         ("GET", "/api/settings/git-tokens"): {
             "entrada": entrada(),
             "salida": {"200": objeto({"repositorios": lista(objeto({
@@ -1502,6 +1539,7 @@ def _diagnostico() -> dict:
                 "product": cadena("publico", enum=["OMEGA"]),
                 "major": entero("publico"),
                 "release": cadena("publico"),
+                "entorno": cadena("publico", description="prod o desa: rama Git y ruta de la consola."),
                 "ui": cadena("publico"),
                 "engines": lista(cadena("publico"), description="Motores habilitados."),
                 "trivy_snapshot": anulable(cadena("publico"), description="Fecha del lock de imagen de Trivy, independiente del lote local de bases."),

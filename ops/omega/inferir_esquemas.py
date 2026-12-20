@@ -326,6 +326,8 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
     uno(admin, "GET", "/api/settings/git-tokens")
     uno(admin, "GET", "/api/boveda", consulta={"source_type": "github"})
+    uno(admin, "GET", "/api/admin/imagenes")
+    uno(admin, "POST", "/api/opa/simular", cuerpo={"url": "https://127.0.0.1/x", "headers": [{"name": "Authorization", "value": "abc"}], "timeout_s": 30})
     with patch("omega.secretos.escribir"):  # Sin Kubernetes: el Secret no se escribe.
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"quitar": True})
@@ -507,6 +509,8 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "GET", "/api/evaluations/{evaluacion}/normalized", f"/api/evaluations/{eid2}/normalized")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/runtime-contract", f"/api/evaluations/{eid2}/runtime-contract")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/gate", f"/api/evaluations/{eid2}/gate")
+    uno(admin, "GET", "/api/evaluations/{evaluacion}/opa", f"/api/evaluations/{eid2}/opa", consulta={"fail_on": "alta"})
+    uno(admin, "GET", "/api/evaluations/{evaluacion}/opa", "/api/evaluations/ev-" + "0" * 20 + "/opa")
 
     # Cancelar y borrar.
     eid3 = uno(admin, "POST", "/api/evaluations", cuerpo={"input_id": "demo", "priority": "baja"}).json["id"]
