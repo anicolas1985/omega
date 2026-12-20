@@ -84,13 +84,13 @@ class BaselinePrDiffTest(unittest.TestCase):
         pr_sin_nuevos = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="feat/x")
         _guardar_trivy(pr_sin_nuevos, ("CVE-2023-0001", "a", "CRITICAL"))
         rep_sin_nuevos = reporting.analyze(pr_sin_nuevos, baseline_branch="desa")
-        self.assertEqual(omega_ci.gate(rep_sin_nuevos, "alta", only_new=False), 1)
+        self.assertEqual(omega_ci.gate(rep_sin_nuevos, "alta", only_new=False), 2)
         self.assertEqual(omega_ci.gate(rep_sin_nuevos, "alta", only_new=True), 0)
 
         pr_con_nuevo = data.create("demo", "normal", motors=["trivy"], repository_id=self.repo, branch="feat/x")
         _guardar_trivy(pr_con_nuevo, ("CVE-2023-0001", "a", "CRITICAL"), ("CVE-2023-0002", "b", "HIGH"))
         rep_con_nuevo = reporting.analyze(pr_con_nuevo, baseline_branch="desa")
-        self.assertEqual(omega_ci.gate(rep_con_nuevo, "alta", only_new=True), 1)
+        self.assertEqual(omega_ci.gate(rep_con_nuevo, "alta", only_new=True), 2)
 
         nuevo = next(f for f in rep_con_nuevo["findings"] if f["nuevo"])
         sol = excepciones.solicitar("analista", "analista", self.repo, nuevo, "Falso positivo validado", 30)
@@ -104,7 +104,7 @@ class BaselinePrDiffTest(unittest.TestCase):
         _guardar_trivy(primera, ("CVE-2023-0002", "b", "HIGH"))
         rep = reporting.analyze(primera, baseline_branch="desa")
         self.assertFalse(rep["previous_evaluation"])
-        self.assertEqual(omega_ci.gate(rep, "alta", only_new=True), 1)
+        self.assertEqual(omega_ci.gate(rep, "alta", only_new=True), 2)
 
     def test_omega_ci_cli_baseline_branch_y_only_new_end_to_end(self):
         import os
