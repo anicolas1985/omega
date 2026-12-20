@@ -25,15 +25,16 @@ D1, D2, D3 = ("sha256:" + c * 64 for c in "123")
 
 
 def arbol(origen, raiz):
-    """Árbol mínimo con las referencias que lee el script, con el registro `origen`."""
+    """Árbol mínimo como el real: engines.py y locks con el placeholder, manifiestos con el registro `origen`."""
+    ph = config.DEFAULT_REGISTRY
     for relativo, texto in {
-        "omega/engines.py": f'BASE = {{"cdxgen": "{origen}/omega-v2-cdxgen@{D1}"}}\nREGISTRO = "{origen}"\n',
-        "omega/engine_lock.json": json.dumps({"trivy": {"image": f"{origen}/omega-v2-trivy-offline@{D2}"}}),
-        "omega/extended_lock.json": json.dumps({"grype": f"{origen}/omega-v2-grype@{D3}"}),
+        "omega/engines.py": f'BASE = {{"cdxgen": "{ph}/omega-v2-cdxgen@{D1}"}}\n',
+        "omega/engine_lock.json": json.dumps({"trivy": {"image": f"{ph}/omega-v2-trivy-offline@{D2}"}}),
+        "omega/extended_lock.json": json.dumps({"grype": f"{ph}/omega-v2-grype@{D3}"}),
         "infra/k8s/omega-system/deployment.yaml":
             f"image: {origen}/omega-backend@{D1}\nimage: {origen}/omega-backend@{D1}\n",
-        "omega/config.py": f'DEFAULT_REGISTRY = "{origen}"\n',
-        "infra/overlays/corporativo/kustomization.yaml": f"- OMEGA_REGISTRY={origen}\n",
+        "omega/config.py": f'DEFAULT_REGISTRY = "{ph}"\n',
+        "infra/overlays/corporativo/kustomization.yaml": f"- name: {origen}/omega-backend\n",
         "infra/k8s/omega-exec/job-admission.yaml": f"expression: \"'{origen}'\"\n",
         "infra/k8s/omega-exec/bases-admission.yaml": f"expression: \"'{origen}'\"\n",
     }.items():
@@ -78,17 +79,25 @@ class Referencias(unittest.TestCase):
         self.assertEqual(sorted(refs), sorted([f"omega-v2-cdxgen@{D1}", f"omega-v2-trivy-offline@{D2}",
                                                f"omega-v2-grype@{D3}", f"omega-backend@{D1}"]))
 
-    def test_el_repositorio_real_se_lee_con_el_registro_por_defecto(self):
-        # El repositorio puede mezclar el registro por defecto con el de un despliegue: se leen todos los prefijos.
+    def test_el_repositorio_real_se_lee_con_el_registro_vigente(self):
+        # Los manifiestos fijan el registro real; engines.py y los locks llevan el placeholder y se leen igual.
         prefijos = migrar.prefijos_encontrados(RAIZ)
+        self.assertTrue(prefijos)
+        self.assertNotIn(config.DEFAULT_REGISTRY, prefijos)
         nombres = {r.split("@")[0] for p in prefijos for r in migrar.referencias(RAIZ, p)}
         self.assertTrue({"omega-backend", "omega-v2-cdxgen", "omega-v2-semgrep", "omega-v2-trivy-offline",
                          "omega-v2-dast", "omega-v2-grype", "omega-v2-nuget"} <= nombres)
-        self.assertTrue(prefijos)
+
+    def test_el_placeholder_no_cuenta_como_otro_registro(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arbol("ghcr.io/vieja", Path(tmp))
+            self.assertEqual(migrar.prefijos_encontrados(Path(tmp)), {"ghcr.io/vieja"})
 
     def test_origen_equivocado(self):
         with tempfile.TemporaryDirectory() as tmp:
             arbol("ghcr.io/vieja", Path(tmp))
+            for relativo in migrar.ARCHIVOS_REFERENCIAS:
+                (Path(tmp) / relativo).write_text("sin imágenes\n")
             with self.assertRaisesRegex(migrar.ErrorMigracion, "No hay imágenes"):
                 migrar.referencias(Path(tmp), "ghcr.io/otra")
 
@@ -183,8 +192,8 @@ class Copia(unittest.TestCase):
     def test_imagenes_de_otro_registro_en_el_repositorio_frenan_la_migracion(self):
         with tempfile.TemporaryDirectory() as tmp:
             arbol("ghcr.io/vieja", Path(tmp))
-            lock = Path(tmp) / "omega/extended_lock.json"
-            lock.write_text(lock.read_text().replace("ghcr.io/vieja", "ghcr.io/otra"))
+            manifiesto = Path(tmp) / "infra/k8s/omega-system/deployment.yaml"
+            manifiesto.write_text(manifiesto.read_text().replace("ghcr.io/vieja", "ghcr.io/otra"))
             with self.assertRaisesRegex(migrar.ErrorMigracion, "otro registro"):
                 migrar.comando_copiar(self.args(Path(tmp)))
 
@@ -216,19 +225,23 @@ class Reescritura(unittest.TestCase):
             args = SimpleNamespace(raiz=raiz, origen="ghcr.io/vieja", destino="reg.empresa.net:5000/equipo", aplicar=False)
             with contextlib.redirect_stdout(io.StringIO()):
                 migrar.comando_reescribir(args)
-            self.assertIn("ghcr.io/vieja", (raiz / "omega/config.py").read_text())
+            self.assertIn("ghcr.io/vieja", (raiz / "infra/k8s/omega-system/deployment.yaml").read_text())
             args.aplicar = True
             with contextlib.redirect_stdout(io.StringIO()):
                 migrar.comando_reescribir(args)
             for relativo in migrar.ARCHIVOS_REESCRIBIR:
                 self.assertNotIn("ghcr.io/vieja", (raiz / relativo).read_text(), relativo)
-            self.assertIn('DEFAULT_REGISTRY = "reg.empresa.net:5000/equipo"', (raiz / "omega/config.py").read_text())
+            # El placeholder de config.py, engines.py y los locks queda intacto (se relocaliza en runtime).
+            for relativo in ("omega/config.py", "omega/engines.py", "omega/engine_lock.json",
+                             "omega/extended_lock.json"):
+                self.assertIn(config.DEFAULT_REGISTRY, (raiz / relativo).read_text(), relativo)
+            self.assertIn("reg.empresa.net:5000/equipo/omega-backend", (raiz / "infra/k8s/omega-system/deployment.yaml").read_text())
             self.assertEqual((raiz / "omega/extra.py").read_text(), 'X = "ghcr.io/viejaa"\n')
 
     def test_el_repositorio_real_se_reescribe_y_queda_consistente(self):
         with tempfile.TemporaryDirectory() as tmp:
             copia = Path(tmp)
-            for relativo in migrar.ARCHIVOS_REESCRIBIR:
+            for relativo in set(migrar.ARCHIVOS_REESCRIBIR) | set(migrar.ARCHIVOS_REFERENCIAS):
                 (copia / relativo).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(RAIZ / relativo, copia / relativo)
             origenes = migrar.prefijos_encontrados(copia)
@@ -236,6 +249,8 @@ class Reescritura(unittest.TestCase):
                 for origen in sorted(origenes):
                     migrar.comando_reescribir(SimpleNamespace(raiz=copia, origen=origen, destino="ghcr.io/nueva-org", aplicar=True))
             self.assertEqual(migrar.prefijos_encontrados(copia), {"ghcr.io/nueva-org"})
+            # Las imágenes con placeholder siguen leyéndose desde el nuevo origen.
+            self.assertIn("omega-v2-grype", {r.split("@")[0] for r in migrar.referencias(copia, "ghcr.io/nueva-org")})
             for relativo in migrar.ARCHIVOS_REESCRIBIR:
                 for origen in origenes:
                     self.assertNotIn(origen, (copia / relativo).read_text(), relativo)
