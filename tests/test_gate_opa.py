@@ -120,6 +120,38 @@ class GatePoliticaAusenteTest(unittest.TestCase):
         self.assertTrue(gate.evaluar({"kind": "run", "fail_on": "alta", "findings": [{"severity": "critica", "rule": "r"}]}))
 
 
+@unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
+class GateSeveridadTest(unittest.TestCase):
+    def _motivos(self, umbral, severidad):
+        hallazgo = {"rule": "r"} if severidad is None else {"severity": severidad, "rule": "r"}
+        return gate.evaluar({"kind": "run", "fail_on": umbral, "findings": [hallazgo]})
+
+    def test_indeterminada_cuenta_como_media(self):
+        self.assertTrue(self._motivos("media", "indeterminada"))
+        self.assertTrue(self._motivos("baja", "indeterminada"))
+        self.assertEqual(self._motivos("alta", "indeterminada"), [])
+
+    def test_indeterminada_en_la_ruta_del_cliente_ci(self):
+        omega_ci = _cargar_ci()
+        rep = {"state": "succeeded", "status": "completa", "findings": [{"severity": "indeterminada", "rule": "r"}]}
+        with patch.dict(os.environ, {"RUNNER_TEMP": self.enterContext(__import__("tempfile").TemporaryDirectory())}):
+            self.assertEqual(omega_ci.gate(rep, "media"), 2)
+            self.assertEqual(omega_ci.gate(rep, "alta"), 0)
+
+    def test_variantes_de_escritura(self):
+        for severidad in ("critical", "Alta", "HIGH", "CRITICA"):
+            with self.subTest(severidad=severidad):
+                self.assertTrue(self._motivos("alta", severidad))
+        self.assertEqual(self._motivos("alta", "LOW"), [])
+
+    def test_severidad_desconocida_o_ausente_no_se_aprueba_en_silencio(self):
+        self.assertTrue(self._motivos("media", "rarisima"))
+        self.assertTrue(self._motivos("media", None))
+
+    def test_informativa_no_bloquea(self):
+        self.assertEqual(self._motivos("baja", "informativa"), [])
+
+
 class GateSinOpaTest(unittest.TestCase):
     def test_sin_opa_es_error_tecnico_y_no_aprueba(self):
         with patch.object(gate, "OPA", "/no/existe/opa"):

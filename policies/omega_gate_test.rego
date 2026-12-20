@@ -22,6 +22,36 @@ test_solo_nuevos if {
 	not gate.allow with input as object.union(corrida, {"only_new": true, "previous_evaluation": false, "findings": [viejo]})
 }
 
+# Una severidad que el motor no pudo clasificar cuenta como "media" para el umbral (mejor bloquear que aprobar en silencio).
+test_indeterminada_cuenta_como_media if {
+	hallazgo := {"severity": "indeterminada", "rule": "r"}
+	not gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [hallazgo]})
+	not gate.allow with input as object.union(corrida, {"fail_on": "baja", "findings": [hallazgo]})
+	gate.allow with input as object.union(corrida, {"fail_on": "alta", "findings": [hallazgo]})
+	gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [object.union(hallazgo, {"excepcion": true})]})
+}
+
+test_indeterminada_equivale_a_media if gate.indeterminada_equivale_a == "media"
+
+test_variantes_de_severidad_se_normalizan if {
+	every sev in ["critical", "Critica", "CRITICA", "crítica"] {
+		not gate.allow with input as object.union(corrida, {"findings": [{"severity": sev, "rule": "r"}]})
+	}
+	every sev in ["alta", "Alta", "HIGH", "high"] {
+		not gate.allow with input as object.union(corrida, {"findings": [{"severity": sev, "rule": "r"}]})
+	}
+	gate.allow with input as object.union(corrida, {"findings": [{"severity": "LOW", "rule": "r"}]})
+}
+
+test_severidad_desconocida_no_se_aprueba_en_silencio if {
+	not gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [{"severity": "rarisima", "rule": "r"}]})
+	not gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [{"rule": "sin-severidad"}]})
+}
+
+test_informativa_no_bloquea if {
+	gate.allow with input as object.union(corrida, {"fail_on": "baja", "findings": [{"severity": "informativa", "rule": "r"}]})
+}
+
 test_sin_umbral_no_bloquea if gate.allow with input as {"kind": "run", "findings": [{"severity": "critica", "rule": "r"}]}
 
 test_git_sin_alias_rechaza if {

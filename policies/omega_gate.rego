@@ -8,6 +8,19 @@ import rego.v1
 
 severidades := ["critica", "alta", "media", "baja"]
 
+# Un hallazgo que el motor no pudo clasificar (`indeterminada`), con otra escritura desconocida o sin severidad
+# cuenta como "media" para el umbral: es preferible bloquear algo sin clasificar que aprobarlo en silencio.
+indeterminada_equivale_a := "media"
+
+# Escrituras aceptadas (en minúsculas) de cada severidad. "informativa" queda por debajo de "baja" y nunca bloquea.
+alias_severidad := {
+	"critica": "critica", "crítica": "critica", "critical": "critica",
+	"alta": "alta", "high": "alta",
+	"media": "media", "medium": "media",
+	"baja": "baja", "low": "baja",
+	"informativa": "informativa", "info": "informativa",
+}
+
 timeout_max_s := 10
 
 cidrs_bloqueados := [
@@ -31,6 +44,12 @@ allow if count(deny) == 0
 
 indice(sev) := i if severidades[i] == sev
 
+# Severidad con la que un hallazgo cuenta contra el umbral.
+severidad_efectiva(f) := alias_severidad[lower(trim_space(f.severity))] if {
+	is_string(f.severity)
+	lower(trim_space(f.severity)) in object.keys(alias_severidad)
+} else := indeterminada_equivale_a
+
 cuenta(f) if {
 	not f.excepcion
 	not solo_nuevos_excluye(f)
@@ -42,12 +61,12 @@ solo_nuevos_excluye(f) if {
 	not f.nuevo
 }
 
-deny contains sprintf("hallazgo %s alcanza el umbral %s: %s", [f.severity, input.fail_on, f.rule]) if {
+deny contains sprintf("hallazgo %s alcanza el umbral %s: %s", [severidad_efectiva(f), input.fail_on, object.get(f, "rule", "sin regla")]) if {
 	input.kind == "run"
 	input.fail_on
 	some f in input.findings
 	cuenta(f)
-	indice(f.severity) <= indice(input.fail_on)
+	indice(severidad_efectiva(f)) <= indice(input.fail_on)
 }
 
 deny contains "fuente git* sin secretAliasUsed" if {
