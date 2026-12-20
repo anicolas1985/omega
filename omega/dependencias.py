@@ -13,6 +13,7 @@ HOSTS = {
     "npm": ["registry.npmjs.org"],
     "pip": ["pypi.org", "files.pythonhosted.org"],
     "maven": ["repo.maven.apache.org", "repo1.maven.org"],
+    "nuget": ["api.nuget.org"],  # Motor dotnet (restore y avisos de NuGet), especificación v1 §7.
 }
 
 _PIN_PIP = re.compile(r"^\s*[A-Za-z0-9_.\-]+(\[[^\]]*\])?==[^\s;]+", re.MULTILINE)

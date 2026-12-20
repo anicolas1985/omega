@@ -1,6 +1,11 @@
 name: "omega · imagen: motores adicionales"
 on:
   workflow_dispatch:
+    inputs:
+      motores:
+        description: 'Lista JSON de motores a reconstruir (vacía: todos), por ejemplo ["spectral"]'
+        required: false
+        default: ''
   push:
     branches: [main]
     paths:
@@ -22,7 +27,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        engine: [grype, osv, checkov, bearer, presidio, scorecard, zizmor, guarddog, nuget, gitleaks, trufflehog]
+        engine: ${{ fromJSON(inputs.motores || '["grype","osv","checkov","bearer","presidio","scorecard","zizmor","guarddog","nuget","gitleaks","trufflehog","spectral","dotnet"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,10 +81,26 @@ jobs:
             tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$cache/trufflehog" trufflehog
             chmod 0555 "$cache/trufflehog/trufflehog"
           fi
+          if [[ "$ENGINE" == spectral ]]; then
+            # Binario autónomo de Spectral (incluye las reglas spectral:oas): corre sin red ni Node.
+            mkdir -p "$cache/spectral"
+            curl --fail --location --silent --show-error \
+              https://github.com/stoplightio/spectral/releases/download/v6.15.0/spectral-linux-x64 \
+              -o "$cache/spectral/spectral"
+            printf '%s  %s\n' '4e3745f3aacfc0f9196577a204c77790d57d4947e37a051e6c342f85b432618f' "$cache/spectral/spectral" | sha256sum --check --status
+            chmod 0555 "$cache/spectral/spectral"
+          fi
           fixture=prueba/repo-demo
           if [[ "$ENGINE" == nuget ]]; then
             # El demo no tiene C#; esta fixture trae un .csproj para que el smoke recorra el motor.
             fixture=tests/fixtures_nuget/malicioso
+          fi
+          if [[ "$ENGINE" == spectral ]]; then
+            fixture=tests/fixtures_openapi
+          fi
+          if [[ "$ENGINE" == dotnet ]]; then
+            # Proyecto con un paquete con aviso conocido: el smoke exige que dotnet list lo reporte.
+            fixture=tests/fixtures_dotnet
           fi
           python3 motores/adicionales/publicar.py --base "$base" --snapshots "$cache" --fixture "$fixture" "$ENGINE"
           cat omega/extended_lock.json >> "$GITHUB_STEP_SUMMARY"
