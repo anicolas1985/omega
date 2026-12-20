@@ -24,7 +24,7 @@ spec:
         object.metadata.labels['omega-role'] in ['bases', 'bases-red']
   variables:
     - name: registry
-      expression: "'omega-registry.home.arpa:5000/omega'"
+      expression: "'ghcr.io/anicolas1985/omega'"
     - name: imgPrefix
       expression: "variables.registry + '/omega-v2-'"
     - name: backendPrefix

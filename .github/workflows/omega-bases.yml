@@ -13,14 +13,22 @@ concurrency:
 jobs:
   construir:
     if: github.ref == 'refs/heads/desa'
+    # Se queda en el servidor: el smoke monta las bases persistentes de /var/lib/omega/bases/current.
+    # Pasarlo a ubuntu-24.04 exige descargar las bases dentro del job (ver docs/BASES_OFFLINE.md).
     runs-on: [self-hosted, linux, omega]
+    permissions:
+      contents: read
+      packages: write
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Validar receta de proveedor antes del download
@@ -42,8 +50,6 @@ jobs:
           test -s /var/lib/omega/bases/current/trivy/db/trivy.db
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           OUTPUT="$OMEGA_REGISTRY/omega-v2-trivy-offline:$TAG"
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker build --pull=false --file motores/trivy/Dockerfile.offline \
             --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" motores/trivy
           SMOKE="$RUNNER_TEMP/trivy-offline-smoke"
@@ -70,3 +76,6 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
           echo "Imagen: omega-registry.invalid/omega/omega-v2-trivy-offline@$digest" >> "$GITHUB_STEP_SUMMARY"
           echo "Origen: $TRIVY_SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true

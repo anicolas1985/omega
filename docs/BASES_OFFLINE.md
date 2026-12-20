@@ -7,13 +7,16 @@ Trivy (DB y Java DB), Grype y OSV leen un lote persistente. Solo el operador des
 Este procedimiento apunta al nodo del laboratorio que aloja Docker, el runner y Kubernetes de **desa**. Usá un sistema de archivos con espacio para el lote actual, el nuevo y el anterior. La capacidad declarada de 16 GiB del PV local no limita el consumo real del directorio. El administrador debe vigilar el espacio y retirar lotes obsoletos cuando ya no los use ningún Job.
 
 1. Desplegá la política de admisión y el Worker actualizados en desa. Las imágenes fijadas anteriormente aún incluyen bases y permiten la transición sin PVC.
-2. En un checkout confiable de desa, como operador del nodo con acceso al registro, prepará el directorio y publicá el primer lote.
+2. En un checkout confiable de desa, como operador del nodo con acceso a GHCR (PAT clásico con `read:packages`; las imágenes son privadas), prepará el directorio y publicá el primer lote.
 
 ```bash
 sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /var/lib/omega/bases
-source "$HOME/.config/omega/registry.env"
-export OMEGA_REGISTRY
-printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
+# No hagas `source` de ~/.config/omega/registry.env: además de OMEGA_REGISTRY carga REGISTRY_USER y
+# REGISTRY_PASSWORD (credenciales de publicación que dejó ops/instalar.sh) en tu sesión.
+export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega
+read -r -s -p "PAT de lectura (read:packages): " PAT; echo
+printf '%s' "$PAT" | docker login ghcr.io -u TU_USUARIO_GITHUB --password-stdin
+unset PAT
 bash ops/omega/actualizar-bases.sh
 ```
 
@@ -73,5 +76,9 @@ Cada lote conserva la fecha UTC en su nombre, las imágenes utilizadas en `image
 Las bases envejecen. Los análisis pueden omitir vulnerabilidades recientes y algunos motores rechazan bases demasiado antiguas. La fecha del lock de Trivy identifica la imagen, no el lote instalado.
 
 ## Imágenes y CI
+
+Las imágenes están en GHCR (`ghcr.io/anicolas1985/omega`, ver [MIGRAR_REGISTRO.md](MIGRAR_REGISTRO.md)). El operador se autentica con un PAT de lectura, como en el paso 2. `actualizar-bases.sh` toma `OMEGA_REGISTRY` del entorno: exportalo como arriba en vez de cargar `registry.env`, que ningún workflow lee y que guarda también `REGISTRY_USER` y `REGISTRY_PASSWORD`.
+
+Los workflows alojados (`ubuntu-24.04`) se autentican con `GITHUB_TOKEN` y no descargan bases por sí mismos. Los jobs que dependen del lote persistente del nodo siguen en el runner `omega`: `omega-bases` (smoke con las bases de Trivy) y Grype y OSV en `omega-engine-contracts` y `omega-motores-adicionales`. Si el lote no está inicializado, fallan con «Inicializá las bases en el servidor». Para pasarlos a runners alojados hay que medir el tamaño de las bases de OSV y agregar un paso de descarga con red, separado del scanner, que corre sin red.
 
 `omega-bases.yml` solo construye el binario de Trivy bajo solicitud manual y comprueba su lectura de la base local. Los builds de Grype y OSV también usan la base local para probar el motor sin empaquetarla. Los workflows de imágenes entregan digests para revisión. El CI habitual usa la base del nodo si está instalada y admite las imágenes históricas durante la migración. Ningún workflow de imágenes o despliegue actualiza las bases.

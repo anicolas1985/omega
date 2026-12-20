@@ -20,14 +20,16 @@ LITERAL = "anicolas1985"
 #  - config.py: valor por defecto de OMEGA_REGISTRY (única definición en el código).
 #  - engines.py y los lock: referencias por digest ya publicadas; migrar-registro las reescribe al migrar.
 #  - manifiestos y overlay: la copia explícita del valor por defecto, que el overlay reemplaza desde omega-entorno.
-#  - job-admission.yaml: la variable `registry`, único literal de la política.
+#  - job-admission.yaml y bases-admission.yaml: la variable `registry`, único literal de cada política.
+#  - overlay desa: manifiesto generado con generar-overlay-desa.py a partir de los anteriores.
 #  - Dockerfile: origen del repositorio actual (etiqueta OCI).
 #  - ops/argocd y ApplicationSet: repoURL actual, que se cambia con ops/omega/argocd-repo.sh.
 #  - README y docs: historia, ejemplos y la guía de migración.
 PERMITIDOS = {
     "omega/config.py", "omega/engines.py", "omega/engine_lock.json", "omega/extended_lock.json",
     "infra/k8s/omega-system/deployment.yaml", "infra/overlays/corporativo/kustomization.yaml",
-    "infra/k8s/omega-exec/job-admission.yaml", "Dockerfile",
+    "infra/k8s/omega-exec/job-admission.yaml", "infra/k8s/omega-exec/bases-admission.yaml",
+    "infra/overlays/desa/omega-desa.yaml", "Dockerfile",
     "ops/omega/argocd-applicationset.yaml", "ops/argocd/root.yaml", "ops/argocd/apps/defectdojo.yaml",
     "ops/argocd/apps/defectdojo-db.yaml", "ops/argocd/apps/defectdojo-project.yaml", "ops/argocd/apps/omega-applicationset.yaml", "ops/argocd/apps/omega-desa.yaml",
     "README.md", "docker/README.md", "tests/test_registro.py",
@@ -170,7 +172,9 @@ class ArgoCD(unittest.TestCase):
 class PoliticaDeAdmision(unittest.TestCase):
     def correr(self, registro_politica, registro_jobs):
         politica = (RAIZ / "infra/k8s/omega-exec/job-admission.yaml").read_text()
-        politica = politica.replace(f"\"'{config.DEFAULT_REGISTRY}'\"", f"\"'{registro_politica}'\"")
+        # La política fija el registro real en la variable `registry`: se reemplaza ese valor, no el placeholder.
+        actual = re.search(r"name: registry\n\s+expression: \"'([^']+)'\"", politica).group(1)
+        politica = politica.replace(f"\"'{actual}'\"", f"\"'{registro_politica}'\"")
         with tempfile.TemporaryDirectory() as tmp:
             archivo = Path(tmp) / "politica.yaml"
             archivo.write_text(politica)
