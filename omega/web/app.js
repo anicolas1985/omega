@@ -952,6 +952,7 @@ async function drawReports(e){
   const links=node("div","");links.className="row";
   links.append(link("Abrir informe técnico",report(e.id)),link("Descargar PDF",report(e.id).replace("format=v3","format=pdf")),link("Contrato de ejecución","/api/evaluations/"+encodeURIComponent(e.id)+"/runtime-contract"));
   links.append(link("Descargar OpenAPI inferido", "/api/evaluations/"+encodeURIComponent(e.id)+"/reports/tecnico?format=openapi"));
+  if(canConfigure)links.append(link("Ver contrato en Swagger", "/v3/api?evaluacion="+encodeURIComponent(e.id)));
   if(e.repository_id)links.append(link("Arquitectura del componente","#arquitectura/"+e.repository_id+"/"+e.id+"/"+e.id));
   out.append(links);
   // Informe ejecutivo y plan de remediación de la evaluación, en HTML, PDF y JSON (antes solo desde la Revisión SAE).

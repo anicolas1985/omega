@@ -9945,9 +9945,23 @@
             },
             "description": "Solo en el informe técnico. Clave «archivo:línea»."
           },
+          "openapi_document": {
+            "type": "object",
+            "x-omega-datos": "codigo-fuente",
+            "additionalProperties": true,
+            "description": "Contrato OpenAPI conservado al crear la evaluación."
+          },
           "source_inventory": {
             "type": "object",
             "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "x-omega-datos": "codigo-fuente",
+                  "additionalProperties": true
+                }
+              },
               "parts": {
                 "type": "array",
                 "items": {
@@ -11720,9 +11734,23 @@
                 },
                 "description": "Solo en el informe técnico. Clave «archivo:línea»."
               },
+              "openapi_document": {
+                "type": "object",
+                "x-omega-datos": "codigo-fuente",
+                "additionalProperties": true,
+                "description": "Contrato OpenAPI conservado al crear la evaluación."
+              },
               "source_inventory": {
                 "type": "object",
                 "properties": {
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "x-omega-datos": "codigo-fuente",
+                      "additionalProperties": true
+                    }
+                  },
                   "parts": {
                     "type": "array",
                     "items": {

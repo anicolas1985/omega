@@ -90,7 +90,7 @@ def rows(headers, values):
 def finding(f):
     kind = {"Datos sensibles":"datos", "Secretos": "secreto", "SCA": "sca", "IaC": "iac"}.get(f["capability"], "sast")
     return Hallazgo(kind, f["rule"], tapar_titulo(f["message"], kind, f["rule"]),
-                    {"informativa":"info"}.get(f["severity"], f["severity"]), (f["engine"],),
+                    {"informativa":"info"}.get(f["severity"], f["severity"]), tuple(f.get("motores") or [f["engine"]]),
                     f["path"], f.get("line") or 0, f.get("package",""), f.get("installed",""),
                     f.get("fixed",""), f.get("cve",""), f["priority"], bool(f.get("en_kev")),
                     f.get("epss"), bool(f.get("nuevo")))
@@ -173,6 +173,8 @@ def diagramas(item):
 
 def openapi_evaluacion(item):
     """Contrato recuperable con la misma evidencia que usa el informe técnico."""
+    if item.get("openapi_document") is not None:
+        return item["openapi_document"]
     if item.get("source_inventory") is None:
         raise ValueError("No hay inventario de código disponible para generar OpenAPI")
     base = preparar(item)

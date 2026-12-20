@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-114 operaciones, 1791 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+114 operaciones, 1795 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -10,7 +10,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 |---|---|---|
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 62 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
-| codigo-fuente | 151 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 964 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 282 | Ajustes de la instalación, de integraciones y de políticas. |
@@ -1055,6 +1055,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.archivo` | string | codigo-fuente | sí |
+| salida 200 | `openapi_document` | object | codigo-fuente | no |
+| salida 200 | `source_inventory.fields[]` | object | codigo-fuente | no |
 | salida 200 | `source_inventory.parts[].id` | string | operativo | sí |
 | salida 200 | `source_inventory.parts[].carpeta` | string | codigo-fuente | sí |
 | salida 200 | `source_inventory.parts[].lenguaje` | string | operativo | sí |
@@ -1561,6 +1563,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.archivo` | string | codigo-fuente | sí |
+| salida 200 | `content.openapi_document` | object | codigo-fuente | no |
+| salida 200 | `content.source_inventory.fields[]` | object | codigo-fuente | no |
 | salida 200 | `content.source_inventory.parts[].id` | string | operativo | sí |
 | salida 200 | `content.source_inventory.parts[].carpeta` | string | codigo-fuente | sí |
 | salida 200 | `content.source_inventory.parts[].lenguaje` | string | operativo | sí |

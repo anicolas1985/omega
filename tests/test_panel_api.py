@@ -25,7 +25,7 @@ class PanelDeLaApi(unittest.TestCase):
     def test_configuracion_de_solo_lectura_y_sin_salida(self):
         config = (WEB / "swagger.js").read_text()
         for clave in ("supportedSubmitMethods: []", "tryItOutEnabled: false", "validatorUrl: null",
-                      "queryConfigEnabled: false", 'url: "/api/openapi.json"'):
+                      "queryConfigEnabled: false", '/api/openapi.json'):
             self.assertIn(clave, config)
 
     def test_pagina_sin_scripts_en_linea_ni_recursos_externos(self):

@@ -3,9 +3,6 @@ name: "omega · firmar imágenes existentes (cosign)"
 # los workflows de publicación firmaran al publicar. Las que ya tienen firma válida se saltean.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/spec-v1-cosign]
-    paths: [.github/workflows/omega-firmar.yml]
 permissions:
   contents: read
 jobs:

@@ -83,13 +83,16 @@ def unir(principal, adicional):
     reglas = driver.setdefault("rules", [])
     indice = {regla.get("id"): n for n, regla in enumerate(reglas)}
     resultados = run.setdefault("results", [])
-    vistos = {_clave(r) for r in resultados}
+    vistos = {_clave(r): r for r in resultados}
     for extra in adicional["runs"]:
         reglas_extra = {n: r for n, r in enumerate(extra.get("tool", {}).get("driver", {}).get("rules", []))}
         for resultado in extra.get("results", []):
             if _clave(resultado) in vistos:
+                original = vistos[_clave(resultado)].setdefault("properties", {})
+                original["omegaEngines"] = sorted(set(original.get("omegaEngines", [])) |
+                    set(resultado.get("properties", {}).get("omegaEngines", [])))
                 continue
-            vistos.add(_clave(resultado))
+            vistos[_clave(resultado)] = resultado
             regla = resultado.get("ruleId")
             if regla not in indice:
                 origen = reglas_extra.get(resultado.get("ruleIndex"))
@@ -141,6 +144,10 @@ def escanear(args, plazo_total=PLAZO_TOTAL):
                           restante, dos)
         if primero is None and segundo is None:
             return None
+        for document, name in ((primero, "semgrep"), (segundo, "opengrep")):
+            for run in (document or {}).get("runs", []):
+                for result in run.get("results", []):
+                    result.setdefault("properties", {})["omegaEngines"] = [name]
         sarif = unir(primero, segundo) if primero is not None else segundo
         sarif["runs"][0].setdefault("properties", {})["omegaPasadas"] = {
             "semgrep": estado_sg, "opengrep": estado_og,

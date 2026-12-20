@@ -25,7 +25,7 @@ class Pipeline(unittest.TestCase):
         eid = variants.launch({"input_id":"demo","selection":{"sast":True,variant:None}})
         with data.connect() as con:
             child = con.execute("SELECT eid FROM scan_members WHERE root=? AND eid<>?", (eid,eid)).fetchone()[0]
-        empty = b'{"version":"2.1.0","runs":[]}'
+        empty = b'{"version":"2.1.0","runs":[{"results":[],"properties":{"omegaPasadas":{"semgrep":"ok","opengrep":"ok"}}}]}'
         data.store_result(eid, "semgrep", empty)
         data.set_state(eid, "succeeded")
         self.assertEqual(pipeline.result(eid)["status"], "running")
@@ -62,7 +62,7 @@ class Pipeline(unittest.TestCase):
     def test_dast_experimental_no_aprueba_por_ausencia_de_hallazgos(self):
         from omega import validaciones_dinamicas as vd
         eid = variants.launch({"input_id":"demo","selection":{"dast":True}})
-        data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[]}')
+        data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[{"results":[],"properties":{"omegaPasadas":{"semgrep":"ok","opengrep":"ok"}}}]}')
         data.set_state(eid, "succeeded")
         for estado in (None, "no_probado", "error_tecnico", "no_aplicable", "inconcluso", "descartado", "validado"):
             filas = [{"hallazgo":"H","estado":estado,"motivo":"sintético"}] if estado else []
@@ -83,7 +83,7 @@ class Pipeline(unittest.TestCase):
     def test_dast_solo_informativo_o_sin_artefacto(self):
         for blocking in [True, False]:
             eid = variants.launch({"input_id":"demo","selection":{"dast":blocking}})
-            data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[]}')
+            data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[{"results":[],"properties":{"omegaPasadas":{"semgrep":"ok","opengrep":"ok"}}}]}')
             data.set_state(eid, "succeeded")
             self.assertEqual(pipeline.result(eid)["status"], "not_approved" if blocking else "incomplete")
             data.store_result(eid, "dast", b'{"version":1,"resultados":[]}')
@@ -91,7 +91,7 @@ class Pipeline(unittest.TestCase):
 
     def test_dast_informativo_no_invalida_otro_control(self):
         eid = variants.launch({"input_id":"demo","selection":{"sast":True,"dast":False}})
-        data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[]}')
+        data.store_result(eid, "semgrep", b'{"version":"2.1.0","runs":[{"results":[],"properties":{"omegaPasadas":{"semgrep":"ok","opengrep":"ok"}}}]}')
         data.store_result(eid, "dast", b'{"version":1,"resultados":[]}')
         data.set_state(eid, "succeeded")
         self.assertEqual(pipeline.result(eid)["status"], "approved")
