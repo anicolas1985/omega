@@ -23,6 +23,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -32,6 +33,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
       - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
         with:
@@ -103,6 +109,7 @@ jobs:
             fixture=tests/fixtures_dotnet
           fi
           python3 motores/adicionales/publicar.py --base "$base" --snapshots "$cache" --fixture "$fixture" "$ENGINE"
+          bash ops/omega/firmar-imagen.sh "$(python3 -c 'import json, sys; from omega import config; print(config.registro_imagen(json.load(open("omega/extended_lock.json"))[sys.argv[1]]))' "$ENGINE")"
           cat omega/extended_lock.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -1428,7 +1428,9 @@ def _ajustes() -> dict:
             "entrada": entrada(),
             "salida": {"200": objeto({
                 "entorno": cadena("configuracion"), "release": cadena("publico"),
-                "images": lista(objeto({"motor": cadena("operativo"), "image": cadena("configuracion")})),
+                "cosign_verificado_en": anulable(cadena("operativo")),
+                "images": lista(objeto({"motor": cadena("operativo"), "image": cadena("configuracion"),
+                                        "cosign": cadena("operativo", enum=["verificada", "firma_invalida", "sin_verificar"])})),
             })},
         },
         ("GET", "/api/settings/git-tokens"): {

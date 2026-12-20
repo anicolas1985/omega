@@ -801,8 +801,15 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, {"input": entrada, "exit_code": gate.codigo(motivos), "deny": motivos})
 
     def _imagenes(self, p: Pedido):
+        # Lo escribe CI (ops/omega/verificar_firmas.py --propias --json) al construir la imagen del Core.
+        archivo = Path(__file__).with_name("firmas_estado.json")
+        firmas = json.loads(archivo.read_text()) if archivo.is_file() else {}
+        estados = firmas.get("imagenes", {})
         return self.json(200, {"entorno": config.ENTORNO, "release": config.RELEASE,
-                               "images": [{"motor": m, "image": i} for m, i in sorted(engines.enabled_images().items())]})
+                               "cosign_verificado_en": firmas.get("verificado_en"),
+                               "images": [{"motor": m, "image": i,
+                                           "cosign": estados.get(i.rsplit("@", 1)[-1], "sin_verificar")}
+                                          for m, i in sorted(engines.enabled_images().items())]})
 
     def _pipeline_historial(self, p: Pedido):
         from .web import pipeline

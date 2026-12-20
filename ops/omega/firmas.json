@@ -1,5 +1,10 @@
 {
   "nota": "politica: imagen de terceros con firma keyless de cosign; se exige identidad y emisor exactos. sobre_base_oficial: imagen sin firma, fijada por digest en una base oficial. Toda imagen de terceros nueva debe quedar en una de las dos listas.",
+  "propias": {
+    "nota": "Imágenes de OMEGA: firma keyless de cosign hecha por un workflow de este repositorio (ops/omega/firmar-imagen.sh).",
+    "identidad_regex": "^https://github\\.com/anicolas1985/omega/\\.github/workflows/",
+    "emisor": "https://token.actions.githubusercontent.com"
+  },
   "politica": [],
   "sobre_base_oficial": [
     "docker.io/library/python",
