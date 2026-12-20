@@ -7,7 +7,9 @@ import urllib.error
 import zipfile
 from pathlib import Path
 
-from omega import auth, catalog, data, defectdojo, inteligencia
+from unittest.mock import patch
+
+from omega import auth, catalog, data, defectdojo, gate, inteligencia
 
 
 class FakeResponse(io.BytesIO):
@@ -269,6 +271,27 @@ class DefectDojoTest(unittest.TestCase):
         self.assertEqual(r["detectado_por"], "OMEGA")
         self.assertEqual(r["faltantes"], [])
         self.assertNotIn("token-de-prueba-dd", json.dumps(r))
+
+    def test_secreto_en_claro_bloquea_el_envio(self):
+        self.configure()
+        token = "ghp_" + "a1B2" * 9
+        ctx, documento = defectdojo.payload(self.eid)
+        documento["findings"][0]["description"] += " " + token  # p. ej. evidencia que un motor no tapó
+        opener = FakeOpener()
+        with patch.object(defectdojo, "payload", return_value=(ctx, documento)):
+            result = defectdojo.send(self.eid, "rev.sae", opener=opener)
+        self.assertEqual(opener.requests, [])
+        self.assertEqual(result["state"], "error")
+        self.assertIn("secreto en claro en defectdojo", result["detail"])
+        self.assertNotIn(token, result["detail"])
+
+    def test_sin_opa_no_se_envia(self):
+        self.configure()
+        opener = FakeOpener()
+        with patch.object(gate, "OPA", "/no/existe/opa"):
+            result = defectdojo.send(self.eid, "rev.sae", opener=opener)
+        self.assertEqual(opener.requests, [])
+        self.assertIn("No se pudo ejecutar OPA", result["detail"])
 
     def test_error_http_queda_registrado(self):
         self.configure()
