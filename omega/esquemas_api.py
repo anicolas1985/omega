@@ -1415,7 +1415,7 @@ def _ajustes() -> dict:
             }, requeridas=("url",))),
             "salida": {"200": objeto({
                 "input": objeto({
-                    "kind": cadena("operativo", enum=["probe"]), "url": cadena("configuracion"),
+                    "kind": cadena("operativo", enum=["probe"]), "url": cadena("configuracion"), "host": cadena("configuracion"),
                     "resolved_ips": lista(cadena("configuracion")), "allowlist": lista(cadena("configuracion")),
                     "timeout_s": numero("configuracion"),
                     "headers": lista(objeto({"name": cadena("configuracion"), "redacted": booleano("operativo")})),

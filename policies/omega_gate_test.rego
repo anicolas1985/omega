@@ -80,23 +80,39 @@ test_no_hay_regla_de_logs if {
 	count({m | some m in motivos; contains(m, "logs")}) == 0
 }
 
-sonda := {"kind": "probe", "url": "https://api.ejemplo.com/salud", "allowlist": ["api.ejemplo.com"], "timeout_s": 10, "headers": [{"name": "Authorization", "redacted": true}]}
+sonda := {"kind": "probe", "url": "https://api.ejemplo.com/salud", "host": "api.ejemplo.com", "allowlist": ["api.ejemplo.com"], "timeout_s": 10, "headers": [{"name": "Authorization", "redacted": true}]}
 
 test_sonda_valida if gate.allow with input as sonda
 
 test_sonda_http_rechaza if not gate.allow with input as object.union(sonda, {"url": "http://api.ejemplo.com/"})
 
-test_sonda_fuera_de_lista if not gate.allow with input as object.union(sonda, {"url": "https://otro.com/"})
+test_sonda_fuera_de_lista if not gate.allow with input as object.union(sonda, {"url": "https://otro.com/", "host": "otro.com"})
+
+# El host lo parsea Python (urlsplit) y llega en input.host: la política ya no lo extrae de la URL con una regex.
+test_sonda_host_viene_de_python if {
+	url := "https://evil.com?@ok.example/"
+	not gate.allow with input as object.union(sonda, {"url": url, "host": "evil.com", "allowlist": ["ok.example"]})
+	gate.allow with input as object.union(sonda, {"url": url, "host": "ok.example", "allowlist": ["ok.example"]})
+}
+
+test_sonda_sin_host_rechaza if {
+	not gate.allow with input as object.remove(sonda, ["host"])
+	not gate.allow with input as object.union(sonda, {"host": ""})
+	not gate.allow with input as object.union(sonda, {"host": 5})
+}
 
 test_sonda_redes_bloqueadas if {
-	every ip in ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "::1"] {
+	every ip in [
+		"127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "::1",
+		"192.0.0.8", "198.18.0.1", "198.19.255.255", "224.0.0.1", "239.255.255.250", "240.0.0.1", "255.255.255.255",
+	] {
 		not gate.allow with input as object.union(sonda, {"resolved_ips": [ip]})
 	}
 	gate.allow with input as object.union(sonda, {"resolved_ips": ["93.184.216.34"]})
 }
 
 test_sonda_ip_literal if {
-	not gate.allow with input as object.union(sonda, {"url": "https://169.254.169.254/latest", "allowlist": ["169.254.169.254"]})
+	not gate.allow with input as object.union(sonda, {"url": "https://169.254.169.254/latest", "host": "169.254.169.254", "allowlist": ["169.254.169.254"]})
 }
 
 test_sonda_timeout if not gate.allow with input as object.union(sonda, {"timeout_s": 11})

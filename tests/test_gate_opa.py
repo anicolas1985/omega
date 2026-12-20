@@ -19,7 +19,7 @@ HAY_OPA = shutil.which(os.environ.get("OMEGA_OPA", "opa")) is not None
 @unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
 class GateOpaTest(unittest.TestCase):
     def test_sonda_http_y_metadata_se_rechazan(self):
-        motivos = gate.evaluar({"kind": "probe", "url": "http://169.254.169.254/latest", "allowlist": ["169.254.169.254"],
+        motivos = gate.evaluar({"kind": "probe", "url": "http://169.254.169.254/latest", "host": "169.254.169.254", "allowlist": ["169.254.169.254"],
                                 "timeout_s": 5, "headers": []})
         self.assertIn("la URL debe usar https://", motivos)
         self.assertTrue(any("169.254.0.0/16" in m for m in motivos), motivos)
@@ -170,6 +170,32 @@ class GateAliasGitTest(unittest.TestCase):
         en_politica = set(re.findall(r'"([a-z-]+)"', re.search(r"tipos_git := \{([^}]*)\}", texto).group(1)))
         self.assertEqual(en_politica, set(self.TIPOS))
         self.assertLessEqual(set(git_source.PROVIDERS), en_politica)
+
+
+@unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
+class GateHostTest(unittest.TestCase):
+    def _motivos(self, url, permitidos):
+        return gate.evaluar(variables.entrada_gate({"url": url}, permitidos))
+
+    def test_el_host_del_gate_es_el_de_urlsplit(self):
+        for url in ("https://evil.com?@ok.example/", "https://evil.com#@ok.example/"):
+            with self.subTest(url=url):
+                self.assertEqual(variables.entrada_gate({"url": url}, ["ok.example"])["host"], "evil.com")
+                motivos = self._motivos(url, ["ok.example"])
+                self.assertIn("host evil.com fuera de la lista permitida", motivos)
+        self.assertEqual(self._motivos("https://ok.example/salud", ["ok.example"]), [])
+
+    def test_sin_host_parseado_no_se_aprueba(self):
+        motivos = gate.evaluar({"kind": "probe", "url": "https://ok.example/", "allowlist": ["ok.example"],
+                                "timeout_s": 5, "headers": []})
+        self.assertIn("URL inválida: falta el host parseado", motivos)
+
+    def test_rangos_reservados_se_bloquean(self):
+        base = variables.entrada_gate({"url": "https://ok.example/"}, ["ok.example"])
+        for ip in ("192.0.0.8", "198.18.0.1", "198.19.255.255", "224.0.0.1", "240.0.0.1"):
+            with self.subTest(ip=ip):
+                self.assertTrue(any("en red bloqueada" in m for m in gate.evaluar({**base, "resolved_ips": [ip]})))
+        self.assertEqual(gate.evaluar({**base, "resolved_ips": ["93.184.216.34"]}), [])
 
 
 @unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
