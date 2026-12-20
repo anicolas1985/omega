@@ -182,12 +182,12 @@ spec:
         - name: OMEGA_ENTORNO
           value: desa
         - name: OMEGA_REGISTRY
-          value: omega-registry.home.arpa:5000/omega
+          value: ghcr.io/anicolas1985/omega
         - name: OMEGA_BOOTSTRAP_ADMIN_FILE
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:0fc2793db25d36b5003fa600ef5f6aacc5c5ba9981e32612525668029fed6389
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:0fc2793db25d36b5003fa600ef5f6aacc5c5ba9981e32612525668029fed6389
         livenessProbe:
           httpGet:
             path: /salud
@@ -336,12 +336,12 @@ spec:
         - name: OMEGA_NS_EXEC
           value: omega-exec-desa
         - name: OMEGA_REGISTRY
-          value: omega-registry.home.arpa:5000/omega
+          value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:0fc2793db25d36b5003fa600ef5f6aacc5c5ba9981e32612525668029fed6389
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:0fc2793db25d36b5003fa600ef5f6aacc5c5ba9981e32612525668029fed6389
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:0fc2793db25d36b5003fa600ef5f6aacc5c5ba9981e32612525668029fed6389
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:0fc2793db25d36b5003fa600ef5f6aacc5c5ba9981e32612525668029fed6389
         livenessProbe:
           exec:
             command:
@@ -786,7 +786,7 @@ spec:
          (e.name == 'GRYPE_DB_CACHE_DIR' && variables.motor == 'grype' && has(e.value) && e.value == '/data'))))
     message: Variables de entorno fuera de la lista permitida o tomadas de Secrets/ConfigMaps.
   variables:
-  - expression: '''omega-registry.home.arpa:5000/omega'''
+  - expression: '''ghcr.io/anicolas1985/omega'''
     name: registry
   - expression: variables.registry + '/omega-v2-'
     name: imgPrefix
@@ -958,7 +958,7 @@ spec:
       s.name == ''omega-registry'')'
     message: Solo se admite el imagePullSecret de lectura omega-registry.
   variables:
-  - expression: '''omega-registry.home.arpa:5000/omega'''
+  - expression: '''ghcr.io/anicolas1985/omega'''
     name: registry
   - expression: variables.registry + '/omega-v2-'
     name: imgPrefix
