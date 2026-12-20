@@ -77,14 +77,13 @@ jobs:
           from omega.engines import enabled_images
           print("ref=" + enabled_images()[os.environ["ENGINE"]])
           PYTHON
-      - name: Liberar la copia local de la imagen validada
-        env:
-          IMAGE: ${{ steps.image.outputs.ref }}
-        run: docker image rm "$IMAGE"
+      - name: Cerrar sesión del registro antes de las acciones de terceros
+        run: docker logout ghcr.io
       - name: Inventariar componentes de la imagen ejecutada
+        # La imagen ya está en el daemon por el digest que ejecutó verify-engine: así syft no necesita credenciales.
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
-          image: registry:${{ steps.image.outputs.ref }}
+          image: docker:${{ steps.image.outputs.ref }}
           format: cyclonedx-json
           artifact-name: omega-${{ matrix.engine }}.cdx.json
           syft-version: v1.30.0

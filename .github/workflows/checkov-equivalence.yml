@@ -38,15 +38,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      # Las acciones de terceros corren sin credenciales de GHCR en disco: la autenticación va después del
+      # instalador y se cierra antes del inventario.
+      - name: Instalar verificador de firmas
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
       - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           registro: ${{ vars.OMEGA_REGISTRY }}
-      - name: Instalar verificador de firmas
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
-        with:
-          cosign-release: v2.5.3
       - name: Verificar procedencia y comparar evidencia
         env:
           PYTHONPATH: .
@@ -54,6 +56,8 @@ jobs:
       - name: Resolver versión upstream verificada
         id: image
         run: python3 -c 'from omega.engines import CHECKOV_NATIVE_IMAGE; print("ref="+CHECKOV_NATIVE_IMAGE)' >> "$GITHUB_OUTPUT"
+      - name: Cerrar sesión del registro antes de las acciones de terceros
+        run: docker logout ghcr.io
       - name: Inventario de Checkov upstream
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
@@ -62,3 +66,6 @@ jobs:
           artifact-name: omega-checkov-upstream.cdx.json
           syft-version: v1.30.0
           upload-release-assets: false
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true
