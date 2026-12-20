@@ -207,7 +207,6 @@ let canScan=false,canConfigure=false,canApprove=false,canDraft=false,settingsRea
 function setProviders({providers:allowed,hosts}){
   if(hosts){
     el("gitlab-host").textContent=hosts.gitlab;
-    el("git-token-repo").placeholder="https://"+hosts.gitlab+"/grupo/repositorio";
   }
   for(const box of origins){
     box.disabled=box.value!=="archivo" && !allowed.includes(box.value);
@@ -341,11 +340,8 @@ function settingsForm(id,save){
 // Tokens de solo escritura: van a Secrets de Kubernetes y la API nunca devuelve el valor.
 async function loadTokens(){
   if(!canConfigure)return;
-  const [dojo,git]=await Promise.all([api("/api/settings/defectdojo"),api("/api/settings/git-tokens")]);
+  const dojo=await api("/api/settings/defectdojo");
   el("dojo-token-state").textContent=dojo.token_configurado?"Token configurado.":"Sin token: el envío a DefectDojo queda inactivo.";
-  const repos=git.repositorios;
-  el("git-token-list").replaceChildren(repos.length?table(["Repositorio programado","Token"],repos.map(r=>[r.repositorio,r.configurado?"Configurado":"Sin token (solo sirve si el repositorio es público)"])):node("p","Todavía no hay programaciones de repositorios Git."));
-  el("git-token-repos").replaceChildren(...repos.map(r=>new Option(r.repositorio,r.repositorio)));
 }
 function tokenForm(id,body){
   el(id).onsubmit=async event=>{
@@ -359,7 +355,6 @@ function tokenForm(id,body){
   };
 }
 tokenForm("dojo-token-form",quitar=>["/api/settings/defectdojo/token",quitar?{quitar:true}:{token:el("dojo-token-value").value}]);
-tokenForm("git-token-form",quitar=>["/api/settings/git-tokens",{repositorio:el("git-token-repo").value.trim(),...(quitar?{quitar:true}:{token:el("git-token-value").value})}]);
 settingsForm("git-settings",async()=>{
   const providers=["github","gitlab"].filter(name=>el("allow-"+name).checked);
   setProviders(await post("/api/v3/git-providers",{providers}));
@@ -458,11 +453,21 @@ function changeOrigin(){
   el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
   el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://"+el("gitlab-host").textContent+"/grupo/subgrupo/repositorio";
   el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
-  el("token").value="";
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("secret-alias-help").hidden=archive||!provider;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;el("secret-alias").required=Boolean(provider)&&!archive;
+  if(provider&&!archive)loadSecretAliases(provider);
 };
+// §2A: selector obligatorio de alias git* del entorno, con su último test (OK / UNVERIFIED / FAIL). Nunca valores.
+async function loadSecretAliases(provider){
+  const select=el("secret-alias");
+  select.replaceChildren(new Option("Consultando la bóveda…",""));
+  try{
+    const r=await api("/api/boveda?source_type="+encodeURIComponent(provider));
+    select.replaceChildren(new Option(r.secretos.length?"Elegí un secreto":"No hay secretos git* en "+r.env,""),
+      ...r.secretos.map(s=>new Option(s.alias+" · "+s.last_test,s.alias)));
+  }catch(e){select.replaceChildren(new Option("No se pudo consultar la bóveda: "+e.message,""));}
+}
 for(const box of origins)box.onchange=changeOrigin;
-for(const id of ["project","branch","token"])el(id).addEventListener("input",resetPlan);
+for(const id of ["project","branch","secret-alias"])el(id).addEventListener("input",resetPlan);
 // Mismo máximo que data.MAX_ZIP en el servidor, que es quien lo exige en última instancia.
 const MAX_ARCHIVO=600*1024*1024;
 const mib=bytes=>(bytes/1048576).toLocaleString("es-AR",{maximumFractionDigits:1})+" MiB";
@@ -494,9 +499,9 @@ el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
   try{if(provider==="archivo" && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
     if(provider==="archivo" && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
-    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,token:el("token").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
+    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,secret_alias:el("secret-alias").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
-    preparedName=provider==="archivo"?file.name:el("project").value;el("token").value="";
+    preparedName=provider==="archivo"?file.name:el("project").value;
     input=d.input_id;const p=d.profile;
     el("confirmation").hidden=true;
     el("profile").replaceChildren(...[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].map(value=>node("span",value)));

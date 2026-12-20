@@ -237,8 +237,10 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/v3/inspect", crudo=b"no es un zip", tipo="application/zip")
     entrada_id = cargada.json["input_id"] if cargada.codigo == 201 else "demo"
     uno(admin, "POST", "/api/v3/revise-technologies", cuerpo={"input_id": entrada_id, "lenguajes": ["python"], "tecnologias": ["docker"], "marcos_iac": ["dockerfile"]})
-    with patch("omega.web.git_source.build_opener", return_value=ProveedorFalso()):
-        uno(admin, "POST", "/api/v3/inspect-git", cuerpo={"provider": "github", "project": "grupo/repo", "branch": "main"})
+    with patch("omega.web.git_source.build_opener", return_value=ProveedorFalso()), \
+            patch("omega.web.git_source.credencial_git", return_value=("git-corp-ro", "")):
+        uno(admin, "POST", "/api/v3/inspect-git", cuerpo={"provider": "github", "project": "grupo/repo", "branch": "main",
+                                                          "secret_alias": "git-corp-ro"})
     uno(admin, "POST", "/api/v3/inspect-git", cuerpo={"provider": "otro"})
 
     alta = uno(admin, "POST", "/api/evaluations", cuerpo={"input_id": entrada_id, "priority": "alta",

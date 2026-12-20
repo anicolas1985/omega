@@ -72,6 +72,7 @@ TABLAS = frozenset({
     "evaluation_context",
     "evaluations",
     "input_revisions",
+    "input_sources",
     "input_versions",
     "inputs",
     "intel_status",

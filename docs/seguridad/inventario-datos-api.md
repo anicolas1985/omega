@@ -2,18 +2,18 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-111 operaciones, 1741 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+111 operaciones, 1750 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
-| credencial | 24 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
+| credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 153 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 936 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 261 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 940 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 267 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 11 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -68,7 +68,6 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `POST /api/settings/git-tokens`: entrada
 - `POST /api/users`: entrada
 - `POST /api/users/{usuario}`: entrada
-- `POST /api/v3/inspect-git`: entrada
 - `POST /api/v3/pipeline-token`: salida
 - `POST /api/v3/repeat`: entrada
 
@@ -810,6 +809,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `intelligence.umbral_epss` | number | configuracion | no |
 | salida 200 | `intelligence.fuentes.*` | string | configuracion | no |
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `source_type` | string | operativo | sí |
+| salida 200 | `secret_alias_used` | string? | configuracion | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -925,6 +926,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `intelligence.umbral_epss` | number | configuracion | no |
 | salida 200 | `intelligence.fuentes.*` | string | configuracion | no |
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `source_type` | string | operativo | sí |
+| salida 200 | `secret_alias_used` | string? | configuracion | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -1407,6 +1410,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.intelligence.umbral_epss` | number | configuracion | no |
 | salida 200 | `content.intelligence.fuentes.*` | string | configuracion | no |
 | salida 200 | `content.previous_evaluation` | boolean | operativo | sí |
+| salida 200 | `content.source_type` | string | operativo | sí |
+| salida 200 | `content.secret_alias_used` | string? | configuracion | sí |
 | salida 200 | `content.tools[].motor` | string | operativo | sí |
 | salida 200 | `content.tools[].label` | string | operativo | sí |
 | salida 200 | `content.tools[].capabilities[]` | string | operativo | sí |
@@ -2361,7 +2366,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | entrada (cuerpo) | `provider` | string | configuracion | sí |
 | entrada (cuerpo) | `project` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `branch` | string | codigo-fuente | no |
-| entrada (cuerpo) | `token` | string | credencial | no |
+| entrada (cuerpo) | `secret_alias` | string | configuracion | sí |
 | entrada (cuerpo) | `history` | boolean | configuracion | no |
 | salida 201 | `coverage_gaps[][]` | string | operativo | sí |
 | salida 201 | `checks[].id` | string | operativo | sí |
@@ -2388,6 +2393,8 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 201 | `repository` | string | codigo-fuente | no |
 | salida 201 | `commit` | string | codigo-fuente | no |
 | salida 201 | `history` | boolean | configuracion | no |
+| salida 201 | `source_type` | string | operativo | no |
+| salida 201 | `secretAliasUsed` | string | configuracion | no |
 
 ### `POST /api/v3/launch`
 
@@ -2683,6 +2690,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin).
 | salida 200 | `items[].payload.priority` | string | operativo | sí |
 | salida 200 | `items[].payload.defectdojo` | boolean | configuracion | sí |
 | salida 200 | `items[].payload.checks[]` | string | operativo | sí |
+| salida 200 | `items[].payload.secret_alias` | string? | configuracion | no |
 | salida 200 | `items[].payload.profile_id` | string | operativo | no |
 | salida 200 | `items[].payload.selection.*` | boolean? | configuracion | no |
 | salida 200 | `items[].payload.pinned_variants[]` | object | configuracion | no |

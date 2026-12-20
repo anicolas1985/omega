@@ -1,9 +1,9 @@
 {
   "kind": "run",
-  "run_id": "ev-8db3ff03fc6d43acbd87",
+  "run_id": "ev-de0336c289b1452496f6",
   "state": "succeeded",
   "coverage": "completa",
-  "sourceType": null,
+  "sourceType": "zip",
   "secretAliasUsed": null,
   "fail_on": "alta",
   "only_new": false,

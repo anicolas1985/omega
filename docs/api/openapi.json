@@ -8373,6 +8373,17 @@
             "type": "boolean",
             "x-omega-datos": "operativo"
           },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "github, gitlab o zip (§4)."
+          },
+          "secret_alias_used": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Alias de la bóveda; nunca el valor.",
+            "nullable": true
+          },
           "tools": {
             "type": "array",
             "items": {
@@ -8582,6 +8593,8 @@
           "risk_reason",
           "intelligence",
           "previous_evaluation",
+          "source_type",
+          "secret_alias_used",
           "tools",
           "new_findings",
           "plazos",
@@ -9081,6 +9094,17 @@
           "previous_evaluation": {
             "type": "boolean",
             "x-omega-datos": "operativo"
+          },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "github, gitlab o zip (§4)."
+          },
+          "secret_alias_used": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "description": "Alias de la bóveda; nunca el valor.",
+            "nullable": true
           },
           "tools": {
             "type": "array",
@@ -9746,6 +9770,8 @@
           "risk_reason",
           "intelligence",
           "previous_evaluation",
+          "source_type",
+          "secret_alias_used",
           "tools",
           "new_findings",
           "plazos",
@@ -10843,6 +10869,17 @@
                 "type": "boolean",
                 "x-omega-datos": "operativo"
               },
+              "source_type": {
+                "type": "string",
+                "x-omega-datos": "operativo",
+                "description": "github, gitlab o zip (§4)."
+              },
+              "secret_alias_used": {
+                "type": "string",
+                "x-omega-datos": "configuracion",
+                "description": "Alias de la bóveda; nunca el valor.",
+                "nullable": true
+              },
               "tools": {
                 "type": "array",
                 "items": {
@@ -11507,6 +11544,8 @@
               "risk_reason",
               "intelligence",
               "previous_evaluation",
+              "source_type",
+              "secret_alias_used",
               "tools",
               "new_findings",
               "plazos",
@@ -13876,6 +13915,12 @@
                         "type": "string",
                         "x-omega-datos": "operativo"
                       }
+                    },
+                    "secret_alias": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "description": "Alias git* de la bóveda; nunca el valor.",
+                      "nullable": true
                     },
                     "profile_id": {
                       "type": "string",
@@ -19073,11 +19118,10 @@
             "x-omega-datos": "codigo-fuente",
             "maxLength": 160
           },
-          "token": {
+          "secret_alias": {
             "type": "string",
-            "x-omega-datos": "credencial",
-            "format": "password",
-            "description": "Token de lectura opcional; no se guarda."
+            "x-omega-datos": "configuracion",
+            "description": "Alias git* de la bóveda del entorno (§4); obligatorio."
           },
           "history": {
             "type": "boolean",
@@ -19088,7 +19132,8 @@
         "additionalProperties": false,
         "required": [
           "provider",
-          "project"
+          "project",
+          "secret_alias"
         ]
       },
       "Post_api_v3_inspect_gitSalida201": {
@@ -19292,6 +19337,14 @@
           },
           "history": {
             "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "secretAliasUsed": {
+            "type": "string",
             "x-omega-datos": "configuracion"
           }
         },

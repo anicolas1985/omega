@@ -429,7 +429,7 @@ def run(base, eid, datadir):
             page.get_by_role("radio",name=provider,exact=True).check()
             expect(page.locator("#git-label")).to_have_text("URL del repositorio en "+provider)
             expect(page.locator("#file")).to_be_hidden()
-            expect(page.locator("#token")).to_be_visible()
+            expect(page.locator("#secret-alias")).to_be_visible()
         page.get_by_role("radio",name="Archivo ZIP o tar.gz").check()
         expect(page.locator("#git-project")).to_be_hidden()
         # Un rechazo del acceso al servidor (página HTML, no JSON) se explica con un mensaje legible.
