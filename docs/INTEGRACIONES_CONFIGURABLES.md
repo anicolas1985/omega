@@ -21,6 +21,26 @@ El Core admite un único servidor GitLab por despliegue. El valor predeterminado
 4. Una programación usa el mismo alias de la bóveda que eligió la fuente original. Verificá la descarga en la siguiente ejecución programada.
 5. Para rotarlo, rotá el secreto del alias en **Ajustes → Bóveda de secretos**, probalo (**Probar**, que hace `git ls-remote`) y revocá el anterior en GitLab. Para retirar el acceso, revocalo en GitLab y borrá el alias de la bóveda. Nunca incluyas credenciales en la URL, en Git ni en capturas.
 
+## Bitbucket, Azure DevOps y Git genérico
+
+Spec v1 §2A. Estos servidores no se consultan por API. OMEGA resuelve el commit de la rama con `git ls-remote` y clona por HTTPS. Sin historial hace un clon superficial y no guarda `.git`. Usa el alias git* de la bóveda, que se verifica antes de clonar, igual que en GitHub y GitLab.
+
+1. Habilitalos en **Ajustes → Integraciones → Servidores Git permitidos**. Una instalación que ya tenía proveedores guardados no los activa sola.
+2. Cargá el token en **Ajustes → Bóveda de secretos** como `git_token`, con uso «Fuentes git*». La autenticación es Basic, con el usuario que acepta cada servidor:
+   - Bitbucket: `x-token-auth`, con un *repository access token*.
+   - Azure DevOps: `pat`, con un PAT de lectura de código.
+   - Git genérico: `oauth2`.
+3. Formatos de URL:
+   - Bitbucket: `https://bitbucket.org/espacio/repositorio`.
+   - Azure DevOps: `https://dev.azure.com/organizacion/proyecto/_git/repositorio`. También sirve la URL que copia Azure, con `organizacion@` adelante.
+4. **Git genérico.** Definí `OMEGA_GIT_HOST` con el dominio del servidor, sin esquema, puerto ni ruta. Sumá ese dominio a la salida del Core (`core-inteligencia-egress.yaml` u overlay corporativo). Sin la variable, la opción queda deshabilitada.
+
+`bitbucket.org` y `dev.azure.com` ya están en la salida permitida del Core.
+
+## Especificación OpenAPI y tar.gz
+
+En el paso 1, **Especificación OpenAPI** acepta un único YAML o JSON de hasta 10 MiB. Tiene que declarar `openapi:` o `swagger:`. OMEGA lo analiza como un repositorio que solo contiene ese archivo: corre Spectral, y Schemathesis cuando hay una app para probar. Las corridas registran `source_type` como `openapi-spec`, `tar` o `zip`.
+
 ## Motores OMEGA
 
 Desde un host Linux con Docker, acceso de lectura a la imagen histórica y escritura en GHCR, preparar una copia de la base de vulnerabilidades de Grype en SNAPSHOTS/grype y las bases de OSV en SNAPSHOTS/osv. Usar como BASE la referencia completa de la imagen histórica de herramientas por digest. FIXTURE debe apuntar a un repositorio de prueba que incluya los lenguajes, manifiestos y workflows aplicables a los motores seleccionados.

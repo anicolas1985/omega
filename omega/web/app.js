@@ -212,16 +212,28 @@ el("history-kind").onchange=()=>{historyLimit=20;filterHistory();};
 el("history-more").onclick=()=>{historyLimit+=20;filterHistory();};
 const origins=[...document.querySelectorAll("input[name=origen]")];
 const providerValue=()=>origins.find(box=>box.checked)?.value||"";
+// Orígenes de la spec v1 (§2A). Los de archivo no usan la bóveda; los git* exigen un alias.
+const esArchivo=p=>p==="archivo"||p==="openapi-spec";
+const GIT_ORIGENES=["github","gitlab","bitbucket","azure-devops-git","git"];
+let gitHosts={github:"github.com"};
+const origenGit=p=>({github:["GitHub","https://github.com/organizacion/repositorio"],
+  gitlab:["GitLab","https://"+(gitHosts.gitlab||"gitlab.com")+"/grupo/subgrupo/repositorio"],
+  bitbucket:["Bitbucket","https://bitbucket.org/espacio/repositorio"],
+  "azure-devops-git":["Azure DevOps","https://dev.azure.com/organizacion/proyecto/_git/repositorio"],
+  git:["el servidor Git","https://"+(gitHosts.git||"git.empresa.example")+"/grupo/repositorio"]})[p]||["Git",""];
 let canScan=false,canConfigure=false,canApprove=false,canDraft=false,settingsReady=false;
 function setProviders({providers:allowed,hosts}){
   if(hosts){
+    gitHosts=hosts;
     el("gitlab-host").textContent=hosts.gitlab;
+    el("git-host").textContent=hosts.git||"sin configurar (OMEGA_GIT_HOST)";
+    el("allow-git").disabled=!hosts.git;
   }
   for(const box of origins){
-    box.disabled=box.value!=="archivo" && !allowed.includes(box.value);
+    box.disabled=!esArchivo(box.value) && !allowed.includes(box.value);
     if(box.disabled && box.checked){box.checked=false;changeOrigin();}
   }
-  for(const name of ["github","gitlab"])el("allow-"+name).checked=allowed.includes(name);
+  for(const name of GIT_ORIGENES)el("allow-"+name).checked=allowed.includes(name);
 }
 async function loadSettings(){
   settingsReady=false;el("settings-result").textContent="";
@@ -369,7 +381,7 @@ function tokenForm(id,body){
 }
 tokenForm("dojo-token-form",quitar=>["/api/settings/defectdojo/token",quitar?{quitar:true}:{token:el("dojo-token-value").value}]);
 settingsForm("git-settings",async()=>{
-  const providers=["github","gitlab"].filter(name=>el("allow-"+name).checked);
+  const providers=GIT_ORIGENES.filter(name=>el("allow-"+name).checked&&!el("allow-"+name).disabled);
   setProviders(await post("/api/v3/git-providers",{providers}));
 });
 settingsForm("intel-settings",()=>post("/api/settings/inteligencia",{enabled:el("intel-enabled").checked}));
@@ -461,12 +473,14 @@ function clearNewEvaluation(){
   changeOrigin();
 }
 function changeOrigin(){
-  resetPlan();const provider=providerValue(),archive=provider==="archivo";
+  resetPlan();const provider=providerValue(),archive=esArchivo(provider);
   if(el("repo").dataset.auto===el("repo").value)el("repo").value="";
   delete el("repo").dataset.auto;
   el("source-fields").hidden=!provider;el("project").value="";el("file").value="";
-  el("git-label").textContent="URL del repositorio en "+(provider==="github"?"GitHub":"GitLab");
-  el("project").placeholder=provider==="github"?"https://github.com/organizacion/repositorio":"https://"+el("gitlab-host").textContent+"/grupo/subgrupo/repositorio";
+  const [nombre,ejemplo]=origenGit(provider);
+  el("git-label").textContent="URL del repositorio en "+nombre;el("project").placeholder=ejemplo;
+  el("file").accept=provider==="openapi-spec"?".yaml,.yml,.json":".zip,.tar.gz,.tgz";
+  el("archive-label").textContent=provider==="openapi-spec"?"Especificación OpenAPI (YAML o JSON) · hasta 10 MiB":"Archivo ZIP o tar.gz · hasta 600 MiB";
   el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
   el("git-project").hidden=archive;el("git-token").hidden=archive;el("secret-alias-help").hidden=archive||!provider;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;el("secret-alias").required=Boolean(provider)&&!archive;
   if(provider&&!archive)loadSecretAliases(provider);
@@ -493,7 +507,11 @@ el("file").onchange=()=>{
   resetPlan();el("file-error").textContent="";
   const file=el("file").files[0];
   if(!file)return;
-  if(!file.size || !/\.(zip|tgz|tar\.gz)$/i.test(file.name)){
+  if(providerValue()==="openapi-spec"&&file.size&&!/\.(ya?ml|json)$/i.test(file.name)){
+    el("file-error").textContent="Formato no admitido. Elegí la especificación OpenAPI en YAML o JSON.";
+    el("file").value="";el("file").focus();return;
+  }
+  if(providerValue()!=="openapi-spec"&&(!file.size || !/\.(zip|tgz|tar\.gz)$/i.test(file.name))){
     el("file-error").textContent=!file.size?"El archivo está vacío. Elegí un ZIP o tar.gz con código.":"Formato no admitido. Elegí un archivo ZIP, tar.gz o tgz.";
     el("file").value="";el("file").focus();return;
   }
@@ -506,17 +524,18 @@ el("file").onchange=()=>{
   el("prepare").requestSubmit(el("prepare").querySelector("button"));
 };
 el("prepare").onsubmit=async e=>{e.preventDefault();const seq=++inspectSequence,provider=providerValue(),file=el("file").files[0],button=el("inspect-source");
-  if(provider!=="archivo"&&!el("project").value.trim().includes("/")){
+  if(!esArchivo(provider)&&!el("project").value.trim().includes("/")){
     error(Error("Ingresá la URL HTTPS completa del repositorio, incluido el grupo y el nombre."),el("project"));
     el("project").focus();return;
   }
   button.textContent="Detectando tecnologías…";
   input=null;el("plan").hidden=true;el("error").textContent="";button.disabled=true;
-  try{if(provider==="archivo" && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
-    if(provider==="archivo" && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
-    const d=provider!=="archivo" ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,secret_alias:el("secret-alias").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":/\.(tgz|tar\.gz)$/i.test(file.name)?"application/gzip":"application/zip","X-OMEGA-CSRF":"1"},body:file});
+  try{if(esArchivo(provider) && !file)throw Error("Elegí un archivo ZIP o tar.gz de hasta "+mib(MAX_ARCHIVO)+".");
+    if(esArchivo(provider) && file.size>MAX_ARCHIVO){el("file-error").textContent=archivoDemasiadoPesado(file);el("file").value="";throw Error(archivoDemasiadoPesado(file));}
+    const tipo=provider==="openapi-spec"?(/\.json$/i.test(file.name)?"application/vnd.oai.openapi+json":"application/vnd.oai.openapi"):/\.(tgz|tar\.gz)$/i.test(file?.name||"")?"application/gzip":"application/zip";
+    const d=!esArchivo(provider) ? await post("/api/v3/inspect-git",{provider,project:el("project").value,branch:el("branch").value,secret_alias:el("secret-alias").value,history:el("git-history-check").checked}) : await api("/api/v3/inspect",{method:"POST",headers:{"Content-Type":tipo,"X-OMEGA-CSRF":"1"},body:file});
     if(seq!==inspectSequence)return;
-    preparedName=provider==="archivo"?file.name:el("project").value;
+    preparedName=esArchivo(provider)?file.name:el("project").value;
     input=d.input_id;const p=d.profile;
     el("confirmation").hidden=true;
     el("profile").replaceChildren(...[preparedName,p.archivos+" archivos",...p.lenguajes,...p.tecnologias,...p.marcos_iac].map(value=>node("span",value)));
@@ -1280,8 +1299,9 @@ function wizardSummary(){
   const origen=document.querySelector("input[name=origen]:checked")?.value;
   const alias=el("secret-alias").selectedOptions[0];
   el("ws-rama").textContent=el("branch").value.trim()||"Rama por omisión";
-  el("ws-source").textContent=!origen?"—":origen==="archivo"?"zip":origen;
-  el("ws-alias").textContent=origen&&origen!=="archivo"&&alias?.value?alias.value:"—";
+  const archivo=el("file").files[0]?.name||"";
+  el("ws-source").textContent=!origen?"—":origen==="archivo"?(/\.(tgz|tar\.gz)$/i.test(archivo)?"tar":"zip"):origen;
+  el("ws-alias").textContent=origen&&!esArchivo(origen)&&alias?.value?alias.value:"—";
   el("ws-perfil").textContent=el("scan-profile").selectedOptions[0]?.textContent||"—";
   el("ws-cuando").textContent={now:"Ahora",cron:"Programada (cron)","pr-gate":"Compuerta de PR"}[cuando];
 }
