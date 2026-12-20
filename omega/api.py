@@ -806,6 +806,24 @@ class Handler(BaseHTTPRequestHandler):
                                            "cosign": estados.get(i.rsplit("@", 1)[-1], "sin_verificar")}
                                           for m, i in sorted(engines.enabled_images().items())]})
 
+    def _promocion_ver(self, p: Pedido):
+        from . import promocion
+        base = {"configurada": promocion.configurada(), "repo": config.PROMOCION_REPO,
+                "desde": promocion.DESDE, "hacia": promocion.HACIA, "prs": []}
+        if not base["configurada"]:
+            return self.json(200, base)
+        try:
+            return self.json(200, {**base, "prs": promocion.listar()})
+        except promocion.SinPromocion as exc:
+            return self.fail(503, str(exc))
+
+    def _promocion_abrir(self, p: Pedido):
+        from . import promocion
+        try:
+            return self.json(200, promocion.abrir(p.usuario["username"]))
+        except promocion.SinPromocion as exc:
+            return self.fail(503, str(exc))
+
     def _pipeline_historial(self, p: Pedido):
         from .web import pipeline
         return self.json(200, {"evaluations": pipeline.history()})
@@ -1325,6 +1343,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
     Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
     Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
+    Ruta("GET", "/api/admin/promocion", "ajustes", H._promocion_ver, "PR de promoción desa → main abiertos"),
+    Ruta("POST", "/api/admin/promocion", "ajustes", H._promocion_abrir, "Abrir el PR de promoción desa → main"),
     Ruta("GET", "/api/v3/pipeline", "leer", H._pipeline_historial, "Historial de evaluaciones del pipeline"),
     Ruta("POST", "/api/v3/pipeline-token", "ajustes", H._token_pipeline, "Emitir o revocar el token de CI de un repositorio"),
     # Pantallas de v3.

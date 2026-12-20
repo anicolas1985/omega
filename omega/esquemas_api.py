@@ -107,6 +107,8 @@ def _sesion_actual() -> dict:
 
 
 ERROR = objeto({"error": cadena("operativo")})  # Cerrado: el único error con campo extra (`mfa_required`) tiene su propio esquema.
+PR_PROMOCION = objeto({"number": entero("operativo"), "title": cadena("operativo"), "url": cadena("operativo"),
+                       "draft": booleano("operativo"), "created": cadena("operativo"), "author": cadena("personal")})
 
 
 def _usuario_publico() -> dict:
@@ -1419,6 +1421,18 @@ def _ajustes() -> dict:
                 "exit_code": entero("operativo", enum=[0, 1, 2]),
                 "deny": lista(cadena("operativo")),
             })},
+        },
+        ("GET", "/api/admin/promocion"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "configurada": booleano("configuracion"), "repo": cadena("configuracion"),
+                "desde": cadena("configuracion"), "hacia": cadena("configuracion"),
+                "prs": lista(PR_PROMOCION),
+            }), "503": ERROR},
+        },
+        ("POST", "/api/admin/promocion"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"creado": booleano("operativo"), "pr": PR_PROMOCION}), "503": ERROR},
         },
         ("GET", "/api/admin/imagenes"): {
             "entrada": entrada(),

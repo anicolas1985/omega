@@ -23,6 +23,7 @@ async function loadAdministration(permissions) {
     await renderIntel();
     await renderCurls();
     await renderImages();
+    await renderPromotion();
   }
 }
 
@@ -49,6 +50,30 @@ el("opa-sim").onsubmit = async event => {
       (r.exit_code === 2 ? "Violación: " : "Error técnico: ") + r.deny.join(" · ");
   } catch (e) {
     el("opa-result").textContent = e.message;
+  }
+};
+
+async function renderPromotion() {
+  const out = el("promo-body");
+  try {
+    const r = await api("/api/admin/promocion");
+    el("promo-abrir").hidden = !r.configurada;
+    if (!r.configurada) return out.replaceChildren(node("p", "Sin configurar: definí OMEGA_PROMOCION_REPO y OMEGA_PROMOCION_ALIAS (token de GitHub en la bóveda)."));
+    out.replaceChildren(r.prs.length ? table(["PR", "Título", "Autor", "Abierto"], r.prs.map(pr => [
+      Object.assign(node("a", "#" + pr.number + (pr.draft ? " (borrador)" : "")), { href: pr.url, target: "_blank", rel: "noopener" }),
+      pr.title, pr.author, localTime(pr.created)])) : node("p", "No hay PR abiertos de " + r.desde + " hacia " + r.hacia + " en " + r.repo + "."));
+  } catch (e) {
+    out.replaceChildren(node("p", "No se pudo consultar la promoción: " + e.message));
+  }
+}
+
+el("promo-abrir").onclick = async () => {
+  try {
+    const r = await post("/api/admin/promocion", {});
+    el("promo-result").textContent = (r.creado ? "PR abierto: #" : "Ya había un PR abierto: #") + r.pr.number;
+    await renderPromotion();
+  } catch (e) {
+    el("promo-result").textContent = e.message;
   }
 };
 
