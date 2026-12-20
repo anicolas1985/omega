@@ -1,0 +1,7 @@
+name: Instalar OPA
+description: Instala OPA (binario estático fijado por SHA-256) para evaluar policies/omega_gate.rego.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/instalar.sh"

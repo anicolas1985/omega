@@ -32,7 +32,7 @@ _RE_HOST_CABECERA = re.compile(rf"(?i)^(?:(?:{_ETIQUETA}\.)*{_ETIQUETA}\.?|\[[0-
 
 class ErrorCliente(Exception):
     """El pedido no se pudo ejecutar. `codigo`: pedido_invalido, host_no_permitido, destino_prohibido, tls,
-    tiempo, limite o red."""
+    tiempo, limite, red o politica (rechazo del gate OPA)."""
 
     def __init__(self, codigo: str, mensaje: str):
         super().__init__(mensaje)

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -44,16 +45,38 @@ class Client:
             return json.load(response)
 
 
-def gate(report, threshold, only_new=False):
+POLITICAS = Path(os.environ.get("OMEGA_POLITICAS", Path(__file__).resolve().parents[2] / "policies"))
+
+
+def manifest(report, eid, threshold, only_new=False):
+    """manifest.run.json: lo que el gate OPA evalúa (especificación v1, §5 y §6)."""
+    return {"kind": "run", "run_id": eid, "state": report["state"], "coverage": report["status"],
+            "sourceType": report.get("source_type"), "secretAliasUsed": report.get("secret_alias_used"),
+            "fail_on": threshold, "only_new": only_new, "previous_evaluation": bool(report.get("previous_evaluation")),
+            "findings": [{k: f[k] for k in ("severity", "rule", "excepcion", "nuevo") if f.get(k) is not None}
+                         for f in report["findings"]]}
+
+
+def opa_deny(entrada):
+    """Motivos de rechazo de policies/omega_gate.rego. OSError si OPA falta o falla: error técnico, nunca aprobado."""
+    r = subprocess.run([os.environ.get("OMEGA_OPA", "opa"), "eval", "--stdin-input", "--format", "json",
+                        "--data", str(POLITICAS), "data.omega.gate.deny"],
+                       input=json.dumps(entrada), capture_output=True, text=True, timeout=30, check=False)
+    if r.returncode != 0:
+        raise OSError("OPA no pudo evaluar la política: " + r.stderr.strip()[-300:])
+    resultado = json.loads(r.stdout).get("result") or [{"expressions": [{"value": []}]}]
+    return sorted(resultado[0]["expressions"][0]["value"])
+
+
+def gate(report, threshold, only_new=False, eid="ev-local"):
     if report["state"] != "succeeded" or report["status"] != "completa":
         return ERROR_TECNICO
-    findings = [f for f in report["findings"] if not f.get("excepcion")]
-    if only_new and report.get("previous_evaluation"):
-        findings = [f for f in findings if f.get("nuevo")]
-    levels = ["critica", "alta", "media", "baja"]
-    if threshold and any(f["severity"] in levels[:levels.index(threshold) + 1] for f in findings):
-        return VIOLACION
-    return PASA
+    entrada = manifest(report, eid, threshold, only_new)
+    Path(os.environ.get("RUNNER_TEMP", "."), "manifest.run.json").write_text(json.dumps(entrada, indent=2))
+    motivos = opa_deny(entrada)
+    for motivo in motivos:
+        print("Gate OPA: " + motivo, file=sys.stderr)
+    return VIOLACION if motivos else PASA
 
 
 def evaluate(client, args):
@@ -92,7 +115,7 @@ def evaluate(client, args):
                 if args.only_new and not report.get("previous_evaluation"):
                     print("Aviso: sin evaluación base previa; el umbral evalúa todos los hallazgos.",
                           file=sys.stderr, flush=True)
-                result = gate(report, args.fail_on, only_new=args.only_new)
+                result = gate(report, args.fail_on, only_new=args.only_new, eid=eid)
                 summary = {"id": eid, "state": state, "coverage": report["status"],
                            "findings": report["findings_count"], "exit_code": result}
                 if args.only_new or args.baseline_branch:
@@ -129,7 +152,7 @@ def main():
         finally:
             with contextlib.suppress(OSError, ValueError):
                 client.call("/api/session/logout", {})
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print("Error técnico de OMEGA: " + str(exc), file=sys.stderr)
         return ERROR_TECNICO
 
