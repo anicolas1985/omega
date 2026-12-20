@@ -99,7 +99,7 @@ Todo se resuelve primero en `desa`; `main` solo se actualiza después, con el fl
 
    `--base` es opcional: es el digest de `omega:1.5.6` en el registro de origen, que no figura en el repositorio. Con `--herramienta crane` o `--herramienta skopeo` elegís cuál usar (por defecto `auto`).
 
-3. **Copia.** El mismo comando con `--aplicar`. Cada imagen se copia y se comprueba que el digest en el destino sea idéntico al del origen.
+3. **Copia.** El mismo comando con `--aplicar`. Cada imagen se copia y se comprueba que el digest en el destino sea idéntico al del origen. Con `--base`, además de `omega@sha256:...` deja la etiqueta `omega:1.5.6` en el destino apuntando al mismo digest (crane `copy`, o skopeo `copy --all --preserve-digests`) y verifica que coincide. Esa etiqueta es la que exige el job `registro`.
 
    ```bash
    python3 ops/omega/migrar_registro.py copiar \

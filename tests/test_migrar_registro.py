@@ -141,6 +141,48 @@ class Copia(unittest.TestCase):
         self.assertIn(["crane", "copy", f"ghcr.io/vieja/omega-v2-cdxgen@{D1}",
                        f"ghcr.io/nueva/omega-v2-cdxgen:migrado-{D1[7:19]}"], falso.llamadas)
 
+    def test_aplicar_con_base_deja_la_etiqueta_1_5_6_con_el_mismo_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arbol("ghcr.io/vieja", Path(tmp))
+            contenido = {f"ghcr.io/vieja/{p}": d for p, d in
+                         [(r, r.split("@")[1]) for r in migrar.referencias(Path(tmp), "ghcr.io/vieja")]}
+            falso = RegistroFalso(contenido)
+            codigo, texto = self.salida(migrar.comando_copiar, self.args(
+                Path(tmp), aplicar=True, base=D2, herramienta_obj=migrar.Herramienta("crane", falso)))
+        self.assertEqual(codigo, 0)
+        self.assertEqual(falso.contenido["ghcr.io/nueva/omega:1.5.6"], D2)
+        self.assertIn(["crane", "copy", f"ghcr.io/nueva/omega@{D2}", "ghcr.io/nueva/omega:1.5.6"], falso.llamadas)
+        self.assertIn("ghcr.io/nueva/omega:1.5.6", texto)
+
+    def test_sin_base_no_se_crea_la_etiqueta_1_5_6(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            arbol("ghcr.io/vieja", Path(tmp))
+            contenido = {f"ghcr.io/vieja/{r}": r.split("@")[1] for r in migrar.referencias(Path(tmp), "ghcr.io/vieja")}
+            falso = RegistroFalso(contenido)
+            self.salida(migrar.comando_copiar, self.args(Path(tmp), aplicar=True,
+                                                         herramienta_obj=migrar.Herramienta("crane", falso)))
+        self.assertNotIn("ghcr.io/nueva/omega:1.5.6", falso.contenido)
+
+    def test_etiqueta_1_5_6_con_otro_digest_falla(self):
+        class Distinta(RegistroFalso):
+            def __call__(self, comando, capture_output, text):
+                if comando[1] == "digest" and comando[2].endswith(":1.5.6"):
+                    return SimpleNamespace(returncode=0, stdout=D3 + "\n", stderr="")
+                return super().__call__(comando, capture_output, text)
+        with self.assertRaisesRegex(migrar.ErrorMigracion, "Digest distinto.*omega:1.5.6"):
+            migrar.etiquetar_base(migrar.Herramienta("crane", Distinta({})), "ghcr.io/nueva", f"omega@{D2}")
+
+    def test_skopeo_etiqueta_la_base_preservando_digests(self):
+        llamadas = []
+
+        def ejecutar(comando, capture_output, text):
+            llamadas.append(comando)
+            return SimpleNamespace(returncode=0, stdout=b'{"a":1}', stderr=b"")
+        digest = "sha256:" + hashlib.sha256(b'{"a":1}').hexdigest()
+        migrar.etiquetar_base(migrar.Herramienta("skopeo", ejecutar), "ghcr.io/nueva", f"omega@{digest}")
+        self.assertEqual(llamadas[0], ["skopeo", "copy", "--all", "--preserve-digests",
+                                       f"docker://ghcr.io/nueva/omega@{digest}", "docker://ghcr.io/nueva/omega:1.5.6"])
+
     def test_digest_distinto_en_el_destino_falla(self):
         falso = RegistroFalso({}, destino_corrupto=True)
         with self.assertRaisesRegex(migrar.ErrorMigracion, "Digest distinto en el destino"):

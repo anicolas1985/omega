@@ -149,6 +149,20 @@ def copiar_imagen(herramienta: Herramienta, origen: str, destino: str, paquete: 
     return f"{destino}/{paquete}"
 
 
+ETIQUETA_BASE = "1.5.6"
+
+
+def etiquetar_base(herramienta: Herramienta, destino: str, paquete: str) -> str:
+    """Crea `<destino>/omega:1.5.6` con el mismo digest (el job `registro` la exige) y lo verifica."""
+    nombre, digest = paquete.split("@")
+    por_digest, etiqueta = f"{destino}/{paquete}", f"{destino}/{nombre}:{ETIQUETA_BASE}"
+    herramienta.copiar(por_digest, etiqueta)
+    obtenido = herramienta.digest(etiqueta)
+    if obtenido != digest:
+        raise ErrorMigracion(f"Digest distinto en el destino para {etiqueta}: esperado {digest}, obtenido {obtenido}")
+    return etiqueta
+
+
 def comando_copiar(args) -> int:
     origen, destino = validar_registro(args.origen), validar_registro(args.destino)
     if origen == destino:
@@ -158,8 +172,9 @@ def comando_copiar(args) -> int:
         raise ErrorMigracion("El repositorio también fija imágenes en otro registro: " + ", ".join(sorted(otros))
                              + ". Revisá --origen o corregí los archivos.")
     plan = list(referencias(args.raiz, origen))
-    if args.base:
-        plan.append(normalizar_base(args.base, origen))
+    base = normalizar_base(args.base, origen) if args.base else None
+    if base:
+        plan.append(base)
     print(f"Origen:  {origen}\nDestino: {destino}\nImágenes por copiar: {len(plan)}")
     for paquete in plan:
         print(f"  {origen}/{paquete}\n    -> {destino}/{paquete}")
@@ -170,6 +185,8 @@ def comando_copiar(args) -> int:
     for paquete in plan:
         print("Copiando", paquete, flush=True)
         print("  verificado:", copiar_imagen(herramienta, origen, destino, paquete))
+        if paquete == base:
+            print("  etiqueta:", etiquetar_base(herramienta, destino, paquete))
     print(f"Listo: {len(plan)} imagen(es) con digest idéntico en {destino}.")
     return 0
 
