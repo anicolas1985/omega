@@ -58,7 +58,7 @@ def publish(name,base,snapshots,fixture):
         if name=="dotnet":
             # Lo restaurado queda a nombre del usuario 10001 y en parte de solo lectura: se borra con ese usuario.
             subprocess.run(["docker","run","--rm","--user","10001:10001","-v",str(deps)+":/deps","--entrypoint","sh",
-                            tag,"-c","chmod -R u+w /deps && rm -rf /deps/* /deps/.[!.]*"],check=True)
+                            tag,"-c","find /deps -mindepth 1 -type d -exec chmod u+w {} + && rm -rf /deps/src /deps/nuget /deps/dotnet-raw.json"],check=True)
         artifact=json.loads((output/(name+".json")).read_bytes())
         if artifact.get("engine")!=name or not isinstance(artifact.get("findings"),list):
             raise ValueError("El smoke no produjo un artefacto válido")
