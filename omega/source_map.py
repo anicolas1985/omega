@@ -18,12 +18,15 @@ from .web.informe.endpoints import (
     extraer_de_openapi_json,
     extraer_de_openapi_yaml,
 )
-from .web.informe.estructura import detectar_partes
+from .web.informe.estructura import detectar_partes, leer_estructura
 
 
-def inventory(eid: str) -> dict:
+def inventory(eid: str, *, input_id: str | None = None) -> dict:
     """Lee el ZIP validado de la evaluación en memoria, sin ejecutar el código."""
-    with data.open_input(eid) as source:
+    source_file = (data.source_bytes(input_id) if input_id == "demo" else
+                   data.ROOT / "inputs" / (input_id + ".zip")) if input_id is not None else data.input_source(eid)
+    data.validate_zip(source_file)
+    with data._zip_file(source_file) as source:
         files = [f for f in source.infolist() if not f.is_dir()]
         paths = [f.filename for f in files]
         endpoints = []
@@ -71,5 +74,6 @@ def inventory(eid: str) -> dict:
             free = LIMITE_ENDPOINTS - len(endpoints)
             skipped += int(len(parsed) > free)
             endpoints.extend(parsed[:free])
-    return {"parts": detectar_partes(paths), "endpoints": [asdict(ep) for ep in endpoints],
+        layout = leer_estructura(source, paths, endpoints)
+    return {"fields": (layout or {}).get("campos", []), "parts": detectar_partes(paths), "endpoints": [asdict(ep) for ep in endpoints],
             "skipped": skipped, "hygiene": hygiene, "destinations": destinations, "crypto_files": cert_paths}

@@ -55,6 +55,13 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
             dast = vd.metricas(vd.resumen(artifact["resultados"]))
         validated.add(motor)
         if motor == "semgrep":
+            passes = (artifact.get("runs") or [{}])[0].get("properties", {}).get("omegaPasadas")
+            if not isinstance(passes, dict):
+                issues.append("Semgrep/OpenGrep: evidencia sin estado de cada pasada")
+            else:
+                for name in ("semgrep", "opengrep"):
+                    if passes.get(name) != "ok":
+                        issues.append(name + ": pasada " + str(passes.get(name, "sin evidencia")))
             for run in artifact.get("runs", []):
                 if not isinstance(run, dict):
                     continue
@@ -98,7 +105,9 @@ def analyze(eid: str, enrich: bool = True) -> dict | None:
                                "remediation": rules_help.get(rule, ""),
                                "severity": SEVERITIES.get(level, "indeterminada"),
                                "priority": "pendiente_contexto",
-                               "path": path, "line": line, "message": message}
+                               "path": path, "line": line, "message": message,
+                               "motores": [n for n in item.get("properties", {}).get("omegaEngines", [])
+                                           if n in ("semgrep", "opengrep")] or ["semgrep/opengrep (sin atribución)"]}
                     if item.get("ruleId") in rules_low:
                         finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
                     findings.append(finding)

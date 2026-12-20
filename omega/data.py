@@ -22,6 +22,8 @@ from .errores import EntradaInvalida
 
 ROOT = config.DATA
 FIXTURE = Path("/opt/omega/fixture")
+if not FIXTURE.is_dir():
+    FIXTURE = Path(__file__).resolve().parents[1] / "prueba" / "repo-demo"
 from . import migraciones
 from .engines import CHECKS, CONTRACTS
 MOTORS = {name: contract["output"] for name, contract in CONTRACTS.items()}
@@ -79,6 +81,8 @@ def initialize() -> None:
         from .web import variants
         variants.initialize(con)
         con.executescript("""
+        CREATE TABLE IF NOT EXISTS evaluation_contracts(
+          evaluation_id TEXT PRIMARY KEY, document TEXT NOT NULL, inventory TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS coverage_backlog(
           evaluation_id TEXT NOT NULL, capability TEXT NOT NULL, technology TEXT NOT NULL,
           PRIMARY KEY(evaluation_id,capability,technology));
@@ -391,6 +395,12 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         with connect() as con:
             if con.execute("SELECT 1 FROM inputs WHERE id=?", (input_id,)).fetchone() is None:
                 raise EntradaInvalida("Fuente no encontrada")
+    from . import source_map
+    from .web.informe import contrato
+    from .web.informe.endpoints import Endpoint
+    inventory = source_map.inventory("", input_id=input_id)
+    document, _ = contrato.construir(source_name or input_id, "",
+                                    [Endpoint(**ep) for ep in inventory["endpoints"]], [], inventory.get("fields"))
     from .web import backlog
     profile = backlog.profile_for(input_id) if trial is None else None
     eid = "ev-" + uuid.uuid4().hex[:20]
@@ -416,6 +426,8 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
             desired = backlog.desired_functions(con, checks or ())
             con.executemany("INSERT INTO coverage_backlog VALUES(?,?,?)",
                             [(eid, group, technology) for group, technology in backlog.missing(*profile, desired)])
+        con.execute("INSERT INTO evaluation_contracts VALUES(?,?,?)",
+                    (eid, json.dumps(document), json.dumps(inventory)))
         if on_create:
             on_create(con, eid)
     return eid
@@ -592,7 +604,7 @@ def delete_evaluation(eid: str, actor: str) -> bool | None:
                 raise EntradaInvalida("Solo se pueden eliminar evaluaciones finalizadas.")
             if con.execute("SELECT 1 FROM report_versions WHERE evaluation_id=?", (eid,)).fetchone():
                 raise EntradaInvalida("Esta evaluación tiene versiones de informe archivadas e inmutables.")
-            for table in ("validaciones_dinamicas", "dast_historial",
+            for table in ("evaluation_contracts", "validaciones_dinamicas", "dast_historial",
                           "artifacts", "engine_tasks", "evaluation_context", "run_commands",
                           "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled"):
                 con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
@@ -674,6 +686,10 @@ def input_bytes(eid: str) -> bytes:
         if not r:
             raise EntradaInvalida("Evaluación inexistente")
         src = r["input_id"]
+    return source_bytes(src)
+
+
+def source_bytes(src: str) -> bytes:
     if src == "demo":
         if not FIXTURE.is_dir():
             raise EntradaInvalida("Fixture de demostración ausente")

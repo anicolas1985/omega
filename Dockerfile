@@ -4,6 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --gid users --no-create-home --home-dir /tmp --shell /usr/sbin/nologin omega \
  && install -d -o 10001 -g 100 -m 0750 /datos /exec
+RUN pip install --no-cache-dir PyYAML==6.0.3
 WORKDIR /opt/omega
 COPY omega/ /opt/omega/omega/
 COPY prueba/repo-demo/ /opt/omega/fixture/

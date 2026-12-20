@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from copy import deepcopy
 from pathlib import PurePosixPath
 
 
@@ -24,6 +25,7 @@ class Endpoint:
     archivo: str
     linea: int
     origen: str
+    declaracion: dict | None = field(default=None, compare=False, hash=False)
 
 
 # (extensiones, framework, patrón, grupo del método o None, método fijo)
@@ -97,32 +99,27 @@ def extraer_de_openapi_json(datos: object, archivo: str) -> list[Endpoint]:
             continue
         for metodo in operaciones:
             if isinstance(metodo, str) and metodo.upper() in METODOS:
-                encontrados.append(Endpoint(metodo.upper(), _limpiar_ruta(str(ruta)), archivo, 0, "OpenAPI"))
+                operation = deepcopy(operaciones[metodo])
+                if not isinstance(operation, dict):
+                    continue
+                if "security" not in operation and "security" in datos:
+                    operation["security"] = deepcopy(datos["security"])
+                if "parameters" in operaciones:
+                    operation["parameters"] = deepcopy(operaciones["parameters"]) + operation.get("parameters", [])
+                declaration = {"operation": operation, "components": deepcopy(datos.get("components", {})) if not encontrados else {}}
+                encontrados.append(Endpoint(metodo.upper(), _limpiar_ruta(str(ruta)), archivo, 0, "OpenAPI", declaration))
     return encontrados
 
 
 def extraer_de_openapi_yaml(texto: str, archivo: str) -> list[Endpoint]:
-    encontrados: list[Endpoint] = []
-    dentro_de_paths = False
-    sangria_ruta: int | None = None
-    ruta_actual: tuple[str, int] | None = None
-
-    for numero, linea in enumerate(texto.splitlines(), start=1):
-        if not linea.strip() or linea.lstrip().startswith("#"):
-            continue
-        if not linea[0].isspace():
-            dentro_de_paths = linea.rstrip().startswith("paths:")
-            ruta_actual = None
-            continue
-        if not dentro_de_paths:
-            continue
-        sangria = len(linea) - len(linea.lstrip())
-        clave = _YAML_CLAVE_RUTA.match(linea)
-        if clave and (sangria_ruta is None or sangria == sangria_ruta):
-            sangria_ruta = sangria
-            ruta_actual = (clave.group(3), numero)
-            continue
-        metodo = _YAML_METODO.match(linea)
-        if metodo and ruta_actual and sangria_ruta is not None and len(metodo.group(1)) > sangria_ruta:
-            encontrados.append(Endpoint(metodo.group(2).upper(), _limpiar_ruta(ruta_actual[0]), archivo, numero, "OpenAPI"))
-    return encontrados
+    import yaml
+    try:
+        if any(isinstance(token, yaml.tokens.AliasToken) for token in yaml.scan(texto)):
+            raise ValueError("OpenAPI YAML con aliases no admitidos")
+        document = yaml.safe_load(texto)
+        # Reject recursive aliases and non-JSON YAML values before preserving the contract.
+        import json
+        document = json.loads(json.dumps(document))
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError) as exc:
+        raise ValueError("OpenAPI YAML inválido") from exc
+    return extraer_de_openapi_json(document, archivo)

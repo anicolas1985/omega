@@ -49,6 +49,7 @@ jobs:
           [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[a-f0-9]{64}$ ]]
       - name: Probar contratos Python
         run: |
+          python3 -m pip install PyYAML==6.0.3
           python3 -m omega.engines
           python3 -m compileall -q omega
           python3 -m unittest discover -s tests -p 'test_*.py' -v

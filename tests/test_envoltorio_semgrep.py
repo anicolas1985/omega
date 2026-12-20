@@ -43,6 +43,18 @@ def falso_binario(carpeta, nombre, datos, codigo=0, registro=None):
     return str(ruta)
 
 
+class ProcedenciaTest(unittest.TestCase):
+    def test_duplicado_conserva_ambos_motores(self):
+        a, b = sarif(("r", 1)), sarif(("r", 1), ("og", 2))
+        for doc, name in ((a, "semgrep"), (b, "opengrep")):
+            for result in doc["runs"][0]["results"]:
+                result["properties"] = {"omegaEngines": [name]}
+        results = envoltorio.unir(a, b)["runs"][0]["results"]
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0]["properties"]["omegaEngines"], ["opengrep", "semgrep"])
+        self.assertEqual(results[1]["properties"]["omegaEngines"], ["opengrep"])
+
+
 class SepararTest(unittest.TestCase):
     def test_quita_salida_y_metrics_y_devuelve_la_ruta(self):
         limpio, salida = envoltorio.separar(COMANDO)
@@ -91,7 +103,7 @@ class UnirTest(unittest.TestCase):
 
 class EscanearTest(unittest.TestCase):
     def preparar(self, semgrep, opengrep, codigo_og=0):
-        carpeta = tempfile.mkdtemp(dir=os.environ.get("HOME"))
+        carpeta = tempfile.mkdtemp()
         self.addCleanup(lambda: __import__("shutil").rmtree(carpeta, ignore_errors=True))
         registro = Path(carpeta) / "llamadas.jsonl"
         sg = falso_binario(carpeta, "semgrep", json.dumps(semgrep) if semgrep is not None else "null", 0, registro)
@@ -137,7 +149,7 @@ class EscanearTest(unittest.TestCase):
             self.assertIsNone(envoltorio.escanear(COMANDO))
 
     def test_sarif_corrupto_se_descarta(self):
-        carpeta = tempfile.mkdtemp(dir=os.environ.get("HOME"))
+        carpeta = tempfile.mkdtemp()
         self.addCleanup(lambda: __import__("shutil").rmtree(carpeta, ignore_errors=True))
         reg = Path(carpeta) / "r"
         sg = falso_binario(carpeta, "semgrep", "{no es json", 0, reg)
@@ -155,7 +167,7 @@ class EscanearTest(unittest.TestCase):
 
 class MainTest(unittest.TestCase):
     def test_escribe_el_sarif_en_la_ruta_pedida(self):
-        carpeta = Path(tempfile.mkdtemp(dir=os.environ.get("HOME")))
+        carpeta = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(carpeta, ignore_errors=True))
         sg = falso_binario(carpeta, "semgrep", json.dumps(sarif(("r.a", 1))), 0, carpeta / "r")
         og = falso_binario(carpeta, "opengrep", json.dumps(sarif(("r.b", 2))), 0, carpeta / "r")
@@ -166,7 +178,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual(len(json.loads(destino.read_text())["runs"][0]["results"]), 2)
 
     def test_si_fallan_las_dos_sale_con_error_y_no_deja_archivo(self):
-        carpeta = Path(tempfile.mkdtemp(dir=os.environ.get("HOME")))
+        carpeta = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(carpeta, ignore_errors=True))
         sg = falso_binario(carpeta, "semgrep", "null", 0, carpeta / "r")
         og = falso_binario(carpeta, "opengrep", "null", 0, carpeta / "r")
