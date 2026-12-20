@@ -9,6 +9,7 @@ on:
       - 'omega/dast_plan.py'
       - 'omega/dast_rutas.py'
       - 'omega/dependencias.py'
+      - 'motores/adicionales/openapi.py'
       - '.github/workflows/omega-dast-imagen.yml'
 # El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
 permissions:
@@ -42,6 +43,8 @@ jobs:
           docker build -f motores/dast/Dockerfile -t "$tag" .
           # Los runtimes que necesitan las apps a validar deben estar presentes antes de publicar.
           docker run --rm --entrypoint sh "$tag" -c 'node --version && python3 --version && java -version && mvn -v >/dev/null'
+          # schemathesis (openapi) y su adaptador cargan dentro de la imagen.
+          docker run --rm --entrypoint sh "$tag" -c '/opt/schemathesis/bin/st --version && cd /opt/omega-dast && python3 -c "import schemathesis_omega"'
           # Sin plan, el arnés debe salir con código 2 (plan inválido), nunca ejecutar nada.
           set +e
           docker run --rm --entrypoint python3 "$tag" /opt/omega-dast/arnes.py >/dev/null 2>&1
