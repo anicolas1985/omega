@@ -13,6 +13,9 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote, urlsplit
 
+# Contrato de la especificación v1 (§6): 0 pasa, 1 error técnico o evaluación incompleta, 2 violación de política.
+PASA, ERROR_TECNICO, VIOLACION = 0, 1, 2
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -43,14 +46,14 @@ class Client:
 
 def gate(report, threshold, only_new=False):
     if report["state"] != "succeeded" or report["status"] != "completa":
-        return 2
+        return ERROR_TECNICO
     findings = [f for f in report["findings"] if not f.get("excepcion")]
     if only_new and report.get("previous_evaluation"):
         findings = [f for f in findings if f.get("nuevo")]
     levels = ["critica", "alta", "media", "baja"]
     if threshold and any(f["severity"] in levels[:levels.index(threshold) + 1] for f in findings):
-        return 1
-    return 0
+        return VIOLACION
+    return PASA
 
 
 def evaluate(client, args):
@@ -97,8 +100,8 @@ def evaluate(client, args):
                     summary["previous_evaluation"] = bool(report.get("previous_evaluation"))
                 print(json.dumps(summary))
                 return result
-            print(json.dumps({"id": eid, "state": state, "exit_code": 2}))
-            return 2
+            print(json.dumps({"id": eid, "state": state, "exit_code": ERROR_TECNICO}))
+            return ERROR_TECNICO
         time.sleep(min(3, max(0, deadline - time.monotonic())))
     raise TimeoutError("Tiempo de espera agotado. Se puede continuar con --resume " + eid)
 
@@ -128,7 +131,7 @@ def main():
                 client.call("/api/session/logout", {})
     except (OSError, ValueError, KeyError) as exc:
         print("Error técnico de OMEGA: " + str(exc), file=sys.stderr)
-        return 2
+        return ERROR_TECNICO
 
 
 if __name__ == "__main__":

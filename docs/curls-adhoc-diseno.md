@@ -400,7 +400,7 @@ Se tapa en el orden: antes de guardar el curl (analizador, 4.6), antes de loguea
 | Evidencia: cuerpo en la imagen | 40 líneas de 120 caracteres |
 | Evidencia: cabeceras en la imagen | 30 líneas |
 | Tiempo de conexión | 5 s por defecto, 10 s máximo |
-| Tiempo por paso | 10 s por defecto, 30 s máximo |
+| Tiempo por paso | 10 s por defecto y máximo (especificación v1 §6) |
 | Tiempo total de la prueba | 120 s |
 | Regex: patrón / entrada / ejecución | 200 car. / 64 KiB / 200 ms |
 

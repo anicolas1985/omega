@@ -22,7 +22,7 @@ python3 ops/omega/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
 
 Cuando existe una evaluación previa en la rama base, `--only-new` aplica `--fail-on` únicamente a los hallazgos nuevos (excluyendo excepciones activas). Si aún no hay evaluación base para ese repositorio, el cliente emite un aviso por stderr y evalúa todos los hallazgos activos.
 
-El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en stdout al obtener un resultado terminal. El código 0 indica cobertura completa dentro de la política elegida. El 1 indica hallazgos que alcanzan el umbral de severidad. El 2 indica evaluación incompleta o falla técnica, incluido timeout. Sin --fail-on, el paso informa hallazgos sin bloquear por severidad. El timeout de espera por defecto es de 900 segundos. El timeout de red de una petición en curso es de 30 segundos.
+El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en stdout al obtener un resultado terminal. El código 0 indica cobertura completa dentro de la política elegida. El 1 indica evaluación incompleta o falla técnica, incluido timeout. El 2 indica violación de la política: hallazgos que alcanzan el umbral de severidad (contrato de la especificación v1, §6). Sin --fail-on, el paso informa hallazgos sin bloquear por severidad. El timeout de espera por defecto es de 900 segundos. El timeout de red de una petición en curso es de 30 segundos.
 
 Para retomar la espera sin crear otra evaluación:
 
