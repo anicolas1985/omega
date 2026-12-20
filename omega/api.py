@@ -97,6 +97,19 @@ def marcar_desa(html: str) -> str:
     return html
 
 
+def con_prefijo(valor):
+    """Antepone OMEGA_PREFIJO a las rutas absolutas /api, /v3 y /salud de una URL o de un archivo estático.
+
+    shortcut: reemplazo textual de literales "/api…" y "/v3…" en HTML, JS y CSS propios; si un archivo arma
+    rutas de otra forma, hay que sumarlo acá.
+    """
+    if not config.PREFIJO:
+        return valor
+    if isinstance(valor, str):
+        return config.PREFIJO + valor if re.match(r"/(api|v3|salud)\b|/$", valor) else valor
+    return re.sub(rb"""(["'`(])/(api|v3|salud)\b""", lambda m: m[1] + config.PREFIJO.encode() + b"/" + m[2], valor)
+
+
 CSP_SWAGGER = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
                "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
@@ -366,6 +379,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _despachar(self, metodo: str) -> None:
         partes = urlsplit(self.path)
+        if config.PREFIJO and (partes.path == config.PREFIJO or partes.path.startswith(config.PREFIJO + "/")):
+            partes = partes._replace(path=partes.path[len(config.PREFIJO):] or "/v3")
         ruta, m = buscar(metodo, partes.path)
         if metodo == "POST" and (ruta is None or ruta.acceso != INTERNO) and not self.browser_request():
             return
@@ -395,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _redirigir(self, destino: str, cookies: tuple[str, ...] = ()) -> None:
         self.send_response(302)
-        self.send_header("Location", destino)
+        self.send_header("Location", con_prefijo(destino))
         for cookie in cookies:
             self.send_header("Set-Cookie", cookie)
         if cookies:
@@ -423,11 +438,11 @@ class Handler(BaseHTTPRequestHandler):
         contenido = (HERE / "web" / name).read_bytes()
         if p.ruta == "/v3" and config.ENTORNO == "desa":
             contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
-        return self.reply(200, contenido, mime + "; charset=utf-8")
+        return self.reply(200, con_prefijo(contenido), mime + "; charset=utf-8")
 
     def _swagger(self, p: Pedido):
         name, mime = SWAGGER[p.ruta]
-        return self.reply(200, (HERE / "web" / name).read_bytes(), mime + "; charset=utf-8",
+        return self.reply(200, con_prefijo((HERE / "web" / name).read_bytes()), mime + "; charset=utf-8",
                           {"Content-Security-Policy": CSP_SWAGGER})
 
     def _diagramas_css(self, p: Pedido):
@@ -541,7 +556,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.sso_page(str(exc))
         state = parse_qs(urlsplit(target).query)["state"][0]
         secure = "; Secure" if self._estado_oidc() != "omega_oidc_state" else ""
-        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path=/api/oidc/callback; HttpOnly; "
+        return self._redirigir(target, (f"{self._estado_oidc()}={state}; Path={con_prefijo('/api/oidc/callback')}; HttpOnly; "
                                         f"SameSite=Lax; Max-Age=600{secure}",))
 
     @staticmethod
@@ -564,7 +579,7 @@ class Handler(BaseHTTPRequestHandler):
         except (oidc.OidcError, OSError, ValueError) as exc:
             message = str(exc) if isinstance(exc, oidc.OidcError) else "No se pudo completar el ingreso con Entra ID"
             return self.sso_page(message)
-        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path=/api/oidc/callback; HttpOnly; SameSite=Lax; Max-Age=0"
+        return self._redirigir("/v3", (f"{self._estado_oidc()}=; Path={con_prefijo('/api/oidc/callback')}; HttpOnly; SameSite=Lax; Max-Age=0"
                                        + ("; Secure" if self._estado_oidc() != "omega_oidc_state" else ""),
                                        auth.cookie_header(token, config.COOKIE_SECURE)))
 

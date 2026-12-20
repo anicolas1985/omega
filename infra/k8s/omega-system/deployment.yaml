@@ -48,6 +48,9 @@ spec:
             # Entorno que muestra la interfaz: prod (por defecto) o desa (overlay de desarrollo).
             - name: OMEGA_ENTORNO
               value: prod
+            # Ruta de la consola en el host compartido (especificación v1, §2); el overlay de desa usa /desa/omega.
+            - name: OMEGA_PREFIJO
+              value: /omega
             # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el
             # overlay (OMEGA_REGISTRY en omega-entorno); ver docs/MIGRAR_REGISTRO.md.
             - name: OMEGA_REGISTRY
