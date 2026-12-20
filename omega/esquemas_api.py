@@ -463,6 +463,8 @@ def _analisis_normalizado() -> dict:
             "fuentes": mapa(cadena("configuracion")),
         }, requeridas=("enabled", "kev", "epss")),
         "previous_evaluation": booleano("operativo"),
+        "source_type": cadena("operativo", description="github, gitlab o zip (§4)."),
+        "secret_alias_used": anulable(cadena("configuracion", description="Alias de la bóveda; nunca el valor.")),
         "tools": lista(objeto({
             "motor": cadena("operativo"),
             "label": cadena("operativo"),
@@ -578,14 +580,16 @@ def _evaluaciones() -> dict:
                 "provider": cadena("configuracion", enum=["github", "gitlab"]),
                 "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
                 "branch": cadena("codigo-fuente", maxLength=160),
-                "token": cadena("credencial", format="password", description="Token de lectura opcional; no se guarda."),
+                "secret_alias": cadena("configuracion", description="Alias git* de la bóveda del entorno (§4); obligatorio."),
                 "history": booleano("configuracion", description="Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."),
-            }, requeridas=("provider", "project"))),
+            }, requeridas=("provider", "project", "secret_alias"))),
             "salida": {"201": _plan_de_analisis(
                 input_id=cadena("operativo"),
                 repository=cadena("codigo-fuente"),
                 commit=cadena("codigo-fuente", pattern="^[a-f0-9]{40}$"),
-                history=booleano("configuracion"))},
+                history=booleano("configuracion"),
+                source_type=cadena("operativo"),
+                secretAliasUsed=cadena("configuracion"))},
         },
         ("POST", "/api/v3/revise-technologies"): {
             "entrada": entrada(objeto({
@@ -866,6 +870,7 @@ def _programaciones() -> dict:
         "priority": cadena("operativo", enum=PRIORIDADES),
         "defectdojo": booleano("configuracion"),
         "checks": lista(cadena("operativo")),
+        "secret_alias": anulable(cadena("configuracion", description="Alias git* de la bóveda; nunca el valor.")),
         "profile_id": cadena("operativo"),
         "selection": mapa(anulable(booleano("configuracion"))),
         "pinned_variants": lista(libre("configuracion")),

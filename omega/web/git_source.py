@@ -149,20 +149,48 @@ def normalize_project(provider, project):
         project = u.path
     return project.strip("/").removesuffix(".git")
 
+def credencial_git(provider, project, alias):
+    """Alias obligatorio de la bóveda del mismo entorno, verificado con ls-remote ANTES de clonar (§4).
+
+    Falla con EntradaInvalida (precondición, no es una violación del gate OPA) si falta el alias, no existe,
+    no es compatible con git*, está vencido o la verificación previa no da OK. Devuelve (alias, token)."""
+    from .. import boveda
+    if not isinstance(alias, str) or not alias:
+        raise EntradaInvalida("Precondición git*: elegí un secreto de la bóveda para esta fuente.")
+    try:
+        token, meta = boveda.valor(alias, provider)
+    except KeyError:
+        raise EntradaInvalida(f"Precondición git*: el alias «{alias}» no existe en la bóveda de este entorno.") from None
+    except boveda.SinBoveda as exc:
+        raise EntradaInvalida("Precondición git*: la bóveda no está disponible (" + str(exc) + ").") from None
+    if any(ord(c) < 32 for c in token):
+        raise EntradaInvalida(f"Precondición git*: el secreto «{alias}» tiene caracteres de control. Rotalo en Ajustes.")
+    if meta["last_test"] == "EXPIRED":
+        raise EntradaInvalida(f"Precondición git*: el secreto «{alias}» está vencido. Rotalo en Ajustes.")
+    resultado = ls_remote("https://" + PROVIDERS[provider] + "/" + project, token)
+    if resultado != meta["last_test"]:
+        boveda.marcar(alias, resultado)
+    if resultado != "OK":
+        raise EntradaInvalida(f"Precondición git*: «{alias}» no pasó la verificación previa ({resultado}). No se clonó nada.")
+    return alias, token
+
+
 def inspect_git(obj, desired=None):
     provider = obj.get("provider")
     project = str(obj.get("project") or "").strip().strip("/")
     branch = str(obj.get("branch") or "").strip()
-    token = str(obj.get("token") or "")
     history = obj.get("history") is True
     if provider not in allowed_providers():
         raise EntradaInvalida("El proveedor está deshabilitado en Ajustes.")
+    if "token" in obj:
+        raise EntradaInvalida("Los tokens se cargan en la bóveda de secretos: elegí un alias.")
     project = normalize_project(provider, project)
     parts = project.split("/")
     if (provider not in ("github","gitlab") or len(parts) < 2 or provider == "github" and len(parts) != 2
             or any(not re.fullmatch(r"[\w.-]{1,120}", p, re.ASCII) or p in (".","..") for p in parts)
-            or len(project) > 350 or len(branch) > 160 or any(ord(c) < 32 for c in branch+token)):
+            or len(project) > 350 or len(branch) > 160 or any(ord(c) < 32 for c in branch)):
         raise EntradaInvalida("Revisá el proveedor, el proyecto (grupo/repositorio) y la rama.")
+    alias, token = credencial_git(provider, project, obj.get("secret_alias"))
     headers = {"User-Agent": "OMEGA-v3"}
     if provider == "github":
         base = "https://api.github.com/repos/" + project
@@ -209,4 +237,6 @@ def inspect_git(obj, desired=None):
     repository = "https://"+PROVIDERS[provider]+"/"+project
     with data.connect() as con:
         con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",(result["input_id"],repository,revision,branch))
-    return {**result,"repository":repository,"commit":revision,"history":history}
+        # manifest.run.json (§4): solo el alias y el tipo de fuente, nunca la credencial.
+        con.execute("INSERT OR REPLACE INTO input_sources VALUES(?,?,?)", (result["input_id"], provider, alias))
+    return {**result,"repository":repository,"commit":revision,"history":history,"source_type":provider,"secretAliasUsed":alias}

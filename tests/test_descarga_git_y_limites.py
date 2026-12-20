@@ -41,7 +41,7 @@ class Abridor:
 
 
 SHA = json.dumps({"sha": "b" * 40}).encode()
-PROYECTO = {"provider": "github", "project": "grupo/repo", "branch": "main", "token": ""}
+PROYECTO = {"provider": "github", "project": "grupo/repo", "branch": "main", "secret_alias": "git-corp-ro"}
 
 
 class DescargaGit(unittest.TestCase):
@@ -57,7 +57,8 @@ class DescargaGit(unittest.TestCase):
     def importar(self, archivo, **opciones):
         abridor = Abridor(Respuesta(SHA), archivo)
         with patch.object(git_source, "build_opener", return_value=abridor), \
-             patch.object(git_source, "allowed_providers", return_value=["github"]):
+             patch.object(git_source, "allowed_providers", return_value=["github"]), \
+             patch.object(git_source, "credencial_git", return_value=("git-corp-ro", "")):
             return git_source.inspect_git(PROYECTO, **opciones)
 
     def restos(self):

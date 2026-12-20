@@ -73,6 +73,7 @@ class AntiSsrf(unittest.TestCase):
     def test_git_source_rechaza_destino_interno(self):
         with patch.object(socket, "getaddrinfo", resuelve("10.0.0.5")), \
                 patch.object(git_source, "allowed_providers", return_value=["github"]), \
+                patch.object(git_source, "credencial_git", return_value=("git-corp-ro", "")), \
                 patch.object(config, "DESTINOS_INTERNOS", ()):
             with self.assertRaisesRegex(EntradaInvalida, "no permitido"):
                 git_source.inspect_git({"provider": "github", "project": "org/repo"})

@@ -920,7 +920,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"id": child})
             if not ev or obj.get("policy") not in ("branch", "snapshot"):
                 raise EntradaInvalida("Evaluación o revisión inválida.")
-            src = schedules.latest(ev["input_id"], obj.get("token", "")) if obj["policy"] == "branch" else ev["input_id"]
+            src = schedules.latest(ev["input_id"]) if obj["policy"] == "branch" else ev["input_id"]
             opts = {"checks": ev["checks"]} if ev["checks"] else {"motors": ev["motors"]}
             eid = data.create(src, "normal", ev["repository_id"], source_name=ev["source_name"], branch=ev["branch"], **opts)
             auth.audit(user["username"], "evaluacion.alta", eid, "Repetición de " + ev["id"])

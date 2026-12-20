@@ -92,6 +92,8 @@ def initialize() -> None:
           created TEXT NOT NULL, updated TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS input_versions(input_id TEXT PRIMARY KEY, version TEXT NOT NULL,
             origen TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS input_sources(input_id TEXT PRIMARY KEY, source_type TEXT NOT NULL,
+          secret_alias TEXT);
         CREATE TABLE IF NOT EXISTS input_revisions(input_id TEXT PRIMARY KEY, repository TEXT NOT NULL,
             revision TEXT NOT NULL, requested_ref TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS artifacts(

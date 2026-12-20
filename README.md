@@ -177,7 +177,7 @@ Argo CD se publica según la configuración de acceso del clúster. OMEGA se acc
 
 El Core usa `OMEGA_PROFILE=local` por defecto para el acceso HTTP por túnel. Si publicás OMEGA por HTTPS, definí `OMEGA_PROFILE=production`. Este perfil activa el atributo `Secure` de la cookie de sesión y rechaza el arranque con `OMEGA_COOKIE_SECURE=0`. La terminación HTTPS se configura por separado.
 
-La interfaz permite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 600 MiB comprimidos y 2 GiB descomprimidos; los ZIP se guardan 7 días). La interfaz v3 admite GitHub y GitLab y permite indicar un token de lectura. Resuelve el commit antes de descargar el archivo de esa revisión. Los motores no tienen red ni acceso a credenciales.
+La interfaz permite evaluar el repositorio sintético de demostración o subir un ZIP (máximo 600 MiB comprimidos y 2 GiB descomprimidos; los ZIP se guardan 7 días). La interfaz v3 admite GitHub y GitLab con un secreto obligatorio de la bóveda del entorno (alias git*), que se verifica con `git ls-remote` antes de descargar nada. Resuelve el commit antes de descargar el archivo de esa revisión. Los motores no tienen red ni acceso a credenciales.
 
 ## Datos de DefectDojo
 

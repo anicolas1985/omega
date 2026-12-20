@@ -17,7 +17,7 @@ El Core admite un único servidor GitLab por despliegue. El valor predeterminado
 
 1. Como administrador, verificá que GitLab esté habilitado en **Ajustes → Integraciones → Servidores Git permitidos**.
 2. En GitLab, creá un token de acceso de proyecto con vencimiento, rol Reporter y alcance `read_api` si tu organización lo permite. Usá una identidad que pueda leer el código. El Core consulta commits y descarga el ZIP por la API v4 con la cabecera `PRIVATE-TOKEN`.
-3. Para una evaluación manual, seleccioná GitLab, ingresá la URL HTTPS completa, por ejemplo `https://gitlab.empresa.example/grupo/subgrupo/proyecto`, la rama y el token de lectura. Verificá que el commit resuelto coincida con el de GitLab.
+3. Para una evaluación manual, seleccioná GitLab, ingresá la URL HTTPS completa, por ejemplo `https://gitlab.empresa.example/grupo/subgrupo/proyecto`, la rama y el alias git* de la bóveda (Ajustes → Bóveda de secretos). Verificá que el commit resuelto coincida con el de GitLab.
 4. Para una programación, como administrador abrí **Ajustes → Integraciones → Tokens de integraciones → Git de las programaciones**. Ingresá la misma URL y el token, y elegí **Guardar token**. OMEGA guarda la credencial por repositorio en el Secret `omega-schedule-git` de `omega-system`. Esperá a que Kubernetes propague el cambio. El indicador **Configurado** confirma la presencia del token. Verificá la descarga en la siguiente ejecución programada.
 5. Para rotarlo, guardá el reemplazo, comprobá la descarga y revocá el anterior en GitLab. Para retirar el acceso, revocalo en GitLab y usá **Quitar token** en OMEGA. Nunca incluyas credenciales en la URL, en Git ni en capturas.
 
