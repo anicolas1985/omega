@@ -40,6 +40,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
       - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
         with:
@@ -54,6 +59,12 @@ jobs:
           # omega-backend no: si falta, `publicar` lo construye y promueve en desa.
           done < <(python3 ops/omega/migrar_registro.py listar --origen "$OMEGA_REGISTRY" | grep -v '/omega-backend@'; echo "$OMEGA_REGISTRY/omega:1.5.6")
           exit "$faltan"
+      - name: Verificar la firma cosign de las imágenes propias
+        run: |
+          set -Eeuo pipefail
+          # Spec v1 §5: imágenes fijadas por @sha256 y verificadas con Cosign. Falla cerrado si alguna no tiene
+          # firma keyless de un workflow de este repositorio (ops/omega/firmar-imagen.sh al publicar).
+          python3 ops/omega/verificar_firmas.py --propias --exigir
 
   probar:
     runs-on: ubuntu-24.04
@@ -388,6 +399,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write
       pull-requests: write
     outputs:
       digest: ${{ steps.promocion.outputs.digest }}
@@ -397,6 +409,11 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
       - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
         with:
@@ -428,12 +445,15 @@ jobs:
           # main solo recibe cambios desde desa: una imagen nueva se construye y se promueve en desa, nunca en main.
           [[ "$GITHUB_REF_NAME" == desa ]] || {
             echo "main contiene código sin imagen promovida: construir y promover en desa y luego pasarlo a main por PR" >&2; exit 2; }
+          # La pestaña Imágenes de la consola muestra este resultado (no se versiona: lo genera cada construcción).
+          python3 ops/omega/verificar_firmas.py --propias --exigir --json omega/firmas_estado.json
           IMAGE="$OMEGA_REGISTRY/omega-backend:candidate-$GITHUB_SHA"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
             --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
           docker push "$IMAGE"
           digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          bash ops/omega/firmar-imagen.sh "$OMEGA_REGISTRY/omega-backend@$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "promoted=false" >> "$GITHUB_OUTPUT"
           # No promover una imagen si la rama avanzo mientras se construia.

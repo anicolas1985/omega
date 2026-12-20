@@ -34,6 +34,7 @@ PERMITIDOS = {
     "ops/argocd/apps/defectdojo-db.yaml", "ops/argocd/apps/defectdojo-project.yaml", "ops/argocd/apps/omega-applicationset.yaml", "ops/argocd/apps/omega-desa.yaml",
     "README.md", "docker/README.md", "tests/test_registro.py",
     "omega/web/home.html",  # enlace a la página del workflow; GitHub redirige el repositorio transferido
+    "ops/omega/firmas.json",  # identidad exacta del firmante cosign: si el repositorio se transfiere, se revisa a mano
 }
 PERMITIDOS_PREFIJOS = ("docs/",)
 

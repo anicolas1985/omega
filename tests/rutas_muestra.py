@@ -38,9 +38,9 @@ GET = [
     "/v3/vendor/swagger-ui/swagger-ui.css",
     f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen", f"/internal/artifact/{EV}/semgrep",
     "/api/session", "/api/oidc/status", "/api/oidc/login", "/api/oidc/callback", "/api/settings/sso",
-    "/api/users", "/api/settings/defectdojo", "/api/settings/git-tokens", f"/api/evaluations/{EV}/defectdojo",
+    "/api/users", "/api/settings/defectdojo", f"/api/evaluations/{EV}/defectdojo",
     f"/api/evaluations/{EV}/defectdojo/resumen", f"/api/evaluations/{EV}/dast", "/api/settings/inteligencia", "/api/settings/bases", "/api/audit", "/api/openapi.json",
-    f"/api/evaluations/{EV}/gate", f"/api/evaluations/{EV}/opa", "/api/admin/imagenes",
+    f"/api/evaluations/{EV}/gate", f"/api/evaluations/{EV}/opa", "/api/admin/imagenes", "/api/admin/promocion",
     "/api/v3/pipeline", "/api/v3/variants", "/api/v3/git-providers", "/api/v3/schedules", "/api/v3/backlog",
     "/api/v3/findings-search", "/api/v3/controls", "/api/v3/evaluations", "/api/v3/overview",
     "/api/catalog", f"/api/v3/repositories/{CAT}/architecture", f"/api/v3/repositories/{CAT}/diagrams",
@@ -53,10 +53,11 @@ GET = [
 ]
 
 POST = [
+    "/api/admin/promocion",
     f"/api/evaluations/{EV}/dast",
     f"/internal/result/{EV}/cdxgen",
     "/api/session", "/api/users", f"/api/users/{USUARIO}",
-    "/api/settings/sso", "/api/settings/defectdojo", "/api/settings/defectdojo/token", "/api/settings/git-tokens",
+    "/api/settings/sso", "/api/settings/defectdojo", "/api/settings/defectdojo/token",
     f"/api/evaluations/{EV}/defectdojo", "/api/settings/inteligencia", "/api/settings/inteligencia/refresh", "/api/settings/bases/actualizar", "/api/settings/almacenamiento", "/api/settings/almacenamiento/limpiar",
     "/api/v3/git-providers", "/api/v3/dashboard", "/api/v3/controls/sast/test", "/api/v3/controls/sast/command",
     "/api/v3/schedules", "/api/v3/schedule-pause", "/api/v3/schedule-resume", "/api/v3/schedule-delete",

@@ -324,16 +324,18 @@ def recorrer(base: str, registrar) -> None:
                                                             "product_type": "Aplicaciones", "verify_tls": True})
     uno(admin, "POST", "/api/settings/defectdojo", cuerpo={"mode": "no"})
     uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
-    uno(admin, "GET", "/api/settings/git-tokens")
     uno(admin, "GET", "/api/boveda", consulta={"source_type": "github"})
     uno(admin, "GET", "/api/admin/imagenes")
+    uno(admin, "GET", "/api/admin/promocion")
+    with patch("omega.promocion.listar", return_value=[]), patch("omega.promocion._pedido", return_value={
+            "number": 1, "title": "pass to main", "html_url": "https://github.com/o/r/pull/1", "draft": False,
+            "created_at": "2026-12-20T00:00:00Z", "user": {"login": "x"}}), patch("omega.auth.audit"):
+        uno(admin, "POST", "/api/admin/promocion", cuerpo={})
+    uno(admin, "POST", "/api/admin/promocion", cuerpo={})
     uno(admin, "POST", "/api/opa/simular", cuerpo={"url": "https://127.0.0.1/x", "headers": [{"name": "Authorization", "value": "abc"}], "timeout_s": 30})
     with patch("omega.secretos.escribir"):  # Sin Kubernetes: el Secret no se escribe.
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"quitar": True})
-        uno(admin, "POST", "/api/settings/git-tokens", cuerpo={"repositorio": "https://github.com/grupo/repo",
-                                                               "token": "valor-de-prueba-largo-123456"})
-    uno(admin, "POST", "/api/settings/git-tokens", cuerpo={"repositorio": "https://github.com/org/repo", "quitar": True})
     uno(admin, "GET", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo")
     uno(admin, "POST", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo", {})
     # Con DefectDojo configurado (token en un archivo propio y un destino que responde sin salir a la red).

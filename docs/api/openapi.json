@@ -84,6 +84,105 @@
         "x-omega-acceso": "ajustes"
       }
     },
+    "/api/admin/promocion": {
+      "get": {
+        "operationId": "get_api_admin_promocion",
+        "summary": "PR de promoción desa → main abiertos",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_admin_promocionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_admin_promocionSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      },
+      "post": {
+        "operationId": "post_api_admin_promocion",
+        "summary": "Abrir el PR de promoción desa → main",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_admin_promocionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_admin_promocionSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      }
+    },
     "/api/architectures/{repositorio}": {
       "get": {
         "operationId": "get_api_architectures_repositorio",
@@ -3842,105 +3941,6 @@
         }
       }
     },
-    "/api/settings/git-tokens": {
-      "get": {
-        "operationId": "get_api_settings_git_tokens",
-        "summary": "Repositorios programados y si tienen token (nunca el valor)",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
-        "tags": [
-          "Ajustes, DefectDojo e inteligencia"
-        ],
-        "security": [
-          {
-            "sesion": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Get_api_settings_git_tokensSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "x-omega-acceso": "ajustes"
-      },
-      "post": {
-        "operationId": "post_api_settings_git_tokens",
-        "summary": "Cargar o quitar el token de lectura de un repositorio (va a un Secret)",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
-        "tags": [
-          "Ajustes, DefectDojo e inteligencia"
-        ],
-        "security": [
-          {
-            "sesion": [],
-            "csrf": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Post_api_settings_git_tokensSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          },
-          "503": {
-            "description": "Error con su motivo.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Post_api_settings_git_tokensSalida503"
-                }
-              }
-            }
-          }
-        },
-        "x-omega-acceso": "ajustes",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Post_api_settings_git_tokensEntrada"
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/settings/inteligencia": {
       "get": {
         "operationId": "get_api_settings_inteligencia",
@@ -6412,6 +6412,11 @@
             "type": "string",
             "x-omega-datos": "publico"
           },
+          "cosign_verificado_en": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "nullable": true
+          },
           "images": {
             "type": "array",
             "items": {
@@ -6424,12 +6429,22 @@
                 "image": {
                   "type": "string",
                   "x-omega-datos": "configuracion"
+                },
+                "cosign": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "verificada",
+                    "firma_invalida",
+                    "sin_verificar"
+                  ]
                 }
               },
               "additionalProperties": false,
               "required": [
                 "motor",
-                "image"
+                "image",
+                "cosign"
               ]
             }
           }
@@ -6438,7 +6453,91 @@
         "required": [
           "entorno",
           "release",
+          "cosign_verificado_en",
           "images"
+        ]
+      },
+      "Get_api_admin_promocionSalida200": {
+        "type": "object",
+        "properties": {
+          "configurada": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "repo": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "desde": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "hacia": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "prs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "url": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "draft": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "author": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "number",
+                "title",
+                "url",
+                "draft",
+                "created",
+                "author"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "configurada",
+          "repo",
+          "desde",
+          "hacia",
+          "prs"
+        ]
+      },
+      "Get_api_admin_promocionSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Get_api_architectures_repositorioSalida200": {
@@ -12388,37 +12487,6 @@
           "listo"
         ]
       },
-      "Get_api_settings_git_tokensSalida200": {
-        "type": "object",
-        "properties": {
-          "repositorios": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repositorio": {
-                  "type": "string",
-                  "x-omega-datos": "codigo-fuente"
-                },
-                "configurado": {
-                  "type": "boolean",
-                  "x-omega-datos": "configuracion",
-                  "description": "Hay un token; su valor nunca se devuelve."
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "repositorio",
-                "configurado"
-              ]
-            }
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "repositorios"
-        ]
-      },
       "Get_api_settings_inteligenciaSalida200": {
         "type": "object",
         "properties": {
@@ -13332,8 +13400,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           },
@@ -14580,6 +14651,71 @@
           "status",
           "component",
           "release"
+        ]
+      },
+      "Post_api_admin_promocionSalida200": {
+        "type": "object",
+        "properties": {
+          "creado": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "pr": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "title": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "url": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "draft": {
+                "type": "boolean",
+                "x-omega-datos": "operativo"
+              },
+              "created": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "author": {
+                "type": "string",
+                "x-omega-datos": "personal"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "title",
+              "url",
+              "draft",
+              "created",
+              "author"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "creado",
+          "pr"
+        ]
+      },
+      "Post_api_admin_promocionSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_architectures_repositorioEntrada": {
@@ -17905,62 +18041,6 @@
           "error"
         ]
       },
-      "Post_api_settings_git_tokensEntrada": {
-        "type": "object",
-        "properties": {
-          "repositorio": {
-            "type": "string",
-            "x-omega-datos": "codigo-fuente",
-            "description": "URL HTTPS del repositorio de GitHub o GitLab."
-          },
-          "token": {
-            "type": "string",
-            "x-omega-datos": "credencial",
-            "format": "password",
-            "description": "Solo de escritura: va a un Secret y no vuelve."
-          },
-          "quitar": {
-            "type": "boolean",
-            "x-omega-datos": "operativo",
-            "description": "true para borrar el token guardado."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "repositorio"
-        ]
-      },
-      "Post_api_settings_git_tokensSalida200": {
-        "type": "object",
-        "properties": {
-          "guardado": {
-            "type": "boolean",
-            "x-omega-datos": "operativo"
-          },
-          "aviso": {
-            "type": "string",
-            "x-omega-datos": "operativo"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "guardado",
-          "aviso"
-        ]
-      },
-      "Post_api_settings_git_tokensSalida503": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string",
-            "x-omega-datos": "operativo"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "error"
-        ]
-      },
       "Post_api_settings_inteligenciaEntrada": {
         "type": "object",
         "properties": {
@@ -19322,8 +19402,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           }
@@ -19342,8 +19425,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           }
@@ -19542,6 +19628,15 @@
           "input_id": {
             "type": "string",
             "x-omega-datos": "operativo"
+          },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "zip",
+              "tar",
+              "openapi-spec"
+            ]
           }
         },
         "additionalProperties": false,
@@ -19561,8 +19656,11 @@
             "type": "string",
             "x-omega-datos": "configuracion",
             "enum": [
+              "git",
               "github",
-              "gitlab"
+              "gitlab",
+              "bitbucket",
+              "azure-devops-git"
             ]
           },
           "project": {

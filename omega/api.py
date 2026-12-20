@@ -638,15 +638,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.fail(400, str(exc))
 
-    def _git_tokens_ver(self, p: Pedido):
-        # Solo estado (configurado o no) de cada repositorio programado; nunca el valor.
-        return self.json(200, {"repositorios": secretos.estado_git()})
-
     def _token_guardar(self, p: Pedido):
         # Tokens de solo escritura: van a un Secret de Kubernetes y no vuelven nunca en la respuesta.
-        guardar = secretos.guardar_token_defectdojo if p.ruta.endswith("/token") else secretos.guardar_token_git
         try:
-            return self.json(200, guardar(p.usuario["username"], self.json_body(4096)))
+            return self.json(200, secretos.guardar_token_defectdojo(p.usuario["username"], self.json_body(4096)))
         except ValueError as exc:
             return self.fail(400, str(exc))
         except secretos.SinAcceso as exc:
@@ -801,8 +796,33 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, {"input": entrada, "exit_code": gate.codigo(motivos), "deny": motivos})
 
     def _imagenes(self, p: Pedido):
+        # Lo escribe CI (ops/omega/verificar_firmas.py --propias --json) al construir la imagen del Core.
+        archivo = Path(__file__).with_name("firmas_estado.json")
+        firmas = json.loads(archivo.read_text()) if archivo.is_file() else {}
+        estados = firmas.get("imagenes", {})
         return self.json(200, {"entorno": config.ENTORNO, "release": config.RELEASE,
-                               "images": [{"motor": m, "image": i} for m, i in sorted(engines.enabled_images().items())]})
+                               "cosign_verificado_en": firmas.get("verificado_en"),
+                               "images": [{"motor": m, "image": i,
+                                           "cosign": estados.get(i.rsplit("@", 1)[-1], "sin_verificar")}
+                                          for m, i in sorted(engines.enabled_images().items())]})
+
+    def _promocion_ver(self, p: Pedido):
+        from . import promocion
+        base = {"configurada": promocion.configurada(), "repo": config.PROMOCION_REPO,
+                "desde": promocion.DESDE, "hacia": promocion.HACIA, "prs": []}
+        if not base["configurada"]:
+            return self.json(200, base)
+        try:
+            return self.json(200, {**base, "prs": promocion.listar()})
+        except promocion.SinPromocion as exc:
+            return self.fail(503, str(exc))
+
+    def _promocion_abrir(self, p: Pedido):
+        from . import promocion
+        try:
+            return self.json(200, promocion.abrir(p.usuario["username"]))
+        except promocion.SinPromocion as exc:
+            return self.fail(503, str(exc))
 
     def _pipeline_historial(self, p: Pedido):
         from .web import pipeline
@@ -1300,8 +1320,6 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/settings/defectdojo", "leer", H._dojo_ajustes_ver, "Configuración del envío a DefectDojo (sin el token)"),
     Ruta("POST", "/api/settings/defectdojo", "ajustes", H._dojo_ajustes_guardar, "Guardar la configuración de DefectDojo"),
     Ruta("POST", "/api/settings/defectdojo/token", "ajustes", H._token_guardar, "Cargar o quitar el token de DefectDojo (va a un Secret)"),
-    Ruta("GET", "/api/settings/git-tokens", "ajustes", H._git_tokens_ver, "Repositorios programados y si tienen token (nunca el valor)"),
-    Ruta("POST", "/api/settings/git-tokens", "ajustes", H._token_guardar, "Cargar o quitar el token de lectura de un repositorio (va a un Secret)"),
     Ruta("GET", "/api/boveda", "evaluar", H._boveda_listar, "Alias de la bóveda del entorno con su último test (nunca valores)", ("source_type",)),
     Ruta("POST", "/api/boveda", "ajustes", H._boveda_definir, "Definir o rotar un secreto de la bóveda (el valor no vuelve)"),
     Ruta("POST", PATH_BOVEDA, "ajustes", H._boveda_accion, "Probar o borrar un secreto de la bóveda"),
@@ -1325,6 +1343,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
     Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
     Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
+    Ruta("GET", "/api/admin/promocion", "ajustes", H._promocion_ver, "PR de promoción desa → main abiertos"),
+    Ruta("POST", "/api/admin/promocion", "ajustes", H._promocion_abrir, "Abrir el PR de promoción desa → main"),
     Ruta("GET", "/api/v3/pipeline", "leer", H._pipeline_historial, "Historial de evaluaciones del pipeline"),
     Ruta("POST", "/api/v3/pipeline-token", "ajustes", H._token_pipeline, "Emitir o revocar el token de CI de un repositorio"),
     # Pantallas de v3.

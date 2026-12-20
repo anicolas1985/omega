@@ -51,6 +51,11 @@ spec:
             # Ruta de la consola en el host compartido (especificación v1, §2); el overlay de desa usa /desa/omega.
             - name: OMEGA_PREFIJO
               value: /omega
+            # Promoción desa → main desde la pestaña Imágenes: el token de GitHub (pull-requests: write) se guarda en
+            # la bóveda con este alias. Sin el alias en la bóveda la pestaña lo avisa y no abre nada. El repositorio GitOps
+            # sale de OMEGA_PROMOCION_REPO (por defecto, el de config.py).
+            - name: OMEGA_PROMOCION_ALIAS
+              value: github-promocion
             # Debe coincidir con la variable «registry» de job-admission.yaml. Se cambia en un solo lugar, el
             # overlay (OMEGA_REGISTRY en omega-entorno); ver docs/MIGRAR_REGISTRO.md.
             - name: OMEGA_REGISTRY
@@ -90,9 +95,6 @@ spec:
               readOnly: true
             - name: oidc
               mountPath: /run/omega-oidc
-              readOnly: true
-            - name: schedule-git
-              mountPath: /run/omega-schedule-git
               readOnly: true
             # Bóveda (§3): el Core es el único que la monta, y en rw. Ningún runner la monta.
             - name: boveda
@@ -142,13 +144,6 @@ spec:
         - name: defectdojo
           secret:
             secretName: omega-defectdojo
-            optional: true
-            defaultMode: 0440
-        # Tokens de Git de lectura para las programaciones, un archivo por repositorio. Los carga un admin en
-        # Ajustes (OMEGA escribe el Secret); reemplaza la variable OMEGA_SCHEDULE_GIT_TOKENS.
-        - name: schedule-git
-          secret:
-            secretName: omega-schedule-git
             optional: true
             defaultMode: 0440
         - name: boveda

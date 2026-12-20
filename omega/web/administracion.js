@@ -23,6 +23,7 @@ async function loadAdministration(permissions) {
     await renderIntel();
     await renderCurls();
     await renderImages();
+    await renderPromotion();
   }
 }
 
@@ -30,8 +31,10 @@ async function renderImages() {
   const out = el("images-body");
   try {
     const r = await api("/api/admin/imagenes");
-    el("gitops-status").textContent = "Entorno " + r.entorno + " · rama Git " + (r.entorno === "desa" ? "desa" : "prod") + " · versión " + (r.release || "sin dato");
-    out.replaceChildren(table(["Motor", "Imagen", "Digest"], r.images.map(i => [i.motor, i.image.split("@")[0], i.image.split("@")[1] || "sin digest"])));
+    el("gitops-status").textContent = "Entorno " + r.entorno + " · rama Git " + (r.entorno === "desa" ? "desa" : "main") + " · versión " + (r.release || "sin dato");
+    const cosign = { verificada: "Cosign OK", firma_invalida: "Firma inválida", sin_verificar: "Sin verificar" };
+    el("gitops-status").textContent += r.cosign_verificado_en ? " · firmas verificadas por CI el " + localTime(r.cosign_verificado_en) : " · sin verificación de firmas en esta construcción";
+    out.replaceChildren(table(["Motor", "Imagen", "Digest", "Cosign"], r.images.map(i => [i.motor, i.image.split("@")[0], i.image.split("@")[1] || "sin digest", Object.assign(node("span", cosign[i.cosign] || i.cosign), { className: "chip " + (i.cosign === "verificada" ? "estado-validado" : "estado-no_determinado") })])));
   } catch (e) {
     out.replaceChildren(node("p", "No se pudieron consultar las imágenes: " + e.message));
   }
@@ -47,6 +50,30 @@ el("opa-sim").onsubmit = async event => {
       (r.exit_code === 2 ? "Violación: " : "Error técnico: ") + r.deny.join(" · ");
   } catch (e) {
     el("opa-result").textContent = e.message;
+  }
+};
+
+async function renderPromotion() {
+  const out = el("promo-body");
+  try {
+    const r = await api("/api/admin/promocion");
+    el("promo-abrir").hidden = !r.configurada;
+    if (!r.configurada) return out.replaceChildren(node("p", "Sin configurar: definí OMEGA_PROMOCION_REPO y OMEGA_PROMOCION_ALIAS (token de GitHub en la bóveda)."));
+    out.replaceChildren(r.prs.length ? table(["PR", "Título", "Autor", "Abierto"], r.prs.map(pr => [
+      Object.assign(node("a", "#" + pr.number + (pr.draft ? " (borrador)" : "")), { href: pr.url, target: "_blank", rel: "noopener" }),
+      pr.title, pr.author, localTime(pr.created)])) : node("p", "No hay PR abiertos de " + r.desde + " hacia " + r.hacia + " en " + r.repo + "."));
+  } catch (e) {
+    out.replaceChildren(node("p", "No se pudo consultar la promoción: " + e.message));
+  }
+}
+
+el("promo-abrir").onclick = async () => {
+  try {
+    const r = await post("/api/admin/promocion", {});
+    el("promo-result").textContent = (r.creado ? "PR abierto: #" : "Ya había un PR abierto: #") + r.pr.number;
+    await renderPromotion();
+  } catch (e) {
+    el("promo-result").textContent = e.message;
   }
 };
 

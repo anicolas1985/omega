@@ -50,7 +50,6 @@ services:
       OMEGA_BOOTSTRAP_ADMIN_FILE: /run/secrets/omega_admin
       # Tokens que se cargan desde Ajustes: archivos 0600 dentro del volumen de datos.
       OMEGA_DEFECTDOJO_TOKEN_FILE: /datos/secretos/defectdojo/token
-      OMEGA_SCHEDULE_GIT_DIR: /datos/secretos/git
     secrets: [omega_admin]
     volumes:
       - omega-datos:/datos

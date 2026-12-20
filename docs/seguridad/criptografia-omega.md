@@ -26,7 +26,6 @@ Todo sale de la biblioteca estándar (`hashlib`, `hmac`, `secrets`, `ssl`), salv
 | `omega-auth` | Contraseña inicial del administrador | Secret montado como archivo |
 | `omega-oidc` | Secreto de cliente de Entra ID | Secret montado como archivo |
 | `omega-defectdojo` | Token de la API de DefectDojo | Secret montado como archivo |
-| `omega-schedule-git` | Credencial de lectura de Git para programaciones | Secret montado como archivo |
 | `omega-boveda-clave` | Identidad age de la bóveda de ese entorno (clave `identidad`) | Secret montado como archivo, solo en el Core |
 | `omega-dojo-ca` | CA interna de DefectDojo, si la hay | Secret montado como archivo |
 | Semillas TOTP | Segundo factor de cada usuario local | Tabla `users` de SQLite, en claro (pendiente P1) |

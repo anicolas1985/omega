@@ -17,11 +17,17 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
       - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
         with:
@@ -74,6 +80,7 @@ jobs:
           docker push "$OUTPUT"
           digest="$(docker buildx imagetools inspect "$OUTPUT" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
+          bash ops/omega/firmar-imagen.sh "${OUTPUT%:*}@$digest"
           echo "Imagen: omega-registry.invalid/omega/omega-v2-trivy-offline@$digest" >> "$GITHUB_STEP_SUMMARY"
           echo "Origen: $TRIVY_SOURCE" >> "$GITHUB_STEP_SUMMARY"
       - name: Cerrar sesión del registro

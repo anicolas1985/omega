@@ -107,6 +107,8 @@ def _sesion_actual() -> dict:
 
 
 ERROR = objeto({"error": cadena("operativo")})  # Cerrado: el único error con campo extra (`mfa_required`) tiene su propio esquema.
+PR_PROMOCION = objeto({"number": entero("operativo"), "title": cadena("operativo"), "url": cadena("operativo"),
+                       "draft": booleano("operativo"), "created": cadena("operativo"), "author": cadena("personal")})
 
 
 def _usuario_publico() -> dict:
@@ -243,20 +245,16 @@ def _sesion_y_acceso(sesion: dict) -> dict:
             })},
         },
         ("POST", "/api/settings/defectdojo/token"): _guardar_token(),
-        ("POST", "/api/settings/git-tokens"): _guardar_token(repositorio=True),
     }
 
 
-def _guardar_token(repositorio: bool = False) -> dict:
+def _guardar_token() -> dict:
     propiedades = {
         "token": cadena("credencial", format="password", description="Solo de escritura: va a un Secret y no vuelve."),
         "quitar": booleano("operativo", description="true para borrar el token guardado."),
     }
-    if repositorio:
-        propiedades = {"repositorio": cadena("codigo-fuente", description="URL HTTPS del repositorio de GitHub o GitLab."),
-                       **propiedades}
     return {
-        "entrada": entrada(objeto(propiedades, requeridas=("repositorio",) if repositorio else ())),
+        "entrada": entrada(objeto(propiedades, requeridas=())),
         "salida": {
             "200": objeto({"guardado": booleano("operativo"), "aviso": cadena("operativo")}),
             "503": ERROR,
@@ -586,10 +584,10 @@ def _evaluaciones() -> dict:
             }), description="Las últimas 100 evaluaciones lanzadas desde el plan de análisis.")})},
         },
         ("POST", "/api/v3/inspect"): {"entrada": entrada(), "salida": {"201": _plan_de_analisis(
-            input_id=cadena("operativo"))}},
+            input_id=cadena("operativo"), source_type=cadena("operativo", enum=["zip", "tar", "openapi-spec"]))}},
         ("POST", "/api/v3/inspect-git"): {
             "entrada": entrada(objeto({
-                "provider": cadena("configuracion", enum=["github", "gitlab"]),
+                "provider": cadena("configuracion", enum=["git", "github", "gitlab", "bitbucket", "azure-devops-git"]),
                 "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
                 "branch": cadena("codigo-fuente", maxLength=160),
                 "secret_alias": cadena("configuracion", description="Alias git* de la bóveda del entorno (§4); obligatorio."),
@@ -1426,19 +1424,26 @@ def _ajustes() -> dict:
                 "deny": lista(cadena("operativo")),
             })},
         },
+        ("GET", "/api/admin/promocion"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({
+                "configurada": booleano("configuracion"), "repo": cadena("configuracion"),
+                "desde": cadena("configuracion"), "hacia": cadena("configuracion"),
+                "prs": lista(PR_PROMOCION),
+            }), "503": ERROR},
+        },
+        ("POST", "/api/admin/promocion"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"creado": booleano("operativo"), "pr": PR_PROMOCION}), "503": ERROR},
+        },
         ("GET", "/api/admin/imagenes"): {
             "entrada": entrada(),
             "salida": {"200": objeto({
                 "entorno": cadena("configuracion"), "release": cadena("publico"),
-                "images": lista(objeto({"motor": cadena("operativo"), "image": cadena("configuracion")})),
+                "cosign_verificado_en": anulable(cadena("operativo")),
+                "images": lista(objeto({"motor": cadena("operativo"), "image": cadena("configuracion"),
+                                        "cosign": cadena("operativo", enum=["verificada", "firma_invalida", "sin_verificar"])})),
             })},
-        },
-        ("GET", "/api/settings/git-tokens"): {
-            "entrada": entrada(),
-            "salida": {"200": objeto({"repositorios": lista(objeto({
-                "repositorio": cadena("codigo-fuente"),
-                "configurado": booleano("configuracion", description="Hay un token; su valor nunca se devuelve."),
-            }))})},
         },
         ("GET", "/api/evaluations/{evaluacion}/defectdojo"): {
             "entrada": entrada(),
@@ -1520,13 +1525,13 @@ def _ajustes() -> dict:
         ("GET", "/api/v3/git-providers"): {
             "entrada": entrada(),
             "salida": {"200": objeto({
-                "providers": lista(cadena("configuracion", enum=["github", "gitlab"])),
+                "providers": lista(cadena("configuracion", enum=["git", "github", "gitlab", "bitbucket", "azure-devops-git"])),
                 "hosts": mapa(cadena("configuracion"), description="Proveedor y su dominio."),
             })},
         },
         ("POST", "/api/v3/git-providers"): {
-            "entrada": entrada(objeto({"providers": lista(cadena("configuracion", enum=["github", "gitlab"]))})),
-            "salida": {"200": objeto({"providers": lista(cadena("configuracion", enum=["github", "gitlab"]))})},
+            "entrada": entrada(objeto({"providers": lista(cadena("configuracion", enum=["git", "github", "gitlab", "bitbucket", "azure-devops-git"]))})),
+            "salida": {"200": objeto({"providers": lista(cadena("configuracion", enum=["git", "github", "gitlab", "bitbucket", "azure-devops-git"]))})},
         },
     }
 

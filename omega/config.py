@@ -40,6 +40,8 @@ def registro_imagen(image: str) -> str:
 PORT = _entero("OMEGA_PORT", 8080)
 RELEASE = os.getenv("OMEGA_RELEASE", "development")
 GITLAB_HOST = os.getenv("OMEGA_GITLAB_HOST", "gitlab.com").lower()
+# Servidor Git genérico (spec v1 §2A, source_type git): vacío = deshabilitado. Se clona por HTTPS con un alias de la bóveda.
+GIT_HOST = os.getenv("OMEGA_GIT_HOST", "").lower()
 PUBLIC_HOST = os.getenv("OMEGA_PUBLIC_HOST", "").lower()
 STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
 PROFILE = os.getenv("OMEGA_PROFILE", "local")
@@ -48,6 +50,11 @@ ENTORNO = os.getenv("OMEGA_ENTORNO", "prod")
 # Ruta pública de la consola en el host compartido (especificación v1, §2): /omega en prod, /desa/omega en desa.
 # Vacío: OMEGA se sirve en la raíz. Las rutas sin prefijo siguen respondiendo (Jobs internos, CI y enlaces viejos).
 PREFIJO = os.getenv("OMEGA_PREFIJO", "").rstrip("/")
+# Promoción desa → main desde Administración (spec v1 §1 y §2B): repositorio GitOps en GitHub y alias de la bóveda
+# con un token que pueda leer y abrir PR (contents: read, pull-requests: write). Alias vacío = sin promoción en la consola.
+# El repositorio va acá y no en el deployment: el overlay corporativo no debe llevar el dueño (test_registro.Overlay).
+PROMOCION_REPO = os.getenv("OMEGA_PROMOCION_REPO", "anicolas1985/omega")
+PROMOCION_ALIAS = os.getenv("OMEGA_PROMOCION_ALIAS", "")
 COOKIE_SECURE = os.getenv("OMEGA_COOKIE_SECURE", "1" if PROFILE == "production" else "0") == "1"
 # Perfil de reglas de la organización (ver docs/seguridad/perfil-organizacion.md). Vacío: sin perfil.
 REGLAS_ORG = Path(os.environ["OMEGA_REGLAS_ORG"]) if os.getenv("OMEGA_REGLAS_ORG") else None
@@ -101,9 +108,6 @@ BOOTSTRAP_ADMIN_FILE = Path(os.getenv("OMEGA_BOOTSTRAP_ADMIN_FILE", "/run/omega-
 OIDC_SECRET_FILE = Path(os.getenv("OMEGA_OIDC_SECRET_FILE", "/run/omega-oidc/client-secret"))
 OIDC_MIN_RSA_BITS = _entero("OMEGA_OIDC_MIN_RSA_BITS", 2048)
 DEFECTDOJO_TOKEN_FILE = Path(os.getenv("OMEGA_DEFECTDOJO_TOKEN_FILE", "/run/omega-defectdojo/token"))
-# Tokens de Git de las programaciones: un archivo por repositorio, montado desde el Secret omega-schedule-git
-# (lo escribe OMEGA desde Ajustes; ver omega/secretos.py). Ya no se leen de variables de entorno.
-SCHEDULE_GIT_DIR = Path(os.getenv("OMEGA_SCHEDULE_GIT_DIR", "/run/omega-schedule-git"))
 # El Worker actualiza este archivo en cada vuelta de su ciclo; la sonda de vida lo controla.
 WORKER_LATIDO = Path(os.getenv("OMEGA_WORKER_LATIDO", "/tmp/omega-worker-latido"))
 WORKER_MAX_EVALUACIONES = _entero("OMEGA_WORKER_MAX_EVALUACIONES", 2)
@@ -169,6 +173,8 @@ def errores(rol: str) -> list[str]:
     if rol == "core":
         if not _dominio(GITLAB_HOST) or GITLAB_HOST in {"github.com", "api.github.com", "codeload.github.com"}:
             problemas.append("OMEGA_GITLAB_HOST debe ser el dominio de GitLab sin esquema, puerto ni ruta")
+        if GIT_HOST and not _dominio(GIT_HOST):
+            problemas.append("OMEGA_GIT_HOST debe ser un dominio sin esquema, puerto ni ruta")
         if PUBLIC_HOST and not _dominio(PUBLIC_HOST):
             problemas.append("OMEGA_PUBLIC_HOST debe ser un dominio sin esquema, puerto ni ruta")
         if PROFILE not in ("local", "production"):
@@ -177,6 +183,8 @@ def errores(rol: str) -> list[str]:
             problemas.append("Producción exige OMEGA_COOKIE_SECURE=1")
         if PREFIJO and not re.fullmatch(r"(/[a-z][a-z0-9-]{0,30}){1,3}", PREFIJO):
             problemas.append("OMEGA_PREFIJO debe ser una ruta como /omega o /desa/omega")
+        if PROMOCION_REPO and not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", PROMOCION_REPO):
+            problemas.append("OMEGA_PROMOCION_REPO debe ser dueño/repositorio de GitHub")
         if PORT is None or not 1 <= PORT <= 65535:
             problemas.append("OMEGA_PORT debe ser un puerto entre 1 y 65535")
         if INACTIVIDAD_MINUTOS is None or not 5 <= INACTIVIDAD_MINUTOS <= 480:
@@ -219,8 +227,8 @@ def avisos(rol: str) -> list[str]:
     """Configuración que no impide arrancar pero conviene corregir."""
     lista = []
     if rol == "core" and os.environ.get("OMEGA_SCHEDULE_GIT_TOKENS"):
-        lista.append("OMEGA_SCHEDULE_GIT_TOKENS ya no se usa y se ignora: los tokens de Git se cargan en Ajustes y "
-                     "quedan en el Secret omega-schedule-git. Quitá la variable del Deployment.")
+        lista.append("OMEGA_SCHEDULE_GIT_TOKENS ya no se usa y se ignora: los tokens de Git van en la bóveda "
+                     "de secretos, por alias. Quitá la variable del Deployment.")
     if rol == "core" and PROFILE == "production" and not PROXIES_CONFIABLES:
         lista.append("OMEGA_PROXIES_CONFIABLES está vacía: detrás de un Ingress o proxy, el límite de login por IP "
                      "ve a todos los clientes como uno solo y 20 fallos de cualquiera bloquean el login de todos. "

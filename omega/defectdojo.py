@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 
 from . import config
-from . import analisis, auth, catalog, data, destinos
+from . import analisis, auth, catalog, data, destinos, gate
 from .errores import EntradaInvalida
 
 TOKEN_FILE = config.DEFECTDOJO_TOKEN_FILE
@@ -256,6 +256,14 @@ def send(eid: str, actor: str, opener=None) -> dict:
               "verified": "false", "minimum_severity": "Info", "close_old_findings": "false",
               "tags": DETECTOR + "," + eid}
     fields.update(campos_de_trazabilidad(ctx["trazabilidad"]))
+    # Spec v1 §6: nada sale hacia DefectDojo si el gate encuentra un secreto en claro. Sin OPA no se envía.
+    try:
+        bloqueo = gate.evaluar({"kind": "run", "defectdojo": {"campos": fields, "documento": document}})
+    except gate.ErrorGate as exc:
+        bloqueo = [str(exc)]
+    if bloqueo:
+        return _registrar(eid, actor, "error", len(document["findings"]),
+                          "Bloqueado por el gate OPA, no se envió: " + "; ".join(bloqueo), None)
     body, ctype = _multipart(fields, f"omega-{eid}.json", json.dumps(document, ensure_ascii=False).encode())
     req = urllib.request.Request(cfg["url"] + "/api/v2/import-scan/", data=body, method="POST",
                                  headers={"Authorization": "Token " + TOKEN_FILE.read_text().strip(),
@@ -276,6 +284,10 @@ def send(eid: str, actor: str, opener=None) -> dict:
         state, detail, test_id = "error", f"HTTP {exc.code}: {exc.read()[:200].decode('utf-8', 'replace')}", None
     except Exception as exc:
         state, detail, test_id = "error", type(exc).__name__ + ": " + str(exc)[:200], None
+    return _registrar(eid, actor, state, count, detail, test_id)
+
+
+def _registrar(eid: str, actor: str, state: str, count: int, detail: str, test_id) -> dict:
     with data.connect() as con:
         con.execute("INSERT INTO defectdojo_sends(evaluation_id,state,findings,detail,requested_by,created,test_id) "
                     "VALUES(?,?,?,?,?,?,?)", (eid, state, count, detail[:300], actor, data.now(), test_id))

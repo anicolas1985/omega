@@ -68,13 +68,13 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/settings/avisos` | ajustes | Canal de salida de los avisos críticos (solo el host del webhook) |
 | POST | `/api/settings/avisos` | ajustes | Configurar o quitar el webhook de los avisos críticos |
 | POST | `/api/settings/defectdojo/token` | ajustes | Cargar o quitar el token de DefectDojo (Secret) |
-| GET | `/api/settings/git-tokens` | ajustes | Repositorios programados y si tienen token |
-| POST | `/api/settings/git-tokens` | ajustes | Cargar o quitar el token de lectura de un repositorio (Secret) |
 | GET | `/api/boveda` | evaluar | Alias de la bóveda del entorno con su último test; nunca valores (`?source_type=` filtra los compatibles) |
 | POST | `/api/boveda` | ajustes | Definir o rotar un secreto de la bóveda; el valor se cifra y no vuelve |
 | POST | `/api/boveda/{alias}/{probar\|borrar}` | ajustes | Probar (git ls-remote para git_token; formato para el resto) o borrar con confirmación |
 | POST | `/api/opa/simular` | ajustes | Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo |
 | GET | `/api/admin/imagenes` | ajustes | Imágenes de los motores fijadas por @sha256 |
+| GET | `/api/admin/promocion` | ajustes | PR de promoción desa → main abiertos |
+| POST | `/api/admin/promocion` | ajustes | Abrir el PR de promoción desa → main |
 | GET | `/api/settings/inteligencia` | leer | Estado de las bases KEV y EPSS |
 | POST | `/api/settings/inteligencia` | ajustes | Activar o desactivar la inteligencia de explotación |
 | POST | `/api/settings/inteligencia/refresh` | ajustes | Actualizar ahora las bases KEV y EPSS |
