@@ -22,10 +22,10 @@ def publish(name,base,snapshots,fixture):
     with tempfile.TemporaryDirectory() as tmp:
         ctx=Path(tmp)/"build"
         ctx.mkdir()
-        for file in ("Dockerfile","run.py","bearer_rules.py","nuget.py","nuget_populares.txt"):
+        for file in ("Dockerfile","run.py","bearer_rules.py","nuget.py","nuget_populares.txt","openapi.py"):
             shutil.copy(source/file,ctx/file)
         assets=snapshots/name
-        if name in ("osv","grype","gitleaks","trufflehog") and not assets.is_dir():
+        if name in ("osv","grype","gitleaks","trufflehog","spectral") and not assets.is_dir():
             raise ValueError("Falta snapshot offline para "+name)
         mounts = []
         if name in ("osv", "grype"):

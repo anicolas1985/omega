@@ -436,7 +436,7 @@ def _hallazgo(**extra) -> dict:
 def _analisis_normalizado() -> dict:
     cobertura = objeto({
         "motores": lista(cadena("operativo")),
-        "estado": cadena("operativo", enum=["sin_cobertura", "cubierta", "sin_evidencia", "experimental"]),
+        "estado": cadena("operativo", enum=["sin_cobertura", "cubierta", "sin_evidencia", "experimental", "skipped"]),
     })
     return objeto({
         "id": cadena("operativo"),

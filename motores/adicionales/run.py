@@ -13,10 +13,11 @@ import tempfile
 
 sys.path.insert(0, "/opt/secops/app")
 sys.path.insert(0, "/opt/omega-nuget")
+sys.path.insert(0, "/opt/omega-openapi")
 
 GROUPS = {"grype":"sca","osv":"sca","checkov":"iac","bearer":"flujo","presidio":"datos",
           "scorecard":"practicas","zizmor":"practicas","guarddog":"malicioso","nuget":"malicioso",
-          "gitleaks":"secretos","trufflehog":"secretos"}
+          "gitleaks":"secretos","trufflehog":"secretos","spectral":"openapi"}
 
 MAX_SECRET_FINDINGS = 10_000
 
@@ -182,6 +183,12 @@ def main(engine):
         raise ValueError("La receta no corresponde a la imagen")
     if engine == "nuget":
         return correr_nuget()
+    if engine == "spectral":
+        import openapi
+        with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
+            artifact = openapi.correr_spectral(BINARIOS / "spectral" / "spectral", Path("/repo"), Path(temporary))
+        (Path("/salida") / "spectral.json").write_text(json.dumps(artifact, ensure_ascii=False))
+        return
     if engine in {"gitleaks", "trufflehog"}:
         with tempfile.TemporaryDirectory(dir="/tmp") as temporary:
             artifact = correr_motor_secretos(engine, temporary)

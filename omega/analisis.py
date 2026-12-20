@@ -37,6 +37,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
     seen: set[str] = set()
     components: set[tuple[str, str, str]] = set()
     issues = []
+    skipped = {}  # Motor -> motivo: corrió y no tenía qué analizar (openapi sin especificación, §7).
     dast = None
     for motor in available:
         try:
@@ -184,6 +185,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                     checkov_caps = {"IaC"}  # Receta histórica de infraestructura.
                 if expected - observed:
                     issues.append("Checkov sin evidencia de: " + ", ".join(sorted(expected - observed)))
+            if isinstance(artifact.get("skipped"), str):
+                skipped[motor] = artifact["skipped"][:200]
             if artifact.get("truncated"):
                 issues.append(motor + ": análisis parcial por límite de entrada o resultados")
             if motor == "gitleaks" and artifact.get("history") != "completo":
@@ -244,9 +247,10 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             motors = list(dict.fromkeys([*motors, "checkov"]))
         with_evidence = [m for m in motors if m in validated and capability in
                          (checkov_caps if m == "checkov" else engines.capabilities_for(m, evaluation.get("checks")))]
-        coverage[capability] = {
-            "motores": motors,
-            "estado": "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")}
+        estado = "sin_cobertura" if not motors else ("cubierta" if with_evidence else "sin_evidencia")
+        if with_evidence and all(m in skipped for m in with_evidence):
+            estado = "skipped"
+        coverage[capability] = {"motores": motors, "estado": estado}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     artefactos_completos = not missing and evaluation["state"] == "succeeded" and not issues
     status = "completa" if artefactos_completos and dast is None else "parcial"

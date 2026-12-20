@@ -13,6 +13,8 @@ CATALOG = {
     "guarddog": ("GuardDog", "Paquetes sospechosos"),
     "nuget": ("Paquetes NuGet sospechosos (experimental)", "Paquetes sospechosos"),
     "gitleaks": ("Gitleaks", "Secretos"), "trufflehog": ("TruffleHog", "Secretos"),
+    # openapi (especificación v1, §7): sin especificación en el repositorio queda «skipped» y la evaluación sigue.
+    "spectral": ("Spectral (OpenAPI)", "OpenAPI"),
 }
 LOCK = Path(__file__).with_name("extended_lock.json")
 
