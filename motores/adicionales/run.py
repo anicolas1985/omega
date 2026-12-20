@@ -17,7 +17,7 @@ sys.path.insert(0, "/opt/omega-openapi")
 
 GROUPS = {"grype":"sca","osv":"sca","checkov":"iac","bearer":"flujo","presidio":"datos",
           "scorecard":"practicas","zizmor":"practicas","guarddog":"malicioso","nuget":"malicioso",
-          "gitleaks":"secretos","trufflehog":"secretos","spectral":"openapi"}
+          "gitleaks":"secretos","trufflehog":"secretos","spectral":"openapi","dotnet":"sca"}
 
 MAX_SECRET_FINDINGS = 10_000
 
@@ -178,9 +178,18 @@ def correr_nuget():
     (Path("/salida")/"nuget.json").write_text(json.dumps(artifact,ensure_ascii=False))
 
 
-def main(engine):
+def main(engine, stage="scan"):
     if engine != Path("/opt/omega-engine").read_text().strip() or engine not in GROUPS:
         raise ValueError("La receta no corresponde a la imagen")
+    if stage not in ("scan", "deps") or (stage == "deps" and engine != "dotnet"):
+        raise ValueError("Etapa no autorizada")
+    if engine == "dotnet":
+        import dotnet
+        if stage == "deps":
+            return dotnet.deps(Path("/opt/omega-dotnet/sdk/dotnet"), Path("/repo"), Path("/deps"))
+        artifact = dotnet.scan(Path("/repo"), Path("/deps"))
+        (Path("/salida") / "dotnet.json").write_text(json.dumps(artifact, ensure_ascii=False))
+        return
     if engine == "nuget":
         return correr_nuget()
     if engine == "spectral":
@@ -248,4 +257,4 @@ def main(engine):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])

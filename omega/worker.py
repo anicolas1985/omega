@@ -8,7 +8,7 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from . import config, data
-from .kube import API, NS, PVC, SECRET, Kubernetes, credential_name, execution_details, job_spec, secret_spec, volume_name, volume_spec
+from .kube import API, ETAPA_DEPS, NS, PVC, SECRET, Kubernetes, credential_name, execution_details, job_spec, secret_spec, volume_name, volume_spec
 
 from .engines import CONTRACTS, enabled_images
 MOTOR_IMAGES = enabled_images()
@@ -64,7 +64,7 @@ def process_engine(kube: Kubernetes, evaluation: dict, motor: str) -> str:
         else:
             kube.create(PVC, volume_spec(eid, motor))
             pvc_created = True
-            etapas = ("prepare", "deps", "scan", "collect") if motor == "dast" else ("prepare", "scan", "collect")
+            etapas = ("prepare", "deps", "scan", "collect") if motor in ETAPA_DEPS else ("prepare", "scan", "collect")
             for stage in etapas:
                 if cancel_requested():
                     outcome = "cancelled"

@@ -56,7 +56,7 @@ IMG.update({n:REG + "/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
 IMG["dast"] = REG + "/omega-v2-dast@sha256:" + "d" * 64
 errors = 0
 for motor in IMG:
-    for stage in ("prepare", "scan", "collect") + (("deps",) if motor == "dast" else ()):
+    for stage in ("prepare", "scan", "collect") + (("deps",) if motor in ("dast", "dotnet") else ()):
         f = evaluate(job_spec(EID, motor, stage, IMG[motor], BACK, core_url="http://10.43.17.29:8080"))
         status = "PERMITIDO" if not f else "DENEGADO " + str(f)
         print("real", motor, stage, "->", status)
@@ -118,6 +118,8 @@ variant("sin-limites", "cdxgen", "scan", lambda j, p: c0(p)["resources"].pop("li
 variant("pull-secret-ajeno", "cdxgen", "scan", lambda j, p: p.update(imagePullSecrets=[{"name": "otro"}]))
 variant("etiqueta-pod-distinta", "cdxgen", "scan", lambda j, p: j["spec"]["template"]["metadata"]["labels"].update({"omega-role": "transfer"}))
 variant("deps-comando-arbitrario", "dast", "deps", lambda j, p: c0(p).update(command=["python3", "-c", "import os"]))
+variant("deps-dotnet-con-comando-de-dast", "dotnet", "deps", lambda j, p: c0(p).update(command=["python3", "/opt/omega-dast/correr.py", "deps"]))
+variant("deps-dotnet-con-imagen-de-grype", "dotnet", "deps", lambda j, p: c0(p).update(image=IMG["grype"]))
 variant("deps-sin-subcomando", "dast", "deps", lambda j, p: c0(p).update(command=["python3", "/opt/omega-dast/correr.py"]))
 variant("deps-imagen-backend", "dast", "deps", lambda j, p: c0(p).update(image=BACK))
 variant("deps-con-secreto", "dast", "deps", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))

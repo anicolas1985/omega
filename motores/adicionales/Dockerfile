@@ -11,7 +11,7 @@ RUN if [ "$ENGINE" = bearer ]; then \
       python3 /opt/omega-build/bearer_rules.py && chmod -R a+rX /opt/omega-bearer-rules && rm -f /tmp/bearer-warm.json; \
     fi
 COPY --chmod=0444 nuget.py nuget_populares.txt /opt/omega-nuget/
-COPY --chmod=0444 openapi.py /opt/omega-openapi/
+COPY --chmod=0444 openapi.py dotnet.py /opt/omega-openapi/
 COPY --chmod=0555 run.py /opt/omega-scan
 COPY --chmod=0555 snapshot/ /opt/omega-offline/
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1

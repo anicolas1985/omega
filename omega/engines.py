@@ -100,6 +100,8 @@ def enabled_images() -> dict[str, str]:
         if isinstance(image, str) and DAST_PATTERN.fullmatch(image):
             result["dast"] = image
     result.update(extended.images())
+    if config.EJECUTOR == "docker":
+        result.pop("dotnet", None)  # Su etapa de dependencias necesita salida filtrada a api.nuget.org: solo Kubernetes.
     return result
 
 

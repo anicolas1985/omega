@@ -1187,7 +1187,8 @@
                 "nuget",
                 "gitleaks",
                 "trufflehog",
-                "spectral"
+                "spectral",
+                "dotnet"
               ]
             }
           }
@@ -4898,6 +4899,7 @@
                 "cdxgen",
                 "checkov",
                 "dast",
+                "dotnet",
                 "gitleaks",
                 "grype",
                 "guarddog",
@@ -6310,7 +6312,8 @@
                 "nuget",
                 "gitleaks",
                 "trufflehog",
-                "spectral"
+                "spectral",
+                "dotnet"
               ]
             }
           }
