@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-112 operaciones, 1771 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+112 operaciones, 1772 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,7 +12,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 151 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 950 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| operativo | 951 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 278 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
@@ -2383,6 +2383,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | salida 201 | `opciones.tecnologias[]` | string | operativo | sí |
 | salida 201 | `opciones.marcos_iac[]` | string | operativo | sí |
 | salida 201 | `input_id` | string | operativo | no |
+| salida 201 | `source_type` | string | operativo | no |
 
 ### `POST /api/v3/inspect-git`
 

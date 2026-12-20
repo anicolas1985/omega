@@ -500,6 +500,8 @@ spec:
         - matchName: codeload.github.com
         - matchName: github.com
         - matchName: gitlab.com
+        - matchName: bitbucket.org
+        - matchName: dev.azure.com
         - matchName: www.cisa.gov
         - matchName: api.first.org
         - matchName: login.microsoftonline.com
@@ -508,6 +510,8 @@ spec:
     - matchName: codeload.github.com
     - matchName: github.com
     - matchName: gitlab.com
+    - matchName: bitbucket.org
+    - matchName: dev.azure.com
     - matchName: www.cisa.gov
     - matchName: api.first.org
     - matchName: login.microsoftonline.com

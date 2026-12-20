@@ -13190,8 +13190,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           },
@@ -19124,8 +19127,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           }
@@ -19144,8 +19150,11 @@
               "type": "string",
               "x-omega-datos": "configuracion",
               "enum": [
+                "git",
                 "github",
-                "gitlab"
+                "gitlab",
+                "bitbucket",
+                "azure-devops-git"
               ]
             }
           }
@@ -19344,6 +19353,15 @@
           "input_id": {
             "type": "string",
             "x-omega-datos": "operativo"
+          },
+          "source_type": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "zip",
+              "tar",
+              "openapi-spec"
+            ]
           }
         },
         "additionalProperties": false,
@@ -19363,8 +19381,11 @@
             "type": "string",
             "x-omega-datos": "configuracion",
             "enum": [
+              "git",
               "github",
-              "gitlab"
+              "gitlab",
+              "bitbucket",
+              "azure-devops-git"
             ]
           },
           "project": {

@@ -1,6 +1,7 @@
 """Inspección de paquetes con el detector de OMEGA v1, sin extracción en disco."""
 import gzip
 import io
+import re
 import shutil
 import tarfile
 import zipfile
@@ -37,26 +38,47 @@ def tar_to_zip(payload, target=None):
     return output.getvalue() if target is None else target
 
 
+# source_type openapi-spec (spec v1 §2A): un solo archivo con la especificación, que se analiza como repositorio.
+ESPECIFICACION = {"application/vnd.oai.openapi": "openapi.yaml", "application/vnd.oai.openapi+json": "openapi.json"}
+MAX_ESPECIFICACION = 10 * 1024 * 1024
+ES_OPENAPI = re.compile(rb"""(^|[{,])\s*["']?(openapi|swagger)["']?\s*:\s*["']?[23]\.""", re.M)
+
+
+def _tipo_de_fuente(input_id, source_type):
+    # No pisa el registro de una fuente git* con el mismo contenido (conserva su alias).
+    with data.connect() as con:
+        con.execute("INSERT OR IGNORE INTO input_sources VALUES(?,?,NULL)", (input_id, source_type))
+
+
 def inspect_file(path, mime, desired=None):
-    """Igual que inspect, pero con el ZIP o tar.gz ya escrito en disco: nunca se carga completo."""
-    if mime == "application/gzip":
+    """Igual que inspect, pero con el ZIP, tar.gz o especificación OpenAPI ya escritos en disco."""
+    if mime == "application/gzip" or mime in ESPECIFICACION:
         zip_path = data.temp_input()
         try:
-            tar_to_zip(path, zip_path)
+            if mime == "application/gzip":
+                tar_to_zip(path, zip_path)
+            else:
+                if path.stat().st_size > MAX_ESPECIFICACION:
+                    raise EntradaInvalida("La especificación OpenAPI supera los 10 MiB")
+                if not ES_OPENAPI.search(path.read_bytes()[:65536]):
+                    raise EntradaInvalida("El archivo no es una especificación OpenAPI 2 o 3 (falta openapi: o swagger:)")
+                with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+                    z.write(path, ESPECIFICACION[mime])
             result, paths = profile_archive(zip_path)
             version = version_declarada(zip_path, paths)
             input_id = data.store_file(zip_path)
             _guardar_version(input_id, version)
-            return {**plan(result, paths, desired), "input_id": input_id}
+            _tipo_de_fuente(input_id, "tar" if mime == "application/gzip" else "openapi-spec")
+            return {**plan(result, paths, desired), "input_id": input_id, "source_type": "tar" if mime == "application/gzip" else "openapi-spec"}
         finally:
             zip_path.unlink(missing_ok=True)
     if mime != "application/zip":
-        raise EntradaInvalida("Elegí un ZIP o tar.gz")
+        raise EntradaInvalida("Elegí un ZIP, un tar.gz o una especificación OpenAPI")
     result, paths = profile_archive(path)
     version = version_declarada(path, paths)
     input_id = data.store_file(path)
     _guardar_version(input_id, version)
-    return {**plan(result, paths, desired), "input_id": input_id}
+    return {**plan(result, paths, desired), "input_id": input_id, "source_type": "zip"}
 
 def inspect(payload, mime, desired=None):
     if mime == "application/gzip":

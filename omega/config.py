@@ -40,6 +40,8 @@ def registro_imagen(image: str) -> str:
 PORT = _entero("OMEGA_PORT", 8080)
 RELEASE = os.getenv("OMEGA_RELEASE", "development")
 GITLAB_HOST = os.getenv("OMEGA_GITLAB_HOST", "gitlab.com").lower()
+# Servidor Git genérico (spec v1 §2A, source_type git): vacío = deshabilitado. Se clona por HTTPS con un alias de la bóveda.
+GIT_HOST = os.getenv("OMEGA_GIT_HOST", "").lower()
 PUBLIC_HOST = os.getenv("OMEGA_PUBLIC_HOST", "").lower()
 STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
 PROFILE = os.getenv("OMEGA_PROFILE", "local")
@@ -166,6 +168,8 @@ def errores(rol: str) -> list[str]:
     if rol == "core":
         if not _dominio(GITLAB_HOST) or GITLAB_HOST in {"github.com", "api.github.com", "codeload.github.com"}:
             problemas.append("OMEGA_GITLAB_HOST debe ser el dominio de GitLab sin esquema, puerto ni ruta")
+        if GIT_HOST and not _dominio(GIT_HOST):
+            problemas.append("OMEGA_GIT_HOST debe ser un dominio sin esquema, puerto ni ruta")
         if PUBLIC_HOST and not _dominio(PUBLIC_HOST):
             problemas.append("OMEGA_PUBLIC_HOST debe ser un dominio sin esquema, puerto ni ruta")
         if PROFILE not in ("local", "production"):
