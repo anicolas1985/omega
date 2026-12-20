@@ -8,6 +8,7 @@
   "osv": "omega-registry.invalid/omega/omega-v2-osv@sha256:7676bf8949bd9d411428657e06497230796969b4b5c91e4b68003c351f79a31e",
   "presidio": "omega-registry.invalid/omega/omega-v2-presidio@sha256:3cd56e050b2f18c3cbc35fe56949c74a33f249493b40d618d4616aca2bafc313",
   "scorecard": "omega-registry.invalid/omega/omega-v2-scorecard@sha256:a0c6ab3e282a96c558ae03f587dd980ad78d4159eea23d7859c196a0bcdd3ccc",
+  "spectral": "omega-registry.invalid/omega/omega-v2-spectral@sha256:1c45edf15606f893e761079e7db4ac4f3e59b9bfb6bacd13b6dab6bfaed50e64",
   "trufflehog": "omega-registry.invalid/omega/omega-v2-trufflehog@sha256:5c432540819e28015325c101303910f7255dcaa9ba0aa0015ebc5bc57bf0fc5a",
   "zizmor": "omega-registry.invalid/omega/omega-v2-zizmor@sha256:8148118b24b2c16594396b0fa1d49ca3eeac9113b11249e893055d7e0eacdf19"
 }
