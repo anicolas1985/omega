@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (131 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (129 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -68,8 +68,6 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/settings/avisos` | ajustes | Canal de salida de los avisos críticos (solo el host del webhook) |
 | POST | `/api/settings/avisos` | ajustes | Configurar o quitar el webhook de los avisos críticos |
 | POST | `/api/settings/defectdojo/token` | ajustes | Cargar o quitar el token de DefectDojo (Secret) |
-| GET | `/api/settings/git-tokens` | ajustes | Repositorios programados y si tienen token |
-| POST | `/api/settings/git-tokens` | ajustes | Cargar o quitar el token de lectura de un repositorio (Secret) |
 | GET | `/api/boveda` | evaluar | Alias de la bóveda del entorno con su último test; nunca valores (`?source_type=` filtra los compatibles) |
 | POST | `/api/boveda` | ajustes | Definir o rotar un secreto de la bóveda; el valor se cifra y no vuelve |
 | POST | `/api/boveda/{alias}/{probar\|borrar}` | ajustes | Probar (git ls-remote para git_token; formato para el resto) o borrar con confirmación |

@@ -638,15 +638,10 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             return self.fail(400, str(exc))
 
-    def _git_tokens_ver(self, p: Pedido):
-        # Solo estado (configurado o no) de cada repositorio programado; nunca el valor.
-        return self.json(200, {"repositorios": secretos.estado_git()})
-
     def _token_guardar(self, p: Pedido):
         # Tokens de solo escritura: van a un Secret de Kubernetes y no vuelven nunca en la respuesta.
-        guardar = secretos.guardar_token_defectdojo if p.ruta.endswith("/token") else secretos.guardar_token_git
         try:
-            return self.json(200, guardar(p.usuario["username"], self.json_body(4096)))
+            return self.json(200, secretos.guardar_token_defectdojo(p.usuario["username"], self.json_body(4096)))
         except ValueError as exc:
             return self.fail(400, str(exc))
         except secretos.SinAcceso as exc:
@@ -1307,8 +1302,6 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/settings/defectdojo", "leer", H._dojo_ajustes_ver, "Configuración del envío a DefectDojo (sin el token)"),
     Ruta("POST", "/api/settings/defectdojo", "ajustes", H._dojo_ajustes_guardar, "Guardar la configuración de DefectDojo"),
     Ruta("POST", "/api/settings/defectdojo/token", "ajustes", H._token_guardar, "Cargar o quitar el token de DefectDojo (va a un Secret)"),
-    Ruta("GET", "/api/settings/git-tokens", "ajustes", H._git_tokens_ver, "Repositorios programados y si tienen token (nunca el valor)"),
-    Ruta("POST", "/api/settings/git-tokens", "ajustes", H._token_guardar, "Cargar o quitar el token de lectura de un repositorio (va a un Secret)"),
     Ruta("GET", "/api/boveda", "evaluar", H._boveda_listar, "Alias de la bóveda del entorno con su último test (nunca valores)", ("source_type",)),
     Ruta("POST", "/api/boveda", "ajustes", H._boveda_definir, "Definir o rotar un secreto de la bóveda (el valor no vuelve)"),
     Ruta("POST", PATH_BOVEDA, "ajustes", H._boveda_accion, "Probar o borrar un secreto de la bóveda"),

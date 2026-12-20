@@ -63,23 +63,12 @@ class Escritura(unittest.TestCase):
         self.assertIn("token reemplazado", self.auditoria())
 
     def test_si_el_secret_no_existe_se_crea_opaco_con_ese_nombre(self):
-        k = FakeKube(faltan={"omega-schedule-git"})
-        secretos.guardar_token_git("admin", {"repositorio": "https://github.com/acme/pagos/", "token": TOKEN}, cliente=k)
+        k = FakeKube(faltan={"omega-defectdojo"})
+        secretos.guardar_token_defectdojo("admin", {"token": TOKEN}, cliente=k)
         method, path, payload, _ = k.calls[1]
         self.assertEqual((method, path), ("POST", "/api/v1/namespaces/omega-system/secrets"))
-        self.assertEqual((payload["metadata"]["name"], payload["type"]), ("omega-schedule-git", "Opaque"))
-        clave = secretos.clave_repositorio("https://github.com/acme/pagos")
-        self.assertEqual(base64.b64decode(payload["data"][clave]).decode(), TOKEN)
-
-    def test_la_url_del_token_coincide_con_la_que_guarda_la_fuente_git(self):
-        # La programación busca el token con la URL que guardó git_source: sin «.git», host en minúsculas.
-        canonica = "https://github.com/acme/pagos"
-        for pegada in ("https://github.com/acme/pagos.git", "https://GitHub.com/acme/pagos/", "HTTPS://github.com/acme/pagos.git/"):
-            self.assertEqual(secretos.validar_repositorio(pegada), canonica)
-        self.assertEqual(secretos.validar_repositorio("https://gitlab.com/grupo/sub/repo.git"), "https://gitlab.com/grupo/sub/repo")
-        k = FakeKube()
-        secretos.guardar_token_git("admin", {"repositorio": "https://github.com/acme/pagos.git", "token": TOKEN}, cliente=k)
-        self.assertIn(secretos.clave_repositorio(canonica), k.calls[0][2]["data"])
+        self.assertEqual((payload["metadata"]["name"], payload["type"]), ("omega-defectdojo", "Opaque"))
+        self.assertEqual(base64.b64decode(payload["data"]["token"]).decode(), TOKEN)
 
     def test_quitar_borra_solo_la_clave_y_no_crea_nada(self):
         k = FakeKube(faltan={"omega-defectdojo"})
@@ -92,12 +81,10 @@ class Escritura(unittest.TestCase):
         for token in ("corto", "con espacio adentro", "x" * 513, None, 123):
             with self.assertRaises(ValueError):
                 secretos.guardar_token_defectdojo("admin", {"token": token}, cliente=k)
-        for repo in ("http://github.com/a/b", "https://evil.example/a/b", "https://user:pw@github.com/a/b",
-                     "https://github.com/solo", "https://github.com/a/b?x=1", "https://github.com:8443/a/b", None):
-            with self.assertRaises(ValueError):
-                secretos.guardar_token_git("admin", {"repositorio": repo, "token": TOKEN}, cliente=k)
         with self.assertRaises(ValueError):
             secretos.escribir("omega-auth", "token", TOKEN, cliente=k)  # otro Secret: nunca
+        with self.assertRaises(ValueError):
+            secretos.escribir("omega-schedule-git", "repo-x", TOKEN, cliente=k)  # retirado: los tokens Git van en la bóveda
         self.assertEqual(k.calls, [])
 
     def test_sin_permiso_en_kubernetes_o_fuera_del_cluster(self):
@@ -106,25 +93,6 @@ class Escritura(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(secretos.SinAcceso):
                 secretos.guardar_token_defectdojo("admin", {"token": TOKEN})
-
-    def test_las_programaciones_leen_el_token_del_archivo_montado(self):
-        url = "https://gitlab.com/grupo/sub/repo"
-        with tempfile.TemporaryDirectory() as carpeta, patch.object(config, "SCHEDULE_GIT_DIR", Path(carpeta)):
-            self.assertEqual(secretos.token_git(url), "")
-            (Path(carpeta) / secretos.clave_repositorio(url)).write_text(TOKEN + "\n")
-            self.assertEqual(secretos.token_git(url), TOKEN)
-
-    def test_estado_lista_repositorios_programados_sin_valores(self):
-        with data.connect() as con:
-            con.execute("INSERT INTO input_revisions VALUES('src-1','https://github.com/acme/pagos','" + "a" * 40 + "','main')")
-            con.execute("INSERT INTO schedules VALUES('s1','admin',?, 'weekly','2026-01-01','2026-01-01','active',1,NULL,'')",
-                        (json.dumps({"input_id": "src-1"}),))
-        with tempfile.TemporaryDirectory() as carpeta, patch.object(config, "SCHEDULE_GIT_DIR", Path(carpeta)):
-            self.assertEqual(secretos.estado_git(), [{"repositorio": "https://github.com/acme/pagos", "configurado": False}])
-            (Path(carpeta) / secretos.clave_repositorio("https://github.com/acme/pagos")).write_text(TOKEN)
-            estado = secretos.estado_git()
-        self.assertEqual(estado, [{"repositorio": "https://github.com/acme/pagos", "configurado": True}])
-        self.assertNotIn(TOKEN, json.dumps(estado))
 
 
 class PermisosApi(unittest.TestCase):
@@ -161,9 +129,6 @@ class PermisosApi(unittest.TestCase):
             client = Client(self.base)
             self.assertEqual(client.login(name, "clave-de-" + name + "-segura")[0], 200)
             self.assertEqual(client.call("POST", "/api/settings/defectdojo/token", {"token": TOKEN})[0], 403)
-            self.assertEqual(client.call("POST", "/api/settings/git-tokens",
-                                         {"repositorio": "https://github.com/a/b", "token": TOKEN})[0], 403)
-            self.assertEqual(client.call("GET", "/api/settings/git-tokens")[0], 403)
         self.assertEqual(Client(self.base).call("POST", "/api/settings/defectdojo/token", {"token": TOKEN})[0], 401)
 
     def test_administrador_fuera_de_kubernetes_recibe_un_error_claro(self):
@@ -172,7 +137,7 @@ class PermisosApi(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertIn("Kubernetes", body["error"])
         self.assertNotIn(TOKEN, json.dumps(body))
-        self.assertEqual(self.admin.call("GET", "/api/settings/git-tokens")[0], 200)
+        self.assertEqual(self.admin.call("GET", "/api/settings/git-tokens")[0], 404)  # retirada: bóveda por alias
 
 
 class Manifiestos(unittest.TestCase):
@@ -200,10 +165,11 @@ class Manifiestos(unittest.TestCase):
         self.assertEqual(pod["spec"]["serviceAccountName"], "omega-core")
         self.assertTrue(pod["spec"]["automountServiceAccountToken"])
         montajes = {m["name"]: m["mountPath"] for m in pod["spec"]["containers"][0]["volumeMounts"]}
-        self.assertEqual(montajes["schedule-git"], "/run/omega-schedule-git")
+        self.assertNotIn("schedule-git", montajes)
         self.assertEqual(montajes["defectdojo"], str(config.DEFECTDOJO_TOKEN_FILE.parent))
         volumenes = {v["name"]: v["secret"]["secretName"] for v in pod["spec"]["volumes"] if "secret" in v}
-        self.assertEqual((volumenes["schedule-git"], volumenes["defectdojo"]), (secretos.GIT, secretos.DEFECTDOJO))
+        self.assertEqual(volumenes["defectdojo"], secretos.DEFECTDOJO)
+        self.assertNotIn("omega-schedule-git", volumenes.values())
         self.assertNotIn("OMEGA_SCHEDULE_GIT_TOKENS", json.dumps(core))
 
 

@@ -3842,105 +3842,6 @@
         }
       }
     },
-    "/api/settings/git-tokens": {
-      "get": {
-        "operationId": "get_api_settings_git_tokens",
-        "summary": "Repositorios programados y si tienen token (nunca el valor)",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
-        "tags": [
-          "Ajustes, DefectDojo e inteligencia"
-        ],
-        "security": [
-          {
-            "sesion": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Get_api_settings_git_tokensSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "x-omega-acceso": "ajustes"
-      },
-      "post": {
-        "operationId": "post_api_settings_git_tokens",
-        "summary": "Cargar o quitar el token de lectura de un repositorio (va a un Secret)",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
-        "tags": [
-          "Ajustes, DefectDojo e inteligencia"
-        ],
-        "security": [
-          {
-            "sesion": [],
-            "csrf": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Post_api_settings_git_tokensSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          },
-          "503": {
-            "description": "Error con su motivo.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Post_api_settings_git_tokensSalida503"
-                }
-              }
-            }
-          }
-        },
-        "x-omega-acceso": "ajustes",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Post_api_settings_git_tokensEntrada"
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/settings/inteligencia": {
       "get": {
         "operationId": "get_api_settings_inteligencia",
@@ -12376,37 +12277,6 @@
           "listo"
         ]
       },
-      "Get_api_settings_git_tokensSalida200": {
-        "type": "object",
-        "properties": {
-          "repositorios": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "repositorio": {
-                  "type": "string",
-                  "x-omega-datos": "codigo-fuente"
-                },
-                "configurado": {
-                  "type": "boolean",
-                  "x-omega-datos": "configuracion",
-                  "description": "Hay un token; su valor nunca se devuelve."
-                }
-              },
-              "additionalProperties": false,
-              "required": [
-                "repositorio",
-                "configurado"
-              ]
-            }
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "repositorios"
-        ]
-      },
       "Get_api_settings_inteligenciaSalida200": {
         "type": "object",
         "properties": {
@@ -17881,62 +17751,6 @@
         ]
       },
       "Post_api_settings_defectdojo_tokenSalida503": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string",
-            "x-omega-datos": "operativo"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "error"
-        ]
-      },
-      "Post_api_settings_git_tokensEntrada": {
-        "type": "object",
-        "properties": {
-          "repositorio": {
-            "type": "string",
-            "x-omega-datos": "codigo-fuente",
-            "description": "URL HTTPS del repositorio de GitHub o GitLab."
-          },
-          "token": {
-            "type": "string",
-            "x-omega-datos": "credencial",
-            "format": "password",
-            "description": "Solo de escritura: va a un Secret y no vuelve."
-          },
-          "quitar": {
-            "type": "boolean",
-            "x-omega-datos": "operativo",
-            "description": "true para borrar el token guardado."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "repositorio"
-        ]
-      },
-      "Post_api_settings_git_tokensSalida200": {
-        "type": "object",
-        "properties": {
-          "guardado": {
-            "type": "boolean",
-            "x-omega-datos": "operativo"
-          },
-          "aviso": {
-            "type": "string",
-            "x-omega-datos": "operativo"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "guardado",
-          "aviso"
-        ]
-      },
-      "Post_api_settings_git_tokensSalida503": {
         "type": "object",
         "properties": {
           "error": {

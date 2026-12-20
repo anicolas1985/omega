@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from omega import config, kube, secretos
+from omega import config, kube
 from omega.web import git_source, schedules
 
 
@@ -40,11 +40,8 @@ class Corporativo(unittest.TestCase):
     @patch.object(git_source, "build_opener")
     def test_gitlab_privado(self, build, allowed):
         url = "https://git.example.org/grupo/sub/repo"
-        self.assertEqual(secretos.validar_repositorio(url + ".git"), url)
         for invalid in ("https://gitlab.com/grupo/repo", "https://git.example.org.otro.net/a/b",
                         "https://usuario@git.example.org/a/b", "http://git.example.org/a/b"):
-            with self.assertRaises(ValueError):
-                secretos.validar_repositorio(invalid)
             with self.assertRaises(ValueError):
                 git_source.inspect_git({"provider": "gitlab", "project": invalid})
         with self.assertRaises(ValueError):

@@ -91,9 +91,6 @@ spec:
             - name: oidc
               mountPath: /run/omega-oidc
               readOnly: true
-            - name: schedule-git
-              mountPath: /run/omega-schedule-git
-              readOnly: true
             # Bóveda (§3): el Core es el único que la monta, y en rw. Ningún runner la monta.
             - name: boveda
               mountPath: /run/omega-boveda
@@ -142,13 +139,6 @@ spec:
         - name: defectdojo
           secret:
             secretName: omega-defectdojo
-            optional: true
-            defaultMode: 0440
-        # Tokens de Git de lectura para las programaciones, un archivo por repositorio. Los carga un admin en
-        # Ajustes (OMEGA escribe el Secret); reemplaza la variable OMEGA_SCHEDULE_GIT_TOKENS.
-        - name: schedule-git
-          secret:
-            secretName: omega-schedule-git
             optional: true
             defaultMode: 0440
         - name: boveda

@@ -280,8 +280,7 @@ class SecretosEnArchivos(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         raiz = Path(tmp.name)
         for nombre, valor in (("EJECUTOR", "docker"),
-                              ("DEFECTDOJO_TOKEN_FILE", raiz / "secretos/defectdojo/token"),
-                              ("SCHEDULE_GIT_DIR", raiz / "secretos/git")):
+                              ("DEFECTDOJO_TOKEN_FILE", raiz / "secretos/defectdojo/token")):
             p = patch.object(config, nombre, valor)
             p.start()
             self.addCleanup(p.stop)
@@ -299,10 +298,7 @@ class SecretosEnArchivos(unittest.TestCase):
         secretos.escribir(secretos.DEFECTDOJO, "token", None)
         self.assertFalse(archivo.exists())
 
-    def test_el_token_git_se_lee_con_la_misma_clave(self):
-        url = "https://gitlab.com/grupo/repo"
-        secretos.escribir(secretos.GIT, secretos.clave_repositorio(url), "glpat-0123456789")
-        self.assertEqual(secretos.token_git(url), "glpat-0123456789")
+    def test_en_docker_el_token_vale_al_instante(self):
         self.assertNotIn("2 minutos", secretos.aviso())
 
     def test_un_cliente_explicito_sigue_usando_la_api(self):

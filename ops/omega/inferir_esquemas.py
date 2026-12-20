@@ -324,16 +324,12 @@ def recorrer(base: str, registrar) -> None:
                                                             "product_type": "Aplicaciones", "verify_tls": True})
     uno(admin, "POST", "/api/settings/defectdojo", cuerpo={"mode": "no"})
     uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
-    uno(admin, "GET", "/api/settings/git-tokens")
     uno(admin, "GET", "/api/boveda", consulta={"source_type": "github"})
     uno(admin, "GET", "/api/admin/imagenes")
     uno(admin, "POST", "/api/opa/simular", cuerpo={"url": "https://127.0.0.1/x", "headers": [{"name": "Authorization", "value": "abc"}], "timeout_s": 30})
     with patch("omega.secretos.escribir"):  # Sin Kubernetes: el Secret no se escribe.
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"token": "valor-de-prueba-largo-123456"})
         uno(admin, "POST", "/api/settings/defectdojo/token", cuerpo={"quitar": True})
-        uno(admin, "POST", "/api/settings/git-tokens", cuerpo={"repositorio": "https://github.com/grupo/repo",
-                                                               "token": "valor-de-prueba-largo-123456"})
-    uno(admin, "POST", "/api/settings/git-tokens", cuerpo={"repositorio": "https://github.com/org/repo", "quitar": True})
     uno(admin, "GET", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo")
     uno(admin, "POST", "/api/evaluations/{evaluacion}/defectdojo", ruta_ev + "/defectdojo", {})
     # Con DefectDojo configurado (token en un archivo propio y un destino que responde sin salir a la red).
