@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import arnes
+import schemathesis_omega
 from omega import dast_plan, dast_rutas, dependencias
 
 REPO = Path(os.environ.get("DAST_REPO", "/repo"))
@@ -137,13 +138,21 @@ def estado_dependencias() -> dict | None:
     return json.loads(ESTADO_DEPS.read_text(encoding="utf-8")) if ESTADO_DEPS.is_file() else None
 
 
+def agregar_schemathesis(resultado: dict) -> None:
+    """Suma el resultado de schemathesis al documento DAST ya escrito."""
+    doc = json.loads(SALIDA.read_text(encoding="utf-8"))
+    doc["schemathesis"] = resultado
+    SALIDA.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def correr() -> int:
     doc_sarif = json.loads(SARIF.read_text(encoding="utf-8")) if SARIF.is_file() else None
     plan, stack = plan_desde_repo(REPO, doc_sarif)
     PLAN.write_text(json.dumps({"hallazgos": plan["hallazgos"], "sin_plan": plan["sin_plan"]},
                                ensure_ascii=False), encoding="utf-8")
     dep = estado_dependencias()
-    if not plan["hallazgos"] or (dep and dep.get("estado") == "fallido"):
+    hay_spec = bool(schemathesis_omega.openapi.especificaciones(REPO))
+    if (not plan["hallazgos"] and not hay_spec) or (dep and dep.get("estado") == "fallido"):
         # Nada que ejecutar, o la app no tiene dependencias instaladas: no se arranca; los motivos quedan en el documento.
         motivo = "sin aplicación para validar"
         if dep and dep.get("estado") == "fallido":
@@ -151,13 +160,20 @@ def correr() -> int:
         SALIDA.parent.mkdir(parents=True, exist_ok=True)
         SALIDA.write_text(json.dumps(documento_sin_app(plan, motivo), ensure_ascii=False, indent=2),
                           encoding="utf-8")
+        agregar_schemathesis({"skipped": motivo if hay_spec else schemathesis_omega.openapi.SIN_SPEC, "findings": []})
         return 0
     proceso = arrancar(stack)
     os.environ["DAST_PLAN"] = str(PLAN)
     os.environ["DAST_SALIDA"] = str(SALIDA)
     os.environ.setdefault("DAST_BASE_URL", f"http://127.0.0.1:{PUERTO}")
     try:
-        return arnes.main()
+        codigo = arnes.main()
+        # La red ya se verificó sellada en el arnés; sin app que responda, schemathesis queda sin resultado.
+        if codigo == 0 and arnes.esperar_app(os.environ["DAST_BASE_URL"], 5):
+            agregar_schemathesis(schemathesis_omega.correr(REPO, os.environ["DAST_BASE_URL"], Path("/tmp")))
+        else:
+            agregar_schemathesis({"skipped": "la aplicación no respondió o la red no estaba sellada", "findings": []})
+        return codigo
     finally:
         if proceso is not None:
             try:

@@ -19,7 +19,8 @@ from omega.extended import CATALOG, LOCK
 def publish(name,base,snapshots,fixture):
     source=ROOT/"motores/adicionales"
     prefix=config.REGISTRY+"/omega-v2-"+name
-    with tempfile.TemporaryDirectory() as tmp:
+    # Los paquetes que restaura dotnet quedan de solo lectura y de otro usuario: no frenan la publicación.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         ctx=Path(tmp)/"build"
         ctx.mkdir()
         for file in ("run.py","bearer_rules.py","nuget.py","nuget_populares.txt","openapi.py","dotnet.py"):

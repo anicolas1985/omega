@@ -54,6 +54,18 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                 issues.append("DAST con resultados inválidos")
                 continue
             dast = vd.metricas(vd.resumen(artifact["resultados"]))
+            st = artifact.get("schemathesis") if isinstance(artifact.get("schemathesis"), dict) else {}
+            if isinstance(st.get("skipped"), str):
+                skipped["schemathesis"] = st["skipped"][:200]
+            if isinstance(st.get("error"), str):
+                issues.append("schemathesis: " + st["error"][:200])
+            for f in (st.get("findings") or [])[:500]:
+                if isinstance(f, dict):
+                    add_finding(findings, seen, "schemathesis", "OpenAPI", str(f.get("rule") or "schemathesis")[:120],
+                                {"media": "MEDIUM", "baja": "LOW"}.get(f.get("severity"), "LOW"),
+                                # La operación va en la ruta: el mismo chequeo en dos operaciones son dos hallazgos.
+                                (str(f.get("path") or "") + "#" + str(f.get("operation") or ""))[:300], None,
+                                str(f.get("message") or "")[:300])
         validated.add(motor)
         if motor == "semgrep":
             for run in artifact.get("runs", []):
