@@ -30,8 +30,10 @@ async function renderImages() {
   const out = el("images-body");
   try {
     const r = await api("/api/admin/imagenes");
-    el("gitops-status").textContent = "Entorno " + r.entorno + " · rama Git " + (r.entorno === "desa" ? "desa" : "prod") + " · versión " + (r.release || "sin dato");
-    out.replaceChildren(table(["Motor", "Imagen", "Digest"], r.images.map(i => [i.motor, i.image.split("@")[0], i.image.split("@")[1] || "sin digest"])));
+    el("gitops-status").textContent = "Entorno " + r.entorno + " · rama Git " + (r.entorno === "desa" ? "desa" : "main") + " · versión " + (r.release || "sin dato");
+    const cosign = { verificada: "Cosign OK", firma_invalida: "Firma inválida", sin_verificar: "Sin verificar" };
+    el("gitops-status").textContent += r.cosign_verificado_en ? " · firmas verificadas por CI el " + localTime(r.cosign_verificado_en) : " · sin verificación de firmas en esta construcción";
+    out.replaceChildren(table(["Motor", "Imagen", "Digest", "Cosign"], r.images.map(i => [i.motor, i.image.split("@")[0], i.image.split("@")[1] || "sin digest", Object.assign(node("span", cosign[i.cosign] || i.cosign), { className: "chip " + (i.cosign === "verificada" ? "estado-validado" : "estado-no_determinado") })])));
   } catch (e) {
     out.replaceChildren(node("p", "No se pudieron consultar las imágenes: " + e.message));
   }

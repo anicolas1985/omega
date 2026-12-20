@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-114 operaciones, 1777 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+114 operaciones, 1779 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,7 +12,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 153 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 952 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| operativo | 954 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 279 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
@@ -116,8 +116,10 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 |---|---|---|---|---|
 | salida 200 | `entorno` | string | configuracion | sí |
 | salida 200 | `release` | string | publico | sí |
+| salida 200 | `cosign_verificado_en` | string? | operativo | sí |
 | salida 200 | `images[].motor` | string | operativo | sí |
 | salida 200 | `images[].image` | string | configuracion | sí |
+| salida 200 | `images[].cosign` | string | operativo | sí |
 
 ### `GET /api/architectures/{repositorio}`
 

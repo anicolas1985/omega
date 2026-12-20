@@ -83,6 +83,36 @@ class PermisosMinimos(unittest.TestCase):
                 self.assertEqual(valor, "read", (ruta.name, permiso))
 
 
+class FirmaCosign(unittest.TestCase):
+    """Spec v1 §5: toda imagen propia que se publica se firma con cosign keyless y CI exige la firma."""
+
+    def test_cada_job_que_publica_firma_despues_del_push(self):
+        publicadores = 0
+        for nombre, cfg, job_id, job in trabajos():
+            pasos = job.get("steps", [])
+            if not any(PUSH.search(p.get("run", "")) for p in pasos):
+                continue
+            publicadores += 1
+            self.assertEqual(permisos(cfg, job).get("id-token"), "write", (nombre, job_id))
+            usos = [p.get("uses", "") for p in pasos]
+            instalador = next(i for i, u in enumerate(usos) if u.startswith("sigstore/cosign-installer@"))
+            self.assertLess(instalador, usos.index(AUTH), (nombre, job_id))
+            texto = next(p["run"] for p in pasos if PUSH.search(p.get("run", "")))
+            self.assertIn("ops/omega/firmar-imagen.sh", texto, (nombre, job_id))
+            self.assertLess(PUSH.search(texto).start(), texto.index("ops/omega/firmar-imagen.sh"), (nombre, job_id))
+        self.assertGreaterEqual(publicadores, 7)
+
+    def test_el_job_registro_exige_las_firmas(self):
+        cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))
+        corridas = [p.get("run", "") for p in cfg["jobs"]["registro"]["steps"]]
+        self.assertTrue(any("verificar_firmas.py --propias --exigir" in r for r in corridas))
+
+    def test_el_script_firma_solo_por_digest_y_verifica(self):
+        texto = (RAIZ / "ops" / "omega" / "firmar-imagen.sh").read_text(encoding="utf-8")
+        self.assertIn("@sha256:[0-9a-f]{64}$", texto)
+        self.assertLess(texto.index("cosign sign --yes"), texto.index("cosign verify "))
+
+
 class Runners(unittest.TestCase):
     def runs_on(self, archivo, job):
         cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / archivo).read_text(encoding="utf-8"))

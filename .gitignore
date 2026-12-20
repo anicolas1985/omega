@@ -10,3 +10,4 @@ omega-datos/
 /docker/secretos/
 /docker/respaldos/
 /manifest.run.json
+/omega/firmas_estado.json

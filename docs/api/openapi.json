@@ -6412,6 +6412,11 @@
             "type": "string",
             "x-omega-datos": "publico"
           },
+          "cosign_verificado_en": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "nullable": true
+          },
           "images": {
             "type": "array",
             "items": {
@@ -6424,12 +6429,22 @@
                 "image": {
                   "type": "string",
                   "x-omega-datos": "configuracion"
+                },
+                "cosign": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "verificada",
+                    "firma_invalida",
+                    "sin_verificar"
+                  ]
                 }
               },
               "additionalProperties": false,
               "required": [
                 "motor",
-                "image"
+                "image",
+                "cosign"
               ]
             }
           }
@@ -6438,6 +6453,7 @@
         "required": [
           "entorno",
           "release",
+          "cosign_verificado_en",
           "images"
         ]
       },
