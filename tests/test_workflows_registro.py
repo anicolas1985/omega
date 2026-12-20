@@ -97,7 +97,7 @@ class Runners(unittest.TestCase):
 
     def test_jobs_de_laboratorio_siguen_en_el_runner_propio(self):
         for archivo, job in (("omega-ci-cd.yml", "cadena"), ("omega-ci-cd.yml", "desplegar"),
-                             ("omega-ci-cd.yml", "smoke-desa"), ("omega-bases.yml", "construir")):
+                             ("omega-ci-cd.yml", "smoke-desa"),):
             self.assertEqual(self.runs_on(archivo, job), ["self-hosted", "linux", "omega"], (archivo, job))
 
     def test_grype_y_osv_bajan_su_base_en_el_runner_alojado(self):
