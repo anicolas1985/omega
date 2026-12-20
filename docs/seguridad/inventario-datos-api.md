@@ -2,22 +2,23 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-112 operaciones, 1772 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+114 operaciones, 1791 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 60 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| personal | 62 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 151 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 951 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 278 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 964 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 282 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
 
+- `GET /api/admin/promocion`: salida
 - `GET /api/audit`: salida
 - `GET /api/avisos`: salida
 - `GET /api/curls`: salida
@@ -37,6 +38,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `GET /api/users`: salida
 - `GET /api/v3/schedules`: salida
 - `GET /api/v3/variants`: salida
+- `POST /api/admin/promocion`: salida
 - `POST /api/avisos/{evaluacion}/visto`: salida
 - `POST /api/evaluations/{evaluacion}/reports/{informe}/drafts`: salida
 - `POST /api/objetos/{repositorio}/curls`: salida
@@ -119,6 +121,43 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 | salida 200 | `images[].motor` | string | operativo | sí |
 | salida 200 | `images[].image` | string | configuracion | sí |
 | salida 200 | `images[].cosign` | string | operativo | sí |
+
+### `GET /api/admin/promocion`
+
+PR de promoción desa → main abiertos.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin).
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `configurada` | boolean | configuracion | sí |
+| salida 200 | `repo` | string | configuracion | sí |
+| salida 200 | `desde` | string | configuracion | sí |
+| salida 200 | `hacia` | string | configuracion | sí |
+| salida 200 | `prs[].number` | integer | operativo | sí |
+| salida 200 | `prs[].title` | string | operativo | sí |
+| salida 200 | `prs[].url` | string | operativo | sí |
+| salida 200 | `prs[].draft` | boolean | operativo | sí |
+| salida 200 | `prs[].created` | string | operativo | sí |
+| salida 200 | `prs[].author` | string | personal | sí |
+| salida 503 | `error` | string | operativo | sí |
+
+### `POST /api/admin/promocion`
+
+Abrir el PR de promoción desa → main.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `creado` | boolean | operativo | sí |
+| salida 200 | `pr.number` | integer | operativo | sí |
+| salida 200 | `pr.title` | string | operativo | sí |
+| salida 200 | `pr.url` | string | operativo | sí |
+| salida 200 | `pr.draft` | boolean | operativo | sí |
+| salida 200 | `pr.created` | string | operativo | sí |
+| salida 200 | `pr.author` | string | personal | sí |
+| salida 503 | `error` | string | operativo | sí |
 
 ### `GET /api/architectures/{repositorio}`
 

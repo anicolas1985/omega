@@ -84,6 +84,105 @@
         "x-omega-acceso": "ajustes"
       }
     },
+    "/api/admin/promocion": {
+      "get": {
+        "operationId": "get_api_admin_promocion",
+        "summary": "PR de promoción desa → main abiertos",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_admin_promocionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_admin_promocionSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      },
+      "post": {
+        "operationId": "post_api_admin_promocion",
+        "summary": "Abrir el PR de promoción desa → main",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_admin_promocionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_admin_promocionSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      }
+    },
     "/api/architectures/{repositorio}": {
       "get": {
         "operationId": "get_api_architectures_repositorio",
@@ -6356,6 +6455,89 @@
           "release",
           "cosign_verificado_en",
           "images"
+        ]
+      },
+      "Get_api_admin_promocionSalida200": {
+        "type": "object",
+        "properties": {
+          "configurada": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion"
+          },
+          "repo": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "desde": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "hacia": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "prs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "title": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "url": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "draft": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "created": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "author": {
+                  "type": "string",
+                  "x-omega-datos": "personal"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "number",
+                "title",
+                "url",
+                "draft",
+                "created",
+                "author"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "configurada",
+          "repo",
+          "desde",
+          "hacia",
+          "prs"
+        ]
+      },
+      "Get_api_admin_promocionSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Get_api_architectures_repositorioSalida200": {
@@ -14441,6 +14623,71 @@
           "status",
           "component",
           "release"
+        ]
+      },
+      "Post_api_admin_promocionSalida200": {
+        "type": "object",
+        "properties": {
+          "creado": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          },
+          "pr": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "title": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "url": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "draft": {
+                "type": "boolean",
+                "x-omega-datos": "operativo"
+              },
+              "created": {
+                "type": "string",
+                "x-omega-datos": "operativo"
+              },
+              "author": {
+                "type": "string",
+                "x-omega-datos": "personal"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "number",
+              "title",
+              "url",
+              "draft",
+              "created",
+              "author"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "creado",
+          "pr"
+        ]
+      },
+      "Post_api_admin_promocionSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_architectures_repositorioEntrada": {
