@@ -88,6 +88,12 @@ jobs:
           artifact-name: omega-${{ matrix.engine }}.cdx.json
           syft-version: v1.30.0
           upload-release-assets: false
+      - name: Liberar la imagen del daemon del runner propio
+        # El runner propio es persistente: sin esto cada digest nuevo se acumula en su daemon.
+        if: always() && runner.environment == 'self-hosted'
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: '[ -z "$IMAGE" ] || docker image rm "$IMAGE" || true'
       - name: Cerrar sesión del registro
         if: always()
         run: docker logout ghcr.io || true

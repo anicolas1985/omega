@@ -151,6 +151,17 @@ class Runners(unittest.TestCase):
             self.assertIn("docker logout", pasos[-1]["run"], archivo)
             self.assertEqual(pasos[-1]["if"], "always()", archivo)
 
+    def test_contratos_liberan_la_imagen_solo_en_el_runner_propio_despues_del_sbom(self):
+        cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-engine-contracts.yml").read_text(encoding="utf-8"))
+        pasos = cfg["jobs"]["contract"]["steps"]
+        sbom = next(i for i, p in enumerate(pasos) if p.get("uses", "").startswith("anchore/sbom-action@"))
+        limpieza = [i for i, p in enumerate(pasos) if "docker image rm" in p.get("run", "")]
+        self.assertEqual(len(limpieza), 1)
+        self.assertGreater(limpieza[0], sbom)
+        paso = pasos[limpieza[0]]
+        self.assertEqual(paso["if"], "always() && runner.environment == 'self-hosted'")
+        self.assertIn("steps.image.outputs.ref", paso["env"]["IMAGE"])
+
     def test_cosign_se_instala_antes_de_autenticar(self):
         cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "checkov-equivalence.yml").read_text(encoding="utf-8"))
         usos = [p.get("uses", "") for p in cfg["jobs"]["equivalence-main"]["steps"]]
