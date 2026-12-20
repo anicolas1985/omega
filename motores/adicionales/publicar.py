@@ -19,8 +19,7 @@ from omega.extended import CATALOG, LOCK
 def publish(name,base,snapshots,fixture):
     source=ROOT/"motores/adicionales"
     prefix=config.REGISTRY+"/omega-v2-"+name
-    # Los paquetes que restaura dotnet quedan de solo lectura y de otro usuario: no frenan la publicación.
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    with tempfile.TemporaryDirectory() as tmp:
         ctx=Path(tmp)/"build"
         ctx.mkdir()
         for file in ("run.py","bearer_rules.py","nuget.py","nuget_populares.txt","openapi.py","dotnet.py"):
@@ -56,6 +55,10 @@ def publish(name,base,snapshots,fixture):
             mounts=[*mounts,"-v",str(deps)+":/deps:ro"]
         subprocess.run(["docker","run","--rm","--network","none",*seguro,
                         *mounts,"-v",str(output)+":/salida",tag,name],check=True)
+        if name=="dotnet":
+            # Lo restaurado queda a nombre del usuario 10001 y en parte de solo lectura: se borra con ese usuario.
+            subprocess.run(["docker","run","--rm","--user","10001:10001","-v",str(deps)+":/deps","--entrypoint","sh",
+                            tag,"-c","chmod -R u+w /deps && rm -rf /deps/* /deps/.[!.]*"],check=True)
         artifact=json.loads((output/(name+".json")).read_bytes())
         if artifact.get("engine")!=name or not isinstance(artifact.get("findings"),list):
             raise ValueError("El smoke no produjo un artefacto válido")
