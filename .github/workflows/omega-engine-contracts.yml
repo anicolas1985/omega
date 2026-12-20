@@ -40,10 +40,14 @@ jobs:
       - id: inventory
         run: echo "engines=$(python3 ops/omega/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
   contract:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: inventory
-    runs-on: [self-hosted, linux, omega]
-    timeout-minutes: 24
+    # Grype y OSV bajan su base en el job (verify-engine.py la monta desde /var/lib/omega/bases/current).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -52,10 +56,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
-      - name: Autenticar lectura local de imágenes
-        run: printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Bases temporales de Grype y OSV
+        if: matrix.engine == 'grype' || matrix.engine == 'osv'
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -Eeuo pipefail
+          imagen="$(python3 -c 'import os; from omega.engines import enabled_images; print(enabled_images()[os.environ["ENGINE"]])')"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/omega/bases/current
+          bash ops/omega/bases-temporales.sh "$imagen" "$ENGINE" /var/lib/omega/bases/current
       - name: Ejecutar y validar evidencia
         env:
           ENGINE: ${{ matrix.engine }}
@@ -70,28 +84,38 @@ jobs:
           from omega.engines import enabled_images
           print("ref=" + enabled_images()[os.environ["ENGINE"]])
           PYTHON
-      - name: Liberar la copia local de la imagen validada
-        env:
-          IMAGE: ${{ steps.image.outputs.ref }}
-        run: docker image rm "$IMAGE"
+      - name: Cerrar sesión del registro antes de las acciones de terceros
+        run: docker logout ghcr.io
       - name: Inventariar componentes de la imagen ejecutada
+        # La imagen ya está en el daemon por el digest que ejecutó verify-engine: así syft no necesita credenciales.
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
         with:
-          image: registry:${{ steps.image.outputs.ref }}
+          image: docker:${{ steps.image.outputs.ref }}
           format: cyclonedx-json
           artifact-name: omega-${{ matrix.engine }}.cdx.json
           syft-version: v1.30.0
           upload-release-assets: false
+      - name: Liberar la imagen del daemon del runner propio
+        # El runner propio es persistente: sin esto cada digest nuevo se acumula en su daemon.
+        if: always() && runner.environment == 'self-hosted'
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: '[ -z "$IMAGE" ] || docker image rm "$IMAGE" || true'
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true
   contract-pr:
     if: github.event_name == 'pull_request'
     needs: inventory
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Validar contratos sin acceder al registro privado
+      - name: Validar contratos sin acceder al registro
         run: |
           set -Eeuo pipefail
           python3 -m omega.engines

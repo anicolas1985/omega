@@ -7,8 +7,13 @@ Subcomandos (docs/MIGRAR_REGISTRO.md explica el orden completo):
               omega/extended_lock.json, infra/k8s/omega-system/deployment.yaml y, si se pasa --base, la base
               histórica omega:1.5.6), las copia con crane o skopeo y comprueba que el digest en el destino sea
               idéntico al del origen. Sin --aplicar solo muestra el plan y no toca la red.
-  reescribir  Cambia el prefijo del registro en los archivos versionados que lo fijan (valor por defecto de
-              config.py, locks, manifiestos, overlay y política de admisión). Sin --aplicar solo informa.
+  reescribir  Cambia el prefijo del registro real en los manifiestos versionados que lo fijan (deployment del
+              backend, kustomization corporativa y políticas de admisión). Sin --aplicar solo informa.
+
+omega/config.py, omega/engines.py y los locks llevan el placeholder config.DEFAULT_REGISTRY, que
+config.registro_imagen() relocaliza en tiempo de ejecución al registro real (OMEGA_REGISTRY). Por eso `copiar`
+lee esas imágenes (el origen físico es --origen) y `reescribir` no toca el placeholder. El overlay de desa se
+regenera con ops/desa/generar-overlay-desa.py después de reescribir.
 
 Los registros se escriben como en OMEGA_REGISTRY: host y espacio de nombres, en minúsculas, sin esquema.
 La autenticación es la de la herramienta (crane auth login / docker login, skopeo login); este script no
@@ -32,9 +37,10 @@ DIGEST = r"sha256:[0-9a-f]{64}"
 # Archivos donde el repositorio fija referencias por digest o el registro (relativos a la raíz).
 ARCHIVOS_REFERENCIAS = ("omega/engines.py", "omega/engine_lock.json", "omega/extended_lock.json",
                         "infra/k8s/omega-system/deployment.yaml")
-ARCHIVOS_REESCRIBIR = ARCHIVOS_REFERENCIAS + (
-    "omega/config.py", "infra/overlays/corporativo/kustomization.yaml", "infra/k8s/omega-exec/job-admission.yaml",
-    "infra/k8s/omega-exec/bases-admission.yaml")
+# Solo los manifiestos con el registro real fijo; el placeholder de config.py, engines.py y los locks no se reescribe.
+ARCHIVOS_REESCRIBIR = (
+    "infra/k8s/omega-system/deployment.yaml", "infra/overlays/corporativo/kustomization.yaml",
+    "infra/k8s/omega-exec/job-admission.yaml", "infra/k8s/omega-exec/bases-admission.yaml")
 AUTENTICACION = re.compile(r"unauthorized|denied|forbidden|\b40[13]\b|authentication required|requested access", re.I)
 
 
@@ -51,7 +57,9 @@ def validar_registro(valor: str) -> str:
 
 def referencias(raiz: Path, origen: str) -> dict[str, str]:
     """Imágenes por digest del origen que fija el repositorio: {nombre del paquete: digest}."""
-    patron = re.compile(re.escape(origen) + r"/(omega-(?:v2-)?[a-z0-9-]+)@(" + DIGEST + ")")
+    # Los archivos con placeholder (engines.py, locks) apuntan físicamente al registro vigente: el origen.
+    prefijo = "(?:" + re.escape(origen) + "|" + re.escape(config.DEFAULT_REGISTRY) + ")"
+    patron = re.compile(prefijo + r"/(omega-(?:v2-)?[a-z0-9-]+)@(" + DIGEST + ")")
     encontradas: dict[tuple[str, str], str] = {}
     for relativo in ARCHIVOS_REFERENCIAS:
         archivo = raiz / relativo
@@ -67,11 +75,14 @@ def referencias(raiz: Path, origen: str) -> dict[str, str]:
 
 
 def prefijos_encontrados(raiz: Path) -> set[str]:
-    """Registros distintos con los que aparecen las imágenes propias (`omega-*`, `omega-v2-*`) por digest en el repositorio."""
+    """Registros reales con los que aparecen las imágenes propias (`omega-*`, `omega-v2-*`) por digest en el repositorio.
+
+    Ignora el placeholder config.DEFAULT_REGISTRY, que no es un registro sino el valor que se relocaliza en runtime."""
     patron = re.compile(r"([a-z0-9][a-z0-9.:/_-]*)/omega-(?:v2-)?[a-z0-9-]+@" + DIGEST)
     encontrados: set[str] = set()
     for relativo in ARCHIVOS_REFERENCIAS:
         encontrados.update(patron.findall((raiz / relativo).read_text()))
+    encontrados.discard(config.DEFAULT_REGISTRY)
     return encontrados
 
 
@@ -126,6 +137,11 @@ def copiar_imagen(herramienta: Herramienta, origen: str, destino: str, paquete: 
     """Copia `paquete` (`nombre@digest`) y falla si el digest del destino no es el del origen."""
     nombre, digest = paquete.split("@")
     ref_origen = f"{origen}/{paquete}"
+    try:  # ya está en el destino (p. ej. los motores que se reconstruyen en GHCR): no se copia
+        if herramienta.digest(f"{destino}/{paquete}") == digest:
+            return f"{destino}/{paquete} (ya estaba)"
+    except ErrorMigracion:
+        pass
     if herramienta.digest(ref_origen) != digest:
         raise ErrorMigracion(f"El origen devuelve otro digest para {ref_origen}")
     # Se escribe con una etiqueta (skopeo no admite digest como destino); el digest se comprueba después.
@@ -138,6 +154,20 @@ def copiar_imagen(herramienta: Herramienta, origen: str, destino: str, paquete: 
     return f"{destino}/{paquete}"
 
 
+ETIQUETA_BASE = "1.5.6"
+
+
+def etiquetar_base(herramienta: Herramienta, destino: str, paquete: str) -> str:
+    """Crea `<destino>/omega:1.5.6` con el mismo digest (el job `registro` la exige) y lo verifica."""
+    nombre, digest = paquete.split("@")
+    por_digest, etiqueta = f"{destino}/{paquete}", f"{destino}/{nombre}:{ETIQUETA_BASE}"
+    herramienta.copiar(por_digest, etiqueta)
+    obtenido = herramienta.digest(etiqueta)
+    if obtenido != digest:
+        raise ErrorMigracion(f"Digest distinto en el destino para {etiqueta}: esperado {digest}, obtenido {obtenido}")
+    return etiqueta
+
+
 def comando_copiar(args) -> int:
     origen, destino = validar_registro(args.origen), validar_registro(args.destino)
     if origen == destino:
@@ -147,8 +177,9 @@ def comando_copiar(args) -> int:
         raise ErrorMigracion("El repositorio también fija imágenes en otro registro: " + ", ".join(sorted(otros))
                              + ". Revisá --origen o corregí los archivos.")
     plan = list(referencias(args.raiz, origen))
-    if args.base:
-        plan.append(normalizar_base(args.base, origen))
+    base = normalizar_base(args.base, origen) if args.base else None
+    if base:
+        plan.append(base)
     print(f"Origen:  {origen}\nDestino: {destino}\nImágenes por copiar: {len(plan)}")
     for paquete in plan:
         print(f"  {origen}/{paquete}\n    -> {destino}/{paquete}")
@@ -159,7 +190,16 @@ def comando_copiar(args) -> int:
     for paquete in plan:
         print("Copiando", paquete, flush=True)
         print("  verificado:", copiar_imagen(herramienta, origen, destino, paquete))
+        if paquete == base:
+            print("  etiqueta:", etiquetar_base(herramienta, destino, paquete))
     print(f"Listo: {len(plan)} imagen(es) con digest idéntico en {destino}.")
+    return 0
+
+
+def comando_listar(args) -> int:
+    origen = validar_registro(args.origen)
+    for paquete in referencias(args.raiz, origen):
+        print(f"{origen}/{paquete}")
     return 0
 
 
@@ -206,6 +246,9 @@ def parser() -> argparse.ArgumentParser:
             s.add_argument("--base", help="digest (sha256:...) de la base omega:1.5.6 del origen; no figura en el repositorio")
             s.add_argument("--herramienta", choices=("auto", "crane", "skopeo"), default="auto")
         s.set_defaults(funcion=funcion, herramienta_obj=None)
+    s = sub.add_parser("listar", help="imprime las imágenes por digest que fija el repositorio, con el registro dado")
+    s.add_argument("--origen", default=config.DEFAULT_REGISTRY)
+    s.set_defaults(funcion=comando_listar)
     return p
 
 

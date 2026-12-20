@@ -1,0 +1,62 @@
+package omega.gate_test
+
+import rego.v1
+
+import data.omega.gate
+
+corrida := {"kind": "run", "fail_on": "alta", "findings": [{"severity": "media", "rule": "r1"}]}
+
+test_corrida_bajo_umbral_pasa if gate.allow with input as corrida
+
+test_corrida_sobre_umbral_rechaza if {
+	not gate.allow with input as object.union(corrida, {"findings": [{"severity": "critica", "rule": "r2"}]})
+}
+
+test_excepcion_no_cuenta if {
+	gate.allow with input as object.union(corrida, {"findings": [{"severity": "critica", "rule": "r", "excepcion": true}]})
+}
+
+test_solo_nuevos if {
+	viejo := {"severity": "alta", "rule": "r"}
+	gate.allow with input as object.union(corrida, {"only_new": true, "previous_evaluation": true, "findings": [viejo]})
+	not gate.allow with input as object.union(corrida, {"only_new": true, "previous_evaluation": false, "findings": [viejo]})
+}
+
+test_sin_umbral_no_bloquea if gate.allow with input as {"kind": "run", "findings": [{"severity": "critica", "rule": "r"}]}
+
+test_git_sin_alias_rechaza if {
+	not gate.allow with input as object.union(corrida, {"sourceType": "github"})
+	not gate.allow with input as object.union(corrida, {"sourceType": "gitlab", "secretAliasUsed": null})
+	gate.allow with input as object.union(corrida, {"sourceType": "github", "secretAliasUsed": "git-corp-ro"})
+	gate.allow with input as object.union(corrida, {"sourceType": "zip"})
+}
+
+test_secreto_en_claro_rechaza if {
+	not gate.allow with input as object.union(corrida, {"logs": ["token ghp_0123456789abcdefghijABCDEFGHIJ0123456789"]})
+	not gate.allow with input as object.union(corrida, {"defectdojo": {"d": "AKIAABCDEFGHIJKLMNOP"}})
+}
+
+sonda := {"kind": "probe", "url": "https://api.ejemplo.com/salud", "allowlist": ["api.ejemplo.com"], "timeout_s": 10, "headers": [{"name": "Authorization", "redacted": true}]}
+
+test_sonda_valida if gate.allow with input as sonda
+
+test_sonda_http_rechaza if not gate.allow with input as object.union(sonda, {"url": "http://api.ejemplo.com/"})
+
+test_sonda_fuera_de_lista if not gate.allow with input as object.union(sonda, {"url": "https://otro.com/"})
+
+test_sonda_redes_bloqueadas if {
+	every ip in ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "::1"] {
+		not gate.allow with input as object.union(sonda, {"resolved_ips": [ip]})
+	}
+	gate.allow with input as object.union(sonda, {"resolved_ips": ["93.184.216.34"]})
+}
+
+test_sonda_ip_literal if {
+	not gate.allow with input as object.union(sonda, {"url": "https://169.254.169.254/latest", "allowlist": ["169.254.169.254"]})
+}
+
+test_sonda_timeout if not gate.allow with input as object.union(sonda, {"timeout_s": 11})
+
+test_sonda_cabecera_sin_tapar if {
+	not gate.allow with input as object.union(sonda, {"headers": [{"name": "Authorization", "redacted": false}]})
+}

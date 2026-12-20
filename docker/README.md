@@ -13,7 +13,7 @@ Esta guía instala OMEGA completo en una sola máquina con Docker: la interfaz, 
 | Bash | Linux, macOS o WSL2 en Windows. |
 | Memoria | 8 GiB o más para Docker. Con menos, bajá `OMEGA_MAX_MOTORES` a 1. |
 | Disco | Unos 30 GiB libres. Las imágenes de los motores ocupan entre 15 y 20 GiB. |
-| Acceso a `ghcr.io` | Las imágenes de los motores se descargan de GitHub Container Registry. Si son privadas, necesitás un token de GitHub con permiso `read:packages`. |
+| Acceso a `ghcr.io` | Las imágenes de los motores se descargan de GitHub Container Registry. Los paquetes son privados por defecto: necesitás un token de GitHub con permiso `read:packages` y acceso al repositorio `anicolas1985/omega`. |
 
 ## Instalación
 
@@ -66,7 +66,7 @@ Para cambiar la configuración, editá `docker/.env` y ejecutá `docker/omega.sh
 | `OMEGA_MAX_MOTORES` | `2` | Motores a la vez por evaluación (de 1 a 3). |
 | `OMEGA_MOTOR_MEMORIA_MIB` / `OMEGA_MOTOR_CPUS` | `3072` / `2` | Límite de cada contenedor de motor. |
 | `OMEGA_CORE_MEMORIA` | `2g` | Límite del Core. |
-| `OMEGA_REGISTRY` | vacío (el de OMEGA) | Registro (host y espacio de nombres) de las imágenes de los motores. Solo cambia tras migrar el registro; ver [docs/MIGRAR_REGISTRO.md](../docs/MIGRAR_REGISTRO.md). |
+| `OMEGA_REGISTRY` | vacío (el de OMEGA) | Registro (host y espacio de nombres) de las imágenes de los motores. El registro de OMEGA es `ghcr.io/anicolas1985/omega`; ver [docs/MIGRAR_REGISTRO.md](../docs/MIGRAR_REGISTRO.md). |
 | `OMEGA_GITLAB_HOST` | `gitlab.com` | GitLab para importar proyectos. |
 | `OMEGA_DESTINOS_INTERNOS` | vacío | Nombres, IP o redes CIDR internos a los que el Core puede salir (p. ej. un DefectDojo en la LAN). Sin esto solo sale a direcciones públicas; metadata de nube siempre bloqueada. |
 | `OMEGA_SOCKET_TIMEOUT` | `60` | Segundos sin actividad en el socket antes de cortar (por operación; no limita la duración de una subida). |

@@ -10,9 +10,19 @@ python3 ops/omega/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
   --branch "$GITHUB_REF_NAME" --check checkov-dockerfile --fail-on alta
 ```
 
-Para analizar otro producto, instalar el cliente desde una revisión de OMEGA controlada por el pipeline y generar el ZIP desde el checkout del producto. Ejecutar el paso autenticado con una definición de workflow de confianza. El ZIP contiene los archivos versionados del commit. El cliente acepta hasta 20 MiB por ZIP; el Core admite hasta 600 MiB. Agregar --repository-id para asociar el resultado a un repositorio del catálogo. Repetir --check para seleccionar varios controles aplicables.
+Para analizar otro producto, instalar el cliente desde una revisión de OMEGA controlada por el pipeline y generar el ZIP desde el checkout del producto. Ejecutar el paso autenticado con una definición de workflow de confianza. El ZIP contiene los archivos versionados del commit. El cliente acepta hasta 20 MiB por ZIP; el Core admite hasta 600 MiB. Agregar `--repository-id` para asociar el resultado a un repositorio del catálogo. Repetir `--check` para seleccionar varios controles aplicables.
 
-El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en stdout al obtener un resultado terminal. El código 0 indica cobertura completa dentro de la política elegida. El 1 indica hallazgos que alcanzan el umbral de severidad. El 2 indica evaluación incompleta o falla técnica, incluido timeout. Sin --fail-on, el paso informa hallazgos sin bloquear por severidad. El timeout de espera por defecto es de 900 segundos. El timeout de red de una petición en curso es de 30 segundos.
+Para evaluar cambios en un Pull Request sin bloquear por deuda histórica, combinar `--repository-id`, `--baseline-branch` (por ejemplo `desa` o `main`) y `--only-new`:
+
+```sh
+python3 ops/omega/omega-ci.py --zip "$RUNNER_TEMP/source.zip" \
+  --repository-id "$OMEGA_REPO_ID" --branch "$GITHUB_HEAD_REF" \
+  --baseline-branch "$GITHUB_BASE_REF" --only-new --check semgrep --fail-on alta
+```
+
+Cuando existe una evaluación previa en la rama base, `--only-new` aplica `--fail-on` únicamente a los hallazgos nuevos (excluyendo excepciones activas). Si aún no hay evaluación base para ese repositorio, el cliente emite un aviso por stderr y evalúa todos los hallazgos activos.
+
+El cliente imprime el ID en stderr al crear la evaluación y un resumen JSON en stdout al obtener un resultado terminal. El código 0 indica cobertura completa dentro de la política elegida. El 1 indica evaluación incompleta o falla técnica, incluido timeout. El 2 indica violación de la política: hallazgos que alcanzan el umbral de severidad (contrato de la especificación v1, §6). El umbral lo decide OPA con `policies/omega_gate.rego` sobre el `manifest.run.json` que el cliente escribe en `$RUNNER_TEMP`; la acción instala OPA fijado por SHA-256 (`.github/actions/opa`). Sin OPA el resultado es 1, nunca aprobado. El mismo gate corre en el Core antes de cada paso de una prueba curl: exige https, host en la lista, ninguna IP de loopback, RFC1918 o metadata, timeout de 10 s como máximo y cabeceras sensibles tapadas. Sin --fail-on, el paso informa hallazgos sin bloquear por severidad. El timeout de espera por defecto es de 900 segundos. El timeout de red de una petición en curso es de 30 segundos.
 
 Para retomar la espera sin crear otra evaluación:
 

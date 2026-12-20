@@ -6,14 +6,18 @@ on:
     paths:
       - 'motores/adicionales/**'
       - '.github/workflows/omega-motores-adicionales.yml'
-# El registro OCI y su acceso se leen del archivo protegido del servidor.
+# El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
 permissions:
   contents: read
 jobs:
   verificar:
-    if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, linux, omega]
+    # A mano (workflow_dispatch) corre desde cualquier rama: así se reconstruyen los motores sin pasar por main.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -23,8 +27,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Espacio libre antes de bajar la base
+        run: |
+          set -Eeuo pipefail
+          df -h "$RUNNER_TEMP"
+          libre_kb="$(df --output=avail -k "$RUNNER_TEMP" | tail -n 1 | tr -d ' ')"
+          # Tope: la base 1.5.6 y los motores se bajan completos; menos de 6 GB libres es señal de falla inminente.
+          (( libre_kb >= 6 * 1024 * 1024 )) || { echo "::error::Menos de 6 GB libres en el runner"; exit 2; }
       - name: Resolver la distribución histórica y verificar el motor sin red
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -35,16 +49,14 @@ jobs:
           # publicar.py toma el mismo registro de OMEGA_REGISTRY y exige la base 1.5.6 en ese registro.
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           tag="$OMEGA_REGISTRY/omega:1.5.6"
           docker pull "$tag"
           base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           cache="$RUNNER_TEMP/snapshots"
           mkdir -p "$cache"
           if [[ "$ENGINE" == grype || "$ENGINE" == osv ]]; then
-            cache=/var/lib/omega/bases/current
-            test -d "$cache/$ENGINE" || { echo "::error::Inicializá las bases en el servidor (docs/BASES_OFFLINE.md)"; exit 2; }
+            # La base 1.5.6 trae los dos binarios: baja la base para el smoke; la imagen no la incluye.
+            bash ops/omega/bases-temporales.sh "$base" "$ENGINE" "$cache"
           fi
           if [[ "$ENGINE" == gitleaks ]]; then
             mkdir -p "$cache/gitleaks"
@@ -75,3 +87,39 @@ jobs:
         with:
           name: lock-${{ matrix.engine }}
           path: omega/extended_lock.json
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true
+
+  registrar:
+    # Junta los digests de cada motor en omega/extended_lock.json y los commitea en la rama que se ejecutó.
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    needs: verificar
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Commitear los digests nuevos
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          gh run download "$GITHUB_RUN_ID" --pattern 'lock-*' --dir locks
+          python3 - <<'PYTHON'
+          import json
+          from pathlib import Path
+          lock = Path("omega/extended_lock.json")
+          valores = json.loads(lock.read_text())
+          for archivo in sorted(Path("locks").glob("lock-*/extended_lock.json")):
+              motor = archivo.parent.name.removeprefix("lock-")
+              valores[motor] = json.loads(archivo.read_text())[motor]
+          lock.write_text(json.dumps(valores, sort_keys=True, indent=2) + "\n")
+          PYTHON
+          git diff --stat
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "build(motores): registrar digests de motores adicionales"
+          git push origin "HEAD:$GITHUB_REF_NAME"

@@ -126,9 +126,9 @@ class IdentityAndReportsTest(unittest.TestCase):
                  "OMEGA_PASSWORD": "clave-de-ana.lista-segura"},
             capture_output=True, text=True, timeout=20,
         )
-        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(json.loads(result.stdout), {
-            "id": eid, "state": "partial", "coverage": "parcial", "findings": 1, "exit_code": 2,
+            "id": eid, "state": "partial", "coverage": "parcial", "findings": 1, "exit_code": 1,
         })
 
     def test_cliente_pipeline_envia_zip_y_aplica_umbral(self):
@@ -152,7 +152,7 @@ class IdentityAndReportsTest(unittest.TestCase):
                 data.store_result(eid, "checkov", json.dumps(evidence).encode())
                 data.set_state(eid, "succeeded", "Fixture del worker")
                 stdout, stderr = proc.communicate(timeout=15)
-            self.assertEqual(proc.returncode, 1, stderr)
+            self.assertEqual(proc.returncode, 2, stderr)
             self.assertEqual(json.loads(stdout)["coverage"], "completa")
 
     def test_sin_sesion_no_hay_datos(self):

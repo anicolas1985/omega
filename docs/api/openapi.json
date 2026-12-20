@@ -381,6 +381,221 @@
         ]
       }
     },
+    "/api/boveda": {
+      "get": {
+        "operationId": "get_api_boveda",
+        "summary": "Alias de la bóveda del entorno con su último test (nunca valores)",
+        "description": "Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_bovedaSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_bovedaSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "evaluar",
+        "parameters": [
+          {
+            "name": "source_type",
+            "in": "query",
+            "required": false,
+            "description": "Solo alias compatibles con este source_type (git*, curl).",
+            "schema": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "post_api_boveda",
+        "summary": "Definir o rotar un secreto de la bóveda (el valor no vuelve)",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_bovedaSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_bovedaSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_bovedaEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/boveda/{alias}/{valor}": {
+      "post": {
+        "operationId": "post_api_boveda_alias_valor",
+        "summary": "Probar o borrar un secreto de la bóveda",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_boveda_alias_valorSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_boveda_alias_valorSalida404"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_boveda_alias_valorSalida503"
+                }
+              }
+            }
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{1,62}$"
+            }
+          },
+          {
+            "name": "valor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "probar",
+                "borrar"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_boveda_alias_valorEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/catalog": {
       "get": {
         "operationId": "get_api_catalog",
@@ -6412,6 +6627,86 @@
         "additionalProperties": false,
         "required": [
           "avisos"
+        ]
+      },
+      "Get_api_bovedaSalida200": {
+        "type": "object",
+        "properties": {
+          "env": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "secretos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "kind": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "env": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "source_match": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "created_at": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "rotated_at": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "nullable": true
+                },
+                "last_test": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "OK",
+                    "FAIL",
+                    "EXPIRED",
+                    "UNVERIFIED"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "alias",
+                "kind",
+                "env",
+                "source_match",
+                "created_at",
+                "rotated_at",
+                "last_test"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "env",
+          "secretos"
+        ]
+      },
+      "Get_api_bovedaSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Get_api_catalogSalida200": {
@@ -14590,6 +14885,213 @@
           "canal",
           "intentos",
           "canal_detalle"
+        ]
+      },
+      "Post_api_bovedaEntrada": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "pattern": "^[a-z0-9][a-z0-9._-]{1,62}$"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "git_token",
+              "ssh_key",
+              "basic_auth",
+              "header_token",
+              "api_key",
+              "generic"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "x-omega-datos": "credencial",
+            "format": "password",
+            "description": "Solo de escritura: se cifra y no vuelve."
+          },
+          "source_match": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "git*",
+              "curl",
+              "*"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "kind",
+          "value"
+        ]
+      },
+      "Post_api_bovedaSalida200": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "env": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "source_match": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "created_at": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "rotated_at": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "nullable": true
+          },
+          "last_test": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "OK",
+              "FAIL",
+              "EXPIRED",
+              "UNVERIFIED"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "kind",
+          "env",
+          "source_match",
+          "created_at",
+          "rotated_at",
+          "last_test"
+        ]
+      },
+      "Post_api_bovedaSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      },
+      "Post_api_boveda_alias_valorEntrada": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "probar git_token: URL https del repositorio."
+          },
+          "confirm": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "borrar: el alias, para confirmar."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "confirm"
+        ]
+      },
+      "Post_api_boveda_alias_valorSalida200": {
+        "type": "object",
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "kind": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "env": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "source_match": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "created_at": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "rotated_at": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "nullable": true
+          },
+          "last_test": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "OK",
+              "FAIL",
+              "EXPIRED",
+              "UNVERIFIED"
+            ]
+          },
+          "borrado": {
+            "type": "boolean",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "kind",
+          "env",
+          "source_match",
+          "created_at",
+          "rotated_at",
+          "last_test",
+          "borrado"
+        ]
+      },
+      "Post_api_boveda_alias_valorSalida404": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      },
+      "Post_api_boveda_alias_valorSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_catalogEntrada": {

@@ -150,6 +150,20 @@ spec:
     requests:
       storage: 5Gi
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/part-of: omega-v2
+  name: pvc-secrets
+  namespace: omega-system-desa
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 64Mi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -182,12 +196,12 @@ spec:
         - name: OMEGA_ENTORNO
           value: desa
         - name: OMEGA_REGISTRY
-          value: omega-registry.home.arpa:5000/omega
+          value: ghcr.io/anicolas1985/omega
         - name: OMEGA_BOOTSTRAP_ADMIN_FILE
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:55388b4cb6a05f8f17584743b6e68fa31a273fdd8b5a2dcb21ac206823a509b6
         livenessProbe:
           httpGet:
             path: /salud
@@ -253,6 +267,11 @@ spec:
         - mountPath: /run/omega-schedule-git
           name: schedule-git
           readOnly: true
+        - mountPath: /run/omega-boveda
+          name: boveda
+        - mountPath: /run/omega-boveda-clave
+          name: boveda-clave
+          readOnly: true
       imagePullSecrets:
       - name: omega-registry
       securityContext:
@@ -298,6 +317,14 @@ spec:
           defaultMode: 288
           optional: true
           secretName: omega-schedule-git
+      - name: boveda
+        persistentVolumeClaim:
+          claimName: pvc-secrets
+      - name: boveda-clave
+        secret:
+          defaultMode: 288
+          optional: true
+          secretName: omega-boveda-clave
       - name: oidc
         secret:
           defaultMode: 288
@@ -336,12 +363,12 @@ spec:
         - name: OMEGA_NS_EXEC
           value: omega-exec-desa
         - name: OMEGA_REGISTRY
-          value: omega-registry.home.arpa:5000/omega
+          value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:55388b4cb6a05f8f17584743b6e68fa31a273fdd8b5a2dcb21ac206823a509b6
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: omega-registry.home.arpa:5000/omega/omega-backend@sha256:951e23c83a61c5cac65e01419c1463cc290325bab3a9fa84ae9c3c30060c70d7
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:55388b4cb6a05f8f17584743b6e68fa31a273fdd8b5a2dcb21ac206823a509b6
         livenessProbe:
           exec:
             command:
@@ -786,7 +813,7 @@ spec:
          (e.name == 'GRYPE_DB_CACHE_DIR' && variables.motor == 'grype' && has(e.value) && e.value == '/data'))))
     message: Variables de entorno fuera de la lista permitida o tomadas de Secrets/ConfigMaps.
   variables:
-  - expression: '''omega-registry.home.arpa:5000/omega'''
+  - expression: '''ghcr.io/anicolas1985/omega'''
     name: registry
   - expression: variables.registry + '/omega-v2-'
     name: imgPrefix
@@ -958,7 +985,7 @@ spec:
       s.name == ''omega-registry'')'
     message: Solo se admite el imagePullSecret de lectura omega-registry.
   variables:
-  - expression: '''omega-registry.home.arpa:5000/omega'''
+  - expression: '''ghcr.io/anicolas1985/omega'''
     name: registry
   - expression: variables.registry + '/omega-v2-'
     name: imgPrefix

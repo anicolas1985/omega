@@ -30,7 +30,7 @@ spec:
     # el prefijo literal con startsWith y solo la parte final se valida con matches, así que ningún carácter del
     # registro actúa como metacarácter ni se aceptan prefijos arbitrarios.
     - name: registry
-      expression: "'omega-registry.home.arpa:5000/omega'"
+      expression: "'ghcr.io/anicolas1985/omega'"
     - name: imgPrefix
       expression: "variables.registry + '/omega-v2-'"
     # El backend ya no lleva versión en el nombre (ADR-001); los motores conservan el prefijo omega-v2-.

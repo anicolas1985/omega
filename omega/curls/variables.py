@@ -10,9 +10,11 @@ from __future__ import annotations
 import base64
 import json
 import re
+import socket
 import time
 from urllib.parse import urlsplit
 
+from .. import gate
 from . import cliente, criterios
 from . import limites as L
 from .analizador import ErrorCurl, analizar
@@ -63,7 +65,7 @@ class ErrorPrueba(ValueError):
 # ------------------------------------------------------------------------------------------------------------ secretos
 
 class AlmacenSecretos:
-    """Interfaz del almacén de secretos. La implementación real llega con la etapa 2; los tests usan la de memoria."""
+    """Interfaz del almacén de secretos: SecretosDeBoveda en producción, SecretosEnMemoria en los tests."""
 
     def obtener(self, nombre: str) -> str | None:
         raise NotImplementedError
@@ -75,6 +77,18 @@ class SecretosEnMemoria(AlmacenSecretos):
 
     def obtener(self, nombre: str) -> str | None:
         return self._valores.get(nombre)
+
+
+class SecretosDeBoveda(AlmacenSecretos):
+    """${SECRETO:alias} desde omega-secrets.enc (bóveda del entorno, §3). Solo alias de uso curl o general."""
+
+    def obtener(self, nombre: str) -> str | None:
+        from .. import boveda
+        try:
+            valor, meta = boveda.valor(nombre)
+        except (KeyError, ValueError, boveda.SinBoveda):
+            return None  # sin bóveda o sin el alias, la prueba queda «no ejecutada» sin abrir red
+        return valor if meta["source_match"] in ("curl", "*") else None
 
 
 class SinSecretos(AlmacenSecretos):
@@ -383,6 +397,34 @@ def _peor(estados) -> str:
     return max(ejecutados, key=_ORDEN.get) if ejecutados else "no_ejecutada"
 
 
+def entrada_gate(pedido: dict, hosts_permitidos) -> dict:
+    """Entrada de policies/omega_gate.rego para un paso (kind "probe"), antes de sustituir secretos."""
+    partes = urlsplit(pedido.get("url") or "")
+    try:
+        ips = sorted({ai[4][0] for ai in socket.getaddrinfo(partes.hostname or "", partes.port or 443,
+                                                           type=socket.SOCK_STREAM)})
+    except (OSError, UnicodeError, ValueError):
+        ips = []  # sin resolución el cliente falla igual; la política juzga el resto
+    cabeceras = [{"name": str(n), "redacted": "${" in str(v)} for n, v in pedido.get("cabeceras") or []]
+    if pedido.get("auth_basica"):
+        a = pedido["auth_basica"]
+        cabeceras.append({"name": "Authorization", "redacted": "${" in f"{a.get('usuario', '')}{a.get('clave', '')}"})
+    return {"kind": "probe", "url": pedido.get("url") or "", "resolved_ips": ips,
+            "allowlist": [h.rsplit(":", 1)[0] if h.count(":") == 1 else h for h in hosts_permitidos],
+            "timeout_s": pedido.get("tiempo_maximo_s") or L.PASO_DEFECTO_S, "headers": cabeceras}
+
+
+def _con_gate(pedido, hosts_permitidos, **kw):
+    """cliente.ejecutar precedido por el gate OPA (especificación v1, §6). Rechazo o falla de OPA: no sale el pedido."""
+    try:
+        motivos = gate.evaluar(entrada_gate(pedido, hosts_permitidos))
+    except gate.ErrorGate as exc:
+        raise cliente.ErrorCliente("politica", str(exc)) from None
+    if motivos:
+        raise cliente.ErrorCliente("politica", "Gate OPA: " + "; ".join(motivos))
+    return cliente.ejecutar(pedido, hosts_permitidos, **kw)
+
+
 def ejecutar_prueba(prueba: dict, *, secretos=None, hosts_globales=None, ejecutar_pedido=None,
                     reloj=time.monotonic) -> dict:
     """Ejecuta una prueba de uno o varios pasos y devuelve el resultado, con todo lo sensible tapado.
@@ -394,7 +436,7 @@ def ejecutar_prueba(prueba: dict, *, secretos=None, hosts_globales=None, ejecuta
     errores = validar_prueba(prueba)
     if errores:
         raise ErrorPrueba(errores)
-    ejecutar_pedido = ejecutar_pedido or cliente.ejecutar
+    ejecutar_pedido = ejecutar_pedido or _con_gate
     if isinstance(secretos, dict):
         secretos = SecretosEnMemoria(secretos)
     ctx = Contexto(prueba.get("variables"), secretos)

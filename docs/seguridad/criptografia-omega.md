@@ -13,10 +13,11 @@ Qué algoritmos, claves y certificados usa OMEGA mismo (no las aplicaciones que 
 | ID token de Entra ID | Verificación RS256 con las claves del JWKS del tenant | `omega/oidc.py` |
 | Integridad de evidencia | SHA-256 de cada artefacto de motor | `omega/data.py` |
 | Firmas de imágenes de terceros | cosign, verificado contra `ops/omega/firmas.json` | `ops/omega/verificar_firmas.py` |
+| Bóveda de secretos (§3 de la especificación v1) | age 1.2.1: X25519 para la clave del archivo y ChaCha20-Poly1305 para el contenido; un archivo y una identidad por entorno | `omega/boveda.py`, `pvc-secrets/omega-secrets.enc` |
 | TLS saliente | `ssl` de Python con validación de certificado y anti-SSRF | `omega/destinos.py` |
 | TLS hacia el usuario | Lo termina el Ingress de la organización | Fuera de OMEGA |
 
-Todo sale de la biblioteca estándar (`hashlib`, `hmac`, `secrets`, `ssl`). OMEGA no cifra datos por sí mismo.
+Todo sale de la biblioteca estándar (`hashlib`, `hmac`, `secrets`, `ssl`), salvo la bóveda, que cifra con el binario `age` fijado por SHA-256 en la imagen. El texto plano pasa a `age` por tuberías y nunca toca el disco.
 
 ## Claves y secretos
 
@@ -26,7 +27,20 @@ Todo sale de la biblioteca estándar (`hashlib`, `hmac`, `secrets`, `ssl`). OMEG
 | `omega-oidc` | Secreto de cliente de Entra ID | Secret montado como archivo |
 | `omega-defectdojo` | Token de la API de DefectDojo | Secret montado como archivo |
 | `omega-schedule-git` | Credencial de lectura de Git para programaciones | Secret montado como archivo |
+| `omega-boveda-clave` | Identidad age de la bóveda de ese entorno (clave `identidad`) | Secret montado como archivo, solo en el Core |
 | `omega-dojo-ca` | CA interna de DefectDojo, si la hay | Secret montado como archivo |
 | Semillas TOTP | Segundo factor de cada usuario local | Tabla `users` de SQLite, en claro (pendiente P1) |
 
 La política de ciclo de vida de estas claves (rotación, revocación y destrucción) es una brecha abierta: ver [asvs-l2-brechas.md](asvs-l2-brechas.md).
+
+## Alta de la bóveda en un entorno
+
+Una vez por entorno, con una identidad distinta en `omega-system` (prod) y `omega-system-desa` (desa):
+
+```bash
+age-keygen -o identidad            # imprime la clave pública; la identidad no sale de este equipo
+kubectl -n omega-system create secret generic omega-boveda-clave --from-file=identidad=identidad
+shred -u identidad
+```
+
+Rotar la identidad exige descifrar con la vieja y volver a cifrar con la nueva; hasta que exista ese procedimiento, la rotación es manual.

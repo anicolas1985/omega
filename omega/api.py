@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
-from . import alcance, analisis, avisos, config, architecture, auth, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
+from . import alcance, analisis, avisos, config, architecture, auth, boveda, catalog, data, defectdojo, engines, informes_guardados, inteligencia, oidc, reporting, secretos
 from .errores import EntradaInvalida
 
 HERE = Path(__file__).parent
@@ -56,6 +56,7 @@ PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20}
 PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
 PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
 PATH_CURL_VARIABLES = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-variables$")
+PATH_BOVEDA = re.compile(r"^/api/boveda/([a-z0-9][a-z0-9._-]{1,62})/(probar|borrar)$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
 PATH_CONTROL_COMMAND = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(command)$")
 PATH_V2 = re.compile(r"^/v2/.*$")
@@ -635,6 +636,30 @@ class Handler(BaseHTTPRequestHandler):
         except secretos.SinAcceso as exc:
             return self.fail(503, str(exc))
 
+    def _boveda_listar(self, p: Pedido):
+        # Metadatos de la bóveda, nunca valores (zero-read). Con source_type, solo los compatibles.
+        try:
+            return self.json(200, {"env": boveda.entorno(), "secretos": boveda.listar(p.query.get("source_type", [""])[0] or None)})
+        except boveda.SinBoveda as exc:
+            return self.fail(503, str(exc))
+
+    def _boveda_definir(self, p: Pedido):
+        try:
+            return self.json(200, boveda.definir(p.usuario["username"], self.json_body(32 * 1024)))
+        except boveda.SinBoveda as exc:
+            return self.fail(503, str(exc))
+
+    def _boveda_accion(self, p: Pedido):
+        alias, accion = p.m[1], p.m[2]
+        try:
+            if accion == "probar":
+                return self.json(200, boveda.probar(p.usuario["username"], alias, self.json_body(4096)))
+            return self.json(200, boveda.borrar(p.usuario["username"], alias, self.json_body(1024).get("confirm")))
+        except KeyError:
+            return self.fail(404, "Alias inexistente")
+        except boveda.SinBoveda as exc:
+            return self.fail(503, str(exc))
+
     def _dojo_envios(self, p: Pedido):
         if data.get(p.m[1]) is None:
             return self.fail(404, "Evaluación inexistente")
@@ -1063,7 +1088,10 @@ class Handler(BaseHTTPRequestHandler):
                                "state": ev["state"], "artifacts": ev["artifacts"]})
 
     def _normalizado(self, p: Pedido):
-        result = analisis.analyze(p.m[1])
+        baseline_branch = ((p.query.get("baseline_branch") or [""])[0]).strip() or None
+        if baseline_branch is not None and (len(baseline_branch) > 120 or any(ord(c) < 32 for c in baseline_branch)):
+            return self.fail(400, "Rama base inválida")
+        result = analisis.analyze(p.m[1], baseline_branch=baseline_branch)
         return self.json(200, result) if result else self.fail(404, "Evaluación no encontrada")
 
     def _informe(self, p: Pedido):
@@ -1225,6 +1253,9 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/settings/defectdojo/token", "ajustes", H._token_guardar, "Cargar o quitar el token de DefectDojo (va a un Secret)"),
     Ruta("GET", "/api/settings/git-tokens", "ajustes", H._git_tokens_ver, "Repositorios programados y si tienen token (nunca el valor)"),
     Ruta("POST", "/api/settings/git-tokens", "ajustes", H._token_guardar, "Cargar o quitar el token de lectura de un repositorio (va a un Secret)"),
+    Ruta("GET", "/api/boveda", "evaluar", H._boveda_listar, "Alias de la bóveda del entorno con su último test (nunca valores)", ("source_type",)),
+    Ruta("POST", "/api/boveda", "ajustes", H._boveda_definir, "Definir o rotar un secreto de la bóveda (el valor no vuelve)"),
+    Ruta("POST", PATH_BOVEDA, "ajustes", H._boveda_accion, "Probar o borrar un secreto de la bóveda"),
     Ruta("GET", PATH_DOJO, "leer", H._dojo_envios, "Envíos a DefectDojo de la evaluación y datos que faltan"),
     Ruta("POST", PATH_DOJO, "aprobar", H._dojo_enviar, "Enviar los hallazgos de la evaluación a DefectDojo"),
     Ruta("GET", PATH_DOJO_RESUMEN, "leer", H._dojo_resumen, "Vista previa de lo que se enviaría a DefectDojo"),

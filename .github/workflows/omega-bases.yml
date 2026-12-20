@@ -12,15 +12,21 @@ concurrency:
 
 jobs:
   construir:
-    if: github.ref == 'refs/heads/desa'
-    runs-on: [self-hosted, linux, omega]
+    # El smoke usa una base de Trivy bajada en el job (ops/omega/bases-temporales.sh), no la del servidor.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configuración local del registro OCI
+      - name: Autenticar el registro OCI (GHCR)
         uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
       - name: Validar receta de proveedor antes del download
@@ -39,13 +45,13 @@ jobs:
           TAG: motor-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -Eeuo pipefail
-          test -s /var/lib/omega/bases/current/trivy/db/trivy.db
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           OUTPUT="$OMEGA_REGISTRY/omega-v2-trivy-offline:$TAG"
-          printf '%s' "$REGISTRY_PASSWORD" | docker login "${OMEGA_REGISTRY%%/*}" -u "$REGISTRY_USER" --password-stdin
-          trap 'docker logout "${OMEGA_REGISTRY%%/*}"' EXIT
           docker build --pull=false --file motores/trivy/Dockerfile.offline \
             --build-arg TRIVY_BASE="$TRIVY_SOURCE" --tag "$OUTPUT" motores/trivy
+          BASES="$RUNNER_TEMP/bases"
+          bash ops/omega/bases-temporales.sh "$OUTPUT" trivy "$BASES"
+          test -s "$BASES/trivy/db/trivy.db"
           SMOKE="$RUNNER_TEMP/trivy-offline-smoke"
           mkdir -p "$SMOKE/repo" "$SMOKE/out"
           chmod 777 "$SMOKE/out"
@@ -58,7 +64,7 @@ jobs:
           docker run --rm --network none --read-only --user 10001:10001 \
             --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:rw,nosuid,nodev,mode=1777 -e HOME=/tmp -e TMPDIR=/tmp --entrypoint trivy \
-            --mount type=bind,src=/var/lib/omega/bases/current/trivy,dst=/opt/trivy-cache,readonly \
+            --mount type=bind,src=$BASES/trivy,dst=/opt/trivy-cache,readonly \
             -v "$SMOKE/repo:/repo:ro" -v "$SMOKE/out:/salida" "$OUTPUT" sbom --offline-scan \
             --skip-db-update --skip-java-db-update --skip-version-check \
             --disable-telemetry --cache-dir /opt/trivy-cache --cache-backend memory --format json \
@@ -70,3 +76,6 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
           echo "Imagen: omega-registry.invalid/omega/omega-v2-trivy-offline@$digest" >> "$GITHUB_STEP_SUMMARY"
           echo "Origen: $TRIVY_SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Cerrar sesión del registro
+        if: always()
+        run: docker logout ghcr.io || true

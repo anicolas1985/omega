@@ -1,29 +1,35 @@
-name: Cargar credenciales locales del registro OMEGA
-description: Lee la configuración protegida que creó ops/instalar.sh en el servidor.
+name: Autenticar el registro OCI de OMEGA (GHCR)
+description: Resuelve el registro de imágenes de OMEGA, exige que sea ghcr.io y hace docker login con GITHUB_TOKEN. No exporta credenciales.
+inputs:
+  token:
+    description: Token para GHCR. Los workflows pasan secrets.GITHUB_TOKEN; el job debe declarar packages read o write.
+    required: true
+  registro:
+    description: Host y espacio de nombres (vars.OMEGA_REGISTRY). Si viene vacío se usa ghcr.io/<dueño del repositorio en minúsculas>/omega.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        REGISTRO: ${{ inputs.registro }}
       run: |
         set -Eeuo pipefail
-        config="${OMEGA_REGISTRY_CONFIG:-$HOME/.config/omega/registry.env}"
-        [[ -r "$config" ]] || {
-          echo "Falta $config. Ejecutá ops/instalar.sh con el mismo usuario Linux del runner omega." >&2
+        [[ -n "$TOKEN" ]] || { echo "Falta el token de GHCR: pasá secrets.GITHUB_TOKEN en 'token'." >&2; exit 2; }
+        echo "::add-mask::$TOKEN"
+        # Valor por defecto explícito: así no se exige la variable OMEGA_REGISTRY.
+        REGISTRO_VARIABLE="${REGISTRO:-ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/omega}"
+        export REGISTRO_VARIABLE
+        OMEGA_REGISTRY="$(bash "$GITHUB_WORKSPACE/ops/omega/registro-ci.sh")"
+        host="${OMEGA_REGISTRY%%/*}"
+        [[ "$host" == ghcr.io ]] || {
+          echo "OMEGA_REGISTRY debe estar en ghcr.io (el host actual es $host): GITHUB_TOKEN solo autentica ahí. Corregí vars.OMEGA_REGISTRY." >&2
           exit 2
         }
-        # Archivo generado localmente por ops/instalar.sh, modo 0600 y fuera del checkout.
-        source "$config"
-        [[ "${OMEGA_REGISTRY:-}" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] || {
-          echo "OMEGA_REGISTRY inválido en $config" >&2; exit 2;
-        }
-        [[ -n "${REGISTRY_USER:-}" && -n "${REGISTRY_PASSWORD:-}" ]] || {
-          echo "Faltan las credenciales locales de publicación en $config" >&2; exit 2;
-        }
-        echo "::add-mask::$REGISTRY_USER"
-        echo "::add-mask::$REGISTRY_PASSWORD"
+        printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
         {
           printf 'OMEGA_REGISTRY=%s\n' "$OMEGA_REGISTRY"
           printf 'REGISTRO_VARIABLE=%s\n' "$OMEGA_REGISTRY"
-          printf 'REGISTRY_USER=%s\n' "$REGISTRY_USER"
-          printf 'REGISTRY_PASSWORD=%s\n' "$REGISTRY_PASSWORD"
         } >> "$GITHUB_ENV"

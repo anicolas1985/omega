@@ -263,6 +263,16 @@ def _guardar_token(repositorio: bool = False) -> dict:
     }
 
 
+def _secreto_boveda() -> dict:
+    """Metadatos de un secreto de la bóveda (§3). El valor no está en ningún esquema de salida."""
+    return objeto({
+        "alias": cadena("configuracion"), "kind": cadena("configuracion"), "env": cadena("configuracion"),
+        "source_match": cadena("configuracion"), "created_at": cadena("operativo"),
+        "rotated_at": anulable(cadena("operativo")),
+        "last_test": cadena("operativo", enum=["OK", "FAIL", "EXPIRED", "UNVERIFIED"]),
+    })
+
+
 # --------------------------------------------------------------------------- evaluaciones, fuentes y pipeline
 
 ESTADOS = ["queued", "running", "cancelling", "cancelled", "succeeded", "partial", "failed", "blocked",
@@ -1359,6 +1369,27 @@ def _ajustes() -> dict:
                 "verify_tls": booleano("configuracion", description="Solo se admite true."),
             }, requeridas=("mode",))),
             "salida": {"200": dojo},
+        },
+        ("GET", "/api/boveda"): {
+            "entrada": entrada(consulta={"source_type": "operativo"}),
+            "salida": {"200": objeto({"env": cadena("configuracion"), "secretos": lista(_secreto_boveda())}), "503": ERROR},
+        },
+        ("POST", "/api/boveda"): {
+            "entrada": entrada(objeto({
+                "alias": cadena("configuracion", pattern="^[a-z0-9][a-z0-9._-]{1,62}$"),
+                "kind": cadena("configuracion", enum=["git_token", "ssh_key", "basic_auth", "header_token", "api_key", "generic"]),
+                "value": cadena("credencial", format="password", description="Solo de escritura: se cifra y no vuelve."),
+                "source_match": cadena("configuracion", enum=["git*", "curl", "*"]),
+            }, requeridas=("alias", "kind", "value"))),
+            "salida": {"200": _secreto_boveda(), "503": ERROR},
+        },
+        ("POST", "/api/boveda/{alias}/{valor}"): {
+            "entrada": entrada(objeto({
+                "target": cadena("codigo-fuente", description="probar git_token: URL https del repositorio."),
+                "confirm": cadena("operativo", description="borrar: el alias, para confirmar."),
+            })),
+            "salida": {"200": objeto({
+                **_secreto_boveda()["properties"], "borrado": booleano("operativo")}), "404": ERROR, "503": ERROR},
         },
         ("GET", "/api/settings/git-tokens"): {
             "entrada": entrada(),

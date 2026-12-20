@@ -1,13 +1,13 @@
 {
-  "bearer": "omega-registry.invalid/omega/omega-v2-bearer@sha256:a969417380c43213621ba897bc9a9f48bbf9142e2ed052314808c007010e551f",
-  "checkov": "omega-registry.invalid/omega/omega-v2-checkov@sha256:6931ebc232b2220776a4173e57e412d5acb943c0643477522271b9623553be32",
-  "gitleaks": "omega-registry.invalid/omega/omega-v2-gitleaks@sha256:ff7151ed32d47c25dbd3f6962388aaabe089642a51c2e933ea8f700903f98b7a",
-  "grype": "omega-registry.invalid/omega/omega-v2-grype@sha256:2234e8db7b2c76aa6359af5d2cfa0cf8cd42c54cc2279e3f2b1ffc9950c2d939",
-  "guarddog": "omega-registry.invalid/omega/omega-v2-guarddog@sha256:b876325cb2d10e25c61ad693297551447ed06a7360645aa7ec176b9dbe32ec85",
-  "nuget": "omega-registry.invalid/omega/omega-v2-nuget@sha256:9281f50f472c585ebd3d5d7bf8f253d013e2531117c151356d3a4fef8c71c46b",
-  "osv": "omega-registry.invalid/omega/omega-v2-osv@sha256:8f973bfb772eff264b0e1171b6aa3c554816c29d1f83dc6dae668acca8ba4f25",
-  "presidio": "omega-registry.invalid/omega/omega-v2-presidio@sha256:ea5d7451ca7228a62d745a23ed4859be79214c326758adbe782f22d5422cc860",
-  "scorecard": "omega-registry.invalid/omega/omega-v2-scorecard@sha256:2346d3bba0e53dfb485ed6a97d18278f9c2818cd2e229f52d94bbe890370a9fc",
-  "trufflehog": "omega-registry.invalid/omega/omega-v2-trufflehog@sha256:218f878ddc7776c80172717425bffe06e1a4320c2953bc0235ae05bd630f81ca",
-  "zizmor": "omega-registry.invalid/omega/omega-v2-zizmor@sha256:0336f6033db6d79c4ca65f7c648532471be771134bf3fec9efb5c58d4e54dd34"
+  "bearer": "omega-registry.invalid/omega/omega-v2-bearer@sha256:dacad476f8fbf4e2a85e77c353ac7d107b3a21b65576ac4dfb219eb668256015",
+  "checkov": "omega-registry.invalid/omega/omega-v2-checkov@sha256:68332f49137620cb9439d5d4c77feeb97ce17a9960c54fc59d16d3e365c332b8",
+  "gitleaks": "omega-registry.invalid/omega/omega-v2-gitleaks@sha256:1535ab46bb4d224e3224db527d6a225f92eae289221093ca105c7c189e6431c0",
+  "grype": "omega-registry.invalid/omega/omega-v2-grype@sha256:7278ae0106828856948c628c2ea083cfa274cd6ed6a9fb2f3c1ad5384108b022",
+  "guarddog": "omega-registry.invalid/omega/omega-v2-guarddog@sha256:a747550e35a063b6971446a4e05aeb94d546ce5c27af9e70baec4303afc6b389",
+  "nuget": "omega-registry.invalid/omega/omega-v2-nuget@sha256:f0045c1478d51aa8248bbcaa0d4a832df795c9cbaeb69ff83fc43634f0736252",
+  "osv": "omega-registry.invalid/omega/omega-v2-osv@sha256:7676bf8949bd9d411428657e06497230796969b4b5c91e4b68003c351f79a31e",
+  "presidio": "omega-registry.invalid/omega/omega-v2-presidio@sha256:3cd56e050b2f18c3cbc35fe56949c74a33f249493b40d618d4616aca2bafc313",
+  "scorecard": "omega-registry.invalid/omega/omega-v2-scorecard@sha256:a0c6ab3e282a96c558ae03f587dd980ad78d4159eea23d7859c196a0bcdd3ccc",
+  "trufflehog": "omega-registry.invalid/omega/omega-v2-trufflehog@sha256:5c432540819e28015325c101303910f7255dcaa9ba0aa0015ebc5bc57bf0fc5a",
+  "zizmor": "omega-registry.invalid/omega/omega-v2-zizmor@sha256:8148118b24b2c16594396b0fa1d49ca3eeac9113b11249e893055d7e0eacdf19"
 }
