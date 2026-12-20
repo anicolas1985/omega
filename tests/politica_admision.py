@@ -42,8 +42,9 @@ def evaluate(job):
     return failed
 
 EID = "ev-" + "a" * 20
-# Registro de las imágenes de prueba: el que declara la propia política (un despliegue puede fijar el suyo en la base).
-REG = next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
+# Registro de las imágenes de prueba: OMEGA_REGISTRY si viene (el CI pasa el de la política) y, si no, el que declara
+# la propia política. Con un valor distinto al de la política, los Jobs reales deben quedar denegados.
+REG = os.environ.get("OMEGA_REGISTRY") or next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
 BACK = REG + "/omega-backend@sha256:" + "c" * 64
 IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,
