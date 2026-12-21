@@ -28,6 +28,7 @@ Todo sale de la biblioteca estándar (`hashlib`, `hmac`, `secrets`, `ssl`), salv
 | `omega-defectdojo` | Token de la API de DefectDojo | Secret montado como archivo |
 | `omega-boveda-clave` | Identidad age de la bóveda de ese entorno (clave `identidad`) | Secret montado como archivo, solo en el Core |
 | `omega-dojo-ca` | CA interna de DefectDojo, si la hay | Secret montado como archivo |
+| URL del webhook de avisos | Puede llevar un token (Slack, Teams) | Entrada `omega-avisos-webhook` de la bóveda; en `settings` solo `boveda:<alias>`. En claro solo sin identidad montada. Ver [webhook-avisos-boveda.md](webhook-avisos-boveda.md) |
 | Semillas TOTP | Segundo factor de cada usuario local | Tabla `users` de SQLite, cifradas con age (`age-v1:`) y la identidad de la bóveda; en claro solo sin identidad montada (Docker local). Ver [totp-cifrado.md](totp-cifrado.md) |
 
 La política de ciclo de vida de estas claves (rotación, revocación y destrucción) es una brecha abierta: ver [asvs-l2-brechas.md](asvs-l2-brechas.md).
