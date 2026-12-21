@@ -1,6 +1,6 @@
 # Pruebas «curl» ad hoc: diseño
 
-Estado: propuesta para las etapas 1 a 6. Este documento fija el diseño; la etapa 1 (biblioteca) está implementada. De la etapa 2 hay almacenamiento (`omega/curls/almacen.py`, tabla `curl_pruebas` con revisiones y baja lógica), análisis, ajustes de hosts, alta, lectura, cambio, baja y ejecución en seco por API, y de la etapa 5 la pantalla en Ajustes → Pruebas curl (un paso por prueba). **Falta** el almacén de secretos (9.4, decisión D3): sin él, una prueba que usa `${SECRETO:...}` se guarda pero se informa «no_ejecutada». Las rutas de borrado y ejecución son `POST .../borrar` y `POST .../ejecutar` porque el Core solo despacha GET y POST. Tampoco están las etapas 3, 4 y 6, ni la captura SVG por API. Código y mensajes en español rioplatense, solo biblioteca estándar de Python 3.12.
+Estado: etapas 1 a 5 hechas y etapa 6 (documentación) con este cambio. El detalle está en «Estado real» al final de esta sección. Las rutas de borrado y ejecución son `POST .../borrar` y `POST .../ejecutar` porque el Core solo despacha GET y POST. Código y mensajes en español rioplatense, solo biblioteca estándar de Python 3.12. Para operar la función, ver [curls-operacion.md](curls-operacion.md); para la red, [curls-evaluacion-red.md](curls-evaluacion-red.md).
 
 ## 1. Objetivo y principio de maleabilidad
 
@@ -25,6 +25,48 @@ El admin puede cargar, por objeto evaluado, una o más pruebas «curl»: un pedi
 | 6 | Documentación final | Guía del admin, referencia de opciones y criterios, actualización de `API_CORE.md`, `SECURITY.md` y el inventario. | 1 a 5 |
 
 Reparto de la etapa 1 en el plan de la tarea: FEAT-001 es este documento; FEAT-002 es `omega/curls/analizador.py` y `cliente.py` con extensión de `destinos.py`; FEAT-003 es `criterios.py`, `variables.py`, `enmascarado.py` y `captura.py`.
+
+## Estado real
+
+| Etapa | Estado | Dónde está |
+|---|---|---|
+| 1. Biblioteca | Hecha | `omega/curls/` (analizador, cliente, criterios, variables, enmascarado, captura) |
+| 2. Almacenamiento y API | Hecha | `omega/curls/almacen.py`, tabla `curl_pruebas` con revisiones y baja lógica, rutas en `docs/API_CORE.md` |
+| 3. Evaluación y hallazgos | Hecha | `omega/curls/evaluacion.py`, `omega/engines.py` (`_hallazgos_curls`), tabla `curl_resultados` |
+| 4. Imagen en el informe | Hecha (HTML con SVG en línea, PDF como texto) | `omega/curls/captura.py`, `omega/web/informe/informe_completo.py`, `omega/reporting.py` |
+| 5. Pantalla admin | Hecha | Ajustes → Pruebas curl, y resultados en la evaluación |
+| 6. Documentación | Hecha con este cambio | este documento, `curls-operacion.md`, `curls-evaluacion-red.md` |
+
+Cómo quedó construido, donde difiere de la propuesta original:
+
+- **Dónde corren.** Las pruebas corren en el Core (`omega/curls/evaluacion.py`), a pedido del Worker: después de `run_dag`, si hay pruebas aplicables (`hay_pruebas`), el Worker hace `POST /internal/curls/{eid}` con la credencial de la evaluación. El Core es el único que lee la bóveda y el único que sale a los hosts de las pruebas; el Job de motor sigue sin egress ni bóveda. Esto reemplaza lo que decía la sección 11 sobre ejecutar en el Worker. Si el Worker no llega al Core, cada prueba queda con veredicto `error`, la evaluación sale parcial y un hallazgo informativo lo deja a la vista.
+- **`curls` no es una entrada de `engines.CHECKS`.** No es un motor con Job: `curls` aparece solo como motor de cobertura («Pruebas HTTP ad-hoc») cuando hay pruebas, y corre en toda evaluación de un repositorio con pruebas vigentes (las del repositorio y las de sus ancestros). No hay un interruptor por evaluación ni por prueba. Esto es la decisión D8 y está **a confirmar con el usuario**.
+- **Almacén de secretos.** En lugar del Secret `omega-curls` (9.4, opción A) se usa la bóveda existente (`omega-secrets.enc`): `${SECRETO:alias}` resuelve solo alias con `kind` `header_token`, `api_key`, `basic_auth` o `generic` y `source_match` `curl` o `*`. Cualquier otro se trata como faltante. No cambian manifiestos ni RBAC.
+- **Modelo de datos.** Tabla `curl_resultados`, clave primaria `(evaluation_id, prueba_id, paso)`: una fila por paso y una por prueba. Columnas: `revision`, `objeto`, `nombre`, `veredicto` (`cumple`, `no_cumple`, `error`), `motivo`, `asercion`, `esperado`, `obtenido`, `inicio`, `duracion_ms`, `captura_hash`, `captura_svg` y `severidad`. Todo se guarda ya tapado. Se borra con la evaluación, entra en el respaldo y la API la devuelve sin el SVG (la captura se baja aparte).
+- **Límites de ejecución.** 2 pruebas en paralelo, 120 s por prueba y 600 s por evaluación. Lo que no alcanza a arrancar queda como `error`, nunca como cumplido.
+- **Captura SVG.** `captura.generar` produce el SVG y `captura.es_confiable` lo verifica antes de mostrarlo (informe HTML y `captura.svg`). La verificación no usa `xml.etree` ni otro parser XML: es una lectura con expresiones regulares y una lista blanca de etiquetas y atributos con la forma de cada valor, y exige que el SVG sea exactamente lo que genera `generar`. Se evitó el parser XML por la guardia de ASVS (sin parsers XML en el código propio, riesgo XXE y expansión de entidades). Si falla la verificación, no se muestra la imagen.
+- **PDF.** `omega/pdf.py` no dibuja imágenes ni vectores: el PDF lleva la evidencia como texto (estado, cabeceras y cuerpo tapados, aserciones con esperado y obtenido) y un aviso (`AVISO_PDF_CURLS`) que remite al informe HTML y a la API para la imagen.
+- **Conclusión sobre vectores.** Se descartó dibujar la captura con operadores vectoriales en el PDF (10.5, opción 2) y rasterizarla (opción 3). Alcanza con el texto; el recuadro vectorial queda como mejora posterior solo si el usuario lo pide.
+- **Hallazgos.** Regla `curl-prueba`. Una prueba `no_cumple` genera un hallazgo con la severidad de la prueba; una prueba en `error` genera uno informativo. Si hay pruebas sin aprobar, la cobertura queda `sin_evidencia` y la evaluación `parcial`.
+
+Estado de las decisiones D1 a D14 (las tomadas son las de la propuesta salvo que se indique):
+
+| # | Estado | Nota |
+|---|---|---|
+| D1 | Tomada en parte | Hosts globales por `ajustes` en pantalla, con confirmación de los hosts nuevos (decisión 10). El tope por variable de entorno **no está implementado**: pendiente. |
+| D2 | Tomada | http plano permitido con aviso visible («Conexión sin cifrar (http)»). |
+| D3 | Tomada, distinta de la propuesta | Bóveda existente con `kind` y `source_match`, no un Secret `omega-curls`. |
+| D4 | Tomada | Hosts internos solo si están en `OMEGA_DESTINOS_INTERNOS`. |
+| D5 | Tomada | SVG en línea. |
+| D6 | Tomada | Texto en el PDF. |
+| D7 | Tomada | `media` por defecto, editable por prueba. |
+| D8 | **Pendiente de confirmar** | Hoy corre en toda evaluación de un repositorio con pruebas vigentes; no hay interruptor por prueba. |
+| D9 | Tomada | Se reutilizan `leer`, `evaluar` y `ajustes`. |
+| D10 | Tomada | Solo evidencia truncada y tapada. |
+| D11 | Tomada | Sin digest ni NTLM. |
+| D12 | Tomada | Regex de `re` con defensas en capas. |
+| D13 | Tomada | La retención de la evaluación. |
+| D14 | Tomada | `-k` solo por prueba. |
 
 ### 2.1 Estructura del paquete
 
@@ -513,7 +555,7 @@ Los valores de `${SECRETO:nombre}` no pueden ir en la base en claro. Opciones ev
 | B. Cifrado en la base con clave maestra del despliegue | Nombres dinámicos, sin cambios de RBAC | Hay que manejar la clave maestra (rotación, pérdida); implementación criptográfica propia en stdlib (sin AES en `hashlib`/`hmac`) |
 | C. Un único Secret por «paquete de secretos de curls» (JSON) | Un solo nombre fijo | Un secreto filtrado expone todos; cambio de uno reescribe el resto |
 
-Propuesta: **A con un único nombre nuevo `omega-curls`** (clave por secreto dentro del mismo Secret, con claves `[-._a-zA-Z0-9]`), porque reutiliza el mecanismo auditado de `secretos.py` y no obliga a escribir criptografía en stdlib. El costo es sumar `omega-curls` a `NOMBRES`, al RBAC y a la política. Esto cambia manifiestos, pero **solo si la función se usa** (sin pruebas el Secret no se crea). Decisión a confirmar (12).
+Propuesta: **A con un único nombre nuevo `omega-curls`** (clave por secreto dentro del mismo Secret, con claves `[-._a-zA-Z0-9]`), porque reutiliza el mecanismo auditado de `secretos.py` y no obliga a escribir criptografía en stdlib. El costo es sumar `omega-curls` a `NOMBRES`, al RBAC y a la política. Esto cambia manifiestos, pero **solo si la función se usa** (sin pruebas el Secret no se crea). **Resuelto de otra forma:** se usó la bóveda existente (ver «Estado real», D3).
 
 ## 10. Imagen de evidencia (etapa 4)
 
@@ -536,7 +578,7 @@ Hay dos informes. El informe completo (`omega/web/informe/informe_completo.py`) 
 
 Decisión: incrustar el SVG **en línea** (`<svg>...</svg>` dentro del HTML), no como `<img>`. Un SVG en línea no es una carga de recurso, así que `default-src 'none'` no lo bloquea y no hace falta tocar ninguna CSP ni agregar `img-src`. Es la misma técnica que ya usa `vistas.py` para los íconos (`<svg ... aria-hidden="true">`) y `web_diagramas.py` para los diagramas. Las reglas de estilo del SVG van como atributos, así que `REPORT_STYLE_HASH`, `FILTER_HASH` y el hash de `report.STYLE` **no cambian** (están calculados sobre `REPORT_STYLE`, `FILTER_SCRIPT` y `STYLE`; si se agregara CSS nuevo a esas constantes habría que recalcular y los tests de CSP lo detectarían). Para accesibilidad: `role="img"` y `<title>` con el resumen de texto plano (escapado).
 
-Esto exige que el SVG sea XSS-seguro (10.2) porque queda dentro del documento. La alternativa `<img src="data:image/svg+xml;base64,...">` aísla mejor (un SVG en `<img>` no ejecuta scripts ni carga recursos aun si hubiera un error de escape), pero requiere `img-src data:` en `report.POLICY` y recalcular los hashes. Queda en 12 (se propone en línea con los controles de 10.2 más un test que busca cualquier etiqueta o atributo fuera de la lista blanca en la salida).
+Esto exige que el SVG sea XSS-seguro (10.2) porque queda dentro del documento. La alternativa `<img src="data:image/svg+xml;base64,...">` aísla mejor (un SVG en `<img>` no ejecuta scripts ni carga recursos aun si hubiera un error de escape), pero requiere `img-src data:` en `report.POLICY` y recalcular los hashes. Queda como D5 (se propone en línea con los controles de 10.2 más un test que busca cualquier etiqueta o atributo fuera de la lista blanca en la salida).
 
 ### 10.4 Descarga del SVG por la API
 
@@ -554,7 +596,7 @@ Propuesta: etapa 4 entrega HTML con SVG en línea y PDF con el equivalente textu
 
 ## 11. Integración con la evaluación (etapa 3)
 
-- Las pruebas del objeto se ejecutan como una fase más de la evaluación, después de los análisis estáticos, en el Worker (no en el pod de escaneo, que no tiene egress). El Core o el Worker necesitan egress a los hosts declarados: se revisa la política de red en la etapa 3 y se documenta; con la función sin uso no cambia nada.
+- Las pruebas del objeto se ejecutan como una fase más de la evaluación, después de los análisis estáticos. **Implementado:** corren en el Core a pedido del Worker (`POST /internal/curls/{eid}`), no en el Worker ni en el pod de escaneo. La política de red está en [curls-evaluacion-red.md](curls-evaluacion-red.md); con la función sin uso no cambia nada.
 - Hallazgo: una prueba `incumplida` genera un hallazgo con regla `curl-prueba`, severidad de la prueba, título «Prueba “nombre” no cumple: descripción de la primera aserción fallida» y la captura asociada. Una prueba en `error` genera un hallazgo informativo («no se pudo ejecutar: motivo») para no confundir un fallo de la red con un incumplimiento. Una prueba cumplida no genera hallazgo, pero queda en el informe como evidencia de control aprobado.
 - Los hallazgos de curl se deduplican por (prueba, aserción) y llevan el `captura_hash` para detectar cambios.
 - El tipo del hallazgo no es `secreto`: `es_secreto` no aplica y no se tapan por esa vía; se tapan por `enmascarado.py`.
@@ -576,9 +618,9 @@ Tomadas (se pueden cambiar, pero son las del diseño):
 10. Control compensatorio de los hosts globales: agregar un host abre la red de todas las pruebas, así que `POST /api/curls/ajustes` exige `confirmar_hosts_nuevos` con exactamente los hosts agregados (la UI los muestra y pide confirmar) y deja dos registros con `auth.audit`: `curls.hosts` (lista completa) y `curls.hosts.agregados` (solo los nuevos). No se agregan eventos al SIEM.
 11. `${SECRETO:alias}` solo resuelve alias de la bóveda con `kind` `header_token`, `api_key`, `basic_auth` o `generic` y `source_match` `curl` o `*`; cualquier otro se trata como faltante.
 12. El tapado de cuerpos que no son JSON ni formulario corre primero sobre el texto completo (secretos con saltos de línea) y cubre las formas porcentaje, JSON, base64, hexadecimal y entidades HTML decimales y hexadecimales.
-10. SVG en línea en el HTML; PDF con equivalente textual.
-11. Sin reintentos automáticos (se ignoran `--retry*`).
-12. Formato JSON declarativo con rechazo de claves desconocidas y versión entera.
+13. SVG en línea en el HTML; PDF con equivalente textual.
+14. Sin reintentos automáticos (se ignoran `--retry*`).
+15. Formato JSON declarativo con rechazo de claves desconocidas y versión entera.
 
 A confirmar:
 

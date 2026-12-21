@@ -142,6 +142,8 @@ def initialize() -> None:
         """)
         from .curls import almacen as _curls
         _curls.initialize(con)
+        from .curls import evaluacion as _curls_evaluacion
+        _curls_evaluacion.initialize(con)
         from . import bases as _bases
         _bases.initialize(con)
         migraciones.aplicar(con)
@@ -614,7 +616,8 @@ def delete_evaluation(eid: str, actor: str) -> bool | None:
                 raise EntradaInvalida("Esta evaluación tiene versiones de informe archivadas e inmutables.")
             for table in ("evaluation_contracts", "validaciones_dinamicas", "dast_historial",
                           "artifacts", "engine_tasks", "evaluation_context", "run_commands",
-                          "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled"):
+                          "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled",
+                          "curl_resultados"):
                 con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
             con.execute("DELETE FROM run_retries WHERE parent_id=? OR parent_id LIKE ? OR child_id=?",
                         (eid, eid + ":%", eid))

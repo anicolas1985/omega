@@ -8,6 +8,8 @@ referencias, y los de control, formato (como los que invierten el sentido del te
 from __future__ import annotations
 
 import hashlib
+import html
+import re
 import unicodedata
 
 from .enmascarado import Enmascarador
@@ -173,3 +175,87 @@ def generar(resultado: dict, *, nombre: str = "", enmascarador: Enmascarador | N
 def hash_captura(svg: str) -> str:
     """SHA-256 del SVG (el `captura_hash` de los hallazgos)."""
     return hashlib.sha256(svg.encode("utf-8")).hexdigest()
+
+
+# ----------------------------------------------------------------------------- verificación de lo que se muestra
+
+MAX_BYTES_SVG = 2_000_000
+_NUM = re.compile(r"^\d{1,6}$")
+_VIEWBOX = re.compile(r"^0 0 \d{1,6} \d{1,6}$")
+_COLOR = re.compile(r"^#[0-9a-f]{6}$")
+# Lista blanca de etiquetas y atributos con la forma de cada valor. Lo que no figura acá no se muestra.
+LISTA_BLANCA: dict[str, dict] = {
+    "svg": {"xmlns": re.compile(r"^http://www\.w3\.org/2000/svg$"), "role": re.compile(r"^img$"), "width": _NUM,
+            "height": _NUM, "viewBox": _VIEWBOX, "font-family": re.compile(r"^monospace$"), "font-size": _NUM},
+    "title": {},
+    "rect": {"x": _NUM, "y": _NUM, "width": _NUM, "height": _NUM, "fill": _COLOR},
+    "line": {"x1": _NUM, "y1": _NUM, "x2": _NUM, "y2": _NUM, "stroke": _COLOR, "stroke-width": _NUM},
+    "text": {"x": _NUM, "y": _NUM, "fill": _COLOR, "xml:space": re.compile(r"^preserve$")},
+}
+# Lector estricto de la forma exacta que produce `generar` (sin parser XML: sin DTD, entidades ni CDATA posibles).
+_ATRIBUTOS = r'((?:\s+[A-Za-z][\w:-]*="[^"<>&]*")*)'
+_TEXTO = r"((?:[^<>&\x00-\x1f]|&(?:amp|lt|gt|quot|#\d{1,7});)*)"
+_RAIZ = re.compile(r"<svg" + _ATRIBUTOS + r">\n")
+_HIJO = re.compile(r"<(title)>" + _TEXTO + r"</title>\n|<(rect|line)" + _ATRIBUTOS + r"/>\n|<(text)" + _ATRIBUTOS + r">" +
+                   _TEXTO + r"</text>\n")
+_ATRIBUTO = re.compile(r'\s+([A-Za-z][\w:-]*)="([^"]*)"')
+
+
+def _atributos_validos(etiqueta: str, crudo: str) -> bool:
+    vistos = set()
+    for nombre, valor in _ATRIBUTO.findall(crudo):
+        patron = LISTA_BLANCA[etiqueta].get(nombre)
+        if patron is None or nombre in vistos or not patron.match(valor):
+            return False
+        vistos.add(nombre)
+    return True
+
+
+def _leer(svg: str):
+    """Devuelve la lista de (etiqueta, texto) si el SVG es exactamente lo que genera `generar` y usa solo la lista
+    blanca; None en cualquier otro caso."""
+    if not isinstance(svg, str) or len(svg) > MAX_BYTES_SVG or any(ord(c) < 32 and c != "\n" for c in svg):
+        return None
+    if not svg.endswith("</svg>\n"):
+        return None
+    cuerpo = svg[:-len("</svg>\n")]
+    raiz = _RAIZ.match(cuerpo)
+    if not raiz or not _atributos_validos("svg", raiz.group(1)):
+        return None
+    pos, elementos = raiz.end(), []
+    while pos < len(cuerpo):
+        m = _HIJO.match(cuerpo, pos)
+        if not m:
+            return None
+        if m.group(1):
+            etiqueta, atributos, texto = "title", "", m.group(2)
+        elif m.group(3):
+            etiqueta, atributos, texto = m.group(3), m.group(4), ""
+        else:
+            etiqueta, atributos, texto = "text", m.group(6), m.group(7)
+        if not _atributos_validos(etiqueta, atributos):
+            return None
+        texto = html.unescape(texto)
+        if any(ord(c) < 32 and c != "\n" for c in texto):  # entidades como &#1; o &#13; no pueden colar controles
+            return None
+        elementos.append((etiqueta, texto))
+        pos = m.end()
+    return elementos
+
+
+def es_confiable(svg: str) -> bool:
+    """Verdadero si el SVG usa solo las etiquetas y atributos que genera `generar`. Se chequea antes de mostrarlo."""
+    return _leer(svg) is not None
+
+
+def texto(svg: str, maximo: int = 400) -> list[str]:
+    """Líneas de texto de la captura (ya tapadas) para los formatos que no pueden mostrar la imagen, como el PDF.
+
+    Con un SVG que no pasa la lista blanca devuelve una sola línea de aviso en lugar de su contenido."""
+    elementos = _leer(svg)
+    if elementos is None:
+        return ["(la captura no se puede mostrar como texto: no pasó la verificación)"]
+    lineas = [t for etiqueta, t in elementos if etiqueta == "text"]
+    if len(lineas) > maximo:
+        lineas = lineas[:maximo] + [MARCA_TRUNCADO + " (el resto está en la captura SVG)"]
+    return lineas

@@ -220,9 +220,10 @@ def render(item):
                   for t in item["tools"]])
     sources = rows(["Prioridad (P0–P4)", "Criterio"], reporting.PRIORITY_RULES) + rows(["Riesgo", "Criterio"], reporting.RISK_RULES)
     from .. import validaciones_dinamicas
+    from ..curls import evaluacion as curls_evaluacion
     validaciones = validaciones_dinamicas.listar(item["id"])
     return informe_completo.armar(item, hs, cards, model, sensitive, crypto, hygiene,
                                   vistas.cuerpo_contrato(contract), sources, tools,
-                                  validaciones=validaciones, alcance_contrato=contract,
+                                  validaciones=validaciones, alcance_contrato=contract, curls=curls_evaluacion.capturas(item["id"]),
                                   eventos=[{"engine": f["engine"], "message": tapar_titulo(f["message"], "sast", f["rule"])}
                                            for f in item["findings"] if _evento_ejecucion(f)]).encode()

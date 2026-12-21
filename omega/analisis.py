@@ -250,6 +250,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                 str(component.get("version") or "")[:100],
                                 str(component.get("type") or "")[:40]))
     _controles_fallidos(evaluation, validated, findings)
+    curls_sin_aprobar = _hallazgos_curls(eid, findings, seen, issues)
     _identidad_estable(findings)
     findings = unir_sca(findings)
     findings = unir_secretos(findings)
@@ -282,7 +283,9 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
         coverage[capability] = {"motores": motors, "estado": estado}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     artefactos_completos = not missing and evaluation["state"] == "succeeded" and not issues
-    status = "completa" if artefactos_completos and dast is None else "parcial"
+    if curls_sin_aprobar is not None:
+        coverage["Pruebas HTTP ad-hoc"] = {"motores": ["curls"], "estado": "sin_evidencia" if curls_sin_aprobar else "cubierta"}
+    status = "completa" if artefactos_completos and dast is None and not curls_sin_aprobar else "parcial"
     if dast is not None:
         c = dast["cobertura"]
         coverage["DAST"] = {"motores": ["dast"], "estado": "experimental" if c["con_veredicto"] else "sin_evidencia"}
@@ -643,6 +646,26 @@ def unir_sast(findings: list) -> list:
             fila["capability"] = "Flujo de datos"
         unidos.append(fila)
     return resto + unidos
+
+
+def _hallazgos_curls(eid: str, findings: list, seen: set, issues: list) -> int | None:
+    """Pruebas curl de la evaluación como hallazgos (regla `curl-prueba`). La identidad sale de prueba, paso y
+    aserción, no de lo que respondió el servidor. Devuelve cuántas pruebas dieron error (no se pudieron ejecutar y
+    por eso la evaluación queda parcial), o None si no hubo pruebas."""
+    from .curls import evaluacion
+    resultados = evaluacion.resultados(eid)
+    if not resultados:
+        return None
+    for h in evaluacion.hallazgos(eid):
+        antes = len(findings)
+        add_finding(findings, seen, "curls", evaluacion.CAPACIDAD, evaluacion.REGLA, "UNKNOWN", h["path"], None,
+                    h["mensaje"][:400], captura_hash=h["captura_hash"])
+        if len(findings) > antes:
+            findings[-1]["severity"] = h["severidad"]
+    errores = sum(r["veredicto"] == "error" for r in resultados)
+    if errores:
+        issues.append(f"Pruebas HTTP ad-hoc: {errores} sin poder ejecutarse; no cuentan como cumplidas")
+    return errores
 
 
 def _identidad_estable(findings: list) -> None:
