@@ -6,6 +6,8 @@ on:
     paths:
       - 'motores/dast/**'
       - 'ops/dast/arnes.py'
+      - 'ops/dast/smoke-dotnet.sh'
+      - 'tests/fixtures_dast_dotnet/**'
       - 'omega/dast_plan.py'
       - 'omega/dast_rutas.py'
       - 'omega/dependencias.py'
@@ -48,7 +50,7 @@ jobs:
           tag="$OMEGA_REGISTRY/omega-v2-dast:${GITHUB_SHA::12}"
           docker build -f motores/dast/Dockerfile -t "$tag" .
           # Los runtimes que necesitan las apps a validar deben estar presentes antes de publicar.
-          docker run --rm --entrypoint sh "$tag" -c 'node --version && python3 --version && java -version && mvn -v >/dev/null'
+          docker run --rm --entrypoint sh "$tag" -c 'node --version && python3 --version && java -version && mvn -v >/dev/null && dotnet --version'
           # schemathesis (openapi) y su adaptador cargan dentro de la imagen.
           docker run --rm --entrypoint sh "$tag" -c '/opt/schemathesis/bin/st --version && cd /opt/omega-dast && python3 -c "import schemathesis_omega"'
           # Sin plan, el arnés debe salir con código 2 (plan inválido), nunca ejecutar nada.
@@ -57,6 +59,7 @@ jobs:
           codigo=$?
           set -e
           [ "$codigo" -eq 2 ] || { echo "el arnés no rechazó un plan ausente: $codigo"; exit 1; }
+          bash ops/dast/smoke-dotnet.sh "$tag"
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           bash ops/omega/firmar-imagen.sh "$digest"
