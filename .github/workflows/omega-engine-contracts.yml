@@ -120,6 +120,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Validar contratos sin acceder al registro
         run: |
           set -Eeuo pipefail
@@ -133,4 +134,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -Eeuo pipefail
+          # HEAD es el merge sintético del PR; su primer padre es la base.
+          if git diff --quiet HEAD^1 HEAD -- motores/adicionales/Dockerfile.secretos motores/adicionales/run.py motores/adicionales/publicar.py omega/config.py omega/extended.py tests/test_motores_secretos.py .github/workflows/omega-engine-contracts.yml; then
+            echo "Sin cambios en los motores de secretos"
+            exit 0
+          fi
           python3 -m motores.adicionales.publicar --verify-only --snapshots "$RUNNER_TEMP/snapshots" --fixture prueba/repo-demo gitleaks trufflehog
