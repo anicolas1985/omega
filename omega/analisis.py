@@ -413,30 +413,31 @@ def previous_ids(evaluation: dict, baseline_branch: str | None = None) -> set | 
     if not repo:
         return None
     branch = (baseline_branch or "").strip()
+    propia = (evaluation.get("branch") or "").strip()
     with data.connect() as con:
-        if branch:
-            if branch != (evaluation.get("branch") or ""):
-                row = con.execute(
-                    "SELECT e.id FROM evaluations e "
-                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
-                    "JOIN run_labels l ON l.evaluation_id=e.id "
-                    "WHERE c.repository_id=? AND l.branch=? AND e.id!=? AND e.created<=? "
-                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
-                    (repo, branch, evaluation["id"], evaluation["created"]),
-                ).fetchone()
-            else:
-                row = con.execute(
-                    "SELECT e.id FROM evaluations e "
-                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
-                    "JOIN run_labels l ON l.evaluation_id=e.id "
-                    "WHERE c.repository_id=? AND l.branch=? AND e.created<? "
-                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
-                    (repo, branch, evaluation["created"]),
-                ).fetchone()
+        if branch and branch != propia:
+            row = con.execute(
+                "SELECT e.id FROM evaluations e "
+                "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                "JOIN run_labels l ON l.evaluation_id=e.id "
+                "WHERE c.repository_id=? AND l.branch=? AND e.id!=? AND e.created<=? "
+                "AND e.state='succeeded' ORDER BY e.created DESC LIMIT 1",
+                (repo, branch, evaluation["id"], evaluation["created"]),
+            ).fetchone()
+        elif branch or propia:
+            # Misma rama (o sin rama base): la anterior de esa rama, nunca la de otra rama del repositorio.
+            row = con.execute(
+                "SELECT e.id FROM evaluations e "
+                "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                "JOIN run_labels l ON l.evaluation_id=e.id "
+                "WHERE c.repository_id=? AND l.branch=? AND e.created<? "
+                "AND e.state='succeeded' ORDER BY e.created DESC LIMIT 1",
+                (repo, branch or propia, evaluation["created"]),
+            ).fetchone()
         else:
             row = con.execute(
                 "SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
-                "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
+                "WHERE c.repository_id=? AND e.created<? AND e.state='succeeded' "
                 "ORDER BY e.created DESC LIMIT 1",
                 (repo, evaluation["created"]),
             ).fetchone()

@@ -400,6 +400,7 @@ def _peor(estados) -> str:
 def entrada_gate(pedido: dict, hosts_permitidos) -> dict:
     """Entrada de policies/omega_gate.rego para un paso (kind "probe"), antes de sustituir secretos."""
     partes = urlsplit(pedido.get("url") or "")
+    host = (partes.hostname or "").lower().rstrip(".")  # el mismo host que usa cliente._partes
     try:
         ips = sorted({ai[4][0] for ai in socket.getaddrinfo(partes.hostname or "", partes.port or 443,
                                                            type=socket.SOCK_STREAM)})
@@ -409,7 +410,7 @@ def entrada_gate(pedido: dict, hosts_permitidos) -> dict:
     if pedido.get("auth_basica"):
         a = pedido["auth_basica"]
         cabeceras.append({"name": "Authorization", "redacted": "${" in f"{a.get('usuario', '')}{a.get('clave', '')}"})
-    return {"kind": "probe", "url": pedido.get("url") or "", "resolved_ips": ips,
+    return {"kind": "probe", "url": pedido.get("url") or "", "host": host, "resolved_ips": ips,
             "allowlist": [h.rsplit(":", 1)[0] if h.count(":") == 1 else h for h in hosts_permitidos],
             "timeout_s": pedido.get("tiempo_maximo_s") or L.PASO_DEFECTO_S, "headers": cabeceras}
 

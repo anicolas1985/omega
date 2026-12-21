@@ -22,6 +22,36 @@ test_solo_nuevos if {
 	not gate.allow with input as object.union(corrida, {"only_new": true, "previous_evaluation": false, "findings": [viejo]})
 }
 
+# Una severidad que el motor no pudo clasificar cuenta como "media" para el umbral (mejor bloquear que aprobar en silencio).
+test_indeterminada_cuenta_como_media if {
+	hallazgo := {"severity": "indeterminada", "rule": "r"}
+	not gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [hallazgo]})
+	not gate.allow with input as object.union(corrida, {"fail_on": "baja", "findings": [hallazgo]})
+	gate.allow with input as object.union(corrida, {"fail_on": "alta", "findings": [hallazgo]})
+	gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [object.union(hallazgo, {"excepcion": true})]})
+}
+
+test_indeterminada_equivale_a_media if gate.indeterminada_equivale_a == "media"
+
+test_variantes_de_severidad_se_normalizan if {
+	every sev in ["critical", "Critica", "CRITICA", "crítica"] {
+		not gate.allow with input as object.union(corrida, {"findings": [{"severity": sev, "rule": "r"}]})
+	}
+	every sev in ["alta", "Alta", "HIGH", "high"] {
+		not gate.allow with input as object.union(corrida, {"findings": [{"severity": sev, "rule": "r"}]})
+	}
+	gate.allow with input as object.union(corrida, {"findings": [{"severity": "LOW", "rule": "r"}]})
+}
+
+test_severidad_desconocida_no_se_aprueba_en_silencio if {
+	not gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [{"severity": "rarisima", "rule": "r"}]})
+	not gate.allow with input as object.union(corrida, {"fail_on": "media", "findings": [{"rule": "sin-severidad"}]})
+}
+
+test_informativa_no_bloquea if {
+	gate.allow with input as object.union(corrida, {"fail_on": "baja", "findings": [{"severity": "informativa", "rule": "r"}]})
+}
+
 test_sin_umbral_no_bloquea if gate.allow with input as {"kind": "run", "findings": [{"severity": "critica", "rule": "r"}]}
 
 test_git_sin_alias_rechaza if {
@@ -31,28 +61,58 @@ test_git_sin_alias_rechaza if {
 	gate.allow with input as object.union(corrida, {"sourceType": "zip"})
 }
 
-test_secreto_en_claro_rechaza if {
-	not gate.allow with input as object.union(corrida, {"logs": ["token ghp_0123456789abcdefghijABCDEFGHIJ0123456789"]})
-	not gate.allow with input as object.union(corrida, {"defectdojo": {"d": "AKIAABCDEFGHIJKLMNOP"}})
+test_todos_los_tipos_git_exigen_alias if {
+	every tipo in ["git", "github", "gitlab", "bitbucket", "azure-devops-git"] {
+		not gate.allow with input as object.union(corrida, {"sourceType": tipo})
+		gate.allow with input as object.union(corrida, {"sourceType": tipo, "secretAliasUsed": "git-corp-ro"})
+	}
+	gate.allow with input as object.union(corrida, {"sourceType": "gitoso"})
 }
 
-sonda := {"kind": "probe", "url": "https://api.ejemplo.com/salud", "allowlist": ["api.ejemplo.com"], "timeout_s": 10, "headers": [{"name": "Authorization", "redacted": true}]}
+test_secreto_en_claro_rechaza if {
+	not gate.allow with input as object.union(corrida, {"defectdojo": {"d": "AKIAABCDEFGHIJKLMNOP"}})
+	not gate.allow with input as object.union(corrida, {"findings": [{"severity": "baja", "rule": "ghp_0123456789abcdefghijABCDEFGHIJ0123456789"}]})
+}
+
+# La regla "secreto en claro en logs" se quitó por no recibir nunca datos: este test fija que no existe (ver la política).
+test_no_hay_regla_de_logs if {
+	motivos := gate.deny with input as object.union(corrida, {"logs": ["ghp_0123456789abcdefghijABCDEFGHIJ0123456789"]})
+	count({m | some m in motivos; contains(m, "logs")}) == 0
+}
+
+sonda := {"kind": "probe", "url": "https://api.ejemplo.com/salud", "host": "api.ejemplo.com", "allowlist": ["api.ejemplo.com"], "timeout_s": 10, "headers": [{"name": "Authorization", "redacted": true}]}
 
 test_sonda_valida if gate.allow with input as sonda
 
 test_sonda_http_rechaza if not gate.allow with input as object.union(sonda, {"url": "http://api.ejemplo.com/"})
 
-test_sonda_fuera_de_lista if not gate.allow with input as object.union(sonda, {"url": "https://otro.com/"})
+test_sonda_fuera_de_lista if not gate.allow with input as object.union(sonda, {"url": "https://otro.com/", "host": "otro.com"})
+
+# El host lo parsea Python (urlsplit) y llega en input.host: la política ya no lo extrae de la URL con una regex.
+test_sonda_host_viene_de_python if {
+	url := "https://evil.com?@ok.example/"
+	not gate.allow with input as object.union(sonda, {"url": url, "host": "evil.com", "allowlist": ["ok.example"]})
+	gate.allow with input as object.union(sonda, {"url": url, "host": "ok.example", "allowlist": ["ok.example"]})
+}
+
+test_sonda_sin_host_rechaza if {
+	not gate.allow with input as object.remove(sonda, ["host"])
+	not gate.allow with input as object.union(sonda, {"host": ""})
+	not gate.allow with input as object.union(sonda, {"host": 5})
+}
 
 test_sonda_redes_bloqueadas if {
-	every ip in ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "::1"] {
+	every ip in [
+		"127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "::1",
+		"192.0.0.8", "198.18.0.1", "198.19.255.255", "224.0.0.1", "239.255.255.250", "240.0.0.1", "255.255.255.255",
+	] {
 		not gate.allow with input as object.union(sonda, {"resolved_ips": [ip]})
 	}
 	gate.allow with input as object.union(sonda, {"resolved_ips": ["93.184.216.34"]})
 }
 
 test_sonda_ip_literal if {
-	not gate.allow with input as object.union(sonda, {"url": "https://169.254.169.254/latest", "allowlist": ["169.254.169.254"]})
+	not gate.allow with input as object.union(sonda, {"url": "https://169.254.169.254/latest", "host": "169.254.169.254", "allowlist": ["169.254.169.254"]})
 }
 
 test_sonda_timeout if not gate.allow with input as object.union(sonda, {"timeout_s": 11})

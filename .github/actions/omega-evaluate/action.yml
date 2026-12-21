@@ -29,7 +29,7 @@ inputs:
     description: Rama base contra la cual comparar hallazgos nuevos (ej. main o desa)
     required: false
   only-new:
-    description: Aplicar el umbral fail-on solo a los hallazgos nuevos respecto de la base
+    description: Aplicar el umbral fail-on solo a los hallazgos nuevos respecto de la base. Exige baseline-branch
     required: false
     default: "false"
 outputs:

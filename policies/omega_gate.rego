@@ -8,11 +8,28 @@ import rego.v1
 
 severidades := ["critica", "alta", "media", "baja"]
 
+# Un hallazgo que el motor no pudo clasificar (`indeterminada`), con otra escritura desconocida o sin severidad
+# cuenta como "media" para el umbral: es preferible bloquear algo sin clasificar que aprobarlo en silencio.
+indeterminada_equivale_a := "media"
+
+# Escrituras aceptadas (en minúsculas) de cada severidad. "informativa" queda por debajo de "baja" y nunca bloquea.
+alias_severidad := {
+	"critica": "critica", "crítica": "critica", "critical": "critica",
+	"alta": "alta", "high": "alta",
+	"media": "media", "medium": "media",
+	"baja": "baja", "low": "baja",
+	"informativa": "informativa", "info": "informativa",
+}
+
+# Tipos de fuente git de la especificación v1 (§2A); la lista vigente está en omega/web/git_source.py.
+tipos_git := {"git", "github", "gitlab", "bitbucket", "azure-devops-git"}
+
 timeout_max_s := 10
 
 cidrs_bloqueados := [
 	"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
 	"0.0.0.0/8", "100.64.0.0/10", "::1/128", "fc00::/7", "fe80::/10",
+	"192.0.0.0/24", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4",
 ]
 
 cabeceras_sensibles := {"authorization", "proxy-authorization", "cookie", "x-api-key", "x-auth-token", "private-token"}
@@ -31,6 +48,12 @@ allow if count(deny) == 0
 
 indice(sev) := i if severidades[i] == sev
 
+# Severidad con la que un hallazgo cuenta contra el umbral.
+severidad_efectiva(f) := alias_severidad[lower(trim_space(f.severity))] if {
+	is_string(f.severity)
+	lower(trim_space(f.severity)) in object.keys(alias_severidad)
+} else := indeterminada_equivale_a
+
 cuenta(f) if {
 	not f.excepcion
 	not solo_nuevos_excluye(f)
@@ -42,17 +65,17 @@ solo_nuevos_excluye(f) if {
 	not f.nuevo
 }
 
-deny contains sprintf("hallazgo %s alcanza el umbral %s: %s", [f.severity, input.fail_on, f.rule]) if {
+deny contains sprintf("hallazgo %s alcanza el umbral %s: %s", [severidad_efectiva(f), input.fail_on, object.get(f, "rule", "sin regla")]) if {
 	input.kind == "run"
 	input.fail_on
 	some f in input.findings
 	cuenta(f)
-	indice(f.severity) <= indice(input.fail_on)
+	indice(severidad_efectiva(f)) <= indice(input.fail_on)
 }
 
 deny contains "fuente git* sin secretAliasUsed" if {
 	input.kind == "run"
-	startswith(input.sourceType, "git")
+	input.sourceType in tipos_git
 	not alias_informado
 }
 
@@ -62,39 +85,51 @@ alias_informado if {
 }
 
 deny contains sprintf("secreto en claro en %s", [donde]) if {
-	some donde in ["manifest", "logs", "defectdojo"]
+	some donde in ["manifest", "defectdojo"]
 	texto := contenido(donde)
 	some patron in patrones_secreto
 	regex.match(patron, texto)
 }
 
-contenido("manifest") := json.marshal(object.remove(input, ["logs", "defectdojo"])) if input.kind == "run"
-
-contenido("logs") := concat("\n", input.logs) if input.kind == "run"
+# Los logs no se evalúan: ningún emisor del gate (manifiesto de la corrida, CLI de CI, envío a DefectDojo) los recibe
+# ni el informe normalizado los trae. Si algún día se agregan, hace falta una regla nueva y quien los pase.
+contenido("manifest") := json.marshal(object.remove(input, ["defectdojo"])) if input.kind == "run"
 
 contenido("defectdojo") := json.marshal(input.defectdojo) if input.kind == "run"
 
 # --- Prueba curl ---------------------------------------------------------------------------------
 
-partes := urlquery_partes(input.url) if input.kind == "probe"
+# El esquema se lee del texto de la URL; el host lo parsea Python (urlsplit) y llega en input.host, para que la
+# política y el cliente curl vean el mismo host (p. ej. con https://evil.com?@ok.example/ ambos ven evil.com).
+esquema := lower(m[1]) if {
+	input.kind == "probe"
+	m := regex.find_all_string_submatch_n(`^([A-Za-z][A-Za-z0-9+.-]*)://`, input.url, 1)[0]
+}
 
-urlquery_partes(u) := {"esquema": lower(m[1]), "host": lower(m[2])} if {
-	m := regex.find_all_string_submatch_n(`^([A-Za-z][A-Za-z0-9+.-]*)://(?:[^@/]*@)?(\[[^\]]+\]|[^:/?#]+)`, u, 1)[0]
+host := lower(input.host) if {
+	input.kind == "probe"
+	is_string(input.host)
+	input.host != ""
 }
 
 deny contains "la URL debe usar https://" if {
 	input.kind == "probe"
-	partes.esquema != "https"
+	esquema != "https"
 }
 
 deny contains "URL inválida" if {
 	input.kind == "probe"
-	not partes
+	not esquema
 }
 
-deny contains sprintf("host %s fuera de la lista permitida", [partes.host]) if {
+deny contains "URL inválida: falta el host parseado" if {
 	input.kind == "probe"
-	not partes.host in {lower(h) | some h in input.allowlist}
+	not host
+}
+
+deny contains sprintf("host %s fuera de la lista permitida", [host]) if {
+	input.kind == "probe"
+	not host in {lower(h) | some h in input.allowlist}
 }
 
 deny contains sprintf("destino %s en red bloqueada %s", [ip, cidr]) if {
@@ -107,7 +142,7 @@ deny contains sprintf("destino %s en red bloqueada %s", [ip, cidr]) if {
 # Direcciones a revisar: las resueltas por el Core y el host si es una IP literal.
 direcciones contains ip if some ip in input.resolved_ips
 
-direcciones contains trim(partes.host, "[]") if regex.match(`^\[?[0-9a-fA-F:.]+\]?$`, partes.host)
+direcciones contains trim(host, "[]") if regex.match(`^\[?[0-9a-fA-F:.]+\]?$`, host)
 
 deny contains sprintf("timeout de %v s supera el máximo de %d s", [input.timeout_s, timeout_max_s]) if {
 	input.kind == "probe"
