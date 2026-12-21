@@ -1,7 +1,12 @@
 """Informes que se leen sin conocer los motores: veredicto, temas, remediación agrupada y formato en español."""
+import io
+import tempfile
 import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
-from omega import reporting
+from omega import analisis, data, reporting
 
 
 def hallazgo(rule, severity="alta", priority="P2", capability="IaC", path="infra/main.tf", line=1, message="", **extra):
@@ -250,6 +255,50 @@ class Trazabilidad(unittest.TestCase):
         self.assertIn(SHA_A, html)
         self.assertIn("Sin commit ni huella de la fuente", html)
         self.assertNotIn("<script", ic._huellas_html(item("tecnico", S3, artifacts=[{"motor": "<script>", "sha256": SHA_A}])))
+
+
+class FuenteDesdeAnalyze(unittest.TestCase):
+    """El flujo real: analyze entrega commit y huella de la fuente y el informe deja de avisar que faltan."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        patcher = patch.object(data, "ROOT", Path(self.temp.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        data.initialize()
+
+    def evaluacion(self, con_revision):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("a.txt", "x")
+        src = data.store_input(buf.getvalue())
+        if con_revision:
+            with data.connect() as con:
+                con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)", (src, "https://git.example/r.git", "2dbe748a1c", "main"))
+        return analisis.analyze(data.create(src, "normal", checks=["sbom"]), enrich=False), src
+
+    def test_analyze_trae_commit_y_huella(self):
+        result, src = self.evaluacion(True)
+        with data.connect() as con:
+            esperado = con.execute("SELECT sha256 FROM inputs WHERE id=?", (src,)).fetchone()[0]
+        self.assertEqual(result["commit"], "2dbe748a1c")
+        self.assertEqual(result["source_sha256"], esperado)
+        t = reporting.trazabilidad(result)
+        self.assertIsNone(t["aviso"])
+        self.assertIn(("Commit", "2dbe748a1c"), t["fuente"])
+
+    def test_carga_de_archivo_sin_commit_conserva_la_huella(self):
+        result, _ = self.evaluacion(False)
+        self.assertIsNone(result["commit"])
+        self.assertRegex(result["source_sha256"], "^[0-9a-f]{64}$")
+        self.assertIsNone(reporting.trazabilidad(result)["aviso"])
+
+    def test_demo_sin_fuente_registrada_mantiene_el_aviso(self):
+        result = analisis.analyze(data.create("demo", "normal", checks=["sbom"]), enrich=False)
+        self.assertIsNone(result["commit"])
+        self.assertIsNone(result["source_sha256"])
+        self.assertIsNotNone(reporting.trazabilidad(result)["aviso"])
 
 
 if __name__ == "__main__":

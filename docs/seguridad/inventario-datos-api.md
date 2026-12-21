@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-117 operaciones, 1899 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+117 operaciones, 1905 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -10,7 +10,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 |---|---|---|
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
-| codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| codigo-fuente | 161 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 1034 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 292 | Ajustes de la instalación, de integraciones y de políticas. |
@@ -916,6 +916,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
 | salida 200 | `source_type` | string | operativo | sí |
 | salida 200 | `secret_alias_used` | string? | configuracion | sí |
+| salida 200 | `commit` | string? | codigo-fuente | sí |
+| salida 200 | `source_sha256` | string? | codigo-fuente | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -1049,6 +1051,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
 | salida 200 | `source_type` | string | operativo | sí |
 | salida 200 | `secret_alias_used` | string? | configuracion | sí |
+| salida 200 | `commit` | string? | codigo-fuente | sí |
+| salida 200 | `source_sha256` | string? | codigo-fuente | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -1591,6 +1595,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.previous_evaluation` | boolean | operativo | sí |
 | salida 200 | `content.source_type` | string | operativo | sí |
 | salida 200 | `content.secret_alias_used` | string? | configuracion | sí |
+| salida 200 | `content.commit` | string? | codigo-fuente | sí |
+| salida 200 | `content.source_sha256` | string? | codigo-fuente | sí |
 | salida 200 | `content.tools[].motor` | string | operativo | sí |
 | salida 200 | `content.tools[].label` | string | operativo | sí |
 | salida 200 | `content.tools[].capabilities[]` | string | operativo | sí |
