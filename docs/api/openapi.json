@@ -9721,7 +9721,8 @@
                 "enum": [
                   "No apto",
                   "Apto con condiciones",
-                  "Apto en lo evaluado"
+                  "Apto en lo evaluado",
+                  "Evaluación incompleta"
                 ]
               },
               "decision": {
@@ -9950,6 +9951,30 @@
             "x-omega-datos": "codigo-fuente",
             "additionalProperties": true,
             "description": "Contrato OpenAPI conservado al crear la evaluación."
+          },
+          "alcance_datos": {
+            "type": "object",
+            "properties": {
+              "operaciones": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "con_datos": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "con_diferencias": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Solo en el informe técnico con contrato conservado; cobertura documental, no validación dinámica.",
+            "required": [
+              "operaciones",
+              "con_datos",
+              "con_diferencias"
+            ]
           },
           "source_inventory": {
             "type": "object",
@@ -11510,7 +11535,8 @@
                     "enum": [
                       "No apto",
                       "Apto con condiciones",
-                      "Apto en lo evaluado"
+                      "Apto en lo evaluado",
+                      "Evaluación incompleta"
                     ]
                   },
                   "decision": {
@@ -11739,6 +11765,30 @@
                 "x-omega-datos": "codigo-fuente",
                 "additionalProperties": true,
                 "description": "Contrato OpenAPI conservado al crear la evaluación."
+              },
+              "alcance_datos": {
+                "type": "object",
+                "properties": {
+                  "operaciones": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "con_datos": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "con_diferencias": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Solo en el informe técnico con contrato conservado; cobertura documental, no validación dinámica.",
+                "required": [
+                  "operaciones",
+                  "con_datos",
+                  "con_diferencias"
+                ]
               },
               "source_inventory": {
                 "type": "object",
