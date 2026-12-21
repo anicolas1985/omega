@@ -27,7 +27,7 @@ Para cada función se separa lo que **cubre OMEGA** (software, manifiestos y CI 
 
 | Lo que cubre OMEGA | Estado | Evidencia |
 | --- | --- | --- |
-| Autenticación, MFA y sesiones | Cubierto | `omega/auth.py`, `tests/test_auth_endurecida.py` |
+| Autenticación, MFA (secreto TOTP cifrado con age) y sesiones | Cubierto | `omega/auth.py`, `omega/totp_secreto.py`, `tests/test_auth_endurecida.py`, `tests/test_totp_cifrado.py` |
 | SSO con Entra ID | Cubierto | `omega/oidc.py`, `tests/test_sso.py` |
 | Control de acceso por rol y alcance | Cubierto | `omega/api.py`, `tests/test_alcance_lector_api.py` |
 | Cabeceras y endurecimiento HTTP | Cubierto | `tests/test_seguridad_servidor.py` |

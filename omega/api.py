@@ -1481,6 +1481,7 @@ def main() -> None:
     config.arrancar("core")
     data.initialize()
     auth.initialize()
+    auth.revisar_cifrado_totp()
     informes_guardados.initialize()
     alcance.initialize()
     inteligencia.initialize()
