@@ -19,7 +19,7 @@ from .priorizacion import nivel_riesgo
 from .vistas import e, etiqueta, etiqueta_riesgo, fila, metrica, tabla
 
 # Sube cuando cambia lo que trae el informe: la web rearma los que tengan un número menor.
-FORMATO = 5
+FORMATO = 6
 MARCA = f'<meta name="omega-informe" content="{FORMATO}">'
 CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
 NOMBRE_P = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
@@ -159,6 +159,33 @@ def _acciones(hallazgos, incompleta: bool, tiene_contrato: bool) -> str:
 def _anexo(ident: str, titulo: str, contenido: str) -> str:
     return (f'<details class="tarjeta anexo-informe" id="{ident}"><summary>{e(titulo)}</summary>'
             f'<div>{contenido}</div></details>')
+
+
+# ------------------------------------------------------------------------------------------------- pruebas curl
+
+_VEREDICTO_CURL = {"cumple": "Cumple", "no_cumple": "No cumple", "error": "Error: no se pudo ejecutar"}
+
+
+def _curls_html(curls) -> str:
+    """Pruebas HTTP ad-hoc: tabla por prueba y paso, y la captura SVG en línea (ya tapada y verificada).
+
+    El SVG va dentro del documento, no como imagen: así no hace falta `img-src` ni cambian los hashes de la CSP.
+    Solo llega acá un SVG que pasó la lista blanca de curls.captura.es_confiable."""
+    filas, capturas = [], []
+    for prueba in curls:
+        veredicto = _VEREDICTO_CURL.get(prueba["veredicto"], "Error")
+        for paso in (prueba.get("pasos") or [{"paso": "—", **prueba}]):
+            criterio = paso.get("asercion") or paso.get("motivo") or "Todas las aserciones se cumplen"
+            if paso.get("esperado") or paso.get("obtenido"):
+                criterio += f" · esperado: {paso.get('esperado') or '—'} · obtenido: {paso.get('obtenido') or '—'}"
+            filas.append(fila(e(prueba["nombre"]), e(paso["paso"]), e(criterio),
+                              e(_VEREDICTO_CURL.get(paso["veredicto"], "Error"))))
+        if prueba.get("svg"):
+            capturas.append(f'<details class="tarjeta"><summary>Captura de «{e(prueba["nombre"])}» · {e(veredicto)}'
+                            f'</summary><div class="tabla">{prueba["svg"]}</div></details>')
+    return ('<p class="nota">Pruebas HTTP que definió el equipo para este repositorio y que OMEGA ejecutó contra los '
+            'hosts declarados. Los secretos, cookies y tokens salen tapados.</p>'
+            + tabla(["Prueba", "Paso", "Criterio", "Veredicto"], filas) + "".join(capturas))
 
 
 # ------------------------------------------------------------------------------------------------- hallazgos
@@ -421,7 +448,7 @@ def armar_diagramas(modelo: dict, repo: str, compacto: bool = False) -> str:
 
 
 def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, contrato_html, fuentes_html, herramientas_html,
-          validaciones=None, eventos=(), alcance_contrato=None):
+          validaciones=None, eventos=(), alcance_contrato=None, curls=()):
     context = item.get("context") or {}
     repo = context.get("repository") or item.get("source_name") or item["id"]
     producto = context.get("product")
@@ -454,6 +481,8 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
             [fila(e(x["engine"]), e(x["message"])) for x in eventos])
     if validaciones and (validaciones.get("resultados") or validaciones.get("historial")):
         cobertura += _anexo("dast", "Validación dinámica (DAST)", _dast_html(validaciones))
+    if curls:
+        cobertura += _anexo("curls", "Pruebas HTTP ad-hoc", _curls_html(curls))
     cobertura += _anexo("herramientas", "Herramientas y versiones", herramientas_html)
     cobertura += _anexo("practicas", "Buenas prácticas del repo", higiene_html)
     cobertura += _anexo("fuentes", "Fuentes y criterios", fuentes_html)

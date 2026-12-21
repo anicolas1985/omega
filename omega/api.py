@@ -33,6 +33,7 @@ PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/" + MOTOR 
 PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/(cdxgen|semgrep)$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
+PATH_EVAL_CURL_CAPTURA = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/captura\.svg$")
 PATH_INTERNAL_CURLS = re.compile(r"^/internal/curls/(ev-[a-f0-9]{20})$")
 PATH_EVAL_CURLS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/curls$")
 PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
@@ -491,6 +492,19 @@ class Handler(BaseHTTPRequestHandler):
         if not data.get(p.m[1]):
             return self.fail(404, "Evaluación no encontrada")
         return self.json(200, {"resultados": evaluacion.resultados(p.m[1])})
+
+    def _evaluacion_curl_captura(self, p: Pedido):
+        """Captura SVG de una prueba. Sale ya tapada y verificada contra la lista blanca de etiquetas; con CSP_ARCHIVO
+        (sandbox, sin scripts) y nosniff, aun abierta directo en el navegador no ejecuta nada."""
+        from .curls import evaluacion
+        if not data.get(p.m[1]):
+            return self.fail(404, "Evaluación no encontrada")
+        svg = evaluacion.captura_de(p.m[1], p.m[2])
+        if svg is None:
+            return self.fail(404, "La prueba no tiene captura en esta evaluación")
+        return self.reply(200, svg.encode("utf-8"), "image/svg+xml; charset=utf-8",
+                          {"Content-Security-Policy": CSP_ARCHIVO,
+                           "Content-Disposition": f'attachment; filename="curl-{p.m[2]}.svg"'})
 
     # ---------------------------------------------------------------- sesión y SSO
 
@@ -1429,6 +1443,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", PATH_EVAL_DELETE, "ajustes", H._evaluacion_borrar, "Eliminar una evaluación finalizada"),
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución y procedencia de la evaluación"),
     Ruta("GET", PATH_EVAL_CURLS, "leer", H._evaluacion_curls, "Resultados de las pruebas curl de una evaluación"),
+    Ruta("GET", PATH_EVAL_CURL_CAPTURA, "leer", H._evaluacion_curl_captura, "Captura SVG de una prueba curl de la evaluación"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
     Ruta("GET", "/api/avisos", "leer", H._avisos_listar, "Avisos de hallazgos críticos sin marcar como vistos"),

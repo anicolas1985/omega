@@ -1403,6 +1403,62 @@
         ]
       }
     },
+    "/api/evaluations/{evaluacion}/curls/{prueba}/captura.svg": {
+      "get": {
+        "operationId": "get_api_evaluations_evaluacion_curls_prueba_captura_svg",
+        "summary": "Captura SVG de una prueba curl de la evaluación",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Evaluaciones e informes"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Respuesta correcta."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          },
+          {
+            "name": "prueba",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cu-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
     "/api/evaluations/{evaluacion}/dast": {
       "get": {
         "operationId": "get_api_evaluations_evaluacion_dast",
@@ -10257,6 +10313,194 @@
             },
             "description": "Solo en el informe técnico. Clave «archivo:línea»."
           },
+          "curls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "prueba_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "paso": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "revision": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "objeto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "veredicto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "cumple",
+                    "no_cumple",
+                    "error"
+                  ]
+                },
+                "motivo": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "asercion": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "esperado": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "obtenido": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "inicio": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "duracion_ms": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "captura_hash": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "severidad": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "critica",
+                    "alta",
+                    "media",
+                    "baja",
+                    "informativa"
+                  ]
+                },
+                "pasos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "prueba_id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "paso": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "x-omega-datos": "operativo"
+                      },
+                      "objeto": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "nombre": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "veredicto": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "cumple",
+                          "no_cumple",
+                          "error"
+                        ]
+                      },
+                      "motivo": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "asercion": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "esperado": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "obtenido": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "inicio": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "duracion_ms": {
+                        "type": "integer",
+                        "x-omega-datos": "operativo"
+                      },
+                      "captura_hash": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "severidad": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "critica",
+                          "alta",
+                          "media",
+                          "baja",
+                          "informativa"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "prueba_id",
+                      "paso",
+                      "revision",
+                      "objeto",
+                      "nombre",
+                      "veredicto",
+                      "motivo",
+                      "asercion",
+                      "esperado",
+                      "obtenido",
+                      "inicio",
+                      "duracion_ms",
+                      "captura_hash",
+                      "severidad"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "prueba_id",
+                "paso",
+                "revision",
+                "objeto",
+                "nombre",
+                "veredicto",
+                "motivo",
+                "asercion",
+                "esperado",
+                "obtenido",
+                "inicio",
+                "duracion_ms",
+                "captura_hash",
+                "severidad",
+                "pasos"
+              ]
+            },
+            "description": "Solo en el informe técnico y si hay pruebas curl. Sin la captura SVG: se baja de /api/evaluations/{id}/curls/{prueba}/captura.svg."
+          },
           "openapi_document": {
             "type": "object",
             "x-omega-datos": "codigo-fuente",
@@ -12070,6 +12314,194 @@
                   ]
                 },
                 "description": "Solo en el informe técnico. Clave «archivo:línea»."
+              },
+              "curls": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "prueba_id": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "paso": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "x-omega-datos": "operativo"
+                    },
+                    "objeto": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "nombre": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "veredicto": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "cumple",
+                        "no_cumple",
+                        "error"
+                      ]
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "asercion": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "esperado": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "obtenido": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "inicio": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "duracion_ms": {
+                      "type": "integer",
+                      "x-omega-datos": "operativo"
+                    },
+                    "captura_hash": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "severidad": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "critica",
+                        "alta",
+                        "media",
+                        "baja",
+                        "informativa"
+                      ]
+                    },
+                    "pasos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prueba_id": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "paso": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "x-omega-datos": "operativo"
+                          },
+                          "objeto": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion"
+                          },
+                          "veredicto": {
+                            "type": "string",
+                            "x-omega-datos": "operativo",
+                            "enum": [
+                              "cumple",
+                              "no_cumple",
+                              "error"
+                            ]
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "x-omega-datos": "hallazgo"
+                          },
+                          "asercion": {
+                            "type": "string",
+                            "x-omega-datos": "hallazgo"
+                          },
+                          "esperado": {
+                            "type": "string",
+                            "x-omega-datos": "hallazgo"
+                          },
+                          "obtenido": {
+                            "type": "string",
+                            "x-omega-datos": "hallazgo"
+                          },
+                          "inicio": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "duracion_ms": {
+                            "type": "integer",
+                            "x-omega-datos": "operativo"
+                          },
+                          "captura_hash": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "severidad": {
+                            "type": "string",
+                            "x-omega-datos": "operativo",
+                            "enum": [
+                              "critica",
+                              "alta",
+                              "media",
+                              "baja",
+                              "informativa"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "prueba_id",
+                          "paso",
+                          "revision",
+                          "objeto",
+                          "nombre",
+                          "veredicto",
+                          "motivo",
+                          "asercion",
+                          "esperado",
+                          "obtenido",
+                          "inicio",
+                          "duracion_ms",
+                          "captura_hash",
+                          "severidad"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "prueba_id",
+                    "paso",
+                    "revision",
+                    "objeto",
+                    "nombre",
+                    "veredicto",
+                    "motivo",
+                    "asercion",
+                    "esperado",
+                    "obtenido",
+                    "inicio",
+                    "duracion_ms",
+                    "captura_hash",
+                    "severidad",
+                    "pasos"
+                  ]
+                },
+                "description": "Solo en el informe técnico y si hay pruebas curl. Sin la captura SVG: se baja de /api/evaluations/{id}/curls/{prueba}/captura.svg."
               },
               "openapi_document": {
                 "type": "object",

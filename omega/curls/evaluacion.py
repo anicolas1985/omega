@@ -11,6 +11,7 @@ Sin pruebas vigentes para el repositorio de la evaluación no se abre ninguna co
 from __future__ import annotations
 
 import hashlib
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -174,6 +175,29 @@ def resultados(eid: str) -> list[dict]:
         else:
             pruebas.setdefault(f["prueba_id"], {"pasos": []})["pasos"].append(item)
     return [p for p in pruebas.values() if "veredicto" in p]
+
+
+def capturas(eid: str) -> list[dict]:
+    """Resultados por prueba y paso (como `resultados`) más la captura SVG ya enmascarada, para el informe HTML y el PDF.
+
+    Solo trae SVG que pasa la lista blanca de `captura.es_confiable`: la fila podría haberse alterado en la base."""
+    try:
+        with data.connect() as con:
+            svgs = {f["prueba_id"]: f["captura_svg"] for f in con.execute(
+                "SELECT prueba_id, captura_svg FROM curl_resultados WHERE evaluation_id=? AND paso=?", (eid, RESUMEN))}
+    except sqlite3.Error:  # un informe armado fuera de una base (portátil, de prueba) sigue sin la sección
+        return []
+    return [{**r, "svg": svgs.get(r["prueba_id"], "") if captura.es_confiable(svgs.get(r["prueba_id"], "")) else ""}
+            for r in resultados(eid)]
+
+
+def captura_de(eid: str, prueba: str) -> str | None:
+    """SVG de una prueba de la evaluación, o None si no hay o no es confiable."""
+    with data.connect() as con:
+        fila = con.execute("SELECT captura_svg FROM curl_resultados WHERE evaluation_id=? AND prueba_id=? AND paso=?",
+                           (eid, prueba, RESUMEN)).fetchone()
+    svg = fila["captura_svg"] if fila else ""
+    return svg if svg and captura.es_confiable(svg) else None
 
 
 def hallazgos(eid: str) -> list[dict]:

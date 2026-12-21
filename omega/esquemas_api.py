@@ -699,6 +699,9 @@ def _informe() -> dict:
             "marcada": entero("codigo-fuente"),
             "archivo": cadena("codigo-fuente"),
         }), description="Solo en el informe técnico. Clave «archivo:línea»."),
+        "curls": lista(_resultado_evaluacion(paso_resultado=True),
+                       description="Solo en el informe técnico y si hay pruebas curl. Sin la captura SVG: se baja de "
+                                   "/api/evaluations/{id}/curls/{prueba}/captura.svg."),
         "openapi_document": libre("codigo-fuente", description="Contrato OpenAPI conservado al crear la evaluación."),
         "alcance_datos": objeto({
             "operaciones": entero("operativo"),
@@ -740,7 +743,7 @@ def _informe() -> dict:
                        "treatment", "due_days")), description="Solo en el informe de remediación."),
     })
     # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).
-    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "alcance_datos", "actions", "findings"}
+    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "alcance_datos", "actions", "findings", "curls"}
     requeridas = tuple(nombre for nombre in propiedades if nombre not in opcionales)
     return objeto(propiedades, requeridas=requeridas)
 
@@ -1734,6 +1737,9 @@ ESQUEMAS = _tabla()
 EXENTAS: dict[tuple[str, str], str] = {
     ("GET", "/internal/input/{evaluacion}"): "Entrega el ZIP de la fuente (application/zip) al Job; no hay cuerpo JSON "
                                              "que describir. Los errores usan el esquema genérico.",
+    ("GET", "/api/evaluations/{evaluacion}/curls/{prueba}/captura.svg"):
+        "Entrega la captura de la prueba como image/svg+xml (ya tapada, solo etiquetas de la lista blanca, con CSP de "
+        "archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico.",
     ("GET", "/api/oidc/login"): "Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.",
     ("GET", "/api/oidc/callback"): "Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; "
                                    "no devuelve JSON.",

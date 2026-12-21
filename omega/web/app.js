@@ -1055,7 +1055,7 @@ function loadRunRoute(){
   const watch=++watching,route=location.hash;
   clearTimeout(timer);
   const changed=id!==currentRun;
-  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-outcome","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
+  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-outcome","run-summary","run-reports","run-progress","run-curls"])el(k).replaceChildren();}
   selectRunTab(path[0]==="#evidencia"?"hallazgos":path[2]==="informes"?"informes":changed?"resumen":runTab);
   let reportsDrawn=false, evidenceDrawn=false;
   async function poll(){
@@ -1074,7 +1074,7 @@ function loadRunRoute(){
       if(!active){
         if(id===followedRun)followedRun="";
         drawActions(e,id);
-        if(!reportsDrawn){reportsDrawn=true;drawOutcome(e).catch(()=>{});await drawReports(e);}
+        if(!reportsDrawn){reportsDrawn=true;drawOutcome(e).catch(()=>{});drawCurls(id).catch(()=>{});await drawReports(e);}
         return;
       }
       drawActions(e,id);drawPartialReport(e);
@@ -1344,6 +1344,77 @@ function table(headers,rows){
   for(const h of headers){const th=node("th",h);th.scope="col";head.append(th);}
   for(const values of rows){const row=body.insertRow();for(const v of values){const td=row.insertCell();td.append(v instanceof Node?v:document.createTextNode(String(v??"—")));}}
   return t;
+}
+// Pruebas HTTP ad-hoc de la evaluación (omega/curls/evaluacion.py). La captura SVG se baja como texto y se vuelve a
+// armar nodo por nodo con una lista blanca, igual que la que aplica el servidor (omega/curls/captura.py). Nunca se usa
+// innerHTML ni se inserta el SVG recibido: la CSP de la aplicación (default-src 'none', sin img-src ni unsafe-inline)
+// bloquea <img> y estilos en línea, y un SVG en línea hecho con createElementNS no carga recursos ni ejecuta scripts.
+const SVG_ATRIBUTOS={svg:["width","height","viewBox","font-family","font-size","role"],title:[],rect:["x","y","width","height","fill"],line:["x1","y1","x2","y2","stroke","stroke-width"],text:["x","y","fill"]};
+const SVG_VALOR={color:/^#[0-9a-f]{6}$/,numero:/^\d{1,6}$/,caja:/^0 0 \d{1,6} \d{1,6}$/,fuente:/^monospace$/,rol:/^img$/};
+function valorSvgValido(atributo,valor){
+  if(atributo==="fill"||atributo==="stroke")return SVG_VALOR.color.test(valor);
+  if(atributo==="viewBox")return SVG_VALOR.caja.test(valor);
+  if(atributo==="font-family")return SVG_VALOR.fuente.test(valor);
+  if(atributo==="role")return SVG_VALOR.rol.test(valor);
+  return SVG_VALOR.numero.test(valor);
+}
+function svgSeguro(texto){
+  if(typeof texto!=="string"||texto.length>2000000||texto.includes("<!")||texto.includes("<?"))return null;
+  const doc=new DOMParser().parseFromString(texto,"image/svg+xml");
+  const raiz=doc.documentElement;
+  if(doc.querySelector("parsererror")||raiz.localName!=="svg"||raiz.namespaceURI!==SVG_NS)return null;
+  function copiar(origen){
+    const permitidos=SVG_ATRIBUTOS[origen.localName];
+    if(!permitidos||origen.namespaceURI!==SVG_NS)throw Error("elemento no permitido");
+    const copia=document.createElementNS(SVG_NS,origen.localName);
+    for(const a of origen.attributes){
+      if(a.name==="xmlns"||a.name==="xml:space")continue;
+      if(!permitidos.includes(a.name)||!valorSvgValido(a.name,a.value))throw Error("atributo no permitido");
+    }
+    for(const nombre of permitidos)if(origen.hasAttribute(nombre))copia.setAttribute(nombre,origen.getAttribute(nombre));
+    if(origen.localName==="text")copia.setAttribute("xml:space","preserve");
+    for(const hijo of origen.childNodes){
+      if(hijo.nodeType===Node.TEXT_NODE&&["text","title"].includes(origen.localName))copia.append(document.createTextNode(hijo.nodeValue));
+      else if(hijo.nodeType===Node.ELEMENT_NODE&&!["text","title"].includes(origen.localName))copia.append(copiar(hijo));
+      else if(hijo.nodeType===Node.TEXT_NODE&&!hijo.nodeValue.trim())continue;
+      else throw Error("contenido no permitido");
+    }
+    return copia;
+  }
+  try{return copiar(raiz);}catch{return null;}
+}
+const VEREDICTO_CURL={cumple:["Cumple","succeeded"],no_cumple:["No cumple","failed"],error:["Error: no se pudo ejecutar","partial"]};
+function veredictoChip(v){const [texto,state]=VEREDICTO_CURL[v]||["Error","partial"];const chip=node("span",texto);chip.className="run-badge";chip.dataset.state=state;return chip;}
+async function drawCurls(id){
+  const {resultados}=await api("/api/evaluations/"+encodeURIComponent(id)+"/curls"),out=el("run-curls");
+  out.replaceChildren();out.className="";
+  if(!resultados.length)return;
+  out.className="tarjeta stack";
+  out.append(node("h2","Pruebas HTTP ad-hoc"),node("p","Pruebas HTTP que definió el equipo para este repositorio. Los secretos, cookies y tokens salen tapados."));
+  for(const r of resultados){
+    const card=document.createElement("details");card.className="curl-resultado";card.open=r.veredicto!=="cumple";
+    const summary=document.createElement("summary");summary.append(node("strong",r.nombre)," ",veredictoChip(r.veredicto));card.append(summary);
+    const pasos=r.pasos.length?r.pasos:[{paso:"—",veredicto:r.veredicto,asercion:"",motivo:r.motivo,esperado:"",obtenido:""}];
+    card.append(table(["Paso","Criterio","Esperado","Obtenido","Veredicto"],pasos.map(p=>[p.paso,p.asercion||p.motivo||"Todas las aserciones se cumplen",p.esperado||"—",p.obtenido||"—",veredictoChip(p.veredicto)])));
+    if(r.captura_hash){
+      const boton=document.createElement("button");boton.type="button";boton.textContent="Ver captura de la evidencia";
+      const zona=document.createElement("div");zona.className="curl-captura";
+      const aviso=node("output","");aviso.setAttribute("role","status");
+      boton.onclick=async()=>{
+        boton.disabled=true;aviso.textContent="Cargando captura…";
+        try{
+          const respuesta=await fetch("/api/evaluations/"+encodeURIComponent(id)+"/curls/"+encodeURIComponent(r.prueba_id)+"/captura.svg",{cache:"no-store"});
+          if(!respuesta.ok)throw Error("No se pudo traer la captura (HTTP "+respuesta.status+").");
+          const svg=svgSeguro(await respuesta.text());
+          if(!svg)throw Error("La captura no pasó la verificación y no se muestra.");
+          zona.replaceChildren(svg);aviso.textContent="";boton.hidden=true;
+        }catch(err){aviso.textContent=err.message;boton.disabled=false;}
+      };
+      const bajar=link("Descargar SVG","/api/evaluations/"+encodeURIComponent(id)+"/curls/"+encodeURIComponent(r.prueba_id)+"/captura.svg");bajar.download="";
+      card.append(node("p",""),boton," ",bajar,aviso,zona);
+    }
+    out.append(card);
+  }
 }
 let trendPoints=[],trendCoords=[];
 // Métricas de remediación del alcance (omega/plazos.py): resolución, plazos y abiertos por período.

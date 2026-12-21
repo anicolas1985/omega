@@ -87,7 +87,7 @@ class Cobertura(unittest.TestCase):
 
     def test_las_exentas_son_solo_las_que_no_tienen_cuerpo_json(self):
         self.assertEqual(sorted(esquemas_api.EXENTAS), [
-            ("GET", "/api/oidc/callback"), ("GET", "/api/oidc/login"), ("GET", "/internal/input/{evaluacion}")])
+            ("GET", "/api/evaluations/{evaluacion}/curls/{prueba}/captura.svg"), ("GET", "/api/oidc/callback"), ("GET", "/api/oidc/login"), ("GET", "/internal/input/{evaluacion}")])
 
     def test_no_hay_esquemas_de_rutas_inexistentes(self):
         existentes = set(rutas_de_la_api())

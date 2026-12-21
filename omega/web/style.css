@@ -466,3 +466,4 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 }
 #omega .step.succeeded { border-color: var(--sev-ok); }
 #omega .step:is(.failed, .timed_out, .cleanup_failed) { border-color: var(--sev-critica); }
+.curl-captura{overflow:auto;max-width:100%}.curl-captura svg{display:block;max-width:none}.curl-resultado{margin:.6rem 0}

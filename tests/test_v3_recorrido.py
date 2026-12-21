@@ -95,7 +95,7 @@ class Recorrido(unittest.TestCase):
         self.assertIn("src/otro.py:2", html)
         self.assertIn("No concluyente para el pase", html)
         self.assertIn("Pasada cancelada sin evidencia", html.split('id="cobertura"', 1)[1].split('id="contrato"', 1)[0])
-        self.assertIn('<meta name="omega-informe" content="5">', html)
+        self.assertIn('<meta name="omega-informe" content="6">', html)
         self.assertNotIn(secret,html)
         self.assertNotIn("juice-shop",html)
         self.assertIsNone(re.search(r'(?:src|href)="(?:https?:)?//',html))
