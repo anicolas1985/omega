@@ -118,12 +118,14 @@ class MotoresSecretos(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._correr("gitleaks", script)
 
-    def test_publicacion_fija_versiones_y_digests_de_los_archivos(self):
-        workflow = (RAIZ / ".github/workflows/omega-motores-adicionales.yml").read_text()
-        self.assertRegex(workflow, r"gitleaks_8\.30\.1_linux_x64\.tar\.gz")
-        self.assertRegex(workflow, r"551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb")
-        self.assertRegex(workflow, r"trufflehog_3\.100\.1_linux_amd64\.tar\.gz")
-        self.assertRegex(workflow, r"b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69")
+    def test_publicacion_fija_imagenes_oficiales_por_digest(self):
+        from motores.adicionales.publicar import OFFICIAL
+        for name, repo in (("gitleaks", "ghcr.io/gitleaks/gitleaks"),
+                           ("trufflehog", "ghcr.io/trufflesecurity/trufflehog")):
+            self.assertRegex(OFFICIAL[name], r"^" + repo + r"@sha256:[a-f0-9]{64}$")
+        dockerfile = (RAIZ / "motores/adicionales/Dockerfile.secretos").read_text()
+        self.assertIn("FROM ${SCANNER_IMAGE} AS scanner", dockerfile)
+        self.assertIn("COPY --from=scanner", dockerfile)
 
     def test_admision_permite_ambos_motores_en_sus_recetas_fijas(self):
         policy = (RAIZ / "infra/k8s/omega-exec/job-admission.yaml").read_text()
