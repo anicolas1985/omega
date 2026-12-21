@@ -16,6 +16,12 @@ from omega import config
 from omega.extended import CATALOG, LOCK
 
 
+OFFICIAL = {
+    "gitleaks": "ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f",
+    "trufflehog": "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452",
+}
+
+
 def publish(name,base,snapshots,fixture):
     source=ROOT/"motores/adicionales"
     prefix=config.REGISTRY+"/omega-v2-"+name
@@ -26,13 +32,17 @@ def publish(name,base,snapshots,fixture):
             shutil.copy(source/file,ctx/file)
         # Un motor con Dockerfile propio (Dockerfile.<motor>) lo usa; el resto, el común.
         propio=source/("Dockerfile."+name)
+        if name in OFFICIAL:
+            propio = source/"Dockerfile.secretos"
         shutil.copy(propio if propio.is_file() else source/"Dockerfile",ctx/"Dockerfile")
         assets=snapshots/name
-        if name in ("osv","grype","gitleaks","trufflehog","spectral") and not assets.is_dir():
+        if name in ("osv","grype","spectral") and not assets.is_dir():
             raise ValueError("Falta snapshot offline para "+name)
         mounts = []
         if name in ("osv", "grype"):
             mounts = ["--mount", f"type=bind,src={assets.resolve(strict=True)},dst=/opt/omega-offline/{name},readonly"]
+            (ctx/"snapshot").mkdir()
+        elif name in OFFICIAL:
             (ctx/"snapshot").mkdir()
         elif assets.is_dir():
             shutil.copytree(assets,ctx/"snapshot"/name)
@@ -42,7 +52,7 @@ def publish(name,base,snapshots,fixture):
         output.mkdir(mode=0o777)
         output.chmod(0o777)
         tag=prefix+":candidate-"+os.urandom(6).hex()
-        subprocess.run(["docker","build","--build-arg","TOOLS_IMAGE="+base,"--build-arg","ENGINE="+name,
+        subprocess.run(["docker","build","--build-arg","TOOLS_IMAGE="+base,"--build-arg","SCANNER_IMAGE="+OFFICIAL.get(name,base),"--build-arg","ENGINE="+name,
                         "-t",tag,str(ctx)],check=True)
         seguro=["--read-only","--user","10001:10001","--cap-drop","ALL","--security-opt","no-new-privileges",
                 "--tmpfs","/tmp:rw,mode=1777","-e","OMEGA_FIXTURE_DIAGNOSTICS","-v",str(fixture)+":/repo:ro"]
@@ -78,7 +88,7 @@ if __name__=="__main__":
     parser.add_argument("--fixture",type=Path,required=True)
     parser.add_argument("engines",choices=list(CATALOG),nargs="+")
     args=parser.parse_args()
-    if not re.fullmatch(re.escape(config.REGISTRY)+r"/omega@sha256:[a-f0-9]{64}",args.base):
+    if set(args.engines) - OFFICIAL.keys() and not re.fullmatch(re.escape(config.REGISTRY)+r"/omega@sha256:[a-f0-9]{64}",args.base):
         parser.error("Base histórica OMEGA fijada por digest requerida")
     updates={name:publish(name,args.base,args.snapshots,args.fixture.resolve(strict=True)) for name in args.engines}
     # Bloqueo del directorio (Linux) para conservar actualizaciones paralelas del lock.

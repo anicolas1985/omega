@@ -61,31 +61,16 @@ jobs:
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
           tag="$OMEGA_REGISTRY/omega:1.5.6"
-          docker pull "$tag"
-          base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          base=""
+          if [[ "$ENGINE" != gitleaks && "$ENGINE" != trufflehog ]]; then
+            docker pull "$tag"
+            base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          fi
           cache="$RUNNER_TEMP/snapshots"
           mkdir -p "$cache"
           if [[ "$ENGINE" == grype || "$ENGINE" == osv ]]; then
             # La base 1.5.6 trae los dos binarios: baja la base para el smoke; la imagen no la incluye.
             bash ops/omega/bases-temporales.sh "$base" "$ENGINE" "$cache"
-          fi
-          if [[ "$ENGINE" == gitleaks ]]; then
-            mkdir -p "$cache/gitleaks"
-            curl --fail --location --silent --show-error \
-              https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
-              -o "$RUNNER_TEMP/gitleaks.tar.gz"
-            printf '%s  %s\n' '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' "$RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --status
-            tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$cache/gitleaks" gitleaks
-            chmod 0555 "$cache/gitleaks/gitleaks"
-          fi
-          if [[ "$ENGINE" == trufflehog ]]; then
-            mkdir -p "$cache/trufflehog"
-            curl --fail --location --silent --show-error \
-              https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_amd64.tar.gz \
-              -o "$RUNNER_TEMP/trufflehog.tar.gz"
-            printf '%s  %s\n' 'b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69' "$RUNNER_TEMP/trufflehog.tar.gz" | sha256sum --check --status
-            tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$cache/trufflehog" trufflehog
-            chmod 0555 "$cache/trufflehog/trufflehog"
           fi
           if [[ "$ENGINE" == spectral ]]; then
             # Binario autónomo de Spectral (incluye las reglas spectral:oas): corre sin red ni Node.
