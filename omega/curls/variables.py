@@ -388,9 +388,13 @@ def secretos_requeridos(prueba: dict) -> set[str]:
 def _pedido_enviado(pedido: dict, ctx: Contexto) -> dict:
     s = ctx.sustituir_si_puede
     cabeceras = [(n, s(str(v))) for n, v in pedido.get("cabeceras") or []]
+    for n, v in cabeceras:
+        if n.lower() in ("authorization", "proxy-authorization") and " " in v.strip():
+            ctx.enmascarador.registrar(v.strip().partition(" ")[2].strip())
     auth = pedido.get("auth_basica")
     if auth and not any(n.lower() == "authorization" for n, _ in cabeceras):
         credencial = s(f"{auth.get('usuario', '')}:{auth.get('clave', '')}")
+        ctx.enmascarador.registrar_credencial(credencial)
         cabeceras.append(("Authorization", "Basic " + base64.b64encode(credencial.encode()).decode()))
     cuerpo = pedido.get("cuerpo")
     return {"metodo": pedido.get("metodo", "GET"), "url": s(pedido.get("url", "")), "cabeceras": cabeceras,
