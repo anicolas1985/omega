@@ -103,5 +103,40 @@ class Formato(unittest.TestCase):
             self.assertIn(seccion, pdf)
 
 
+class CssTablas(unittest.TestCase):
+    """Las tablas no parten palabras letra por letra en móvil, la columna Severidad no se corta y la impresión las conserva."""
+    css = reporting.REPORT_STYLE
+
+    def regla(self, selector):
+        import re
+        return " ".join(re.findall(r"(?:^|[}\s])" + re.escape(selector) + r"\{([^}]*)\}", self.css))
+
+    def test_encabezados_no_se_parten_dentro_de_la_palabra(self):
+        th = self.regla("th")
+        self.assertIn("overflow-wrap:normal", th)
+        self.assertIn("min-width:", th)
+
+    def test_celdas_parten_solo_lo_que_no_entra(self):
+        self.assertIn("overflow-wrap:anywhere", self.regla("td,th"))
+        self.assertIn("overflow-wrap:break-word", self.regla("td"))
+
+    def test_movil_desplaza_la_tabla_sin_ensanchar_la_pagina(self):
+        movil = self.css.split("@media (max-width:600px){", 1)[1]
+        self.assertIn("overflow-x:auto", movil)
+        self.assertIn("display:block", movil)
+
+    def test_impresion_muestra_todo_el_ancho_y_repite_encabezados(self):
+        imp = self.css.split("@media print{", 1)[1]
+        self.assertIn("overflow:visible", imp)
+        self.assertIn("thead{display:table-header-group}", imp)
+
+    def test_hash_de_estilo_coincide_con_el_css_en_linea(self):
+        import base64, hashlib
+        html = reporting.as_html(item("tecnico", S3)).decode()
+        estilo = html.split("<style>", 1)[1].split("</style>", 1)[0]
+        self.assertEqual(estilo, self.css)
+        self.assertEqual(reporting.REPORT_STYLE_HASH, base64.b64encode(hashlib.sha256(estilo.encode()).digest()).decode())
+
+
 if __name__ == "__main__":
     unittest.main()

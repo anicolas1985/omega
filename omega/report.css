@@ -3,9 +3,11 @@ h1{border-bottom:3px solid #8C0A26;padding-bottom:15px}
 .status{font-size:14px;padding:10px 14px;border-radius:6px;background:#F6E7EA;border-left:4px solid #8C0A26}
 table{width:100%;border-collapse:collapse;margin:12px 0}
 td,th{text-align:left;border:1px solid #ccd4dd;padding:9px;overflow-wrap:anywhere;vertical-align:top}
-th{background:#f3f5f9}
+th{background:#f3f5f9;overflow-wrap:normal;word-break:normal;min-width:9ch}
+td{overflow-wrap:break-word}
 .warning{background:#fff4e3;border-left:4px solid #c97900;padding:14px}
-@media print{body{margin:0}h1,h2{break-after:avoid}tr{break-inside:avoid}}
+@media (max-width:600px){body{margin:16px auto;padding:0 12px}table{display:block;max-width:100%;overflow-x:auto}td{min-width:12ch}}
+@media print{body{margin:0;font-size:12px}h1,h2{break-after:avoid}tr{break-inside:avoid}table{display:table;overflow:visible}thead{display:table-header-group}}
 
 summary{cursor:pointer;font-weight:650;padding:.65rem;background:#edf2f7}
 details{margin:.5rem 0}
