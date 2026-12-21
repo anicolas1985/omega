@@ -116,12 +116,15 @@ def tratamiento(f: dict) -> str:
     return guia.format(message=titulo(f))
 
 
-def veredicto(findings: list, status: str) -> tuple[str, str]:
-    if any(f["priority"] in ("P0", "P1") or f["severity"] == "critica" for f in findings):
+def veredicto(findings: list, status: str, state: str | None = None) -> tuple[str, str]:
+    bloqueantes = any(f["priority"] in ("P0", "P1") or f["severity"] == "critica" for f in findings)
+    if status != "completa" or state not in (None, "succeeded"):
+        return "Evaluación incompleta", ("No se puede concluir: completar la cobertura pendiente antes de decidir."
+                                        + (" Además, hay hallazgos bloqueantes observados." if bloqueantes else ""))
+    if bloqueantes:
         return "No apto", "Resolver los hallazgos P0, P1 y críticos antes de pasar a producción."
-    if any(f["severity"] in ("alta", "media") for f in findings) or status != "completa":
-        return "Apto con condiciones", ("Aceptar el pase solo con un plan de remediación con responsables y plazos"
-                                        + ("" if status == "completa" else ", y completar la cobertura pendiente") + ".")
+    if any(f["severity"] in ("alta", "media") for f in findings):
+        return "Apto con condiciones", "Aceptar el pase solo con un plan de remediación con responsables y plazos."
     return "Apto en lo evaluado", "Sin hallazgos que bloqueen en las capacidades evaluadas."
 
 
@@ -137,7 +140,7 @@ def temas(findings: list, limite: int = 5) -> list[dict]:
 
 def resumen_ejecutivo(base: dict) -> dict:
     findings = base["findings"]
-    texto, decision = veredicto(findings, base.get("status", ""))
+    texto, decision = veredicto(findings, base.get("status", ""), base.get("state"))
     conteo = Counter(f["severity"] for f in findings)
     return {"veredicto": texto, "decision": decision, "riesgo": base.get("risk_level") or "Sin dato",
             "motivo_riesgo": motivo_riesgo(base),
@@ -150,8 +153,35 @@ def motivo_riesgo(item: dict) -> str:
     motivo = str(item.get("risk_reason") or "")
     findings = item.get("findings") or []
     if item.get("risk_level") == "Medio" and any(f["severity"] == "alta" for f in findings):
-        motivo += "; ninguno con explotación conocida (KEV), EPSS alto ni secreto expuesto"
+        intel = item.get("intelligence") or {}
+        fuentes = [nombre.upper() for nombre in ("kev", "epss") if not (intel.get(nombre) or {}).get("fetched")]
+        if not intel.get("enabled"):
+            fuentes = ["KEV", "EPSS"]
+        if fuentes:
+            motivo += "; sin datos de " + "/".join(fuentes) + " para concluir sobre explotación"
     return motivo
+
+
+def alcance_datos(documento: dict, inventario: dict) -> dict:
+    """Cobertura documental, no validación dinámica de los datos."""
+    from .web.informe import contrato
+
+    if documento.get("info", {}).get("x-omega-inventario-datos") == 1:
+        fichas = [op["x-omega-datos"] for ops in documento.get("paths", {}).values()
+                  for op in ops.values() if isinstance(op, dict) and "x-omega-datos" in op]
+    else:
+        fichas = list(contrato.inventariar_datos(documento, inventario.get("fields", [])).values())
+    return {"operaciones": len(fichas),
+            "con_datos": sum(bool(f["campos"]) for f in fichas),
+            "con_diferencias": sum(bool(f.get("inferidos_no_declarados")) for f in fichas)}
+
+
+def linea_datos(item: dict) -> str:
+    d = item.get("alcance_datos")
+    if not d or not d["operaciones"]:
+        return ""
+    return (f'Inventario OpenAPI: {d["con_datos"]} de {d["operaciones"]} operaciones con evidencia de campos; '
+            f'{d["con_diferencias"]} con campos inferidos no declarados. No es una validación dinámica.')
 
 
 def report(eid: str, kind: str) -> dict | None:
@@ -168,6 +198,7 @@ def report(eid: str, kind: str) -> dict | None:
         if saved:
             result["openapi_document"] = json.loads(saved["document"])
             result["source_inventory"] = json.loads(saved["inventory"])
+            result["alcance_datos"] = alcance_datos(result["openapi_document"], result["source_inventory"])
         else:
             try:
                 result["source_inventory"] = source_map.inventory(eid)
@@ -260,6 +291,8 @@ def as_html(item: dict) -> bytes:
                 parts.append("<li><strong>"+esc(f["priority"])+" · "+esc(titulo(f))+"</strong> · "+
                              esc(f["path"])+" · "+esc(f["rule"])+"</li>")
             parts.append("</ol>")
+        if linea_datos(item):
+            parts.append("<h2>Inventario de datos de la API</h2><p>" + esc(linea_datos(item)) + "</p>")
         parts.append("<h2>Cobertura por capacidad</h2><ul>")
         for cap, details in item.get("coverage", {}).items():
             parts.append("<li>"+esc(cap)+" · "+esc(details["estado"].replace("_"," "))+"</li>")
@@ -287,7 +320,7 @@ def as_html(item: dict) -> bytes:
         for nombre, filas in agrupar(rows).items():
             primera = filas[0]
             parts.append("<h3>"+esc(nombre)+" · "+esc(primera.get("priority",""))+" · plazo sugerido "+
-                         esc(plazo(primera))+"</h3><p>Responsable: ______________________</p><table><thead><tr>"
+                         esc(plazo(primera))+"</h3><p>Responsable: Sin asignar</p><table><thead><tr>"
                          "<th>Hallazgo</th><th>Severidad</th><th>Ubicación</th><th>Acción</th><th>Plazo</th></tr></thead><tbody>")
             for f in filas:
                 parts.append("<tr><td>"+esc(f.get("title") or f.get("rule",""))+"<br><small>"+esc(f.get("rule",""))+
@@ -482,6 +515,8 @@ def as_pdf(item: dict) -> bytes:
             blocks.append(("h2", "Lo primero a atender"))
             blocks += [("p", str(i) + ". " + f["priority"] + " · " + titulo(f) + " · " + f["path"])
                        for i, f in enumerate(findings[:25], 1)]
+        if linea_datos(item):
+            blocks += [("h2", "Inventario de datos de la API"), ("p", linea_datos(item))]
         blocks.append(("h2", "Cobertura por capacidad"))
         blocks += [("p", cap + " · " + d["estado"].replace("_", " ")) for cap, d in item.get("coverage", {}).items()]
         if findings:
@@ -496,7 +531,7 @@ def as_pdf(item: dict) -> bytes:
         blocks.append(("h2", "Trabajos de remediación"))
         for nombre, filas in agrupar(actions).items():
             blocks.append(("p", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
-                           plazo(filas[0]) + " · responsable: ________"))
+                           plazo(filas[0]) + " · responsable: Sin asignar"))
             for row in filas:
                 where = str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else "")
                 blocks.append(("small", "[" + str(row.get("severity", "")) + "] " + str(row.get("title") or row.get("rule", "")) +
