@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (131 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (133 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -127,6 +127,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/evaluations/{evaluacion}/defectdojo/resumen` | leer | Vista previa de lo que se enviaría |
 | GET | `/api/evaluations/{evaluacion}/dast` | leer | Resultados de la validación dinámica (DAST) de la evaluación |
 | POST | `/api/evaluations/{evaluacion}/dast` | evaluar | Importar resultados DAST y registrar su procedencia |
+| GET | `/api/evaluations/{evaluacion}/curls` | leer | Resultados de las pruebas curl de la evaluación, por prueba y paso (todo tapado, sin la imagen) |
 
 ### Flujo v3 (planes, programaciones, controles y tableros)
 
@@ -170,13 +171,14 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/v3/schedule-resume` | evaluar | Reanudar una programación |
 | POST | `/api/v3/schedule-delete` | evaluar | Borrar una programación |
 
-### Internas (las usan los Jobs de los motores)
+### Internas (las usan los Jobs de los motores y el Worker)
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | GET | `/internal/input/{evaluacion}` | interno | Fuente a analizar (ZIP) para el Job |
 | GET | `/internal/artifact/{evaluacion}/{motor}` | interno | SBOM (`cdxgen`) o SARIF (`semgrep`) de la evaluación, para los motores que dependen de ellos |
 | POST | `/internal/result/{evaluacion}/{motor}` | interno | Resultado de un motor |
+| POST | `/internal/curls/{evaluacion}` | interno | Pedido del Worker para ejecutar las pruebas curl de la evaluación en el Core (ver [curls-evaluacion-red.md](curls-evaluacion-red.md)) |
 
 ## Resultados DAST
 

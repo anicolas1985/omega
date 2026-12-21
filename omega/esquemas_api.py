@@ -1564,12 +1564,32 @@ def _diagnostico() -> dict:
                 "409": ERROR,
             },
         },
+        ("POST", "/internal/curls/{evaluacion}"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"pruebas": entero("operativo"), "cumplen": entero("operativo"),
+                                      "no_cumplen": entero("operativo"), "errores": entero("operativo")}),
+                       "409": ERROR},
+        },
         ("POST", "/internal/result/{evaluacion}/{motor}"): {
             # El cuerpo es el JSON crudo del motor, sin forma fija: se publica como binario (openapi.CUERPOS_BINARIOS).
             "entrada": entrada(),
             "salida": {"200": objeto({"sha256": cadena("operativo", pattern="^[a-f0-9]{64}$")})},
         },
     }
+
+
+def _resultado_evaluacion(paso_resultado: bool = False) -> dict:
+    """Fila de `curl_resultados` tal como la devuelve la API: todo ya tapado, sin el SVG ni valores `credencial`."""
+    campos = {"prueba_id": cadena("operativo"), "paso": cadena("operativo"), "revision": entero("operativo"),
+              "objeto": cadena("operativo"), "nombre": cadena("configuracion"),
+              "veredicto": cadena("operativo", enum=["cumple", "no_cumple", "error"]),
+              "motivo": cadena("hallazgo"), "asercion": cadena("hallazgo"), "esperado": cadena("hallazgo"),
+              "obtenido": cadena("hallazgo"), "inicio": cadena("operativo"), "duracion_ms": entero("operativo"),
+              "captura_hash": cadena("operativo"),
+              "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "informativa"])}
+    if paso_resultado:
+        campos["pasos"] = lista(_resultado_evaluacion())
+    return objeto(campos)
 
 
 def _curls() -> dict:
@@ -1650,6 +1670,8 @@ def _curls() -> dict:
             "variables": mapa(cadena("configuracion")),
             "repositorio": cadena("operativo", description="Repositorio contra el que corre si la prueba es de un nodo superior.")})),
             "salida": {"200": resultado}},
+        ("GET", "/api/evaluations/{evaluacion}/curls"): {"entrada": entrada(), "salida": {"200": objeto({
+            "resultados": lista(_resultado_evaluacion(paso_resultado=True))})}},
         ("GET", "/api/curls"): {"entrada": entrada(), "salida": {"200": objeto({
             "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion"))})}},
         ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},

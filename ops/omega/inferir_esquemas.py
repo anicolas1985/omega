@@ -506,9 +506,12 @@ def recorrer(base: str, registrar) -> None:
         autorizacion=autor, csrf=False)
     uno(puente, "POST", "/internal/result/{evaluacion}/{motor}", f"/internal/result/{eid2}/semgrep",
         crudo=b"[]", tipo="application/octet-stream", autorizacion=autor, csrf=False)
+    uno(puente, "POST", "/internal/curls/{evaluacion}", "/internal/curls/" + eid2, autorizacion=autor, csrf=False)
+    uno(puente, "POST", "/internal/curls/{evaluacion}", "/internal/curls/" + eid2, autorizacion="Bearer mala", csrf=False)
     data.set_state(eid2, "succeeded", "")
 
     uno(admin, "GET", "/api/evaluations")
+    uno(admin, "GET", "/api/evaluations/{evaluacion}/curls", f"/api/evaluations/{eid2}/curls")
     uno(admin, "GET", "/api/evaluations/{evaluacion}", f"/api/evaluations/{eid2}")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/normalized", f"/api/evaluations/{eid2}/normalized")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/runtime-contract", f"/api/evaluations/{eid2}/runtime-contract")

@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-114 operaciones, 1803 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+116 operaciones, 1836 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -11,9 +11,9 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
 | personal | 62 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 970 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 284 | Ajustes de la instalación, de integraciones y de políticas. |
+| hallazgo | 304 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| operativo | 993 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 286 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -628,6 +628,43 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 |---|---|---|---|---|
 | salida 200 | `requested` | boolean | operativo | sí |
 | salida 200 | `state` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/curls`
+
+Resultados de las pruebas curl de una evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `resultados[].prueba_id` | string | operativo | sí |
+| salida 200 | `resultados[].paso` | string | operativo | sí |
+| salida 200 | `resultados[].revision` | integer | operativo | sí |
+| salida 200 | `resultados[].objeto` | string | operativo | sí |
+| salida 200 | `resultados[].nombre` | string | configuracion | sí |
+| salida 200 | `resultados[].veredicto` | string | operativo | sí |
+| salida 200 | `resultados[].motivo` | string | hallazgo | sí |
+| salida 200 | `resultados[].asercion` | string | hallazgo | sí |
+| salida 200 | `resultados[].esperado` | string | hallazgo | sí |
+| salida 200 | `resultados[].obtenido` | string | hallazgo | sí |
+| salida 200 | `resultados[].inicio` | string | operativo | sí |
+| salida 200 | `resultados[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `resultados[].captura_hash` | string | operativo | sí |
+| salida 200 | `resultados[].severidad` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].prueba_id` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].paso` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].revision` | integer | operativo | sí |
+| salida 200 | `resultados[].pasos[].objeto` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].nombre` | string | configuracion | sí |
+| salida 200 | `resultados[].pasos[].veredicto` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].motivo` | string | hallazgo | sí |
+| salida 200 | `resultados[].pasos[].asercion` | string | hallazgo | sí |
+| salida 200 | `resultados[].pasos[].esperado` | string | hallazgo | sí |
+| salida 200 | `resultados[].pasos[].obtenido` | string | hallazgo | sí |
+| salida 200 | `resultados[].pasos[].inicio` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `resultados[].pasos[].captura_hash` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].severidad` | string | operativo | sí |
 
 ### `GET /api/evaluations/{evaluacion}/dast`
 
@@ -2902,6 +2939,20 @@ Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
 | salida 200 | `(cuerpo)` | object | hallazgo | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `POST /internal/curls/{evaluacion}`
+
+Ejecutar las pruebas curl de la evaluación (pedido del Worker).
+
+Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `pruebas` | integer | operativo | sí |
+| salida 200 | `cumplen` | integer | operativo | sí |
+| salida 200 | `no_cumplen` | integer | operativo | sí |
+| salida 200 | `errores` | integer | operativo | sí |
 | salida 409 | `error` | string | operativo | sí |
 
 ### `GET /internal/input/{evaluacion}`

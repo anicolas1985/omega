@@ -5,6 +5,7 @@ import re
 import signal
 import threading
 import time
+import urllib.request
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from . import config, data
@@ -184,6 +185,26 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
     return results
 
 
+def pedir_curls(evaluation: dict) -> None:
+    """Pide al Core las pruebas curl de la evaluación. Solo el Core lee la bóveda y sale a los hosts declarados;
+    el Worker no ve secretos. Sin pruebas aplicables no se abre ninguna conexión. Una falla queda como error."""
+    from .curls import evaluacion
+    eid = evaluation["id"]
+    try:
+        if not evaluacion.hay_pruebas(eid):
+            return
+        req = urllib.request.Request(evaluation["core_url"].rstrip("/") + "/internal/curls/" + eid, data=b"", method="POST",
+                                     headers={"Authorization": "Bearer " + evaluation["token"]})
+        with urllib.request.urlopen(req, timeout=evaluacion.TOTAL_MAX_S + 60) as resp:
+            resp.read(4096)
+    except Exception as exc:
+        print("OMEGA Worker: pruebas curl sin ejecutar:", type(exc).__name__, flush=True)
+        try:
+            evaluacion.registrar_fallo(eid, "No se pudo pedir la ejecución al Core (" + type(exc).__name__ + ")")
+        except Exception:
+            print("OMEGA Worker: no se pudo registrar el fallo de las pruebas curl", flush=True)
+
+
 def evaluate(evaluation: dict) -> None:
     eid = evaluation["id"]
     kube = ejecutor()
@@ -202,6 +223,8 @@ def evaluate(evaluation: dict) -> None:
         kube.create(SECRET, secret_spec(eid, evaluation["token"]))
         created = True
         results.update(run_dag(kube, evaluation))
+        if data.state(eid) == "running" and not STOP.is_set():
+            pedir_curls(evaluation)
         failed_cleanup = any(status == "cleanup_failed" for status in results.values())
         if data.state(eid) == "cancelling" or STOP.is_set():
             if failed_cleanup:
