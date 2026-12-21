@@ -130,10 +130,11 @@ def unir_sca(hallazgos, crudos):
     return unidos, miembros
 
 
-def preparar(item):
+def preparar(item, *, solo_observaciones=False):
     """Hallazgos, fichas y modelo de diagramas de una evaluación; base del informe y de la pantalla Arquitectura."""
     inv = item.get("source_inventory") or {}
-    hs, miembros = unir_sca([finding(f) for f in item["findings"]], item["findings"])
+    registros = [f for f in item["findings"] if not solo_observaciones or not _evento_ejecucion(f)]
+    hs, miembros = unir_sca([finding(f) for f in registros], registros)
     eps = [Endpoint(**ep) for ep in inv.get("endpoints", [])]
     layout = {"partes": inv.get("parts", []), "campos": inv.get("fields", [])} if inv else None
     snippets = {}
@@ -187,12 +188,17 @@ def openapi_evaluacion(item):
     return document
 
 
+def _evento_ejecucion(hallazgo):
+    return hallazgo.get("rule") == "control-no-ejecutado" and hallazgo.get("capability") == "Control no ejecutado"
+
+
 def render(item):
-    base = preparar(item)
+    base = preparar(item, solo_observaciones=True)
     inv, hs, eps, layout, checks = base["inv"], base["hs"], base["eps"], base["layout"], base["checks"]
     cards, sbom, flow, model, repo = base["cards"], base["sbom"], base["flow"], base["model"], base["repo"]
-    _, contract = contrato.construir(repo, "", eps, hs, (layout or {}).get("campos"))
-    sensitive = vistas.cuerpo_datos_sensibles(datos_sensibles.resumir(hs, flow), repo)
+    doc, contract = contrato.construir(repo, "", eps, hs, (layout or {}).get("campos"))
+    contract["version"] = doc["openapi"]
+    sensitive = vistas.cuerpo_datos_sensibles(datos_sensibles.resumir(hs, flow), repo, compacto=True)
     flows = inv.get("destinations", [])
     if flows:
         sensitive += "<h3>Destinos observados en llamadas HTTP</h3>" + rows(
@@ -217,4 +223,6 @@ def render(item):
     validaciones = validaciones_dinamicas.listar(item["id"])
     return informe_completo.armar(item, hs, cards, model, sensitive, crypto, hygiene,
                                   vistas.cuerpo_contrato(contract), sources, tools,
-                                  validaciones=validaciones).encode()
+                                  validaciones=validaciones, alcance_contrato=contract,
+                                  eventos=[{"engine": f["engine"], "message": tapar_titulo(f["message"], "sast", f["rule"])}
+                                           for f in item["findings"] if _evento_ejecucion(f)]).encode()

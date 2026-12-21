@@ -1,7 +1,7 @@
 """Informe completo de un escaneo: un solo archivo HTML que se abre sin la web y sin conexión.
 
-Tiene todo lo que muestra la web para ese escaneo, con el mismo diseño: resumen, cada hallazgo con su explicación y su
-código, los cuatro diagramas, datos sensibles, criptografía, buenas prácticas, contrato OpenAPI, herramientas y fuentes.
+Abre con una recomendación, distingue brechas de cobertura y concentra los hallazgos en un inventario.
+Los diagramas, datos, criptografía, prácticas, contrato, herramientas y fuentes quedan como anexos.
 
 Se arma solo con los archivos de la carpeta del escaneo, así sirve igual para un escaneo nuevo que para uno viejo
 (la web lo vuelve a armar cuando el que hay es de un formato anterior). Lo interactivo de la web (elegir una parte, un
@@ -14,22 +14,30 @@ from collections import Counter
 
 from . import __version__, vistas
 from . import web_diagramas as dg
-from .modelo import ETIQUETA_SEVERIDAD, ETIQUETA_TIPO, PRIORIDADES, SEVERIDADES, Hallazgo
-from .priorizacion import contar_tipo_por_columna, explicar_nivel, nivel_riesgo
+from .modelo import ETIQUETA_SEVERIDAD, ETIQUETA_TIPO, PRIORIDADES, Hallazgo
+from .priorizacion import nivel_riesgo
 from .vistas import e, etiqueta, etiqueta_riesgo, fila, metrica, tabla
 
 # Sube cuando cambia lo que trae el informe: la web rearma los que tengan un número menor.
-FORMATO = 4
+FORMATO = 5
 MARCA = f'<meta name="omega-informe" content="{FORMATO}">'
 CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
-PRIMEROS = 25
 NOMBRE_P = {"P0": "explotada", "P1": "urgente", "P2": "alta", "P3": "media", "P4": "baja"}
 
 ESTILO_INFORME = """
 body{background:#F6F7F9}
 .informe{max-width:1240px;margin:0 auto;padding:28px 32px 60px}
 .portada{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:6px}
-.portada h1{margin:0 0 4px;font-size:24px}
+.portada h1{margin:0 0 4px;font-size:clamp(24px,4vw,40px);overflow-wrap:anywhere}
+.decision-informe{padding:18px 24px;margin-top:12px}
+.decision-informe h3{font-size:clamp(20px,3vw,30px);line-height:1.2}
+.decision-informe p{margin:7px 0 0}
+.foco-informe{padding-inline-start:22px}.foco-informe li{padding:6px 0}
+.anexo-informe{margin:9px 0}.anexo-informe>summary{padding:4px 0;font-weight:600}
+.hallazgo-evidencia{margin:0;padding-inline-start:20px;overflow-wrap:anywhere}
+.hallazgo-evidencia li{margin:8px 0}.hallazgo-evidencia .sub{margin-top:2px}
+@media(max-width:560px){.informe{padding:14px 14px 36px}.decision-informe{padding:14px}}
+
 .marca-informe{display:flex;gap:10px;align-items:center;color:#5B6472;font-size:12px;margin-bottom:14px}
 .marca-informe .marca-logo{width:26px;height:26px;font-size:15px}
 .indice{position:sticky;top:0;z-index:2;background:#F6F7F9;padding:8px 0;margin-bottom:8px}
@@ -78,7 +86,13 @@ function filtrarHallazgos(){
   document.getElementById('cuantos').textContent=n+' de '+document.querySelectorAll('#lista-hallazgos .fila-hz').length;
 }
 ['f-prioridad','f-tipo','f-texto'].forEach(function(i){const c=document.getElementById(i);if(c)c.addEventListener('input',filtrarHallazgos);});
-function abrirDestino(){const d=location.hash&&document.getElementById(decodeURIComponent(location.hash.slice(1)));if(d&&d.tagName==='DETAILS')d.open=true;}
+function abrirDestino(){
+  let d;
+  try{d=location.hash&&document.getElementById(decodeURIComponent(location.hash.slice(1)));}catch{return;}
+  if(!d)return;
+  for(let x=d;x;x=x.parentElement){if(x.tagName==='DETAILS')x.open=true;}
+  d.scrollIntoView();
+}
 window.addEventListener('hashchange',abrirDestino);abrirDestino();
 window.addEventListener('beforeprint',function(){document.querySelectorAll('details').forEach(function(d){d.open=true;});});
 """
@@ -96,33 +110,55 @@ def _sub(ident: str, titulo: str, contenido: str) -> str:
 # ------------------------------------------------------------------------------------------------- resumen
 
 
-def _matriz(hallazgos: list[Hallazgo], columna: str, valores: tuple[str, ...], rotulos: dict[str, str] | None = None) -> str:
-    matriz = contar_tipo_por_columna(hallazgos, columna, valores)
-    filas = []
-    for tipo, nombre in ETIQUETA_TIPO.items():
-        if tipo in matriz:
-            conteo = matriz[tipo]
-            filas.append(fila(e(nombre), *(str(conteo[v] or "") for v in valores), f"<b>{sum(conteo.values())}</b>"))
-    totales = [sum(matriz[t][v] for t in matriz) for v in valores]
-    filas.append(fila("<b>Total</b>", *(f"<b>{t}</b>" for t in totales), f"<b>{sum(totales)}</b>"))
-    return tabla(["Tipo", *((rotulos or {}).get(v, v) for v in valores), "Total"], filas, "Sin hallazgos.")
+def _resumen(item: dict, hallazgos: list[Hallazgo], incompleta: bool, validaciones) -> str:
+    from ...reporting import veredicto
 
-
-def _resumen(hallazgos: list[Hallazgo], incompleta: bool) -> str:
-    conteo = Counter(h.prioridad for h in hallazgos)
-    nuevos = sum(h.nuevo for h in hallazgos)
-    metricas = ('<div class="grilla angosta">' + "".join(
-        metrica(f"{p} · {NOMBRE_P[p]}", str(conteo[p]), "", "st-falla" if p in ("P0", "P1") and conteo[p] else "")
-        for p in PRIORIDADES) + '</div>')
+    normalizados = [{"priority": h.prioridad, "severity": h.severidad} for h in hallazgos]
+    if incompleta:
+        titulo = "No concluyente para el pase"
+        decision = "Completar la evidencia pendiente antes de recomendar el pase."
+    else:
+        titulo, decision = veredicto(normalizados, item["status"], item.get("state"))
     nivel = None if incompleta and not hallazgos else nivel_riesgo(hallazgos)
-    texto = (f'<div class="tarjeta"><p>{etiqueta_riesgo(nivel)} {e(explicar_nivel(hallazgos))}'
-             + (" · cobertura <b>incompleta</b>" if incompleta else "") + '</p>'
-             f'<p class="nota">{len(hallazgos)} hallazgos únicos, después de unir lo que encontraron las herramientas'
-             + (f' · <strong class="st-falla">{nuevos} nuevos</strong> desde el escaneo anterior' if nuevos else "") + '.</p></div>')
-    matrices = ('<div class="tarjeta"><h3>Tipo de hallazgo por prioridad</h3>' + _matriz(hallazgos, "prioridad", PRIORIDADES)
-                + '</div><div class="tarjeta"><h3>Tipo de hallazgo por criticidad</h3>'
-                + _matriz(hallazgos, "severidad", SEVERIDADES, ETIQUETA_SEVERIDAD) + '</div>')
-    return metricas + texto + matrices
+    decision_html = (f'<div class="tarjeta {"alerta" if incompleta else "info"} decision-informe">'
+                     f'<p class="nota">Recomendación técnica · no es una aprobación formal</p>'
+                     f'<h3>{e(titulo)}</h3><p>{e(decision)}</p>'
+                     f'<p>{etiqueta_riesgo(nivel)} <span class="nota">Sobre lo observado.</span></p></div>')
+    n_secretos = sum(h.tipo == "secreto" for h in hallazgos)
+    cobertura = (validaciones or {}).get("cobertura") or {}
+    n_dast = (f'{cobertura["con_veredicto"]} de {cobertura["aplicables"]}'
+              if cobertura.get("aplicables") else "Sin veredictos")
+    return (decision_html + '<div class="grilla angosta">'
+            + metrica("Observaciones técnicas", str(len(hallazgos)), "Sin contar fallas de ejecución")
+            + metrica("Señales de credenciales", str(n_secretos), "No implica credenciales vigentes o expuestas")
+            + metrica("Casos DAST con veredicto", n_dast, "Última carga disponible")
+            + '</div>')
+
+
+def _acciones(hallazgos, incompleta: bool, tiene_contrato: bool) -> str:
+    acciones = []
+    if any(h.tipo == "secreto" for h in hallazgos):
+        acciones.append(('Revisar las señales de credenciales',
+                         'Confirmar con el dueño su alcance y vigencia; si se verifica exposición, revocar o rotar por el canal interno.',
+                         'hallazgos'))
+    if incompleta:
+        acciones.append(('Cerrar brechas de cobertura',
+                         'Comprobar los controles sin evidencia antes de recomendar el pase.', 'cobertura'))
+    if tiene_contrato:
+        acciones.append(('Revisar contrato y datos',
+                         'Contrastar el inventario inferido con la especificación y registrar lo que no pueda determinarse.', 'contrato'))
+    if any(h.tipo != "secreto" for h in hallazgos):
+        acciones.append(('Priorizar la remediación técnica',
+                         'Tomar el inventario por causa y ubicación y verificar su aplicabilidad.', 'hallazgos'))
+    if not acciones:
+        return '<p class="nota">No hay acciones sugeridas con la evidencia disponible.</p>'
+    return ('<ol class="foco-informe">' + "".join(f'<li><b>{e(t)}</b> · {e(d)} <a href="#{i}">Ver evidencia</a></li>'
+                                                  for t, d, i in acciones) + '</ol>')
+
+
+def _anexo(ident: str, titulo: str, contenido: str) -> str:
+    return (f'<details class="tarjeta anexo-informe" id="{ident}"><summary>{e(titulo)}</summary>'
+            f'<div>{contenido}</div></details>')
 
 
 # ------------------------------------------------------------------------------------------------- hallazgos
@@ -199,21 +235,46 @@ def _lista_hallazgos(hallazgos: list[Hallazgo], fichas: list[dict], validaciones
                '<select id="f-tipo" aria-label="Tipo"><option value="">Todos los tipos</option>'
                + "".join(f'<option value="{e(t)}">{e(t)}</option>' for t in tipos) + '</select>'
                '<input id="f-texto" type="search" placeholder="Buscar archivo, paquete, CVE…" aria-label="Buscar"></div>')
-    visibles = list(zip(hallazgos, fichas))
+    grupos = {}
+    for h, ficha in zip(hallazgos, fichas, strict=True):
+        clave = (h.tipo, h.prioridad, h.severidad, h.regla, h.titulo, h.cve, h.paquete,
+                 h.version, h.version_corregida, ficha.get("que"), ficha.get("arreglo"))
+        grupos.setdefault(clave, []).append(h)
+
     filas = []
-    for h, ficha in visibles:
-        busqueda = " ".join(x for x in (h.titulo, h.regla, h.cve, h.archivo, h.paquete, h.version, ", ".join(h.herramientas)) if x).lower()
-        filas.append(f'<div class="fila-hz" data-p="{e(h.prioridad)}" data-t="{e(ETIQUETA_TIPO[h.tipo])}" data-x="{e(busqueda)}">'
-                     f'{_marca_dast(h, veredictos)}{dg.hallazgo(ficha)}</div>')
-    return (filtros + f'<p class="contador">Mostrando <span id="cuantos">{len(visibles)} de {len(visibles)}</span>. '
-            'Abrí cada hallazgo para ver qué es, cómo arreglarlo y el código.</p>'
-            + f'<div id="lista-hallazgos">{"".join(filas) or "<p class=vacio>Sin hallazgos.</p>"}</div>'  )
+    for clave, miembros in grupos.items():
+        tipo, prioridad, severidad, regla, titulo, cve, paquete, version, fija, que, arreglo = clave
+        evidencias = []
+        ubicaciones = set()
+        piezas = []
+        for h in miembros:
+            ubicacion = (h.archivo, h.linea, h.herramientas)
+            if ubicacion not in ubicaciones:
+                ubicaciones.add(ubicacion)
+                donde = h.archivo + (f":{h.linea}" if h.linea else "") if h.archivo else (paquete or "Sin ubicación")
+                evidencias.append(f'<li><code>{e(donde)}</code><span class="sub">{e(" · ".join(h.herramientas))}</span>'
+                                  f'{_marca_dast(h, veredictos)}</li>')
+            piezas.extend((h.archivo, " ".join(h.herramientas)))
+        busqueda = " ".join((titulo, regla, cve, paquete, version, *piezas)).lower()
+        contenido = "".join(f'<p class="dato-hz"><b>{e(k)}</b>{e(v)}</p>'
+                            for k, v in (("Regla", regla), ("CVE", cve), ("Paquete", paquete),
+                                         ("Versión observada", version), ("Versión corregida", fija), ("Qué es", que),
+                                         ("Cómo arreglarlo", arreglo)) if v)
+        filas.append(f'<div class="fila-hz" data-p="{e(prioridad)}" data-t="{e(ETIQUETA_TIPO[tipo])}" data-x="{e(busqueda)}">'
+                     f'<details class="hz"><summary>{dg.etq_p(prioridad)}<span class="hz-titulo">{e(titulo or regla)}</span>'
+                     f'<span class="etiqueta">{e(ETIQUETA_SEVERIDAD[severidad])} · {len(miembros)} reg.</span></summary>'
+                     f'<div class="hz-cuerpo"><div>{contenido}</div>'
+                     f'<ul class="hallazgo-evidencia">{"".join(evidencias)}</ul></div></details></div>')
+    n = len(grupos)
+    return (filtros + f'<p class="contador">Mostrando <span id="cuantos">{n} de {n}</span> grupos. '
+            f'{len(hallazgos)} registros de origen. Los fragmentos se consultan en OMEGA.</p>'
+            + f'<div id="lista-hallazgos">{"".join(filas) or "<p class=vacio>Sin observaciones.</p>"}</div>')
 
 
 # ------------------------------------------------------------------------------------------------- diagramas
 
 
-def _partes(modelo: dict, repo: str) -> str:
+def _partes(modelo: dict, repo: str, compacto: bool = False) -> str:
     m = modelo["partes"]
     partes = m["partes"]
     relevantes = [p for p in partes if dg._relevante(p)]
@@ -228,8 +289,9 @@ def _partes(modelo: dict, repo: str) -> str:
     detalles = []
     for p in relevantes:
         etiquetas = "".join(etiqueta(f'{p["conteo"][x]} {x}', f"e-{x}") for x in PRIORIDADES if p["conteo"].get(x))
-        cuerpo = "".join(dg.hallazgo(h) for h in p["hallazgos"]) or '<p class="vacio">Sin hallazgos.</p>'
-        if p.get("hallazgos_ocultos"):
+        cuerpo = ('<p class="nota">Ver ubicaciones y remedios en el <a href="#hallazgos">inventario consolidado</a>.</p>'
+                  if compacto else "".join(dg.hallazgo(h) for h in p["hallazgos"]) or '<p class="vacio">Sin hallazgos.</p>')
+        if not compacto and p.get("hallazgos_ocultos"):
             cuerpo += (f'<p class="nota">Y {p["hallazgos_ocultos"]} más de baja prioridad: están en '
                        '<a href="#hallazgos">Todos los hallazgos</a>.</p>')
         detalles.append(f'<details class="parte-detalle" id="parte-{e(p["id"])}"><summary>{e(p["nombre"])} '
@@ -237,7 +299,7 @@ def _partes(modelo: dict, repo: str) -> str:
                         f'<div>{cuerpo}</div></details>')
     nota_ocultas = (f'<p class="nota">Y {len(ocultas)} parte(s) sin hallazgos ni servicios: '
                     f'{e(", ".join(p["nombre"] for p in ocultas[:8]))}.</p>') if ocultas else ""
-    urgentes = "".join(f"<li>{e(u)}</li>" for u in m.get("urgentes", []))
+    urgentes = "" if compacto else "".join(f"<li>{e(u)}</li>" for u in m.get("urgentes", []))
     libs = sorted({s["nombre"] for s in m.get("servicios", []) if not s["en_codigo"]})
     tarjetas = ('<div class="grilla">'
                 + (f'<div class="tarjeta compacta"><div class="metrica-etiqueta">Lo más urgente fuera de dependencias</div>'
@@ -247,7 +309,7 @@ def _partes(modelo: dict, repo: str) -> str:
     return leer + f'<div class="lienzo">{svg}</div>' + leyenda + nota_ocultas + "".join(detalles) + tarjetas
 
 
-def _nodo(n: dict) -> str:
+def _nodo(n: dict, compacto: bool = False) -> str:
     etiqueta_p = f' <span class="etiqueta e-{e(n["p"])}">{e(n["p"])}</span>' if n.get("p") else ""
     resumen = (f'<span class="nodo-t">{e(n["n"])}</span>' + (f'<span class="sub mono">{e(n["d"])}</span>' if n["d"] else "")
                + f'<span class="nodo-c">{dg.sello(n["e"])}{e(n["c"])}{etiqueta_p}</span>')
@@ -256,10 +318,13 @@ def _nodo(n: dict) -> str:
                + (f'<p class="dato-hz"><b>Cómo arreglarlo</b>{e(n["f"])}</p>' if n.get("f") else "")
                + f'<p class="dato-hz"><b>Dónde está</b><span class="mono">{e(n["d"] or "—")}</span></p>'
                + (dg.codigo(n.get("frag"), True) or '<p class="nota">Sin fragmento de código para este paso.</p>'))
+    if compacto:
+        detalle = (f'<p class="dato-hz"><b>Ubicación</b><span class="mono">{e(n["d"] or "—")}</span></p>'
+                   '<p class="nota">Ver detalle en el <a href="#hallazgos">inventario consolidado</a>.</p>')
     return f'<details class="nodo n-{e(n["e"])}"><summary>{resumen}</summary><div class="hz-cuerpo"><div>{detalle}</div></div></details>'
 
 
-def _datos(modelo: dict) -> str:
+def _datos(modelo: dict, compacto: bool = False) -> str:
     d = modelo["datos"]
     if not d["filas"]:
         return '<div class="tarjeta"><p class="vacio">No se encontraron datos sensibles en el código.</p></div>'
@@ -288,7 +353,7 @@ def _datos(modelo: dict) -> str:
     recorridos = []
     for f in d["filas"]:
         requisitos = "".join(f'<span class="r" title="{e(r["nota"])}">{dg.sello(r["estado"])}{e(r["texto"])}</span>' for r in f["requisitos"])
-        columnas = [f'<div class="etapa"><div class="etapa-nombre">{e(etapa)}</div>{"".join(_nodo(n) for n in nodos)}</div>'
+        columnas = [f'<div class="etapa"><div class="etapa-nombre">{e(etapa)}</div>{"".join(_nodo(n, compacto) for n in nodos)}</div>'
                     for etapa, nodos in f["recorrido"]]
         camino = '<div class="paso-flecha" aria-hidden="true">→</div>'.join(columnas)
         recorridos.append(f'<div class="tarjeta sub-seccion" id="dato-{e(f["id"])}"><div class="titulo-tarjeta"><div><h3>Recorrido: {e(f["nombre"])}</h3>'
@@ -345,10 +410,10 @@ DIAGRAMAS = (("dg-arquitectura", "1. Arquitectura de la aplicación"), ("dg-dato
              ("dg-dependencias", "3. Grafo de dependencias"), ("dg-endpoints", "4. Mapa de endpoints"))
 
 
-def armar_diagramas(modelo: dict, repo: str) -> str:
+def armar_diagramas(modelo: dict, repo: str, compacto: bool = False) -> str:
     """Las cuatro vistas de un componente; las usa el informe y la pantalla Arquitectura de la web."""
-    cuerpos = (_partes(modelo, repo), _datos(modelo), _dependencias(modelo),
-               dg.vista_endpoints("", modelo, "", con_filtros=False))
+    cuerpos = (_partes(modelo, repo, compacto), _datos(modelo, compacto), _dependencias(modelo),
+               dg.vista_endpoints("", modelo, "", con_filtros=False, compacto=compacto))
     return "".join(_sub(ident, titulo, cuerpo) for (ident, titulo), cuerpo in zip(DIAGRAMAS, cuerpos, strict=True))
 
 
@@ -356,70 +421,69 @@ def armar_diagramas(modelo: dict, repo: str) -> str:
 
 
 def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, contrato_html, fuentes_html, herramientas_html,
-          validaciones=None):
+          validaciones=None, eventos=(), alcance_contrato=None):
     context = item.get("context") or {}
     repo = context.get("repository") or item.get("source_name") or item["id"]
     producto = context.get("product")
-    meta = {"rama": item.get("branch"), "inicio": item["created"]}
-    incompleta = item["status"] != "completa"
-    avisos = ["Borrador técnico · " + item["id"], *item["limitations"]]
-    avisos_html = (f'<div class="tarjeta alerta"><h2>Antes de leer</h2><ul>{"".join(f"<li>{e(a)}</li>" for a in avisos)}</ul></div>'
-                   if avisos else "")
-
-    indice = [("resumen", "Resumen"), ("primeros", "Lo primero"), ("hallazgos", "Hallazgos"), ("diagramas", "Diagramas"),
-              ("datos-sensibles", "Datos sensibles"), ("cripto", "Criptografía"), ("practicas", "Buenas prácticas"),
-              ("contrato", "Contrato OpenAPI"), ("herramientas", "Herramientas"), ("fuentes", "Fuentes")]
-    mostrar_dast = validaciones and (validaciones.get("resultados") or validaciones.get("historial"))
-    if mostrar_dast:
-        indice.insert(3, ("dast", "DAST"))
-    nav = ('<nav class="secciones indice" aria-label="En este informe">'
-           + "".join(f'<a href="#{i}">{t}</a>' for i, t in indice) + '</nav>')
-    bajada = " · ".join(x for x in [f"Producto <b>{e(producto)}</b>" if producto else "",
-                                    f'commit <span class="mono">{e(str(meta.get("commit") or "")[:12])}</span>' if meta.get("commit") else "",
-                                    (f'subido de {e(str(meta["origen"].get("archivo") or "un .zip"))} · sha256 '
-                                     f'<span class="mono">{e(str(meta["origen"].get("sha256") or "")[:16])}…</span>')
-                                    if isinstance(meta.get("origen"), dict) else "",
-                                    f'rama {e(meta["rama"])}' if meta.get("rama") else "",
-                                    e(str(meta.get("fin") or meta.get("inicio") or "")[:16].replace("T", " ")) + " UTC" if meta.get("fin") or meta.get("inicio") else "",
-                                    f'Omega {e(str(meta.get("version_escaner") or __version__))}'] if x)
+    incompleta = item["status"] != "completa" or item.get("state", "succeeded") != "succeeded"
+    meta = [f"Evaluación {item['id']}", str(item["created"])[:16].replace("T", " ") + " UTC"]
+    for clave, valor in (("Producto", producto), ("Rama", item.get("branch")), ("Commit", item.get("commit")),
+                         ("Huella de la fuente", item.get("source_sha256"))):
+        if valor:
+            meta.append(f"{clave}: {valor}")
+    if not item.get("commit") and not item.get("source_sha256"):
+        meta.append("Sin commit ni huella de la fuente en los metadatos del informe")
+    bajada = e(" · ".join(meta))
     portada = (f'<div class="marca-informe"><span class="marca-logo" aria-hidden="true">Ω</span>OMEGA · informe de seguridad del repositorio'
                f' · <a class="solo-pantalla" href="/v3#live/{e(item["id"])}">← Evaluación en OMEGA</a></div>'
                f'<div class="portada"><div><h1>{e(repo)}</h1><p class="nota">{bajada}</p></div>'
-               f'<div>{etiqueta_riesgo(None if incompleta and not hallazgos else nivel_riesgo(hallazgos))}</div></div>')
+               f'<a class="boton chico solo-pantalla" href="?format=v3&amp;download=1" download="informe-{e(item["id"])}.html">'
+               'Descargar informe HTML</a></div>')
 
-    primeros = [f for h, f in zip(hallazgos, fichas) if h.prioridad in ("P0", "P1", "P2")][:PRIMEROS]
-    primeros_html = ("".join(dg.hallazgo(f, abierto=(i == 0)) for i, f in enumerate(primeros))
-                     or '<div class="tarjeta"><p>No hay hallazgos P0, P1 ni P2.</p></div>')
-    actualizar = _sub("actualizar", "Qué actualizo primero",
-                      dg.vista_actualizar(modelo).replace("están en el informe completo", "están en la lista de abajo"))
+    indice = (("resumen", "Resumen"), ("primeros", "Acciones"), ("cobertura", "Cobertura"),
+              ("contrato", "Contrato y datos"), ("hallazgos", "Inventario"))
+    nav = ('<nav class="secciones indice" aria-label="En este informe">'
+           + "".join(f'<a href="#{i}">{t}</a>' for i, t in indice) + '</nav>')
+    # Ya se informa la cobertura DAST en su anexo. No repetir la misma explicación del analizador.
+    avisos = list(dict.fromkeys(a for a in item.get("limitations", []) if
+                               not (validaciones and a.startswith("Motor DAST experimental."))))
+    cobertura = (f'<ul>{"".join(f"<li>{e(a)}</li>" for a in avisos)}</ul>' if avisos
+                 else '<p class="nota">Sin limitaciones adicionales registradas. Consultar el estado de los motores.</p>')
+    if eventos:
+        cobertura += '<h3>Eventos de ejecución</h3>' + tabla(["Motor", "Estado / motivo"],
+            [fila(e(x["engine"]), e(x["message"])) for x in eventos])
+    if validaciones and (validaciones.get("resultados") or validaciones.get("historial")):
+        cobertura += _anexo("dast", "Validación dinámica (DAST)", _dast_html(validaciones))
+    cobertura += _anexo("herramientas", "Herramientas y versiones", herramientas_html)
+    cobertura += _anexo("practicas", "Buenas prácticas del repo", higiene_html)
+    cobertura += _anexo("fuentes", "Fuentes y criterios", fuentes_html)
+
+    alcance_contrato = alcance_contrato or {}
+    total, mapa = alcance_contrato.get("total", 0), modelo["endpoints"]["resumen"]["total"]
+    contrato_nota = ""
+    if mapa != total:
+        contrato_nota = (f'<p class="aviso">El mapa enumera {mapa} fichas y el contrato {total} operaciones. '
+                         'Son conteos distintos; revisar la correspondencia antes de interpretar la cobertura.</p>')
+    anexos = (_anexo("openapi", "Operaciones del contrato", contrato_html)
+              + _anexo("datos-sensibles", "Flujos y datos de terceros", datos)
+              + _anexo("cripto", "Inventario criptográfico (CBOM)", cripto_html)
+              + _anexo("diagramas", "Diagramas y mapa de endpoints", armar_diagramas(modelo, repo, compacto=True)))
     secciones = [
-        _seccion("resumen", "Resumen", "Cuánto riesgo hay y de qué tipo.", avisos_html + _resumen(hallazgos, incompleta)),
-        _seccion("primeros", "Lo primero a atender", f"Los {PRIMEROS} hallazgos P0, P1 y P2 más importantes, con su explicación.",
-                 primeros_html),
-        _seccion("hallazgos", "Todos los hallazgos", "Ordenados por prioridad. Se pueden filtrar por prioridad, tipo o texto.",
-                 actualizar + _lista_hallazgos(hallazgos, fichas, validaciones)),
-        *([_seccion("dast", "Validación dinámica (DAST)", "Resultados experimentales. No acreditan cobertura de toda la aplicación.",
-                    _dast_html(validaciones))] if mostrar_dast else []),
-        _seccion("diagramas", "Diagramas", "Arquitectura de la aplicación, flujo de datos, grafo de dependencias y mapa de endpoints.",
-                 armar_diagramas(modelo, repo)),
-        _seccion("datos-sensibles", "Datos sensibles", "Qué datos personales o secretos aparecen en el código, dónde y hacia quién viajan.",
-                 datos),
-        _seccion("cripto", "Criptografía (CBOM)", "Qué algoritmos, claves y certificados aparecen en el código, y cuáles son un riesgo.",
-                 cripto_html),
-        _seccion("practicas", "Buenas prácticas del repo", "Cómo está armado el repo y su CI, más allá de las vulnerabilidades.",
-                 higiene_html),
-        _seccion("contrato", "Contrato OpenAPI", "Mapa de la API para pruebas DAST.", contrato_html),
-        _seccion("herramientas", "Herramientas", "Qué corrió, con qué versión, y qué quedó sin revisar.",
-                 '<div class="tarjeta">' + herramientas_html + '</div>'),
-        _seccion("fuentes", "Fuentes y criterios", "De dónde sale cada dato y cómo se ordena.", fuentes_html),
+        _seccion("resumen", "Resumen", "Resultado, alcance y señales prioritarias.", _resumen(item, hallazgos, incompleta, validaciones)),
+        _seccion("primeros", "Qué hacer ahora", "Las acciones apuntan a la evidencia; no repiten los hallazgos.",
+                 _acciones(hallazgos, incompleta, bool(mapa or total))),
+        _seccion("cobertura", "Qué cubrió la evaluación", "Una ejecución finalizada no equivale a un control verificado.", cobertura),
+        _seccion("contrato", "Contrato y datos de API", "Separar inventario documental, inferencias y validación en ejecución.",
+                 contrato_nota + anexos),
+        _seccion("hallazgos", "Inventario consolidado", "Cada regla y causa se explica una vez y conserva sus ubicaciones.",
+                 _lista_hallazgos(hallazgos, fichas, validaciones)),
     ]
-    pie = (f'<p class="pie-informe">Armado por Omega {e(__version__)} con los archivos del escaneo. '
-           'Este archivo no carga nada de internet: se puede abrir sin conexión y guardar como PDF desde el navegador.</p>')
+    pie = (f'<p class="pie-informe">Armado por Omega {e(__version__)} con la evidencia disponible. '
+           'Este archivo no carga recursos externos. Puede abrirse sin conexión e imprimirse como PDF.</p>')
     estilo = vistas.ESTILO_BASE + dg.ESTILO_DG + ESTILO_INFORME
     return ('<!doctype html><html lang="es"><head><meta charset="utf-8">'
             f'<meta http-equiv="Content-Security-Policy" content="{CSP}">{MARCA}'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>Informe de seguridad · {e(repo)}</title><style>{estilo}</style></head><body>'
-            f'<main class="informe">{portada}<p><a href="?format=v3&amp;download=1" download="informe-{e(item["id"])}.html">Descargar informe HTML</a></p>{nav}{"".join(secciones)}{pie}</main>'
+            f'<main class="informe">{portada}{nav}{"".join(secciones)}{pie}</main>'
             f'<script>{SCRIPT}</script></body></html>')
-

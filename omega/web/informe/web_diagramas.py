@@ -310,7 +310,7 @@ def _sale(f: dict) -> str:
     return '<span class="desconocido">no se pudo determinar</span>' + (f' <span class="nota">(<code>{e(s["tipo"])}</code>)</span>' if s.get("tipo") else "")
 
 
-def vista_endpoints(rel: str, modelo: dict, filtro: str, con_filtros: bool = True) -> str:
+def vista_endpoints(rel: str, modelo: dict, filtro: str, con_filtros: bool = True, compacto: bool = False) -> str:
     w = vistas
     m = modelo["endpoints"]
     r = m["resumen"]
@@ -319,10 +319,15 @@ def vista_endpoints(rel: str, modelo: dict, filtro: str, con_filtros: bool = Tru
     leer = ('<div class="leer">' + w.icono("escudo") + '<div><b>Cómo leerlo.</b> Agrupados por controlador. Abrí un endpoint para '
             'ver su ficha: <b>qué datos entran</b>, <b>qué datos salen</b>, si algo <b>va a un tercero</b> y <b>qué riesgos</b> '
             'hay. Lo que no se puede saber leyendo el código dice "no se pudo determinar".</div></div>')
+    con_campos = sum(bool(((f.get("entra") or {}).get("cuerpo") or {}).get("campos") or
+                          any((f.get("entra") or {}).get(k) for k in ("ruta", "consulta", "encabezados")) or
+                          (f.get("sale") or {}).get("campos"))
+                     for g in m["grupos"] for f in g["items"])
     metricas = ('<div class="grilla angosta">'
                 + w.metrica("Endpoints", str(r["total"]), f'{r["documentados"]} documentados · {r["total"] - r["documentados"]} sin documentar')
-                + w.metrica("Manejan datos sensibles", str(r["sensibles"]))
-                + w.metrica("Con hallazgos", str(r["con_hallazgos"]), f'{r["con_graves"]} con P0/P1') + '</div>')
+                + w.metrica("Con campos identificados", f'{con_campos} de {r["total"]}')
+                + w.metrica("Con indicios de datos sensibles", str(r["sensibles"]) if con_campos else "No determinado")
+                + w.metrica("Con hallazgos asociados", str(r["con_hallazgos"]), "No equivale a cobertura negativa") + '</div>')
     opciones = [("", "Todos"), ("sensible", "Con datos sensibles"), ("hallazgo", "Con hallazgos"), ("sindoc", "Sin documentar"),
                 ("terceros", "Envían a terceros")]
     filtros = '<div class="filtros">' + "".join(
@@ -350,9 +355,12 @@ def vista_endpoints(rel: str, modelo: dict, filtro: str, con_filtros: bool = Tru
             if f["riesgos"]:
                 resumen += etq_p(f["riesgos"][0]["p"]) + (f'<span class="etiqueta">{len(f["riesgos"])} hallazgos</span>' if len(f["riesgos"]) > 1 else "")
             if not resumen:
-                resumen = '<span class="etiqueta e-ok">sin datos sensibles</span>'
-            riesgos = "".join(hallazgo(h) for h in f["riesgos"]) or '<span class="nota">Sin hallazgos en este método.</span>'
-            terceros = "".join(f'<div class="campo"><b>{e(t)}</b></div>' for t in f["terceros"]) or '<span class="desconocido">nada visto</span>'
+                resumen = '<span class="etiqueta">sin indicios documentados</span>'
+            if compacto and f["riesgos"]:
+                riesgos = f'<a href="#hallazgos">{len(f["riesgos"])} hallazgos asociados: ver inventario</a>'
+            else:
+                riesgos = "".join(hallazgo(h) for h in f["riesgos"]) or '<span class="nota">Sin hallazgos asociados en la evidencia.</span>'
+            terceros = "".join(f'<div class="campo"><b>{e(t)}</b></div>' for t in f["terceros"]) or '<span class="desconocido">sin evidencia</span>'
             origen = {"OpenAPI": "Sacado de la especificación OpenAPI del repo."}.get(
                 f["origen"], f'Leído del código ({e(f["origen"])})' + (" y figura en la especificación." if f["documentado"] else
                                                                      ". No figura en ninguna especificación OpenAPI del repo."))
