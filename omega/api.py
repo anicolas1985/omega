@@ -1250,7 +1250,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, avisos.configuracion())
 
     def _avisos_ajustes_guardar(self, p: Pedido):
-        return self.json(200, avisos.guardar(p.usuario["username"], self.json_body(4096)))
+        try:
+            return self.json(200, avisos.guardar(p.usuario["username"], self.json_body(4096)))
+        except boveda.SinBoveda:
+            return self.fail(503, "La bóveda no está disponible: el webhook ya está en la bóveda y no se baja a texto claro")
 
     def _versiones_listar(self, p: Pedido):
         try:
@@ -1487,6 +1490,7 @@ def main() -> None:
     inteligencia.initialize()
     defectdojo.initialize()
     avisos.initialize()
+    avisos.revisar_arranque()
     oidc.initialize()
     import threading
     stop = threading.Event()

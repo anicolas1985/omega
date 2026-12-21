@@ -290,8 +290,9 @@ _t("v3_pipeline_tokens", "Token de CI de cada repositorio, para consultar el res
 
 # ------------------------------------------------------------------ configuración e integraciones
 _t("settings", "Ajustes clave/valor de avisos e inteligencia de amenazas.",
-   "Se sobrescribe. No se borra.", CLARO + " La clave `avisos_webhook` guarda la URL del webhook completa.",
-   {"key": G, "value": (C, "Mixto: la clave `avisos_webhook` guarda una URL HTTPS que suele llevar un token."),
+   "Se sobrescribe. No se borra.", "Texto plano en SQLite, sin cifrado de campo. La clave `avisos_webhook` guarda solo la referencia `boveda:omega-avisos-webhook`; "
+   "la URL del webhook va cifrada con age en la bóveda. Sin bóveda (Docker local) queda la URL en claro.",
+   {"key": G, "value": (C, "Mixto: la clave `avisos_webhook` guarda una referencia a la bóveda o, sin bóveda, una URL HTTPS que suele llevar un token."),
     "updated": O, "updated_by": P},
    lee=("GET /api/settings/avisos", "GET /api/settings/inteligencia"),
    escribe=("POST /api/settings/avisos", "POST /api/settings/inteligencia"))
@@ -383,10 +384,13 @@ RELACIONES = (
 # Hallazgos del relevamiento: datos sensibles en claro o sin retención definida. No se corrigen en el mismo cambio que
 # el inventario. Cada uno: (título, tablas, qué se vio, recomendación).
 HALLAZGOS = (
-    ("URL del webhook de avisos en claro", "settings",
-     "La clave `avisos_webhook` guarda la URL HTTPS completa, que suele llevar un token (`omega/avisos.py`, `guardar`). "
-     "La API nunca la devuelve y la auditoría solo registra el host, pero en la base y en el respaldo queda en texto plano.",
-     "Guardarla en la bóveda (`omega/boveda.py`, cifrada con age) y dejar en `settings` solo el alias, como se hace con el token de DefectDojo."),
+    ("URL del webhook de avisos (resuelto con límite)", "settings",
+     "La URL HTTPS del webhook suele llevar un token. Con la bóveda disponible se guarda cifrada con age (alias reservado "
+     "`omega-avisos-webhook`, uso `avisos`) y `settings.avisos_webhook` guarda solo `boveda:<alias>`; un valor en claro anterior "
+     "se migra al arrancar el Core, con la bóveda comprobada antes de borrar el claro. Sin identidad age (Docker local) la URL "
+     "sigue en claro y el Core lo avisa al arrancar. Mientras el webhook está en la bóveda no llega al respaldo de la base.",
+     "Montar la identidad age en todo entorno que no sea de prueba. Si la identidad se pierde hay que volver a cargar el webhook: "
+     "sin ella no se envían avisos (falla cerrada)."),
     ("Credencial de evaluación en claro", "evaluations",
      "`evaluations.token` es la credencial con la que los Jobs leen la entrada y devuelven resultados. Se guarda y se compara en "
      "claro (`data.token`, `data.authenticated`), a diferencia de `sessions` y `v3_pipeline_tokens`, que guardan solo un hash. "

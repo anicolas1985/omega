@@ -646,6 +646,7 @@ def _avisos_ajustes() -> dict:
     return objeto({
         "webhook_configurado": booleano("configuracion"),
         "webhook_host": cadena("configuracion", description="Solo el host: la URL completa nunca se devuelve."),
+        "en_boveda": booleano("configuracion", description="La URL está cifrada en la bóveda y no en la base."),
         "updated": anulable(cadena("operativo", format="date-time")),
         "updated_by": anulable(cadena("personal")),
     })
@@ -815,7 +816,7 @@ def _paneles() -> dict:
         ("POST", "/api/settings/avisos"): {
             "entrada": entrada(objeto({"webhook": cadena(
                 "credencial", maxLength=2048, description="URL HTTPS del webhook (suele llevar un token); vacía para quitarlo.")})),
-            "salida": {"200": _avisos_ajustes()},
+            "salida": {"200": _avisos_ajustes(), "503": ERROR},
         },
         ("POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts"): {
             "entrada": entrada(), "salida": {"201": _version_informe(), "409": ERROR},

@@ -3795,6 +3795,16 @@
           },
           "500": {
             "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_settings_avisosSalida503"
+                }
+              }
+            }
           }
         },
         "x-omega-acceso": "ajustes",
@@ -12944,6 +12954,11 @@
             "x-omega-datos": "configuracion",
             "description": "Solo el host: la URL completa nunca se devuelve."
           },
+          "en_boveda": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion",
+            "description": "La URL está cifrada en la bóveda y no en la base."
+          },
           "updated": {
             "type": "string",
             "x-omega-datos": "operativo",
@@ -12960,6 +12975,7 @@
         "required": [
           "webhook_configurado",
           "webhook_host",
+          "en_boveda",
           "updated",
           "updated_by"
         ]
@@ -18660,6 +18676,11 @@
             "x-omega-datos": "configuracion",
             "description": "Solo el host: la URL completa nunca se devuelve."
           },
+          "en_boveda": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion",
+            "description": "La URL está cifrada en la bóveda y no en la base."
+          },
           "updated": {
             "type": "string",
             "x-omega-datos": "operativo",
@@ -18676,8 +18697,22 @@
         "required": [
           "webhook_configurado",
           "webhook_host",
+          "en_boveda",
           "updated",
           "updated_by"
+        ]
+      },
+      "Post_api_settings_avisosSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_settings_bases_actualizarEntrada": {

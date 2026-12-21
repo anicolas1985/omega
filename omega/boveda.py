@@ -30,6 +30,10 @@ ARCHIVO = "omega-secrets.enc"
 KINDS = ("git_token", "ssh_key", "basic_auth", "header_token", "api_key", "generic")
 LAST_TEST = ("OK", "FAIL", "EXPIRED", "UNVERIFIED")
 SOURCE_MATCH = ("git*", "curl", "*")
+# «avisos» es de uso interno: solo lo escribe y lo lee omega/avisos.py con el alias reservado. Ni la API de la bóveda
+# lo acepta, ni sirve para fuentes git, curls o promoción (valor() lo niega salvo con uso="avisos").
+USO_AVISOS = "avisos"
+ALIAS_AVISOS = "omega-avisos-webhook"
 ALIAS = re.compile(r"[a-z0-9][a-z0-9._-]{1,62}")
 MAX_VALOR = 16 * 1024
 GIT = re.compile(r"git|github|gitlab|bitbucket|azure-devops-git")
@@ -130,9 +134,18 @@ def listar(source_type: str | None = None) -> list[dict]:
     return filas
 
 
-def definir(actor: str, obj: dict) -> dict:
-    """Alta o rotación. El valor no vuelve en la respuesta; la rotación deja last_test en UNVERIFIED."""
+def _reservado(alias: str, source_match: object = None) -> bool:
+    return alias == ALIAS_AVISOS or source_match == USO_AVISOS
+
+
+def definir(actor: str, obj: dict, *, interno: bool = False) -> dict:
+    """Alta o rotación. El valor no vuelve en la respuesta; la rotación deja last_test en UNVERIFIED.
+
+    El alias reservado y el uso «avisos» solo se aceptan con interno=True (lo usa omega/avisos.py, nunca la API).
+    """
     alias = _alias(obj.get("alias"))
+    if not interno and _reservado(alias, obj.get("source_match")):
+        raise EntradaInvalida("Ese alias o uso está reservado para OMEGA")
     kind = obj.get("kind")
     if kind not in KINDS:
         raise EntradaInvalida("kind debe ser uno de: " + ", ".join(KINDS))
@@ -140,7 +153,7 @@ def definir(actor: str, obj: dict) -> dict:
     if not isinstance(valor, str) or not valor.strip() or len(valor) > MAX_VALOR or "\x00" in valor:
         raise EntradaInvalida(f"El valor es obligatorio y de hasta {MAX_VALOR} caracteres")
     source_match = obj.get("source_match") or ("git*" if kind in ("git_token", "ssh_key") else "curl")
-    if source_match not in SOURCE_MATCH:
+    if source_match not in SOURCE_MATCH + ((USO_AVISOS,) if interno else ()):
         raise EntradaInvalida("source_match debe ser uno de: " + ", ".join(SOURCE_MATCH))
     ahora = data.now()
     with _transaccion() as contenido:
@@ -165,8 +178,10 @@ def referencias(alias: str) -> list[str]:
     return [f["id"] for f in filas if json.loads(f["payload"]).get("secret_alias") == alias]
 
 
-def borrar(actor: str, alias: str, confirmar: object) -> dict:
+def borrar(actor: str, alias: str, confirmar: object, *, interno: bool = False) -> dict:
     alias = _alias(alias)
+    if not interno and alias == ALIAS_AVISOS:
+        raise EntradaInvalida("Ese alias es de OMEGA: se quita desde Ajustes > Avisos")
     if confirmar != alias:
         raise EntradaInvalida("Para borrar, confirmá escribiendo el alias")
     usadas = referencias(alias)
@@ -179,12 +194,16 @@ def borrar(actor: str, alias: str, confirmar: object) -> dict:
     return {"alias": alias, "borrado": True}
 
 
-def valor(alias: str, source_type: str | None = None) -> tuple[str, dict]:
-    """Valor y metadatos para inyectar en memoria. Falla si no existe, si no es del entorno o si no es compatible."""
+def valor(alias: str, source_type: str | None = None, uso: str | None = None) -> tuple[str, dict]:
+    """Valor y metadatos para inyectar en memoria. Falla si no existe, si no es del entorno o si no es compatible.
+
+    Un alias de uso «avisos» solo se entrega a quien lo pide con uso="avisos"."""
     entradas = _leer()["entries"]
     e = entradas.get(_alias(alias))
     if e is None:
         raise KeyError(alias)
+    if e["source_match"] == USO_AVISOS and uso != USO_AVISOS:
+        raise EntradaInvalida("El alias es de uso interno de OMEGA")
     if source_type and GIT.fullmatch(source_type) and e["source_match"] not in ("git*", "*"):
         raise EntradaInvalida("El alias no es compatible con fuentes git*")
     return e["value"], _meta(alias, e)
