@@ -1,4 +1,5 @@
 """Variables, secretos, extracciones y ejecutor de pruebas de varios pasos."""
+import base64
 import copy
 import itertools
 import json
@@ -133,6 +134,18 @@ def prueba_ciclo(host):
 class EjecutorTest(ServidorBase):
     def correr(self, prueba, secretos=None, **kw):
         return V.ejecutar_prueba(prueba, secretos={"login_clave": CLAVE} if secretos is None else secretos, **kw)
+
+    def test_la_credencial_basic_devuelta_por_el_servidor_sale_tapada(self):
+        prueba = {"version": 1, "nombre": "Basic", "hosts_permitidos": [self.host],
+                  "pasos": [{"id": "uno", "curl": "curl -sS -u ana:${SECRETO:login_clave} http://%s/basic" % self.host,
+                             "criterio": {"tipo": "estado", "igual": 200}}]}
+        r = self.correr(prueba)
+        derivada = base64.b64encode(f"ana:{CLAVE}".encode()).decode()
+        self.assertEqual(r["pasos"][0]["estado"], "cumplida")
+        crudo = json.dumps(r, ensure_ascii=False)
+        self.assertNotIn(derivada, crudo)
+        self.assertNotIn(derivada.rstrip("="), crudo)
+        self.assertNotIn(CLAVE, crudo)
 
     def test_ciclo_login_token_endpoint_logout(self):
         r = self.correr(prueba_ciclo(self.host))
