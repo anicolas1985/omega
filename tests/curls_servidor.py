@@ -4,6 +4,7 @@ Escucha en 127.0.0.1 (declarado destino interno con un parche de config, como en
 servicio con login, perfil, logout y respuestas hostiles."""
 import json
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -68,6 +69,13 @@ class Manejador(BaseHTTPRequestHandler):
             return self._responder(200, XSS.encode(), [("Content-Type", "text/html"), ("X-Evil", XSS)])
         if ruta == "/eco":
             return self._json(200, {"cuerpo": cuerpo, "cabeceras": {k.lower(): v for k, v in self.headers.items()}})
+        if ruta == "/lento":  # `?ms=N`: responde después de N milisegundos (pruebas de espera y cancelación)
+            consulta = self.path.partition("?")[2]
+            time.sleep(int(dict(p.partition("=")[::2] for p in consulta.split("&") if p).get("ms", "0")) / 1000)
+            return self._json(200, {"ok": True})
+        if ruta == "/basic":
+            # Devuelve la credencial Basic bajo una clave que no se reconoce como sensible.
+            return self._json(200, {"credencial_recibida": (self.headers.get("Authorization") or "").partition(" ")[2]})
         if ruta == "/filtra":
             return self._json(200, {"password": "hunter2-hunter2", "clave": "otra-clave-larga", "ok": 1,
                                     "anidado": {"api_key": "ak-0123456789", "bien": "visible"}},

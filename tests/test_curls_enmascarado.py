@@ -1,6 +1,8 @@
 """Enmascarado de cabeceras, cuerpos, URL y valores conocidos de las pruebas curl."""
 import base64
+import html
 import json
+import re
 import time
 import unittest
 from urllib.parse import quote
@@ -110,6 +112,98 @@ class CuerpoNoJsonTest(unittest.TestCase):
                 texto, _ = e.cuerpo(f"<p>dato {forma} fin</p>")
                 self.assertNotIn(forma, texto)
                 self.assertIn(TAPADO, texto)
+
+
+SECRETO_RARO = "Tok3n/ab+cd=Zq9x&y<z>'\"w"
+
+
+def _hex_minuscula(texto):
+    return re.sub(r"%[0-9A-F]{2}", lambda m: m.group().lower(), texto)
+
+
+class VariantesNuevasTest(unittest.TestCase):
+    """Formas del secreto que la segunda revisión encontró sin tapar."""
+
+    def setUp(self):
+        self.e = Enmascarador([SECRETO_RARO])
+
+    def comprobar(self, forma, nombre):
+        for texto in (f"x {forma} y", json.dumps({"campo_libre": forma})):
+            salida, _ = self.e.cuerpo(texto)
+            self.assertNotIn(forma, salida, nombre)
+            self.assertNotIn(forma[:8], salida, nombre)
+
+    def test_url_encoding_en_minuscula_y_mayuscula(self):
+        for forma in (quote(SECRETO_RARO, safe=""), _hex_minuscula(quote(SECRETO_RARO, safe="")),
+                      _hex_minuscula(quote(SECRETO_RARO))):
+            self.comprobar(forma, "url")
+
+    def test_formas_de_html_escape(self):
+        for forma in (html.escape(SECRETO_RARO), html.escape(SECRETO_RARO, quote=False),
+                      html.escape(SECRETO_RARO).replace("&#x27;", "&#39;"),
+                      html.escape(SECRETO_RARO).replace("&#x27;", "&apos;")):
+            self.comprobar(forma, "html")
+
+    def test_base64_de_un_texto_mayor_que_contiene_el_secreto(self):
+        secreto = "Tok3nSecreto9Zq"
+        e = Enmascarador([secreto])
+        for prefijo in ("", "x:", "ana:", "usuario1:"):
+            for sufijo in ("", "!"):
+                for codificar in (base64.b64encode, base64.urlsafe_b64encode):
+                    forma = codificar((prefijo + secreto + sufijo).encode()).decode()
+                    for f in (forma, forma.rstrip("=")):
+                        salida, _ = e.cuerpo(json.dumps({"basic": f}))
+                        self.assertNotIn(f, salida, (prefijo, sufijo))
+                        self.assertIn(TAPADO, salida)
+
+    def test_credencial_basic_derivada_de_usuario_y_clave(self):
+        e = Enmascarador()
+        e.registrar_credencial("ana:Cl4ve-Secreta")
+        forma = base64.b64encode(b"ana:Cl4ve-Secreta").decode()
+        for f in (forma, forma.rstrip("="), base64.urlsafe_b64encode(b"ana:Cl4ve-Secreta").decode().rstrip("=")):
+            self.assertNotIn(f, e.cuerpo(json.dumps({"basic": f}))[0])
+        self.assertNotIn("Cl4ve-Secreta", e.texto("clave: Cl4ve-Secreta"))
+
+    def test_hexadecimal_en_mayusculas_y_minusculas(self):
+        crudo = SECRETO_RARO.encode()
+        for forma in (crudo.hex(), crudo.hex().upper()):
+            self.comprobar(forma, "hex")
+
+
+def _relleno(n):
+    """Texto común de n caracteres, con espacios y saltos, para que no lo tape la heurística de tokens largos."""
+    return ("de a pie\n" * (n // 9 + 1))[:n]
+
+
+class TruncadoDespuesDeTaparTest(unittest.TestCase):
+    SECRETO = "Zq81xLpA93mW"
+
+    def test_ningun_prefijo_queda_visible_en_el_borde(self):
+        limite = 16 * 1024
+        e = Enmascarador([self.SECRETO])
+        for desplazamiento in range(0, len(self.SECRETO) + 2):
+            cuerpo = _relleno(limite - desplazamiento) + self.SECRETO + _relleno(50)
+            texto, truncado = e.cuerpo(cuerpo)
+            self.assertTrue(truncado)
+            for k in range(4, len(self.SECRETO) + 1):
+                self.assertNotIn(self.SECRETO[:k], texto, desplazamiento)
+            self.assertLessEqual(len(texto), limite)
+
+    def test_secreto_que_cruza_el_tramo_extra_tampoco_deja_prefijo(self):
+        e = Enmascarador([self.SECRETO])
+        cuerpo = _relleno(100) + self.SECRETO + _relleno(100)
+        for limite in range(100, 100 + len(self.SECRETO) + 1):
+            texto, _ = e.cuerpo(cuerpo, limite=limite)
+            self.assertNotIn(self.SECRETO[:4], texto, limite)
+
+    def test_entrada_enorme_con_costo_lineal(self):
+        e = Enmascarador([self.SECRETO, SECRETO_RARO])
+        cuerpo = (_relleno(1000) + self.SECRETO) * 3000
+        inicio = time.process_time()
+        texto, truncado = e.cuerpo(cuerpo)
+        self.assertLess(time.process_time() - inicio, TOPE_S)
+        self.assertTrue(truncado)
+        self.assertNotIn(self.SECRETO[:4], texto)
 
 
 class ValoresConocidosTest(unittest.TestCase):
