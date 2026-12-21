@@ -20,6 +20,11 @@ on:
       - 'ops/omega/verify-engine.py'
       - '.github/workflows/omega-engine-contracts.yml'
   workflow_dispatch:
+    inputs:
+      validar_pr:
+        description: Validar contratos de una rama de PR sin ejecutar la matriz publicada
+        type: boolean
+        default: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -40,7 +45,7 @@ jobs:
       - id: inventory
         run: echo "engines=$(python3 ops/omega/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
   contract:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'workflow_dispatch' && !inputs.validar_pr) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: inventory
     # Grype y OSV bajan su base en el job (verify-engine.py la monta desde /var/lib/omega/bases/current).
     runs-on: ubuntu-24.04
@@ -105,7 +110,7 @@ jobs:
         if: always()
         run: docker logout ghcr.io || true
   contract-pr:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.validar_pr)
     needs: inventory
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -125,6 +130,7 @@ jobs:
             echo "La ejecución de imágenes se realiza en el runner del servidor cuando el cambio aprobado llega a main."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Compilar y probar motores oficiales sin red ni publicar
+        if: github.event_name == 'pull_request'
         run: |
           set -Eeuo pipefail
           python3 -m motores.adicionales.publicar --verify-only --snapshots "$RUNNER_TEMP/snapshots" --fixture prueba/repo-demo gitleaks trufflehog

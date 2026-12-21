@@ -127,6 +127,16 @@ class MotoresSecretos(unittest.TestCase):
         self.assertIn("FROM ${SCANNER_IMAGE} AS scanner", dockerfile)
         self.assertIn("COPY --from=scanner", dockerfile)
 
+    def test_motores_ligeros_fijan_imagenes_oficiales(self):
+        from motores.adicionales.publicar import OFFICIAL, SCANNER_BINARIES
+        for name in ("grype", "osv", "zizmor", "checkov"):
+            self.assertRegex(OFFICIAL[name], r"@sha256:[a-f0-9]{64}$")
+        dockerfile = (RAIZ / "motores/adicionales/Dockerfile.scanner").read_text()
+        self.assertEqual(set(SCANNER_BINARIES), {"grype", "osv", "zizmor"})
+        self.assertIn("COPY --from=scanner", dockerfile)
+        self.assertIn("COPY --from=adapter /opt/secops/app/escaner", dockerfile)
+        self.assertIn("COPY --from=adapter /opt/secops/app/tareas/bases_osv.py", dockerfile)
+
     def test_admision_permite_ambos_motores_en_sus_recetas_fijas(self):
         policy = (RAIZ / "infra/k8s/omega-exec/job-admission.yaml").read_text()
         for name in ("gitleaks", "trufflehog"):

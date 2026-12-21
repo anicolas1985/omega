@@ -1,0 +1,17 @@
+ARG TOOLS_IMAGE
+ARG SCANNER_IMAGE
+FROM ${TOOLS_IMAGE} AS adapter
+FROM ${SCANNER_IMAGE} AS scanner
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+ARG ENGINE
+ARG SCANNER_BINARY
+RUN case "$ENGINE" in grype|osv|zizmor) echo "$ENGINE" > /opt/omega-engine ;; *) exit 2 ;; esac
+COPY --from=adapter /opt/secops/app/escaner /opt/secops/app/escaner
+COPY --from=adapter /opt/secops/app/tareas/bases_osv.py /opt/secops/app/tareas/bases_osv.py
+COPY --from=scanner ${SCANNER_BINARY} /usr/local/bin/
+COPY --chmod=0555 run.py /opt/omega-scan
+RUN command -v prlimit
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+WORKDIR /tmp
+USER 10001:10001
+ENTRYPOINT ["/opt/omega-scan"]

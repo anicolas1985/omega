@@ -19,9 +19,17 @@ from omega.extended import CATALOG, LOCK
 
 
 OFFICIAL = {
+    "grype": "docker.io/anchore/grype@sha256:6a36234da13f9faa327306ac0b3dab3405cfa2b4eb20c8f904125a8707863913",
+    "osv": "ghcr.io/google/osv-scanner@sha256:4f3b7e2c64b9d38a5febc5a7e4a3dfef1d1362f726dea7a2ef4762b46469fcd0",
+    "zizmor": "ghcr.io/zizmorcore/zizmor@sha256:3014cc8f68f663935f69b3c3e0e41f5ce102b268d97db13db0f62208747f860d",
+    "checkov": "ghcr.io/bridgecrewio/checkov@sha256:bfe9d70bb7f044aba49bd99675813445f106dee6072da583f51008cb667f3a63",
     "gitleaks": "ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f",
     "trufflehog": "ghcr.io/trufflesecurity/trufflehog@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452",
 }
+
+
+SECRET_ENGINES = {"gitleaks", "trufflehog"}
+SCANNER_BINARIES = {"grype": "/grype", "osv": "/osv-scanner", "zizmor": "/usr/bin/zizmor"}
 
 
 def publish(name,base,snapshots,fixture,verify_only=False):
@@ -34,8 +42,10 @@ def publish(name,base,snapshots,fixture,verify_only=False):
             shutil.copy(source/file,ctx/file)
         # Un motor con Dockerfile propio (Dockerfile.<motor>) lo usa; el resto, el común.
         propio=source/("Dockerfile."+name)
-        if name in OFFICIAL:
+        if name in SECRET_ENGINES:
             propio = source/"Dockerfile.secretos"
+        elif name in SCANNER_BINARIES:
+            propio = source/"Dockerfile.scanner"
         shutil.copy(propio if propio.is_file() else source/"Dockerfile",ctx/"Dockerfile")
         assets=snapshots/name
         if name in ("osv","grype","spectral") and not assets.is_dir():
@@ -54,7 +64,7 @@ def publish(name,base,snapshots,fixture,verify_only=False):
         output.mkdir(mode=0o777)
         output.chmod(0o777)
         tag=prefix+":candidate-"+os.urandom(6).hex()
-        subprocess.run(["docker","build","--build-arg","TOOLS_IMAGE="+base,"--build-arg","SCANNER_IMAGE="+OFFICIAL.get(name,base),"--build-arg","ENGINE="+name,
+        subprocess.run(["docker","build","--build-arg","TOOLS_IMAGE="+base,"--build-arg","SCANNER_IMAGE="+OFFICIAL.get(name,base),"--build-arg","ENGINE="+name,"--build-arg","SCANNER_BINARY="+SCANNER_BINARIES.get(name,""),
                         "-t",tag,str(ctx)],check=True)
         if name in ("gitleaks", "trufflehog"):
             # Datos sintéticos reproducibles, nunca credenciales reales ni validación contra proveedores.
@@ -85,7 +95,13 @@ def publish(name,base,snapshots,fixture,verify_only=False):
         artifact=json.loads((output/(name+".json")).read_bytes())
         if artifact.get("engine")!=name or not isinstance(artifact.get("findings"),list):
             raise ValueError("El smoke no produjo un artefacto válido")
-        if name in ("dotnet","spectral","gitleaks","trufflehog") and not artifact["findings"]:
+        if name in SECRET_ENGINES:
+            expected = {"gitleaks": {"gitleaks/aws-access-token", "gitleaks/github-pat"},
+                        "trufflehog": {"trufflehog/AWS", "trufflehog/Github"}}[name]
+            found = {f["rule"] for f in artifact["findings"] if f["path"] == "example.py"}
+            if not expected <= found:
+                raise ValueError("Detectores ausentes en " + name + ": " + str(expected - found))
+        if name in ("dotnet","spectral") and not artifact["findings"]:
             raise ValueError("El smoke de "+name+" no reportó hallazgos sobre su fixture")
         if verify_only:
             return None
@@ -104,7 +120,7 @@ if __name__=="__main__":
     parser.add_argument("--fixture",type=Path,required=True)
     parser.add_argument("engines",choices=list(CATALOG),nargs="+")
     args=parser.parse_args()
-    if set(args.engines) - OFFICIAL.keys() and not re.fullmatch(re.escape(config.REGISTRY)+r"/omega@sha256:[a-f0-9]{64}",args.base):
+    if set(args.engines) - SECRET_ENGINES and not re.fullmatch(re.escape(config.REGISTRY)+r"/omega@sha256:[a-f0-9]{64}",args.base):
         parser.error("Base histórica OMEGA fijada por digest requerida")
     updates={name:publish(name,args.base,args.snapshots,args.fixture.resolve(strict=True),args.verify_only) for name in args.engines}
     if args.verify_only:
