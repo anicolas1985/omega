@@ -304,7 +304,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             "priority_counts": {p: sum(f["priority"] == p for f in activos) for p in PRIORITIES},
             "risk_level": risk_level(activos), "risk_reason": risk_reason(activos),
             "intelligence": intel, "previous_evaluation": previous is not None,
-            **origen(evaluation.get("input_id")),
+            **origen(evaluation.get("input_id")), **huella_de_fuente(evaluation.get("input_id")),
             "tools": tool_versions(evaluation),
             "new_findings": sum(f["nuevo"] for f in findings), "plazos": seguimiento, "metricas": metricas,
             "findings_count": len(findings), "components_count": len(components),
@@ -340,6 +340,14 @@ def origen(input_id: str | None) -> dict:
         row = con.execute("SELECT source_type, secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
     # shortcut: las cargas de archivo no registran fila y figuran como zip (tar.gz incluido); distinguirlas si hace falta.
     return {"source_type": row[0] if row else "zip", "secret_alias_used": row[1] if row else None}
+
+
+def huella_de_fuente(input_id: str | None) -> dict:
+    """Commit resuelto (solo fuentes Git) y SHA-256 del insumo guardado, para la trazabilidad del informe."""
+    with data.connect() as con:
+        commit = con.execute("SELECT revision FROM input_revisions WHERE input_id=?", (input_id,)).fetchone()
+        huella = con.execute("SELECT sha256 FROM inputs WHERE id=?", (input_id,)).fetchone()
+    return {"commit": commit[0] if commit else None, "source_sha256": huella[0] if huella else None}
 
 
 def tool_versions(evaluation: dict) -> list[dict]:

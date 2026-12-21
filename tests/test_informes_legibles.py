@@ -1,7 +1,12 @@
 """Informes que se leen sin conocer los motores: veredicto, temas, remediación agrupada y formato en español."""
+import io
+import tempfile
 import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
 
-from omega import reporting
+from omega import analisis, data, reporting
 
 
 def hallazgo(rule, severity="alta", priority="P2", capability="IaC", path="infra/main.tf", line=1, message="", **extra):
@@ -101,6 +106,199 @@ class Formato(unittest.TestCase):
         pdf = reporting.as_pdf(item("tecnico", S3 + SAST))
         for seccion in (b"Resumen de la evaluaci", b"Por prioridad", b"Lo primero a atender", b"Cobertura por capacidad"):
             self.assertIn(seccion, pdf)
+
+
+class CssTablas(unittest.TestCase):
+    """Las tablas no parten palabras letra por letra en móvil, la columna Severidad no se corta y la impresión las conserva."""
+    css = reporting.REPORT_STYLE
+
+    def regla(self, selector):
+        import re
+        return " ".join(re.findall(r"(?:^|[}\s])" + re.escape(selector) + r"\{([^}]*)\}", self.css))
+
+    def test_encabezados_no_se_parten_dentro_de_la_palabra(self):
+        th = self.regla("th")
+        self.assertIn("overflow-wrap:normal", th)
+        self.assertIn("min-width:", th)
+
+    def test_celdas_parten_solo_lo_que_no_entra(self):
+        self.assertIn("overflow-wrap:anywhere", self.regla("td,th"))
+        self.assertIn("overflow-wrap:break-word", self.regla("td"))
+
+    def test_movil_desplaza_la_tabla_sin_ensanchar_la_pagina(self):
+        movil = self.css.split("@media (max-width:600px){", 1)[1]
+        self.assertIn("overflow-x:auto", movil)
+        self.assertIn("display:block", movil)
+
+    def test_impresion_muestra_todo_el_ancho_y_repite_encabezados(self):
+        imp = self.css.split("@media print{", 1)[1]
+        self.assertIn("overflow:visible", imp)
+        self.assertIn("thead{display:table-header-group}", imp)
+
+    def test_hash_de_estilo_coincide_con_el_css_en_linea(self):
+        import base64, hashlib
+        html = reporting.as_html(item("tecnico", S3)).decode()
+        estilo = html.split("<style>", 1)[1].split("</style>", 1)[0]
+        self.assertEqual(estilo, self.css)
+        self.assertEqual(reporting.REPORT_STYLE_HASH, base64.b64encode(hashlib.sha256(estilo.encode()).digest()).decode())
+
+
+class AccesibilidadClasicos(unittest.TestCase):
+    def html(self, kind="tecnico"):
+        return reporting.as_html(item(kind, S3, tools=[{"label": "Checkov", "capabilities": ["IaC"], "image": "x",
+                                                         "estado": "ok", "bases": ""}])).decode()
+
+    def test_todo_th_declara_su_alcance(self):
+        import re
+        for kind in ("ejecutivo", "tecnico", "remediacion"):
+            html = self.html(kind)
+            ths = re.findall(r"<th[ >][^>]*>?", html)
+            self.assertTrue(ths)
+            for th in ths:
+                self.assertRegex(th, r"scope='(col|row)'")
+
+    def test_encabezado_de_columna_y_de_fila(self):
+        html = self.html("ejecutivo")
+        self.assertIn("<thead><tr><th scope='col'>Motor</th>", html)
+
+    def test_main_con_salto_de_contenido(self):
+        html = self.html()
+        self.assertEqual(html.count("<main id='contenido'>"), 1)
+        self.assertIn("<a class='salto' href='#contenido'>Saltar al contenido</a>", html)
+        self.assertLess(html.index("class='salto'"), html.index("<main"))
+        self.assertLess(html.index("<h1>"), html.index("</main>"))
+        self.assertLess(html.index("</main>"), html.index("</body>"))
+
+    def test_movimiento_reducido_y_foco_del_salto(self):
+        css = reporting.REPORT_STYLE
+        self.assertIn("prefers-reduced-motion:reduce", css)
+        self.assertIn(".salto:focus", css)
+
+    def test_gris_secundario_cumple_contraste_aa(self):
+        def lum(h):
+            c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+            return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+        def ratio(a, b):
+            hi, lo = sorted((lum(a), lum(b)), reverse=True)
+            return (hi + .05) / (lo + .05)
+        # gris secundario del portable (#5B6472) sobre su fondo (#F6F7F9) y sobre blanco
+        for fondo in ("#F6F7F9", "#FFFFFF"):
+            self.assertGreaterEqual(ratio("#5B6472", fondo), 4.5)
+        from omega.web.informe import informe_completo
+        self.assertIn("#5B6472", __import__("inspect").getsource(informe_completo))
+
+
+SHA_A = "a" * 64
+SHA_B = "0123456789abcdef" * 4
+
+
+class Trazabilidad(unittest.TestCase):
+    """Huellas de la evidencia, límites de lo evaluado y aviso cuando falta commit o huella de la fuente."""
+    artefactos = [{"motor": "checkov", "sha256": SHA_A, "created": "2026-12-19T12:39:05+00:00"},
+                  {"motor": "semgrep", "sha256": SHA_B, "created": "2026-12-19T12:40:05+00:00"}]
+
+    def item(self, kind="tecnico", **extra):
+        return item(kind, S3, artifacts=self.artefactos, **extra)
+
+    def test_html_lista_huellas_de_cada_artefacto(self):
+        for kind in ("ejecutivo", "tecnico", "remediacion"):
+            html = reporting.as_html(self.item(kind)).decode()
+            self.assertIn("<h2>Trazabilidad de la evidencia</h2>", html)
+            self.assertIn("<th scope='col'>SHA-256</th>", html)
+            self.assertIn("<code>" + SHA_A + "</code>", html)
+            self.assertIn("<code>" + SHA_B + "</code>", html)
+
+    def test_aviso_cuando_falta_commit_y_huella_de_la_fuente(self):
+        html = reporting.as_html(self.item()).decode()
+        self.assertIn("Sin commit ni huella de la fuente en los metadatos del informe", html)
+        con = reporting.as_html(self.item(commit="abc1234", source_sha256=SHA_A)).decode()
+        self.assertNotIn("Sin commit ni huella", con)
+        self.assertIn("Commit: <code>abc1234</code>", con)
+        self.assertIn("Huella de la fuente: <code>" + SHA_A + "</code>", con)
+
+    def test_limites_de_la_evaluacion_en_un_solo_bloque(self):
+        html = reporting.as_html(self.item()).decode()
+        self.assertIn("Alcance: 1 de 2 motores con evidencia", html)
+        self.assertIn("Sin evidencia: semgrep", html)
+
+    def test_sin_artefactos_lo_dice(self):
+        html = reporting.as_html(item("tecnico", S3)).decode()
+        self.assertIn("No hay artefactos con huella en esta evaluación", html)
+
+    def test_texto_de_terceros_escapado_y_valores_raros_omitidos(self):
+        raro = [{"motor": "<img src=x onerror=alert(1)>", "sha256": "token=AKIAABCDEFGHIJKLMNOP", "created": "<b>"}]
+        html = reporting.as_html(item("tecnico", S3, artifacts=raro, commit="<script>x</script>")).decode()
+        self.assertNotIn("<img src=x", html)
+        self.assertNotIn("<script>x", html)
+        self.assertNotIn("AKIAABCDEFGHIJKLMNOP", html)
+        self.assertIn("&lt;img src=x", html)
+        self.assertIn("valor no válido omitido", html)
+
+    def test_commit_con_forma_de_token_no_se_imprime(self):
+        for secreto in ("ghp_aB3dEf9Gh1JkLm0pQrStUvWxYz1234567890", "AKIAIOSFODNN7EXAMPLE", "password123", "release-2.0"):
+            html = reporting.as_html(item("tecnico", S3, commit=secreto)).decode()
+            self.assertNotIn(secreto, html)
+            self.assertIn("valor no válido omitido", html)
+        abreviado = reporting.as_html(item("tecnico", S3, commit="2dbe748")).decode()
+        self.assertIn("2dbe748", abreviado)
+
+    def test_pdf_incluye_huellas_y_aviso(self):
+        pdf = reporting.as_pdf(self.item())
+        self.assertIn(b"Trazabilidad de la evidencia", pdf)
+        self.assertIn(SHA_A.encode(), pdf)
+        self.assertIn(b"Sin commit ni huella de la fuente", pdf)
+
+    def test_portable_comparte_las_huellas_y_el_aviso(self):
+        from omega.web.informe import informe_completo as ic
+        html = ic._huellas_html(self.item())
+        self.assertIn(SHA_A, html)
+        self.assertIn("Sin commit ni huella de la fuente", html)
+        self.assertNotIn("<script", ic._huellas_html(item("tecnico", S3, artifacts=[{"motor": "<script>", "sha256": SHA_A}])))
+
+
+class FuenteDesdeAnalyze(unittest.TestCase):
+    """El flujo real: analyze entrega commit y huella de la fuente y el informe deja de avisar que faltan."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        patcher = patch.object(data, "ROOT", Path(self.temp.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        data.initialize()
+
+    def evaluacion(self, con_revision):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("a.txt", "x")
+        src = data.store_input(buf.getvalue())
+        if con_revision:
+            with data.connect() as con:
+                con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)", (src, "https://git.example/r.git", "2dbe748a1c", "main"))
+        return analisis.analyze(data.create(src, "normal", checks=["sbom"]), enrich=False), src
+
+    def test_analyze_trae_commit_y_huella(self):
+        result, src = self.evaluacion(True)
+        with data.connect() as con:
+            esperado = con.execute("SELECT sha256 FROM inputs WHERE id=?", (src,)).fetchone()[0]
+        self.assertEqual(result["commit"], "2dbe748a1c")
+        self.assertEqual(result["source_sha256"], esperado)
+        t = reporting.trazabilidad(result)
+        self.assertIsNone(t["aviso"])
+        self.assertIn(("Commit", "2dbe748a1c"), t["fuente"])
+
+    def test_carga_de_archivo_sin_commit_conserva_la_huella(self):
+        result, _ = self.evaluacion(False)
+        self.assertIsNone(result["commit"])
+        self.assertRegex(result["source_sha256"], "^[0-9a-f]{64}$")
+        self.assertIsNone(reporting.trazabilidad(result)["aviso"])
+
+    def test_demo_sin_fuente_registrada_mantiene_el_aviso(self):
+        result = analisis.analyze(data.create("demo", "normal", checks=["sbom"]), enrich=False)
+        self.assertIsNone(result["commit"])
+        self.assertIsNone(result["source_sha256"])
+        self.assertIsNotNone(reporting.trazabilidad(result)["aviso"])
 
 
 if __name__ == "__main__":

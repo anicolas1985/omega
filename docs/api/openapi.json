@@ -9091,6 +9091,18 @@
             "description": "Alias de la bóveda; nunca el valor.",
             "nullable": true
           },
+          "commit": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "Commit resuelto de la fuente Git; nulo si la fuente es un archivo.",
+            "nullable": true
+          },
+          "source_sha256": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "SHA-256 del insumo guardado; nulo si no se registró.",
+            "nullable": true
+          },
           "tools": {
             "type": "array",
             "items": {
@@ -9303,6 +9315,8 @@
           "previous_evaluation",
           "source_type",
           "secret_alias_used",
+          "commit",
+          "source_sha256",
           "tools",
           "new_findings",
           "plazos",
@@ -9874,6 +9888,18 @@
             "type": "string",
             "x-omega-datos": "configuracion",
             "description": "Alias de la bóveda; nunca el valor.",
+            "nullable": true
+          },
+          "commit": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "Commit resuelto de la fuente Git; nulo si la fuente es un archivo.",
+            "nullable": true
+          },
+          "source_sha256": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "SHA-256 del insumo guardado; nulo si no se registró.",
             "nullable": true
           },
           "tools": {
@@ -10774,6 +10800,8 @@
           "previous_evaluation",
           "source_type",
           "secret_alias_used",
+          "commit",
+          "source_sha256",
           "tools",
           "new_findings",
           "plazos",
@@ -11888,6 +11916,18 @@
                 "description": "Alias de la bóveda; nunca el valor.",
                 "nullable": true
               },
+              "commit": {
+                "type": "string",
+                "x-omega-datos": "codigo-fuente",
+                "description": "Commit resuelto de la fuente Git; nulo si la fuente es un archivo.",
+                "nullable": true
+              },
+              "source_sha256": {
+                "type": "string",
+                "x-omega-datos": "codigo-fuente",
+                "description": "SHA-256 del insumo guardado; nulo si no se registró.",
+                "nullable": true
+              },
               "tools": {
                 "type": "array",
                 "items": {
@@ -12786,6 +12826,8 @@
               "previous_evaluation",
               "source_type",
               "secret_alias_used",
+              "commit",
+              "source_sha256",
               "tools",
               "new_findings",
               "plazos",

@@ -77,6 +77,24 @@ def resumen_plazos(conteo: dict | None) -> str:
     return " · ".join(partes)
 
 
+def linea_tendencia(item: dict) -> str:
+    """Hallazgos nuevos contra la evaluación anterior, con los campos que el informe ya trae."""
+    if "previous_evaluation" not in item:
+        return ""
+    if not item["previous_evaluation"]:
+        return "Tendencia: sin evaluación anterior para comparar."
+    nuevos = int(item.get("new_findings") or 0)
+    cantidad = ("1 hallazgo nuevo" if nuevos == 1 else f"{nuevos} hallazgos nuevos") if nuevos else "sin hallazgos nuevos"
+    return "Tendencia: " + cantidad + " desde la evaluación anterior."
+
+
+def aviso_vencidos(conteo: dict | None) -> str:
+    """Alerta cuando hay plazos vencidos; los por vencer acompañan para anticiparse."""
+    if not conteo or not conteo.get("vencido"):
+        return ""
+    return f"Plazos vencidos: {conteo['vencido']}" + (f" · por vencer: {conteo['por_vencer']}" if conteo.get("por_vencer") else "")
+
+
 def lineas_metricas(m: dict | None) -> list[str]:
     """Métricas de remediación del repositorio y la rama, en frases para el informe ejecutivo."""
     if not m:
@@ -250,6 +268,39 @@ def linea_curl(paso: dict) -> str:
     return texto
 
 
+def con_alcance_en_th(documento: str) -> str:
+    """Declara scope en cada th: col dentro de thead y row en el resto (el texto de terceros ya viene escapado)."""
+    documento = re.sub(r"<thead>.*?</thead>", lambda m: m.group(0).replace("<th>", "<th scope='col'>"), documento, flags=re.S)
+    return documento.replace("<th>", "<th scope='row'>")
+
+
+HUELLA = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{7,64}")
+OMITIDO = "valor no válido omitido"
+SIN_FUENTE = "Sin commit ni huella de la fuente en los metadatos del informe"
+
+
+def trazabilidad(item: dict) -> dict:
+    """Lo que un auditor necesita para repetir la lectura: huellas de la evidencia, alcance y datos de la fuente.
+
+    Solo viajan valores con forma de huella o de commit; cualquier otra cosa (incluido un secreto pegado por error) se
+    reemplaza por un aviso. El texto libre, como el nombre del motor, se escapa al dibujar.
+    """
+    con_evidencia, sin_evidencia = item.get("engines") or [], item.get("not_evaluated") or []
+    fuente = []
+    for etiqueta, clave, forma in (("Commit", "commit", COMMIT), ("Huella de la fuente", "source_sha256", HUELLA)):
+        valor = item.get(clave)
+        if valor:
+            fuente.append((etiqueta, str(valor) if forma.fullmatch(str(valor)) else OMITIDO))
+    return {
+        "alcance": "Alcance: " + str(len(con_evidencia)) + " de " + str(len(con_evidencia) + len(sin_evidencia)) +
+                   " motores con evidencia · Sin evidencia: " + (", ".join(sin_evidencia) or "ninguno"),
+        "fuente": fuente,
+        "aviso": None if fuente else SIN_FUENTE,
+        "huellas": [(str(a.get("motor", ""))[:80], a["sha256"] if HUELLA.fullmatch(str(a.get("sha256"))) else OMITIDO,
+                     fecha(a["created"]) if a.get("created") else "Sin fecha") for a in item.get("artifacts") or []]}
+
+
 def as_html(item: dict) -> bytes:
     esc = lambda x: html.escape(str(x), quote=True)
     typ = TITLES.get(item["report_type"], "Informe")
@@ -261,6 +312,7 @@ def as_html(item: dict) -> bytes:
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>OMEGA · " + esc(typ) + "</title>",
         "<style>" + REPORT_STYLE + "</style></head><body>",
+        "<a class='salto' href='#contenido'>Saltar al contenido</a><main id='contenido'>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
         "<p class='status'><strong>" + esc(estado_editorial(item)) + "</strong> · " + esc(item["id"]) + "</p>",
         "<p>" + esc(context_str if context else item.get("source_name") or "Fuente sin identificar") + "</p>",
@@ -279,9 +331,18 @@ def as_html(item: dict) -> bytes:
                      "</strong> · " + esc(summary["motivo_riesgo"]) + "</p><p>Cobertura: " +
                      esc(item.get("status", "")) + " · " + str(len(item["engines"])) + " de " +
                      str(len(item["engines"]) + len(item["not_evaluated"])) + " motores con evidencia</p>")
-        parts.append("<table><thead><tr>" + "".join("<th>" + esc(s) + "</th>" for s in summary["severidades"]) +
-                     "</tr></thead><tbody><tr>" + "".join("<td>" + str(n) + "</td>" for n in summary["severidades"].values()) +
-                     "</tr></tbody></table>" if summary["severidades"] else "<p>Sin hallazgos en lo evaluado.</p>")
+        if linea_tendencia(item):
+            parts.append("<p>" + esc(linea_tendencia(item)) + "</p>")
+        if summary["severidades"]:
+            parts.append("<h2>Hallazgos por severidad</h2><table><thead><tr><th>Severidad</th><th>Hallazgos</th></tr></thead><tbody>" +
+                         "".join("<tr><td>" + esc(k) + "</td><td>" + str(n) + "</td></tr>" for k, n in summary["severidades"].items()) +
+                         "<tr><th>Total</th><td>" + str(sum(summary["severidades"].values())) + "</td></tr></tbody></table>")
+        else:
+            parts.append("<p>Sin hallazgos en lo evaluado.</p>")
+        if aviso_vencidos(summary.get("plazos")):
+            aviso = aviso_vencidos(summary["plazos"]).split(" · ", 1)
+            parts.append("<div class='warning'><strong>" + esc(aviso[0]) + "</strong>" +
+                         (" · " + esc(aviso[1]) if len(aviso) > 1 else "") + "</div>")
         if resumen_plazos(summary.get("plazos")):
             parts.append("<p><strong>Plazos de remediación:</strong> " + esc(resumen_plazos(summary["plazos"])) + "</p>")
         if lineas_metricas(summary.get("metricas")):
@@ -427,12 +488,30 @@ def as_html(item: dict) -> bytes:
             if inventory["skipped"]:
                 parts.append("<p>Lectura parcial: "+esc(inventory["skipped"])+" archivos omitidos o incompletos.</p>")
     if item.get("tools"):
-        parts.append("<h2>Herramientas y versiones</h2><table><thead><tr><th>Motor</th><th>Capacidades</th>"
+        plegada = item["report_type"] == "ejecutivo"  # el ejecutivo ve la cobertura arriba; el detalle queda a un clic
+        parts.append("<details><summary>Herramientas y versiones (" + str(len(item["tools"])) + ")</summary>" if plegada
+                     else "<h2>Herramientas y versiones</h2>")
+        parts.append("<table><thead><tr><th>Motor</th><th>Capacidades</th>"
                      "<th>Imagen (digest)</th><th>Estado</th><th>Bases</th></tr></thead><tbody>")
         for t in item["tools"]:
             parts.append("<tr><td>" + esc(t["label"]) + "</td><td>" + esc(", ".join(t["capabilities"])) + "</td><td>" +
                          esc(t["image"]) + "</td><td>" + esc(t["estado"]) + "</td><td>" + esc(t["bases"] or "—") + "</td></tr>")
         parts.append("</tbody></table>")
+        if plegada:
+            parts.append("</details>")
+    traza = trazabilidad(item)
+    parts.append("<h2>Trazabilidad de la evidencia</h2><p>" + esc(traza["alcance"]) + "</p>")
+    for etiqueta, valor in traza["fuente"]:
+        parts.append("<p>" + esc(etiqueta) + ": <code>" + esc(valor) + "</code></p>")
+    if traza["aviso"]:
+        parts.append("<p class='warning'>" + esc(traza["aviso"]) + "</p>")
+    if traza["huellas"]:
+        parts.append("<table><thead><tr><th>Motor</th><th>SHA-256</th><th>Fecha</th></tr></thead><tbody>")
+        for motor, huella, cuando in traza["huellas"]:
+            parts.append("<tr><td>" + esc(motor) + "</td><td><code>" + esc(huella) + "</code></td><td>" + esc(cuando) + "</td></tr>")
+        parts.append("</tbody></table>")
+    else:
+        parts.append("<p>No hay artefactos con huella en esta evaluación.</p>")
     parts.append("<h2>Limitaciones</h2><div class='warning'><ul>")
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
@@ -443,10 +522,11 @@ def as_html(item: dict) -> bytes:
             parts.append("<tr><th>" + esc(label) + "</th><td>" + esc(value) + "</td></tr>")
         parts.append("</tbody></table>")
     parts.append("<p>" + esc(ACLARACION) + "</p>")
+    parts.append("</main>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<script>"+FILTER_SCRIPT+"</script>")
     parts.append("</body></html>")
-    return "".join(parts).encode("utf-8")
+    return con_alcance_en_th("".join(parts)).encode("utf-8")
 
 
 LEYENDA = "INFORME TÉCNICO GENERADO POR OMEGA"
@@ -502,27 +582,46 @@ ACLARACION = ("Documento técnico generado por OMEGA. No constituye aceptación 
               "hallazgo se gestiona en DefectDojo.")
 
 
+def _filas_pdf(anchos: tuple, cabecera: tuple, filas: list[tuple]) -> list[tuple]:
+    return [("fila_cab", (anchos, cabecera))] + [("fila", (anchos, tuple(str(c) for c in f))) for f in filas]
+
+
 def as_pdf(item: dict) -> bytes:
     from . import pdf
     context = item.get("context") or {}
     kind = item["report_type"]
+    summary = item.get("summary") or {}
+    total_motores = len(item["engines"]) + len(item["not_evaluated"])
     blocks = [("h1", "OMEGA | " + TITLES.get(kind, "Informe")),
               ("warn", estado_editorial(item)),
-              ("p", "Evaluación: " + item["id"] + " · " + fecha(item["created"]) + " · estado " + estado(item["state"])),
-              ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
-                                             for x in ("institution", "product", "component", "repository"))),
-              ("p", "Cobertura: " + str(item.get("status", ""))),
-              ("p", "Motores con evidencia: " + (", ".join(item["engines"]) or "ninguno")),
-              ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno")),
-              ("p", "Hallazgos únicos: " + str(item["findings_count"]) +
-                    " · Componentes SBOM: " + str(item["components_count"]))]
-    summary = item.get("summary") or {}
+              ("h2", "Resumen")]
     if summary.get("veredicto"):
-        blocks += [("h2", "Veredicto: " + summary["veredicto"]),
-                   ("p", "Decisión que se pide: " + summary["decision"]),
-                   ("p", "Riesgo técnico: " + summary["riesgo"] + " · " + summary["motivo_riesgo"]),
-                   ("p", "Por severidad: " + (", ".join(k + " " + str(v) for k, v in summary["severidades"].items())
-                                              or "sin hallazgos"))]
+        blocks.append(("warn", "Veredicto: " + summary["veredicto"]))
+    blocks += [("p", "Hallazgos únicos: " + str(item["findings_count"]) +
+                " · Componentes SBOM: " + str(item["components_count"])),
+               ("p", "Cobertura: " + str(item.get("status", "")) + " · " + str(len(item["engines"])) + " de " +
+                str(total_motores) + " motores con evidencia")]
+    if summary.get("veredicto"):
+        if linea_tendencia(item):
+            blocks.append(("p", linea_tendencia(item)))
+        if aviso_vencidos(summary.get("plazos")):
+            blocks.append(("warn", aviso_vencidos(summary["plazos"])))
+        blocks += [("p", "Decisión que se pide: " + summary["decision"]),
+                   ("p", "Riesgo técnico: " + summary["riesgo"] + " · " + summary["motivo_riesgo"])]
+    elif kind == "tecnico":
+        blocks.append(("p", "Riesgo técnico: " + str(item.get("risk_level") or "Sin dato")))
+    if item.get("actions"):
+        blocks.append(("p", "Acciones de remediación: " + str(len(item["actions"])) + " en " +
+                       str(len(agrupar(item["actions"]))) + " trabajos"))
+    blocks += [("p", "Evaluación: " + item["id"] + " · " + fecha(item["created"]) + " · estado " + estado(item["state"])),
+               ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
+                                              for x in ("institution", "product", "component", "repository"))),
+               ("p", "Motores con evidencia: " + (", ".join(item["engines"]) or "ninguno")),
+               ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno"))]
+    if summary.get("veredicto"):
+        blocks.append(("p", "Hallazgos por severidad: " + (
+            ", ".join(k + " " + str(v) for k, v in summary["severidades"].items()) +
+            " · total " + str(sum(summary["severidades"].values())) if summary["severidades"] else "sin hallazgos")))
         if resumen_plazos(summary.get("plazos")):
             blocks.append(("p", "Plazos de remediación: " + resumen_plazos(summary["plazos"])))
         if lineas_metricas(summary.get("metricas")):
@@ -553,27 +652,27 @@ def as_pdf(item: dict) -> bytes:
         blocks += [("p", cap + " · " + d["estado"].replace("_", " ")) for cap, d in item.get("coverage", {}).items()]
         if findings:
             blocks.append(("h2", "Hallazgos"))
-            for row in findings:
-                where = str(row.get("path", "")) + (":" + str(row["line"]) if row.get("line") else "")
-                blocks.append(("p", "[" + str(row.get("severity", "")) + "] " + titulo(row) + " · " + where))
-                blocks.append(("small", "Regla " + str(row.get("rule", "")) +
-                               (" · Remediación: " + str(row["remediation"]) if row.get("remediation") else "")))
+            blocks += _filas_pdf((0.11, 0.43, 0.26, 0.20), ("Severidad", "Hallazgo", "Ubicación", "Regla"), [
+                (row.get("severity", ""),
+                 titulo(row) + ("\nRemediación: " + str(row["remediation"]) if row.get("remediation") else ""),
+                 str(row.get("path", "")) + (":" + str(row["line"]) if row.get("line") else ""),
+                 row.get("rule", "")) for row in findings])
     actions = item.get("actions") or []
     if actions:
         blocks.append(("h2", "Trabajos de remediación"))
         for nombre, filas in agrupar(actions).items():
-            blocks.append(("p", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
+            blocks.append(("h2", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
                            plazo(filas[0]) + " · responsable: Sin asignar"))
-            for row in filas:
-                where = str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else "")
-                blocks.append(("small", "[" + str(row.get("severity", "")) + "] " + str(row.get("title") or row.get("rule", "")) +
-                               " · " + where + " · " + str(row.get("treatment", "")) + " · " + seguimiento(row)))
+            blocks += _filas_pdf((0.10, 0.22, 0.20, 0.30, 0.18),
+                                 ("Severidad", "Hallazgo", "Ubicación", "Acción", "Plazo"), [
+                (row.get("severity", ""), row.get("title") or row.get("rule", ""),
+                 str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else ""),
+                 row.get("treatment", ""), seguimiento(row)) for row in filas])
     if item.get("tools"):
         blocks.append(("h2", "Herramientas y versiones"))
-        for t in item["tools"]:
-            blocks.append(("p", t["label"] + " · " + ", ".join(t["capabilities"]) + " · " + t["estado"] +
-                           (" · bases " + t["bases"] if t["bases"] else "")))
-            blocks.append(("mono", t["image"]))
+        blocks += _filas_pdf((0.14, 0.14, 0.26, 0.46), ("Motor", "Capacidades", "Estado", "Imagen (digest)"), [
+            (t["label"], ", ".join(t["capabilities"]), t["estado"] + ("\nbases " + t["bases"] if t["bases"] else ""),
+             t["image"]) for t in item["tools"]])
     if item.get("curls"):
         from .curls import captura, evaluacion as curls_evaluacion
         blocks += [("h2", "Pruebas HTTP ad-hoc"), ("small", AVISO_PDF_CURLS)]
@@ -589,6 +688,15 @@ def as_pdf(item: dict) -> bytes:
             elif prueba.get("svg_omitido"):
                 blocks.append(("small", "Captura de «" + prueba["nombre"] + "» omitida por el tope de tamaño del informe; "
                                "se baja de la API."))
+    traza = trazabilidad(item)
+    blocks += [("h2", "Trazabilidad de la evidencia"), ("p", traza["alcance"])]
+    blocks += [("p", etiqueta + ": " + valor) for etiqueta, valor in traza["fuente"]]
+    if traza["aviso"]:
+        blocks.append(("warn", traza["aviso"]))
+    if traza["huellas"]:
+        blocks += _filas_pdf((0.14, 0.62, 0.24), ("Motor", "SHA-256", "Fecha"), traza["huellas"])
+    else:
+        blocks.append(("p", "No hay artefactos con huella en esta evaluación."))
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))

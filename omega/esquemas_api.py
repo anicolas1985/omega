@@ -466,6 +466,8 @@ def _analisis_normalizado() -> dict:
         "previous_evaluation": booleano("operativo"),
         "source_type": cadena("operativo", description="github, gitlab o zip (§4)."),
         "secret_alias_used": anulable(cadena("configuracion", description="Alias de la bóveda; nunca el valor.")),
+        "commit": anulable(cadena("codigo-fuente", description="Commit resuelto de la fuente Git; nulo si la fuente es un archivo.")),
+        "source_sha256": anulable(cadena("codigo-fuente", description="SHA-256 del insumo guardado; nulo si no se registró.")),
         "tools": lista(objeto({
             "motor": cadena("operativo"),
             "label": cadena("operativo"),
