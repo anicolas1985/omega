@@ -176,9 +176,15 @@ class Kubernetes:
             return "; ".join(notes + ["pod_status_unavailable"])[:300]
         for pod in pods[:3]:
             status = pod.get("status", {})
-            if any(c.get("type") == "PodScheduled" and c.get("status") == "False"
-                   and c.get("reason") == "Unschedulable" for c in status.get("conditions") or []):
-                notes.append("pod:Unschedulable")
+            for condition in status.get("conditions") or []:
+                if (condition.get("type") == "PodScheduled" and condition.get("status") == "False"
+                        and condition.get("reason") == "Unschedulable"):
+                    notes.append("pod:Unschedulable")
+                    message = str(condition.get("message", "")).lower()
+                    for phrase, marker, _ in SCHEDULING_CAUSES:
+                        if phrase in message:
+                            notes.append("scheduler:" + marker)
+                    break
             statuses = (status.get("initContainerStatuses", []) or []) + (
                 status.get("containerStatuses", []) or [])
             for item in statuses:
@@ -211,7 +217,16 @@ class Kubernetes:
 
 
 
-CAUSAS = (
+# Solo se exponen categorías conocidas, nunca el mensaje libre del scheduler.
+SCHEDULING_CAUSES = (
+    ("insufficient ephemeral-storage", "ephemeral-storage", "Almacenamiento efímero insuficiente"),
+    ("insufficient memory", "memory", "Sin memoria disponible para el Pod"),
+    ("insufficient cpu", "cpu", "CPU insuficiente para el Pod"),
+    ("unbound immediate persistentvolumeclaims", "pvc", "PVC pendiente de vinculación"),
+    ("untolerated taint", "taint", "El nodo tiene un taint no tolerado"),
+)
+
+CAUSAS = tuple(("scheduler:" + marker, text) for _, marker, text in SCHEDULING_CAUSES) + (
     (":exit124", "Cortado por el plazo (timeout) del comando del control"),
     ("OOMKilled", "Sin memoria: superó el límite del contenedor"),
     ("DeadlineExceeded", "Superó el tiempo máximo del Job"),
