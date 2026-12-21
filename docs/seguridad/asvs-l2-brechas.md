@@ -9,8 +9,8 @@ Es una autoevaluación del equipo, igual que el resto de esta carpeta. «Sin ver
 | Estado | Requisitos |
 | --- | --- |
 | Cubierto | 133 |
-| Parcial | 37 |
-| Pendiente | 8 |
+| Parcial | 38 |
+| Pendiente | 7 |
 | Sin verificar | 8 |
 | Organizacional | 8 |
 | No aplica | 59 |
@@ -39,8 +39,7 @@ La tabla por capítulo de [asvs-l2.md](asvs-l2.md) sigue siendo el resumen corto
 | V5.4.3 | L2 | Los ZIP no pasan por antivirus. Los motores no ejecutan el código, pero no hay escaneo de malware. |
 | V6.5.2 | L2 | Los códigos de recuperación tienen 40 bits y se guardan con SHA-256 sin sal; ASVS pide hash de contraseñas con sal por debajo de 112 bits. |
 | V7.5.2 | L2 | El usuario no puede ver ni cerrar sus sesiones activas. |
-| V11.1.1 | L2 | Falta una política de gestión de claves (Secrets, TOTP, tokens) con su ciclo de vida. |
-| V11.3.3 | L2 | El secreto TOTP se guarda en claro (pendiente P1); no hay cifrado autenticado. |
+| V11.1.1 | L2 | Falta una política de gestión de claves (Secrets, TOTP, tokens) con su ciclo de vida. La rotación de la identidad de age del TOTP está en [totp-cifrado.md](totp-cifrado.md). |
 | V12.3.3 | L2 | Core y Worker no usan TLS entre sí dentro del clúster. |
 | V12.3.4 | L2 | Sin certificados internos (ver V12.3.3). |
 
@@ -70,11 +69,11 @@ La tabla por capítulo de [asvs-l2.md](asvs-l2.md) sigue siendo el resumen corto
 | V12.2.2 | L1 | Certificado público del Ingress. |
 | V16.4.3 | L2 | El reenvío al SIEM lo hace el recolector del clúster (pendiente P4). |
 
-Los 37 requisitos en estado Parcial están en la matriz con el límite de cada uno. Los que más pesan: anti-automatización general de la API (V2.4.1), recuperación de cuenta solo por administrador (V6.4.3), MFA no obligatorio para cuentas locales (V6.3.3), cierre de sesiones por el administrador (V7.4.5), TLS dentro del clúster (V12.3.1) y validación del cuerpo contra el esquema en tiempo de ejecución (V15.3.3).
+Los 38 requisitos en estado Parcial están en la matriz con el límite de cada uno. Los que más pesan: anti-automatización general de la API (V2.4.1), recuperación de cuenta solo por administrador (V6.4.3), MFA no obligatorio para cuentas locales (V6.3.3), cierre de sesiones por el administrador (V7.4.5), TLS dentro del clúster (V12.3.1) y validación del cuerpo contra el esquema en tiempo de ejecución (V15.3.3).
 
 ## Lo que requiere decisión o el servidor real
 
-- **V11.3.3 y V11.1.1 (P1):** cifrar la semilla TOTP con una clave fuera de la base (KMS o Secret) y fijar la rotación de claves. Necesita una clave en el clúster; la biblioteca estándar de Python no trae cifrado autenticado, así que hay que sumar una dependencia o un servicio.
+- **V11.1.1 y V11.3.3 (P1):** el secreto TOTP ya se cifra con `age` ([totp-cifrado.md](totp-cifrado.md)). Falta la política de claves con su ciclo de vida y, para pasar V11.3.3 a Cubierto, que el Core local de Docker también monte la identidad (hoy queda en claro con aviso al arrancar).
 - **V6.5.2:** elegir entre códigos de recuperación de 112 bits o más (más largos para el usuario) o guardarlos con PBKDF2 y sal (más lento al validar).
 - **V12.3.3 y V12.3.4:** TLS entre Core y Worker, con certificados internos o una malla de servicios.
 - **V5.4.3:** antivirus sobre los ZIP subidos, si la organización lo exige (por ejemplo ClamAV como motor más).
