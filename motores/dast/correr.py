@@ -24,7 +24,7 @@ DEPS = Path(os.environ.get("DAST_DEPS", "/deps"))
 ESTADO_DEPS = DEPS / "estado.json"
 APP = Path("/tmp/app")
 PUERTO = int(os.environ.get("DAST_PUERTO", "8080"))
-EXTENSIONES = {".js", ".jsx", ".ts", ".tsx", ".py", ".java"}
+EXTENSIONES = {".js", ".jsx", ".ts", ".tsx", ".py", ".java", ".cs"}
 MAX_BYTES = 512_000
 
 
@@ -152,11 +152,14 @@ def correr() -> int:
                                ensure_ascii=False), encoding="utf-8")
     dep = estado_dependencias()
     hay_spec = bool(schemathesis_omega.openapi.especificaciones(REPO))
-    if (not plan["hallazgos"] and not hay_spec) or (dep and dep.get("estado") == "fallido"):
+    sin_dotnet = stack == "dotnet" and not os.environ.get("OMEGA_DAST_ARRANQUE")
+    if (not plan["hallazgos"] and not hay_spec) or (dep and dep.get("estado") == "fallido") or sin_dotnet:
         # Nada que ejecutar, o la app no tiene dependencias instaladas: no se arranca; los motivos quedan en el documento.
         motivo = "sin aplicación para validar"
         if dep and dep.get("estado") == "fallido":
             motivo = "dependencias no instaladas: " + (dep.get("motivo") or "error de instalación")
+        elif sin_dotnet:
+            motivo = "ejecución .NET no disponible en la imagen DAST"
         SALIDA.parent.mkdir(parents=True, exist_ok=True)
         SALIDA.write_text(json.dumps(documento_sin_app(plan, motivo), ensure_ascii=False, indent=2),
                           encoding="utf-8")
