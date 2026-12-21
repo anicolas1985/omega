@@ -16,6 +16,8 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -58,15 +60,39 @@ def _permitido_por_lista(host: str, ip, lista) -> bool:
     return False
 
 
-def resolver_seguro(host: str, puerto: int, permitidos: tuple | None = None) -> list[str]:
-    """Direcciones del host que se pueden usar. Falla con DestinoProhibido si alguna no está permitida."""
+def _resolver(host: str, puerto: int, espera: float | None):
+    """getaddrinfo con tope de espera: la resolución del sistema no tiene timeout propio."""
+    if espera is None:
+        return socket.getaddrinfo(host, puerto, type=socket.SOCK_STREAM)
+    salida = []
+
+    def buscar():
+        try:
+            salida.append(socket.getaddrinfo(host, puerto, type=socket.SOCK_STREAM))
+        except OSError as exc:
+            salida.append(exc)
+
+    hilo = threading.Thread(target=buscar, daemon=True)
+    hilo.start()
+    hilo.join(max(espera, 0.001))
+    if not salida:
+        raise TimeoutError("Se agotó el tiempo de la resolución DNS")
+    if isinstance(salida[0], OSError):
+        raise salida[0]
+    return salida[0]
+
+
+def resolver_seguro(host: str, puerto: int, permitidos: tuple | None = None, espera: float | None = None) -> list[str]:
+    """Direcciones del host que se pueden usar. Falla con DestinoProhibido si alguna no está permitida.
+
+    `espera` (segundos) acota la resolución DNS; sin ella espera lo que tarde el sistema."""
     # El GitLab corporativo lo fija el operador con OMEGA_GITLAB_HOST: también es un destino declarado.
     lista = (config.DESTINOS_INTERNOS + (config.GITLAB_HOST,)) if permitidos is None else tuple(permitidos)
     host = (host or "").strip("[]").lower().rstrip(".")
     if not host:
         raise DestinoProhibido("Destino sin host")
     try:
-        infos = socket.getaddrinfo(host, puerto, type=socket.SOCK_STREAM)
+        infos = _resolver(host, puerto, espera)
     except socket.gaierror:
         raise DestinoProhibido("No se pudo resolver el destino") from None
     aceptadas = []
@@ -105,11 +131,20 @@ def _hosts(permitidos) -> frozenset:
 
 
 def _conectar(direccion, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    """Conecta a la primera IP validada que responda. Con `timeout` numérico, ese tiempo es el total de la
+    resolución DNS y de todos los intentos, no el de cada dirección."""
     host, puerto = direccion
+    acotado = isinstance(timeout, (int, float)) and not isinstance(timeout, bool)
+    limite = time.monotonic() + timeout if acotado else None
     ultimo = None
-    for ip in resolver_seguro(host, puerto):
+    for ip in resolver_seguro(host, puerto, espera=timeout if acotado else None):
+        resto = timeout
+        if acotado:
+            resto = limite - time.monotonic()
+            if resto <= 0:
+                raise TimeoutError("Se agotó el tiempo para conectar")
         try:
-            return socket.create_connection((ip, puerto), timeout, source_address)
+            return socket.create_connection((ip, puerto), resto, source_address)
         except OSError as exc:
             ultimo = exc
     raise ultimo or DestinoProhibido("No se pudo conectar")
