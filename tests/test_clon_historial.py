@@ -29,7 +29,8 @@ class ClonConHistorial(unittest.TestCase):
                 (repo / "enlace").symlink_to("/etc/passwd")
             return subprocess.CompletedProcess(command, 0)
 
-        with tempfile.TemporaryDirectory() as base, mock.patch.object(git_source.subprocess, "run", run):
+        with tempfile.TemporaryDirectory() as base, mock.patch.object(git_source.subprocess, "run", run), \
+                mock.patch.object(git_source, "_ejecutar_git", run):
             destino = Path(base) / "entrada.zip"
             git_source._clonar("github", "org/repo", "main", REVISION, token, destino)
             with zipfile.ZipFile(destino) as z:

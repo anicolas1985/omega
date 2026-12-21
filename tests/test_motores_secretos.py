@@ -89,15 +89,21 @@ class MotoresSecretos(unittest.TestCase):
                   'if [ "$modo" = git ]; then echo \'[{"RuleID":"aws","File":"viejo.py","StartLine":2,'
                   '"Commit":"' + commit + '","Secret":"CANARIO"}]\' > "$2"; '
                   'else echo \'[{"RuleID":"aws","File":"a.py","StartLine":3}]\' > "$2"; fi\nexit 1\n')
-        with tempfile.TemporaryDirectory() as repo:
-            (Path(repo) / "proyecto-main" / ".git").mkdir(parents=True)
+        with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as salida:
+            git = Path(repo) / "proyecto-main" / ".git"
+            (git / "objects").mkdir(parents=True)
+            (git / "refs").mkdir()
+            (git / "config").write_text("[core]\n\tfsmonitor = hostil\n")
             original, runner.REPO = runner.REPO, Path(repo)
+            original_salida, runner.SALIDA = runner.SALIDA, Path(salida)
             try:
                 resultado, args = self._correr("gitleaks", script)
             finally:
-                runner.REPO = original
+                runner.REPO, runner.SALIDA = original, original_salida
+            self.assertEqual(list(Path(salida).iterdir()), [])
         self.assertEqual(resultado["history"], "completo")
         self.assertIn("--log-opts=--all", args)
+        self.assertNotIn(str(git.parent), args)
         self.assertEqual([(f["path"], f.get("commit")) for f in resultado["findings"]],
                          [("a.py", None), ("proyecto-main/viejo.py", commit)])
         self.assertNotIn("CANARIO", json.dumps(resultado))
