@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - limpieza-rbac.yaml
   - network-policy.yaml
+  - worker-core-red.yaml
   - state-pvc.yaml
   - inputs-pvc.yaml
   - secrets-pvc.yaml

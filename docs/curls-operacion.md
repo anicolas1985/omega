@@ -38,7 +38,7 @@ Si el alias no existe o no cumple, se trata como faltante y el paso queda en `er
 
 ## Red
 
-El Worker pide la ejecución al Core y el Core es el único que sale a los hosts declarados. Plataforma tiene que habilitar Worker hacia Core (8080) y, por cada host global, DNS y TCP desde el Core. Detalle y ejemplos en [curls-evaluacion-red.md](curls-evaluacion-red.md). Sin pruebas cargadas no hay tráfico nuevo.
+El Worker pide la ejecución al Core y el Core es el único que sale a los hosts declarados. Worker hacia Core (8080) ya viene en los manifiestos (`worker-core-red.yaml`) y en la red `worker-core` de Compose; plataforma tiene que habilitar, por cada host global, DNS y TCP desde el Core. Detalle y ejemplos en [curls-evaluacion-red.md](curls-evaluacion-red.md). Sin pruebas cargadas no hay tráfico nuevo.
 
 ## Cuándo corren
 

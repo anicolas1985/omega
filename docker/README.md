@@ -85,6 +85,7 @@ navegador ──► core :8080 ──(red frontal)──► internet (GitLab, De
       omega-datos│  │
                  ▼  │
               worker ──(red control, interna)──► docker-proxy ──► /var/run/docker.sock
+              worker ──(red worker-core, interna)──► core :8080   (pide las pruebas curl de la evaluación)
                  │
                  └─ crea por cada motor:  prepare ─► scan (sin red) ─► collect
                                           en subcarpetas del volumen omega-exec
