@@ -196,6 +196,28 @@ class Informes(ServidorBase):
         self.assertNotIn("img-src", report.POLICY)
         self.assertEqual(report.POLICY.count("sha256-"), 2)
 
+    def test_el_tope_agregado_de_capturas_omite_las_que_no_entran_y_lo_avisa(self):
+        self.cargar_y_correr()
+        todas = evaluacion.capturas(self.eid)
+        tamano = max(len(c["svg"]) for c in todas)
+        with patch.object(evaluacion, "MAX_SVG_INFORME", tamano + 10):
+            capturas = evaluacion.capturas(self.eid)
+            html = report.render(reporting.report(self.eid, "tecnico")).decode()
+        omitidas = [c for c in capturas if c["svg_omitido"]]
+        self.assertTrue(omitidas)
+        self.assertTrue(all(c["svg"] == "" for c in omitidas))
+        self.assertLessEqual(sum(len(c["svg"]) for c in capturas), tamano + 10)
+        self.assertIn("Capturas omitidas", html)
+        for c in omitidas:
+            self.assertIn(c["nombre"], html)
+        self.assertEqual(len([b for b in re.findall(r"<svg\b.*?</svg>", html, re.S) if "PRUEBA CURL" in b]),
+                         len(capturas) - len(omitidas))
+
+    def test_sin_superar_el_tope_no_se_omite_nada(self):
+        self.cargar_y_correr()
+        self.assertFalse(any(c["svg_omitido"] for c in evaluacion.capturas(self.eid)))
+        self.assertNotIn("Capturas omitidas", report.render(reporting.report(self.eid, "tecnico")).decode())
+
     def test_pdf_muestra_el_texto_con_aviso(self):
         self.cargar_y_correr()
         pdf = reporting.as_pdf(reporting.report(self.eid, "tecnico"))

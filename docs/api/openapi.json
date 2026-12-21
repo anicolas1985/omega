@@ -7929,11 +7929,13 @@
                 },
                 "esperado": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "obtenido": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "inicio": {
                   "type": "string",
@@ -8002,11 +8004,13 @@
                       },
                       "esperado": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "obtenido": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "inicio": {
                         "type": "string",
@@ -10357,11 +10361,13 @@
                 },
                 "esperado": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "obtenido": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "inicio": {
                   "type": "string",
@@ -10430,11 +10436,13 @@
                       },
                       "esperado": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "obtenido": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "inicio": {
                         "type": "string",
@@ -12359,11 +12367,13 @@
                     },
                     "esperado": {
                       "type": "string",
-                      "x-omega-datos": "hallazgo"
+                      "x-omega-datos": "personal",
+                      "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                     },
                     "obtenido": {
                       "type": "string",
-                      "x-omega-datos": "hallazgo"
+                      "x-omega-datos": "personal",
+                      "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                     },
                     "inicio": {
                       "type": "string",
@@ -12432,11 +12442,13 @@
                           },
                           "esperado": {
                             "type": "string",
-                            "x-omega-datos": "hallazgo"
+                            "x-omega-datos": "personal",
+                            "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                           },
                           "obtenido": {
                             "type": "string",
-                            "x-omega-datos": "hallazgo"
+                            "x-omega-datos": "personal",
+                            "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                           },
                           "inicio": {
                             "type": "string",

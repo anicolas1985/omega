@@ -9,9 +9,9 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | Clasificación | Campos | Significado |
 |---|---|---|
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 62 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 320 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 1030 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 290 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
@@ -23,9 +23,11 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `GET /api/avisos`: salida
 - `GET /api/curls`: salida
 - `GET /api/evaluations/{evaluacion}`: salida
+- `GET /api/evaluations/{evaluacion}/curls`: salida
 - `GET /api/evaluations/{evaluacion}/dast`: salida
 - `GET /api/evaluations/{evaluacion}/defectdojo`: salida
 - `GET /api/evaluations/{evaluacion}/report-versions`: salida
+- `GET /api/evaluations/{evaluacion}/reports/{informe}`: salida
 - `GET /api/objetos/{repositorio}/curls`: salida
 - `GET /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `GET /api/reports`: salida
@@ -77,7 +79,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 
 Rutas de la API sin cuerpo JSON que describir, con el motivo:
 
-- `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg`: Entrega la captura de la prueba como image/svg+xml (ya tapada, solo etiquetas de la lista blanca, con CSP de archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico.
+- `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg`: Entrega la captura de la prueba como image/svg+xml (ya tapada, solo etiquetas de la lista blanca, con CSP de archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico. Clasificación: personal (posible): el SVG lleva hasta 16 KiB de cuerpo y cabeceras de la respuesta del servicio probado por paso (con los secretos tapados), que pueden incluir datos personales de ese servicio.
 - `GET /api/oidc/callback`: Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; no devuelve JSON.
 - `GET /api/oidc/login`: Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.
 - `GET /internal/input/{evaluacion}`: Entrega el ZIP de la fuente (application/zip) al Job; no hay cuerpo JSON que describir. Los errores usan el esquema genérico.
@@ -646,8 +648,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `resultados[].veredicto` | string | operativo | sí |
 | salida 200 | `resultados[].motivo` | string | hallazgo | sí |
 | salida 200 | `resultados[].asercion` | string | hallazgo | sí |
-| salida 200 | `resultados[].esperado` | string | hallazgo | sí |
-| salida 200 | `resultados[].obtenido` | string | hallazgo | sí |
+| salida 200 | `resultados[].esperado` | string | personal | sí |
+| salida 200 | `resultados[].obtenido` | string | personal | sí |
 | salida 200 | `resultados[].inicio` | string | operativo | sí |
 | salida 200 | `resultados[].duracion_ms` | integer | operativo | sí |
 | salida 200 | `resultados[].captura_hash` | string | operativo | sí |
@@ -660,8 +662,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `resultados[].pasos[].veredicto` | string | operativo | sí |
 | salida 200 | `resultados[].pasos[].motivo` | string | hallazgo | sí |
 | salida 200 | `resultados[].pasos[].asercion` | string | hallazgo | sí |
-| salida 200 | `resultados[].pasos[].esperado` | string | hallazgo | sí |
-| salida 200 | `resultados[].pasos[].obtenido` | string | hallazgo | sí |
+| salida 200 | `resultados[].pasos[].esperado` | string | personal | sí |
+| salida 200 | `resultados[].pasos[].obtenido` | string | personal | sí |
 | salida 200 | `resultados[].pasos[].inicio` | string | operativo | sí |
 | salida 200 | `resultados[].pasos[].duracion_ms` | integer | operativo | sí |
 | salida 200 | `resultados[].pasos[].captura_hash` | string | operativo | sí |
@@ -1110,8 +1112,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `curls[].veredicto` | string | operativo | sí |
 | salida 200 | `curls[].motivo` | string | hallazgo | sí |
 | salida 200 | `curls[].asercion` | string | hallazgo | sí |
-| salida 200 | `curls[].esperado` | string | hallazgo | sí |
-| salida 200 | `curls[].obtenido` | string | hallazgo | sí |
+| salida 200 | `curls[].esperado` | string | personal | sí |
+| salida 200 | `curls[].obtenido` | string | personal | sí |
 | salida 200 | `curls[].inicio` | string | operativo | sí |
 | salida 200 | `curls[].duracion_ms` | integer | operativo | sí |
 | salida 200 | `curls[].captura_hash` | string | operativo | sí |
@@ -1124,8 +1126,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `curls[].pasos[].veredicto` | string | operativo | sí |
 | salida 200 | `curls[].pasos[].motivo` | string | hallazgo | sí |
 | salida 200 | `curls[].pasos[].asercion` | string | hallazgo | sí |
-| salida 200 | `curls[].pasos[].esperado` | string | hallazgo | sí |
-| salida 200 | `curls[].pasos[].obtenido` | string | hallazgo | sí |
+| salida 200 | `curls[].pasos[].esperado` | string | personal | sí |
+| salida 200 | `curls[].pasos[].obtenido` | string | personal | sí |
 | salida 200 | `curls[].pasos[].inicio` | string | operativo | sí |
 | salida 200 | `curls[].pasos[].duracion_ms` | integer | operativo | sí |
 | salida 200 | `curls[].pasos[].captura_hash` | string | operativo | sí |
@@ -1651,8 +1653,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.curls[].veredicto` | string | operativo | sí |
 | salida 200 | `content.curls[].motivo` | string | hallazgo | sí |
 | salida 200 | `content.curls[].asercion` | string | hallazgo | sí |
-| salida 200 | `content.curls[].esperado` | string | hallazgo | sí |
-| salida 200 | `content.curls[].obtenido` | string | hallazgo | sí |
+| salida 200 | `content.curls[].esperado` | string | personal | sí |
+| salida 200 | `content.curls[].obtenido` | string | personal | sí |
 | salida 200 | `content.curls[].inicio` | string | operativo | sí |
 | salida 200 | `content.curls[].duracion_ms` | integer | operativo | sí |
 | salida 200 | `content.curls[].captura_hash` | string | operativo | sí |
@@ -1665,8 +1667,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.curls[].pasos[].veredicto` | string | operativo | sí |
 | salida 200 | `content.curls[].pasos[].motivo` | string | hallazgo | sí |
 | salida 200 | `content.curls[].pasos[].asercion` | string | hallazgo | sí |
-| salida 200 | `content.curls[].pasos[].esperado` | string | hallazgo | sí |
-| salida 200 | `content.curls[].pasos[].obtenido` | string | hallazgo | sí |
+| salida 200 | `content.curls[].pasos[].esperado` | string | personal | sí |
+| salida 200 | `content.curls[].pasos[].obtenido` | string | personal | sí |
 | salida 200 | `content.curls[].pasos[].inicio` | string | operativo | sí |
 | salida 200 | `content.curls[].pasos[].duracion_ms` | integer | operativo | sí |
 | salida 200 | `content.curls[].pasos[].captura_hash` | string | operativo | sí |
