@@ -151,6 +151,21 @@ class CatalogoTest(ServidorBase):
         largo = self.falla("/json", {"tipo": "cuerpo", "igual": "x" * 1000})
         self.assertLessEqual(len(largo["esperado"]), C.MAX_TEXTO_RESULTADO)
 
+    def test_obtenido_de_cabecera_o_ruta_sensible_sale_tapado(self):
+        """Antes el valor crudo de una cabecera o campo sensible llegaba a la pantalla y al informe en «obtenido»."""
+        for ruta, criterio, secreto in (
+                ("/filtra", {"tipo": "json", "ruta": "$.password", "igual": "nada"}, "hunter2-hunter2"),
+                ("/filtra", {"tipo": "json", "ruta": "$.anidado.api_key", "igual": "nada"}, "ak-0123456789"),
+                ("/filtra", {"tipo": "cabecera_valor", "nombre": "X-Api-Key", "contiene": "no-esta"}, "apikey-ABCDEFGH"),
+                ("/json", {"tipo": "json", "ruta": "$.data.token", "igual": "nada"}, "valor-token-123456")):
+            with self.subTest(criterio):
+                r = self.falla(ruta, criterio)
+                self.assertNotIn(secreto, str(r))
+                self.assertEqual(r["obtenido"], "********")
+        visible = self.falla("/filtra", {"tipo": "json", "ruta": "$.anidado.bien", "igual": "nada"})
+        self.assertEqual(visible["obtenido"], '"visible"')
+        self.assertEqual(self.falla("/filtra", {"tipo": "cabecera_valor", "nombre": "X-Otro", "contiene": "z"})["obtenido"], "visible")
+
 
 class ValidacionTest(unittest.TestCase):
     def errores(self, criterio):

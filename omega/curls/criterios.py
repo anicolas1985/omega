@@ -15,6 +15,7 @@ import threading
 from urllib.parse import urljoin, urlsplit
 
 from . import limites as L
+from .enmascarado import TAPADO, cabecera_sensible, clave_sensible
 
 MAX_NIVELES = 3
 MAX_ASERCIONES = 50
@@ -448,6 +449,11 @@ def _cortar(texto, tapar) -> str:
     return texto if len(texto) <= MAX_TEXTO_RESULTADO else texto[:MAX_TEXTO_RESULTADO - 1] + "…"
 
 
+def _ruta_sensible(ruta: str) -> bool:
+    """Una ruta JSON que pasa por un campo sensible (`$.data.token`, `$..password`): su valor no se muestra."""
+    return any(clave_sensible(t) for t in re.findall(r"\w+", str(ruta)))
+
+
 def _mostrar(valor) -> str:
     try:
         return json.dumps(valor, ensure_ascii=False, sort_keys=True)
@@ -550,7 +556,7 @@ def _eval_json(a, resp):
     else:
         ok = all(r[0] for r in resultados)
         esperado += " (en todos)" if multiple else ""
-    obtenido = _mostrar(valores if multiple else valores[0])
+    obtenido = TAPADO if _ruta_sensible(ruta) else _mostrar(valores if multiple else valores[0])
     return ok, esperado, obtenido, "" if ok else "El valor no cumple la condición"
 
 
@@ -591,7 +597,8 @@ def _hoja(a, resp, sustituir):
         res = [_cumple_texto(v, p, bool(p.get("distinguir_mayusculas"))) for v in valores]
         if any(r[0] is None for r in res):
             return False, f"cabecera {p['nombre']} {res[0][1]}", "-", "regex demasiado costosa"
-        return any(r[0] for r in res), f"cabecera {p['nombre']} {res[0][1]}", " | ".join(valores), ""
+        return any(r[0] for r in res), f"cabecera {p['nombre']} {res[0][1]}", \
+            TAPADO if cabecera_sensible(p["nombre"]) else " | ".join(valores), ""
     if tipo == "cuerpo":
         texto = _texto_cuerpo(resp)
         ok, esperado = _cumple_texto(texto, p, bool(p.get("distinguir_mayusculas", True)))
