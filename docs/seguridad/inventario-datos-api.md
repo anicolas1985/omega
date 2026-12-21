@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-117 operaciones, 1896 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+117 operaciones, 1899 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,8 +12,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 1033 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 290 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 1034 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 292 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -1907,6 +1907,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 |---|---|---|---|---|
 | salida 200 | `webhook_configurado` | boolean | configuracion | sí |
 | salida 200 | `webhook_host` | string | configuracion | sí |
+| salida 200 | `en_boveda` | boolean | configuracion | sí |
 | salida 200 | `updated` | string? | operativo | sí |
 | salida 200 | `updated_by` | string? | personal | sí |
 
@@ -1921,8 +1922,10 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | entrada (cuerpo) | `webhook` | string | credencial | sí |
 | salida 200 | `webhook_configurado` | boolean | configuracion | sí |
 | salida 200 | `webhook_host` | string | configuracion | sí |
+| salida 200 | `en_boveda` | boolean | configuracion | sí |
 | salida 200 | `updated` | string? | operativo | sí |
 | salida 200 | `updated_by` | string? | personal | sí |
+| salida 503 | `error` | string | operativo | sí |
 
 ### `GET /api/settings/bases`
 

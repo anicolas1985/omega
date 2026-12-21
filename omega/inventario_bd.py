@@ -193,7 +193,7 @@ def documento(esquema: dict | None = None) -> str:
 
     s += ["", "## Respaldo", "", registro.RESPALDO + " Todo lo que está en este inventario entra en el respaldo, "
           "que se escribe como `tar.gz` sin cifrar.", "", "## Hallazgos del relevamiento", "",
-          "Datos sensibles en claro o sin plazo de conservación que surgieron al clasificar. Este cambio no corrige ninguno.", ""]
+          "Datos sensibles en claro o sin plazo de conservación que surgieron al clasificar. Los que ya tienen un cambio lo dicen en el título.", ""]
     for i, (titulo, afectadas, detalle, recomendacion) in enumerate(registro.HALLAZGOS, 1):
         s += [f"### H{i}. {titulo}", "", f"- Tablas: {afectadas}", f"- Qué se vio: {detalle}",
               f"- Recomendación: {recomendacion}", ""]

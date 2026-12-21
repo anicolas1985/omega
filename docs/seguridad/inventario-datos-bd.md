@@ -23,7 +23,7 @@ Generado con `python3 -m omega.inventario_bd` desde el esquema real de la base S
 | `evaluations` | `token` | Texto plano en SQLite, sin cifrado de campo. El campo `token` se compara en claro (`hmac.compare_digest`), no como hash. |
 | `oidc_pending` | `state`, `nonce`, `verifier` | Texto plano en SQLite, sin cifrado de campo. Son valores de un solo uso con vida de 10 minutos. |
 | `sessions` | `token_hash` | El token no se guarda: solo su hash SHA-256 (`token_hash`). El resto, en claro. |
-| `settings` | `value` | Texto plano en SQLite, sin cifrado de campo. La clave `avisos_webhook` guarda la URL del webhook completa. |
+| `settings` | `value` | Texto plano en SQLite, sin cifrado de campo. La clave `avisos_webhook` guarda solo la referencia `boveda:omega-avisos-webhook`; la URL del webhook va cifrada con age en la bóveda. Sin bóveda (Docker local) queda la URL en claro. |
 | `users` | `salt`, `pw_hash`, `totp_secret`, `recovery` | Contraseña: PBKDF2-HMAC-SHA256 con sal propia (`salt`, `pw_hash`, `iterations`). `totp_secret`: cifrado con age (`age-v1:`) si el Core tiene identidad age montada; en claro si no la tiene (modo local, el Core avisa al arrancar). `recovery`: lista de hashes SHA-256 de los códigos de recuperación. |
 | `v3_pipeline_tokens` | `digest` | Solo se guarda el hash SHA-256 (`digest`); el token se muestra una sola vez. |
 
@@ -45,7 +45,7 @@ Generado con `python3 -m omega.inventario_bd` desde el esquema real de la base S
 | `scan_variants` | `creator` | Texto plano en SQLite, sin cifrado de campo. |
 | `schedules` | `owner` | Texto plano en SQLite, sin cifrado de campo. El `payload` lleva el alias del secreto de lectura, no su valor. |
 | `sessions` | `username` | El token no se guarda: solo su hash SHA-256 (`token_hash`). El resto, en claro. |
-| `settings` | `updated_by` | Texto plano en SQLite, sin cifrado de campo. La clave `avisos_webhook` guarda la URL del webhook completa. |
+| `settings` | `updated_by` | Texto plano en SQLite, sin cifrado de campo. La clave `avisos_webhook` guarda solo la referencia `boveda:omega-avisos-webhook`; la URL del webhook va cifrada con age en la bóveda. Sin bóveda (Docker local) queda la URL en claro. |
 | `users` | `username`, `display`, `external_id` | Contraseña: PBKDF2-HMAC-SHA256 con sal propia (`salt`, `pw_hash`, `iterations`). `totp_secret`: cifrado con age (`age-v1:`) si el Core tiene identidad age montada; en claro si no la tiene (modo local, el Core avisa al arrancar). `recovery`: lista de hashes SHA-256 de los códigos de recuperación. |
 
 ## Respaldo
@@ -54,13 +54,13 @@ Sí: `omega/respaldo.py` copia toda la base con la API de backup de SQLite. Todo
 
 ## Hallazgos del relevamiento
 
-Datos sensibles en claro o sin plazo de conservación que surgieron al clasificar. Este cambio no corrige ninguno.
+Datos sensibles en claro o sin plazo de conservación que surgieron al clasificar. Los que ya tienen un cambio lo dicen en el título.
 
-### H1. URL del webhook de avisos en claro
+### H1. URL del webhook de avisos (resuelto con límite)
 
 - Tablas: settings
-- Qué se vio: La clave `avisos_webhook` guarda la URL HTTPS completa, que suele llevar un token (`omega/avisos.py`, `guardar`). La API nunca la devuelve y la auditoría solo registra el host, pero en la base y en el respaldo queda en texto plano.
-- Recomendación: Guardarla en la bóveda (`omega/boveda.py`, cifrada con age) y dejar en `settings` solo el alias, como se hace con el token de DefectDojo.
+- Qué se vio: La URL HTTPS del webhook suele llevar un token. Con la bóveda disponible se guarda cifrada con age (alias reservado `omega-avisos-webhook`, uso `avisos`) y `settings.avisos_webhook` guarda solo `boveda:<alias>`; un valor en claro anterior se migra al arrancar el Core, con la bóveda comprobada antes de borrar el claro. Sin identidad age (Docker local) la URL sigue en claro y el Core lo avisa al arrancar. Mientras el webhook está en la bóveda no llega al respaldo de la base.
+- Recomendación: Montar la identidad age en todo entorno que no sea de prueba. Si la identidad se pierde hay que volver a cargar el webhook: sin ella no se envían avisos (falla cerrada).
 
 ### H2. Credencial de evaluación en claro
 
@@ -1134,7 +1134,7 @@ Ajustes clave/valor de avisos e inteligencia de amenazas.
 
 - Retención y borrado: Se sobrescribe. No se borra.
 - Respaldo: Sí: `omega/respaldo.py` copia toda la base con la API de backup de SQLite.
-- Protección en reposo: Texto plano en SQLite, sin cifrado de campo. La clave `avisos_webhook` guarda la URL del webhook completa.
+- Protección en reposo: Texto plano en SQLite, sin cifrado de campo. La clave `avisos_webhook` guarda solo la referencia `boveda:omega-avisos-webhook`; la URL del webhook va cifrada con age en la bóveda. Sin bóveda (Docker local) queda la URL en claro.
 
 Endpoints:
 
@@ -1144,7 +1144,7 @@ Endpoints:
 | Columna | Tipo | Nulo | Clave | Clasificación | Notas |
 |---|---|---|---|---|---|
 | `key` | TEXT | no | PK1 | configuracion | Nombre parecido a un secreto: Nombre del ajuste, no una clave criptográfica. |
-| `value` | TEXT | no |  | credencial | Mixto: la clave `avisos_webhook` guarda una URL HTTPS que suele llevar un token. |
+| `value` | TEXT | no |  | credencial | Mixto: la clave `avisos_webhook` guarda una referencia a la bóveda o, sin bóveda, una URL HTTPS que suele llevar un token. |
 | `updated` | TEXT | no |  | operativo |  |
 | `updated_by` | TEXT | no |  | personal |  |
 
