@@ -29,18 +29,85 @@ def _wrap(style: str, text: str) -> list[str]:
     return lines
 
 
-def build(blocks: list[tuple[str, str]], footer: str) -> bytes:
-    """blocks: lista de (estilo, texto). footer: leyenda en cada página."""
+FILA_LEADING, FILA_SIZE, FILA_PAD = 11, 8, 4
+BOTTOM = MARGIN + 20  # por debajo queda el pie de página
+
+
+def _cell_lines(text: str, width: float, bold: bool) -> list[str]:
+    em = 0.56 if bold else 0.5
+    chars = max(6, int((width - 6) / (FILA_SIZE * em)))
+    lines: list[str] = []
+    for paragraph in str(text).splitlines() or [""]:
+        lines.extend(textwrap.wrap(paragraph, chars, break_long_words=True, break_on_hyphens=False) or [""])
+    return lines
+
+
+def build(blocks: list[tuple[str, object]], footer: str) -> bytes:
+    """blocks: lista de (estilo, texto). footer: leyenda en cada página.
+
+    Estilos de texto: h1, h2, p, small, mono, warn. Los títulos (h1, h2) nunca quedan solos al final de una
+    página: se pasan a la siguiente junto con sus primeras líneas. Estilos de tabla: ("fila", (anchos, celdas)) y
+    ("fila_cab", (anchos, celdas)) con anchos como fracciones del ancho útil. Una fila no se corta entre páginas,
+    salvo que sea más alta que una página entera, y el encabezado va siempre con la fila que le sigue.
+    """
     pages: list[list[str]] = [[]]
     y = PAGE_H - MARGIN
+    util = PAGE_W - 2 * MARGIN
+    alto_pagina = PAGE_H - MARGIN - BOTTOM
+
+    def nueva_pagina() -> None:
+        nonlocal y
+        pages.append([])
+        y = PAGE_H - MARGIN
+
+    def fila(anchos, celdas, cabecera: bool, siguiente: int) -> None:
+        nonlocal y
+        columnas = [_cell_lines(c, util * a, cabecera) for a, c in zip(anchos, celdas)]
+        while True:
+            lineas = max(len(c) for c in columnas)
+            alto = lineas * FILA_LEADING + FILA_PAD
+            if y - alto - (siguiente if cabecera else 0) < BOTTOM and alto <= alto_pagina:
+                nueva_pagina()
+            quedan = int((y - BOTTOM - FILA_PAD) // FILA_LEADING)
+            if lineas > quedan:  # fila más alta que la página: se parte por líneas
+                if quedan < 1:
+                    nueva_pagina()
+                    continue
+                parte, columnas = [c[:quedan] for c in columnas], [c[quedan:] for c in columnas]
+                lineas, alto = quedan, quedan * FILA_LEADING + FILA_PAD
+            else:
+                parte, columnas = columnas, []
+            fuente = "F2" if cabecera else "F1"
+            if cabecera:
+                pages[-1].append(f"0.93 g {MARGIN} {y - alto} {util} {alto} re f 0 g")
+            x = float(MARGIN)
+            for ancho, contenido in zip(anchos, parte):
+                for i, linea in enumerate(contenido):
+                    pages[-1].append(f"BT /{fuente} {FILA_SIZE} Tf {int(x) + 3} {int(y - 9 - i * FILA_LEADING)} Td "
+                                     f"({_escape(linea)}) Tj ET")
+                x += util * ancho
+            y -= alto
+            pages[-1].append(f"0.8 G 0.5 w {MARGIN} {y} m {MARGIN + util} {y} l S 0 G")
+            if not columnas or not any(columnas):
+                return
+            nueva_pagina()
+
     for style, text in blocks:
+        if style in ("fila", "fila_cab"):
+            anchos, celdas = text
+            fila(anchos, celdas, style == "fila_cab", 2 * FILA_LEADING + FILA_PAD)
+            continue
         font, size, leading, _ = STYLES.get(style, STYLES["p"])
+        lines = _wrap(style if style in STYLES else "p", text)
         if style in ("h1", "h2"):
             y -= 6
-        for line in _wrap(style if style in STYLES else "p", text):
-            if y - leading < MARGIN + 20:
-                pages.append([])
-                y = PAGE_H - MARGIN
+            # El título viaja con las dos líneas siguientes.
+            if y - leading - 2 * STYLES["p"][2] < BOTTOM:
+                nueva_pagina()
+                y -= 6
+        for line in lines:
+            if y - leading < BOTTOM:
+                nueva_pagina()
             y -= leading
             pages[-1].append(f"BT /{font} {size} Tf {MARGIN} {y} Td ({_escape(line)}) Tj ET")
     total = len(pages)

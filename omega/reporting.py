@@ -502,27 +502,41 @@ ACLARACION = ("Documento técnico generado por OMEGA. No constituye aceptación 
               "hallazgo se gestiona en DefectDojo.")
 
 
+def _filas_pdf(anchos: tuple, cabecera: tuple, filas: list[tuple]) -> list[tuple]:
+    return [("fila_cab", (anchos, cabecera))] + [("fila", (anchos, tuple(str(c) for c in f))) for f in filas]
+
+
 def as_pdf(item: dict) -> bytes:
     from . import pdf
     context = item.get("context") or {}
     kind = item["report_type"]
+    summary = item.get("summary") or {}
+    total_motores = len(item["engines"]) + len(item["not_evaluated"])
     blocks = [("h1", "OMEGA | " + TITLES.get(kind, "Informe")),
               ("warn", estado_editorial(item)),
-              ("p", "Evaluación: " + item["id"] + " · " + fecha(item["created"]) + " · estado " + estado(item["state"])),
-              ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
-                                             for x in ("institution", "product", "component", "repository"))),
-              ("p", "Cobertura: " + str(item.get("status", ""))),
-              ("p", "Motores con evidencia: " + (", ".join(item["engines"]) or "ninguno")),
-              ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno")),
-              ("p", "Hallazgos únicos: " + str(item["findings_count"]) +
-                    " · Componentes SBOM: " + str(item["components_count"]))]
-    summary = item.get("summary") or {}
+              ("h2", "Resumen")]
     if summary.get("veredicto"):
-        blocks += [("h2", "Veredicto: " + summary["veredicto"]),
-                   ("p", "Decisión que se pide: " + summary["decision"]),
-                   ("p", "Riesgo técnico: " + summary["riesgo"] + " · " + summary["motivo_riesgo"]),
-                   ("p", "Por severidad: " + (", ".join(k + " " + str(v) for k, v in summary["severidades"].items())
-                                              or "sin hallazgos"))]
+        blocks.append(("warn", "Veredicto: " + summary["veredicto"]))
+    blocks += [("p", "Hallazgos únicos: " + str(item["findings_count"]) +
+                " · Componentes SBOM: " + str(item["components_count"])),
+               ("p", "Cobertura: " + str(item.get("status", "")) + " · " + str(len(item["engines"])) + " de " +
+                str(total_motores) + " motores con evidencia")]
+    if summary.get("veredicto"):
+        blocks += [("p", "Decisión que se pide: " + summary["decision"]),
+                   ("p", "Riesgo técnico: " + summary["riesgo"] + " · " + summary["motivo_riesgo"])]
+    elif kind == "tecnico":
+        blocks.append(("p", "Riesgo técnico: " + str(item.get("risk_level") or "Sin dato")))
+    if item.get("actions"):
+        blocks.append(("p", "Acciones de remediación: " + str(len(item["actions"])) + " en " +
+                       str(len(agrupar(item["actions"]))) + " trabajos"))
+    blocks += [("p", "Evaluación: " + item["id"] + " · " + fecha(item["created"]) + " · estado " + estado(item["state"])),
+               ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
+                                              for x in ("institution", "product", "component", "repository"))),
+               ("p", "Motores con evidencia: " + (", ".join(item["engines"]) or "ninguno")),
+               ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno"))]
+    if summary.get("veredicto"):
+        blocks.append(("p", "Por severidad: " + (", ".join(k + " " + str(v) for k, v in summary["severidades"].items())
+                                                 or "sin hallazgos")))
         if resumen_plazos(summary.get("plazos")):
             blocks.append(("p", "Plazos de remediación: " + resumen_plazos(summary["plazos"])))
         if lineas_metricas(summary.get("metricas")):
@@ -553,27 +567,27 @@ def as_pdf(item: dict) -> bytes:
         blocks += [("p", cap + " · " + d["estado"].replace("_", " ")) for cap, d in item.get("coverage", {}).items()]
         if findings:
             blocks.append(("h2", "Hallazgos"))
-            for row in findings:
-                where = str(row.get("path", "")) + (":" + str(row["line"]) if row.get("line") else "")
-                blocks.append(("p", "[" + str(row.get("severity", "")) + "] " + titulo(row) + " · " + where))
-                blocks.append(("small", "Regla " + str(row.get("rule", "")) +
-                               (" · Remediación: " + str(row["remediation"]) if row.get("remediation") else "")))
+            blocks += _filas_pdf((0.11, 0.43, 0.26, 0.20), ("Severidad", "Hallazgo", "Ubicación", "Regla"), [
+                (row.get("severity", ""),
+                 titulo(row) + ("\nRemediación: " + str(row["remediation"]) if row.get("remediation") else ""),
+                 str(row.get("path", "")) + (":" + str(row["line"]) if row.get("line") else ""),
+                 row.get("rule", "")) for row in findings])
     actions = item.get("actions") or []
     if actions:
         blocks.append(("h2", "Trabajos de remediación"))
         for nombre, filas in agrupar(actions).items():
-            blocks.append(("p", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
+            blocks.append(("h2", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
                            plazo(filas[0]) + " · responsable: Sin asignar"))
-            for row in filas:
-                where = str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else "")
-                blocks.append(("small", "[" + str(row.get("severity", "")) + "] " + str(row.get("title") or row.get("rule", "")) +
-                               " · " + where + " · " + str(row.get("treatment", "")) + " · " + seguimiento(row)))
+            blocks += _filas_pdf((0.10, 0.22, 0.20, 0.30, 0.18),
+                                 ("Severidad", "Hallazgo", "Ubicación", "Acción", "Plazo"), [
+                (row.get("severity", ""), row.get("title") or row.get("rule", ""),
+                 str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else ""),
+                 row.get("treatment", ""), seguimiento(row)) for row in filas])
     if item.get("tools"):
         blocks.append(("h2", "Herramientas y versiones"))
-        for t in item["tools"]:
-            blocks.append(("p", t["label"] + " · " + ", ".join(t["capabilities"]) + " · " + t["estado"] +
-                           (" · bases " + t["bases"] if t["bases"] else "")))
-            blocks.append(("mono", t["image"]))
+        blocks += _filas_pdf((0.14, 0.14, 0.26, 0.46), ("Motor", "Capacidades", "Estado", "Imagen (digest)"), [
+            (t["label"], ", ".join(t["capabilities"]), t["estado"] + ("\nbases " + t["bases"] if t["bases"] else ""),
+             t["image"]) for t in item["tools"]])
     if item.get("curls"):
         from .curls import captura, evaluacion as curls_evaluacion
         blocks += [("h2", "Pruebas HTTP ad-hoc"), ("small", AVISO_PDF_CURLS)]
