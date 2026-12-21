@@ -617,7 +617,10 @@ def run(base, eid, datadir):
             tab.goto(saved.as_uri())
             tab.fill("#f-texto","infra/main.tf")
             expect(tab.locator("#cuantos")).to_have_text("1 de 2")
-            expect(tab.locator("section.seccion")).to_have_count(10)
+            expect(tab.locator("section.seccion")).to_have_count(5)
+            expect(tab.locator("#resumen .decision-informe")).to_contain_text("No concluyente para el pase")
+            tab.locator('#herramientas > summary').click()
+            expect(tab.locator("#herramientas")).to_contain_text("Semgrep")
             offline.close()
         # Probar el formulario contra el adaptador SSH y el Core, con una sesión vacía.
         import importlib.util, socketserver, threading

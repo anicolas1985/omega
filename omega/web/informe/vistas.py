@@ -201,7 +201,7 @@ def fila(*celdas: str) -> str:
 # ------------------------------------------------------------------------------------- contenido de las páginas
 # Lo usan la web (con su cabecera y su menú alrededor) y el informe completo (en una sección).
 
-def cuerpo_datos_sensibles(datos: dict, repo: str) -> str:
+def cuerpo_datos_sensibles(datos: dict, repo: str, *, compacto: bool = False) -> str:
     tarjetas = "".join(
         f'<div class="tarjeta compacta"><div class="titulo-tarjeta">{etiqueta(d["dato"], "e-" + (d.get("peor") or "P4"))}'
         f'<span class="metrica-valor">{d["cantidad"]}</span></div><div class="nota">Prioridad más alta: {e(d.get("peor") or "—")}</div></div>'
@@ -217,7 +217,14 @@ def cuerpo_datos_sensibles(datos: dict, repo: str) -> str:
                   f'<code>{e(l.get("archivo", ""))}{":" + str(l["linea"]) if l.get("linea") else ""}</code>',
                   etiqueta(l.get("prioridad") or "—", "e-" + (l.get("prioridad") or "P4"))) for l in datos.get("lugares", [])[:200]]
     sin_flujo = '' if datos.get("hay_flujo") else ('<p class="nota">El flujo de datos (Bearer) no corrió en este escaneo: '
-                                                    'no hay datos de terceros.</p>')
+                                                    'no se puede determinar el flujo hacia terceros.</p>')
+    if compacto:
+        return ('<h3>Flujos hacia terceros</h3>' + sin_flujo
+                + (f'<div class="grilla ancha">{terceros}</div>' if terceros else
+                   ('<p class="nota">Sin destinos identificados en la evidencia disponible.</p>' if datos.get("hay_flujo") else ""))
+                + (f'<div class="chips">{tipos_flujo}</div>' if tipos_flujo else "")
+                + '<p class="nota">Las ubicaciones y alertas de datos sensibles están en el '
+                  '<a href="#hallazgos">inventario consolidado</a>.</p>')
     return ((f'<div class="grilla">{tarjetas}</div>' if tarjetas else '<div class="tarjeta"><p>No se encontraron datos sensibles.</p></div>')
             + '<h2>Hacia qué terceros viajan</h2>' + sin_flujo
             + (f'<div class="grilla ancha">{terceros}</div>' if terceros else ('<p class="nota">No se detectaron servicios de terceros.</p>' if datos.get("hay_flujo") else ""))
@@ -321,12 +328,12 @@ def cuerpo_contrato(contrato: dict, filtro: str = "", filtros_html: str = "", pr
         endpoints = [x for x in endpoints if x.get("hallazgos")]
     if contrato.get("origen") == "especificacion-del-repo-y-codigo":
         explicacion = (f'<h3>{icono("escudo")} Especificación del repo + código</h3><p class="nota">La base es la especificación que '
-                       f'trae el repo ({e(", ".join(contrato.get("especificaciones", [])))}). Se agregaron las rutas que aparecen en el '
-                       f'código y no están documentadas: son APIs que nadie revisa y conviene probarlas primero.</p>')
+                       f'trae el repo ({e(", ".join(contrato.get("especificaciones", [])))}). Se agregaron rutas encontradas en el '
+                       'código que no están descritas en la especificación reconocida.</p>')
     else:
-        explicacion = (f'<h3>{icono("escudo")} Inferido del código</h3><p class="nota">El repo no trae una especificación propia. '
-                       'Omega armó el contrato leyendo las rutas del código: tiene rutas, métodos y parámetros de ruta, pero no el '
-                       'formato de los cuerpos, los tipos ni la autenticación.</p>')
+        explicacion = (f'<h3>{icono("escudo")} Inferido del código</h3><p class="nota">No se reconoció una especificación OpenAPI utilizable como base en esta evaluación. '
+                       'OMEGA infirió las rutas del código. Los datos y la autenticación que no cuentan con evidencia quedan '
+                       'sin determinar.</p>')
     explicacion += '<p class="nota">La dirección del servidor queda como variable para configurarla según el ambiente.</p>'
     filas = []
     for x in endpoints:
@@ -345,9 +352,9 @@ def cuerpo_contrato(contrato: dict, filtro: str = "", filtros_html: str = "", pr
     return ((f'<div class="tarjeta info">{explicacion}</div>' if contrato.get("total") else
              '<div class="tarjeta"><p>No se encontraron endpoints en este repo, así que no hay contrato.</p></div>')
             + f'<div class="grilla">{metrica("Endpoints", str(contrato.get("total", 0)), ", ".join(contrato.get("frameworks", [])))}'
-              f'{metrica("Sin documentar", str(contrato.get("sin_documentar", 0)), "en el código, no en la especificación", "st-falla" if contrato.get("sin_documentar") else "")}'
-              f'{metrica("Con hallazgos", str(contrato.get("con_hallazgos", 0)), "conviene empezar el DAST por estos")}'
-              f'{metrica("Formato", "OpenAPI 3.0.3", "importable en ZAP")}</div>'
+              f'{metrica("Sin documentar", str(contrato.get("sin_documentar", 0)) if contrato.get("especificaciones") else "Sin base", "Comparación con la especificación reconocida", "st-falla" if contrato.get("sin_documentar") else "")}'
+              f'{metrica("Con hallazgos asociados", str(contrato.get("con_hallazgos", 0)), "No equivale a ausencia de hallazgos")}'
+              f'{metrica("Formato", "OpenAPI " + str(contrato.get("version", "3.0.3")), "Estructura del documento generado")}</div>'
             + f'<div class="tarjeta"><div class="titulo-tarjeta"><h2>Endpoints</h2><div class="filtros">{filtros_html}</div></div>'
             + tabla(["Método", "Ruta", "Dónde está", "Documentación", "Hallazgos"], filas, "Sin endpoints para mostrar.") + '</div>'
             + vista_previa)
