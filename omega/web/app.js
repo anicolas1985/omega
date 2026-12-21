@@ -794,6 +794,7 @@ for(const b of el("run-tabs").querySelectorAll("button"))b.onclick=()=>{
 };
 function motorCause(task){
   const detail=task.detail||"",timing=task.execution_details?.pod_seconds;
+  if(detail.includes("scheduler:"))return "";
   if(detail.includes("Unschedulable"))return "Kubernetes no encontró un nodo disponible. Revisá la capacidad y los requisitos del pod.";
   if(detail.includes("ImagePull"))return "No se pudo descargar la imagen. Revisá su disponibilidad y el acceso al registro.";
   if(detail.includes("OOMKilled"))return "El contenedor agotó la memoria. Revisá el límite antes de reintentar.";
@@ -841,6 +842,11 @@ function drawProgress(e,rows){
   const ahora=(e.tasks||[]).filter(t=>t.state==="running").map(t=>(motorNames[t.motor]||t.motor)+" · "+(etapas[t.stage]||t.stage));
   const partes=[rows.filter(r=>r.received).length+" de "+rows.length+" herramientas con resultado",fallidas&&fallidas+(fallidas===1?" falló":" fallaron"),sin&&sin+" sin ejecutar"].filter(Boolean).join(" · ");
   box.replaceChildren(node("strong",partes),bar,node("span",ACTIVE.includes(e.state)?"En curso hace "+elapsed(e):"Duración total "+elapsed(e)));
+  const infrastructure = [...new Set((e.tasks||[]).filter(t=>FAILED_STATES.includes(t.state) && (t.detail||"").includes("scheduler:")).map(t=>t.detail.split(" · ")[0]))];
+  if(infrastructure.length){
+    const notice=node("p","Infraestructura: "+infrastructure.join(" · "));
+    notice.className="aviso";box.append(notice);
+  }
   if(ACTIVE.includes(e.state)){
     box.append(node("span",ahora.length?"Ahora: "+ahora.join(" · "):"Esperando un lugar para ejecutar…"));
     const tiempo=estimate(e,rows);if(tiempo)box.append(node("span",tiempo));
