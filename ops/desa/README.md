@@ -34,3 +34,37 @@ Emergencia: para saltarse las reglas hay que desactivar temporalmente la protecc
 - Mismo nodo, mismo kernel y mismo registro que producción: separación lógica, no física.
 - El overlay usa la imagen que CI construye en `desa`; producción recibe el mismo digest con pass to main.
 - Disco: `/` tiene poco espacio libre; vigilarlo antes de activar.
+
+## TLS renovable en DESA con cert-manager (optativo)
+
+Sin `infra/overlays/desa/tls-acme.json`, el despliegue sigue usando `omega-tls`; no se genera un
+`Certificate`, no se cambia el Ingress y no hace falta instalar cert-manager. Se mantiene la PKI existente.
+El modo ACME afecta solo el acceso directo de DESA en `:8443`: no modifica el host compartido
+`/desa/omega`, producción, Argo CD ni las reglas de exposición de red.
+
+**Requisitos:** cert-manager con sus CRD instalados, un `ClusterIssuer` listo para Let’s Encrypt
+mediante [DNS-01](https://cert-manager.io/docs/configuration/acme/dns01/) y un FQDN bajo un dominio que
+controles. Usá un FQDN dedicado para DESA, distinto del de producción. No hace falta conocer el
+nombre interno del nodo ni hacerlo público: los clientes deben resolver el FQDN al Ingress (por DNS interno
+si corresponde), y el emisor debe poder publicar el TXT de validación en el DNS público. Este modo no admite
+IP ni nombres internos en el certificado; para esos casos se conserva la PKI correspondiente. Las credenciales
+DNS se aprovisionan del lado de cert-manager, nunca en Git ni en OMEGA.
+
+1. **Emitir sin cambiar el acceso.** Creá `infra/overlays/desa/tls-acme.json` con las claves
+   `host` (FQDN real, sin esquema ni puerto), `cluster_issuer` (nombre real del emisor instalado) y
+   `activar_en_ingress` (booleano `false`). Ejecutá `python3 ops/desa/generar-overlay-desa.py` y
+   versioná el JSON y el `omega-desa.yaml` regenerado en `desa`. Argo CD aplicará el
+   `Certificate` del overlay existente; cert-manager emitirá y renovará el Secret separado
+   `omega-tls-acme` en `omega-system-desa`. Verificá antes de seguir:
+   ```sh
+   kubectl get clusterissuer
+   kubectl -n omega-system-desa wait --for=condition=Ready certificate/omega-tls-acme --timeout=10m
+   ```
+2. **Activar el certificado.** Una vez `Ready=True`, cambiá `activar_en_ingress` a `true`, regenerá
+   y versioná ambos archivos. El Ingress directo seleccionará ese FQDN y el Secret administrado.
+   Verificá el acceso con `https://<host>:8443/desa/omega` sin desactivar la validación TLS. Si está habilitado
+   OIDC, registrá el callback para este host y puerto antes del cambio. No abrir 80 ni 443 para DNS-01.
+3. **Volver atrás.** Poné el booleano en `false`, regenerá y sincronizá; el acceso directo vuelve
+   al Secret `omega-tls` existente. Si querés dejar de renovar también, quitá el JSON y regenerá.
+   Como Argo CD no usa `prune`, la eliminación del recurso `Certificate` es una operación separada
+   que debe aprobarse y ejecutarse en el clúster.
