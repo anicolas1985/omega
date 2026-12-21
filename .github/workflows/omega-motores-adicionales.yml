@@ -14,6 +14,9 @@ on:
 # El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
 permissions:
   contents: read
+concurrency:
+  group: omega-motores-adicionales-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   verificar:
     # A mano (workflow_dispatch) corre desde cualquier rama: así se reconstruyen los motores sin pasar por main.
@@ -61,31 +64,16 @@ jobs:
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
           export OMEGA_REGISTRY
           tag="$OMEGA_REGISTRY/omega:1.5.6"
-          docker pull "$tag"
-          base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          base=""
+          if [[ "$ENGINE" != gitleaks && "$ENGINE" != trufflehog ]]; then
+            docker pull "$tag"
+            base="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          fi
           cache="$RUNNER_TEMP/snapshots"
           mkdir -p "$cache"
           if [[ "$ENGINE" == grype || "$ENGINE" == osv ]]; then
             # La base 1.5.6 trae los dos binarios: baja la base para el smoke; la imagen no la incluye.
             bash ops/omega/bases-temporales.sh "$base" "$ENGINE" "$cache"
-          fi
-          if [[ "$ENGINE" == gitleaks ]]; then
-            mkdir -p "$cache/gitleaks"
-            curl --fail --location --silent --show-error \
-              https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
-              -o "$RUNNER_TEMP/gitleaks.tar.gz"
-            printf '%s  %s\n' '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' "$RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --status
-            tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$cache/gitleaks" gitleaks
-            chmod 0555 "$cache/gitleaks/gitleaks"
-          fi
-          if [[ "$ENGINE" == trufflehog ]]; then
-            mkdir -p "$cache/trufflehog"
-            curl --fail --location --silent --show-error \
-              https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_amd64.tar.gz \
-              -o "$RUNNER_TEMP/trufflehog.tar.gz"
-            printf '%s  %s\n' 'b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69' "$RUNNER_TEMP/trufflehog.tar.gz" | sha256sum --check --status
-            tar -xzf "$RUNNER_TEMP/trufflehog.tar.gz" -C "$cache/trufflehog" trufflehog
-            chmod 0555 "$cache/trufflehog/trufflehog"
           fi
           if [[ "$ENGINE" == spectral ]]; then
             # Binario autónomo de Spectral (incluye las reglas spectral:oas): corre sin red ni Node.
@@ -121,7 +109,7 @@ jobs:
 
   registrar:
     # Junta los digests de cada motor en omega/extended_lock.json y los commitea en la rama que se ejecutó.
-    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    if: success() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/desa'
     needs: verificar
     runs-on: ubuntu-24.04
     permissions:
@@ -129,20 +117,33 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
       - name: Commitear los digests nuevos
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ENGINES: ${{ inputs.motores || '["grype","osv","checkov","bearer","presidio","scorecard","zizmor","guarddog","nuget","gitleaks","trufflehog","spectral","dotnet"]' }}
         run: |
           set -Eeuo pipefail
           gh run download "$GITHUB_RUN_ID" --pattern 'lock-*' --dir locks
           python3 - <<'PYTHON'
           import json
+          import os
+          import re
           from pathlib import Path
           lock = Path("omega/extended_lock.json")
           valores = json.loads(lock.read_text())
-          for archivo in sorted(Path("locks").glob("lock-*/extended_lock.json")):
+          archivos = sorted(Path("locks").glob("lock-*/extended_lock.json"))
+          esperados = set(json.loads(os.environ["ENGINES"]))
+          recibidos = {a.parent.name.removeprefix("lock-") for a in archivos}
+          if not esperados or recibidos != esperados:
+              raise SystemExit(f"Publicación incompleta: faltantes={esperados - recibidos}, inesperados={recibidos - esperados}")
+          for archivo in archivos:
               motor = archivo.parent.name.removeprefix("lock-")
-              valores[motor] = json.loads(archivo.read_text())[motor]
+              ref = json.loads(archivo.read_text())[motor]
+              if not re.fullmatch(r"omega-registry\.invalid/omega/omega-v2-" + re.escape(motor) + r"@sha256:[a-f0-9]{64}", ref):
+                  raise SystemExit("Digest inválido: " + motor)
+              valores[motor] = ref
           lock.write_text(json.dumps(valores, sort_keys=True, indent=2) + "\n")
           PYTHON
           git diff --stat
@@ -150,4 +151,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "build(motores): registrar digests de motores adicionales"
+          git fetch origin "$GITHUB_REF_NAME"
+          if ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- motores/adicionales .github/workflows/omega-motores-adicionales.yml omega/extended_lock.json; then
+            echo "::error::La rama cambió las recetas o el lock durante la publicación. Reconstruí sobre el commit actual."
+            exit 1
+          fi
+          git rebase FETCH_HEAD
           git push origin "HEAD:$GITHUB_REF_NAME"
