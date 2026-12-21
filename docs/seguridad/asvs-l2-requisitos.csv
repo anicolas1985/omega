@@ -178,7 +178,7 @@ V11.2.2,L2,V11 Cryptography,Parcial,Iteraciones de PBKDF2 con rehash al ingresar
 V11.2.3,L2,V11 Cryptography,Cubierto,"SHA-256, HMAC-SHA-256 y tokens de 256 bits; TOTP con HMAC-SHA-1 por RFC 6238.",omega/auth.py
 V11.3.1,L1,V11 Cryptography,No aplica,OMEGA no cifra datos por sí mismo.,
 V11.3.2,L1,V11 Cryptography,No aplica,No cifra datos por sí mismo.,
-V11.3.3,L2,V11 Cryptography,Pendiente,El secreto TOTP se guarda en claro (pendiente P1); no hay cifrado autenticado.,
+V11.3.3,L2,V11 Cryptography,Parcial,"El secreto TOTP se guarda cifrado con age (ChaCha20-Poly1305, cifrado autenticado) y la identidad de la bóveda, y migra al ingresar; sin identidad montada (Docker local) queda en claro y el Core avisa al arrancar.",omega/totp_secreto.py;tests/test_totp_cifrado.py
 V11.4.1,L1,V11 Cryptography,Cubierto,SHA-256 para huellas y HMAC.,omega/auth.py
 V11.4.2,L2,V11 Cryptography,Cubierto,PBKDF2-HMAC-SHA-256 con 600000 iteraciones y sal.,omega/auth.py;tests/test_auth_endurecida.py
 V11.4.3,L2,V11 Cryptography,Cubierto,SHA-256 para integridad de evidencia.,omega/data.py;tests/test_integridad_evidencia.py
@@ -200,7 +200,7 @@ V13.2.2,L2,V13 Configuration,Cubierto,Pods sin privilegios y cuenta de servicio 
 V13.2.3,L2,V13 Configuration,Cubierto,Sin credenciales por defecto: Secrets montados.,infra/k8s/omega-system/deployment.yaml
 V13.2.4,L2,V13 Configuration,Cubierto,Lista de egreso en NetworkPolicy y anti-SSRF.,infra/k8s/omega-system/network-policy.yaml;omega/destinos.py
 V13.2.5,L2,V13 Configuration,Cubierto,Igual que V13.2.4.,omega/destinos.py;tests/test_seguridad_servidor.py
-V13.3.1,L2,V13 Configuration,Parcial,Secrets de Kubernetes montados como archivos; sin bóveda externa.,infra/k8s/omega-system/deployment.yaml
+V13.3.1,L2,V13 Configuration,Parcial,"Secrets de Kubernetes montados como archivos; la bóveda de secretos y el secreto TOTP se cifran con age y la identidad de un Secret, sin KMS ni bóveda externa.",infra/k8s/omega-system/deployment.yaml
 V13.3.2,L2,V13 Configuration,Cubierto,Cada componente monta solo sus Secrets.,infra/k8s/omega-system/deployment.yaml
 V13.4.1,L1,V13 Configuration,Cubierto,La imagen copia solo omega/ y la fixture; sin .git.,Dockerfile
 V13.4.2,L2,V13 Configuration,Cubierto,Sin modo debug; errores sin trazas al cliente.,omega/errores.py;tests/test_errores_api.py
