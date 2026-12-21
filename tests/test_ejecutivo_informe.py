@@ -20,10 +20,10 @@ class Severidad(unittest.TestCase):
     def test_tabla_rotulada_con_total(self):
         html = reporting.as_html(ejecutivo()).decode()
         self.assertIn("<h2>Hallazgos por severidad</h2>", html)
-        self.assertIn("<th>Severidad</th><th>Hallazgos</th>", html)
+        self.assertIn("<th scope='col'>Severidad</th><th scope='col'>Hallazgos</th>", html)
         self.assertIn("<tr><td>alta</td><td>3</td></tr>", html)
         self.assertIn("<tr><td>media</td><td>1</td></tr>", html)
-        self.assertIn("<tr><th>Total</th><td>4</td></tr>", html)
+        self.assertIn("<tr><th scope='row'>Total</th><td>4</td></tr>", html)
 
     def test_sin_hallazgos_no_arma_tabla(self):
         base = item("ejecutivo", [])

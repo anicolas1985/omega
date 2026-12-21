@@ -16,3 +16,6 @@ details p{margin:.3rem 0}
 .part-map{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0}
 .part-map li,.data-flow{border:1px solid #b5c6d8;border-left:4px solid #8C0A26;border-radius:.4rem;padding:.65rem;background:#f5f8fc}
 nav a{line-height:2}
+.salto{position:absolute;left:-9999px;top:0;background:#fff;color:#182b43;padding:8px 12px;border:2px solid #8C0A26}
+.salto:focus{left:8px;top:8px;z-index:10}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

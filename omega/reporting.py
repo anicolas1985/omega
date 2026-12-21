@@ -268,6 +268,12 @@ def linea_curl(paso: dict) -> str:
     return texto
 
 
+def con_alcance_en_th(documento: str) -> str:
+    """Declara scope en cada th: col dentro de thead y row en el resto (el texto de terceros ya viene escapado)."""
+    documento = re.sub(r"<thead>.*?</thead>", lambda m: m.group(0).replace("<th>", "<th scope='col'>"), documento, flags=re.S)
+    return documento.replace("<th>", "<th scope='row'>")
+
+
 def as_html(item: dict) -> bytes:
     esc = lambda x: html.escape(str(x), quote=True)
     typ = TITLES.get(item["report_type"], "Informe")
@@ -279,6 +285,7 @@ def as_html(item: dict) -> bytes:
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
         "<title>OMEGA · " + esc(typ) + "</title>",
         "<style>" + REPORT_STYLE + "</style></head><body>",
+        "<a class='salto' href='#contenido'>Saltar al contenido</a><main id='contenido'>",
         "<h1>OMEGA | " + esc(typ) + "</h1>",
         "<p class='status'><strong>" + esc(estado_editorial(item)) + "</strong> · " + esc(item["id"]) + "</p>",
         "<p>" + esc(context_str if context else item.get("source_name") or "Fuente sin identificar") + "</p>",
@@ -475,10 +482,11 @@ def as_html(item: dict) -> bytes:
             parts.append("<tr><th>" + esc(label) + "</th><td>" + esc(value) + "</td></tr>")
         parts.append("</tbody></table>")
     parts.append("<p>" + esc(ACLARACION) + "</p>")
+    parts.append("</main>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<script>"+FILTER_SCRIPT+"</script>")
     parts.append("</body></html>")
-    return "".join(parts).encode("utf-8")
+    return con_alcance_en_th("".join(parts)).encode("utf-8")
 
 
 LEYENDA = "INFORME TÉCNICO GENERADO POR OMEGA"

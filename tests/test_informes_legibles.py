@@ -138,5 +138,51 @@ class CssTablas(unittest.TestCase):
         self.assertEqual(reporting.REPORT_STYLE_HASH, base64.b64encode(hashlib.sha256(estilo.encode()).digest()).decode())
 
 
+class AccesibilidadClasicos(unittest.TestCase):
+    def html(self, kind="tecnico"):
+        return reporting.as_html(item(kind, S3, tools=[{"label": "Checkov", "capabilities": ["IaC"], "image": "x",
+                                                         "estado": "ok", "bases": ""}])).decode()
+
+    def test_todo_th_declara_su_alcance(self):
+        import re
+        for kind in ("ejecutivo", "tecnico", "remediacion"):
+            html = self.html(kind)
+            ths = re.findall(r"<th[ >][^>]*>?", html)
+            self.assertTrue(ths)
+            for th in ths:
+                self.assertRegex(th, r"scope='(col|row)'")
+
+    def test_encabezado_de_columna_y_de_fila(self):
+        html = self.html("ejecutivo")
+        self.assertIn("<thead><tr><th scope='col'>Motor</th>", html)
+
+    def test_main_con_salto_de_contenido(self):
+        html = self.html()
+        self.assertEqual(html.count("<main id='contenido'>"), 1)
+        self.assertIn("<a class='salto' href='#contenido'>Saltar al contenido</a>", html)
+        self.assertLess(html.index("class='salto'"), html.index("<main"))
+        self.assertLess(html.index("<h1>"), html.index("</main>"))
+        self.assertLess(html.index("</main>"), html.index("</body>"))
+
+    def test_movimiento_reducido_y_foco_del_salto(self):
+        css = reporting.REPORT_STYLE
+        self.assertIn("prefers-reduced-motion:reduce", css)
+        self.assertIn(".salto:focus", css)
+
+    def test_gris_secundario_cumple_contraste_aa(self):
+        def lum(h):
+            c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+            return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+        def ratio(a, b):
+            hi, lo = sorted((lum(a), lum(b)), reverse=True)
+            return (hi + .05) / (lo + .05)
+        # gris secundario del portable (#5B6472) sobre su fondo (#F6F7F9) y sobre blanco
+        for fondo in ("#F6F7F9", "#FFFFFF"):
+            self.assertGreaterEqual(ratio("#5B6472", fondo), 4.5)
+        from omega.web.informe import informe_completo
+        self.assertIn("#5B6472", __import__("inspect").getsource(informe_completo))
+
+
 if __name__ == "__main__":
     unittest.main()
