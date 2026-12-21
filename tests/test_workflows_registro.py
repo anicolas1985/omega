@@ -8,7 +8,12 @@ import yaml
 RAIZ = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((RAIZ / ".github" / "workflows").glob("*.yml"))
 ACCION = RAIZ / ".github" / "actions" / "omega-registry-auth" / "action.yml"
-PUSH = re.compile(r"docker (?:buildx imagetools create|push)\b|publicar\.py")
+PUSH = re.compile(
+    r"docker (?:buildx imagetools create|push)\b"
+    r"|^\s*python3\s+(?:motores/adicionales/publicar\.py|-m motores\.adicionales\.publicar)\b"
+    r"(?![^\n]*--verify-only)",
+    re.MULTILINE,
+)
 AUTH = "./.github/actions/omega-registry-auth"
 
 
@@ -60,6 +65,13 @@ class AutenticacionConGithubToken(unittest.TestCase):
 
 
 class PermisosMinimos(unittest.TestCase):
+    def test_detecta_publicacion_y_no_referencias_o_verificacion(self):
+        self.assertIsNotNone(PUSH.search('python3 motores/adicionales/publicar.py --base "$base"'))
+        self.assertIsNotNone(PUSH.search("python3 -m motores.adicionales.publicar --base image"))
+        self.assertIsNone(PUSH.search("python3 -m motores.adicionales.publicar --verify-only"))
+        self.assertIsNone(PUSH.search("git diff --quiet HEAD^1 HEAD -- motores/adicionales/publicar.py"))
+        self.assertIsNone(PUSH.search("# publicar.py publica una imagen"))
+
     def test_jobs_que_publican_tienen_packages_write(self):
         for nombre, cfg, job_id, job in trabajos():
             if any(PUSH.search(p.get("run", "")) for p in job.get("steps", [])):
