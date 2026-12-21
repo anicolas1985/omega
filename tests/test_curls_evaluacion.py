@@ -270,6 +270,18 @@ class Evaluacion(ServidorBase):
         self.assertEqual(evaluacion.resultados(self.eid), [])
         self.assertEqual(len(self.servidor.estado.get("peticiones", [])), antes)
 
+    def test_la_primera_prueba_guardada_avisa_que_red_necesita_y_la_segunda_no(self):
+        cuerpo = {"prueba": prueba("Una", "/json", host=self.host)}
+        estado, primera = self.admin.call("POST", f"/api/objetos/{self.repo}/curls", cuerpo)
+        self.assertEqual(estado, 201)
+        self.assertIn("Worker", primera["aviso"])
+        self.assertIn("8080", primera["aviso"])
+        self.assertIn("curls-evaluacion-red.md", primera["aviso"])
+        estado, segunda = self.admin.call("POST", f"/api/objetos/{self.repo}/curls",
+                                          {"prueba": prueba("Otra", "/json", host=self.host)})
+        self.assertEqual(estado, 201)
+        self.assertNotIn("aviso", segunda)
+
     def test_varias_aserciones_fallidas_en_un_paso_se_indican(self):
         self.cargar(prueba("Doble", "/json", host=self.host, pasos=[
             {"id": "uno", "curl": f"curl http://{self.host}/json", "criterio": {"tipo": "todas", "de": [

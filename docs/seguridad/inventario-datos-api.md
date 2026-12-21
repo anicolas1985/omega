@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-117 operaciones, 1892 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+117 operaciones, 1893 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,7 +12,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 62 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 320 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 1029 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| operativo | 1030 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 290 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
@@ -1279,6 +1279,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | salida 201 | `prueba.pasos[].continuar_si_falla` | string | configuracion | no |
 | salida 201 | `prueba.pasos[].limpieza` | boolean | configuracion | no |
 | salida 201 | `secretos_requeridos[]` | string | operativo | sí |
+| salida 201 | `aviso` | string | operativo | no |
 
 ### `GET /api/objetos/{repositorio}/curls-variables`
 

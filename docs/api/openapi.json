@@ -17451,6 +17451,11 @@
               "x-omega-datos": "operativo"
             },
             "description": "Secretos ${SECRETO:...} que usa la prueba."
+          },
+          "aviso": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Solo con la primera prueba de la instalación: qué red necesita."
           }
         },
         "additionalProperties": false,

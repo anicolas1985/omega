@@ -1664,7 +1664,10 @@ def _curls() -> dict:
         ("GET", "/api/curls/ajustes"): {"entrada": entrada(), "salida": {"200": ajustes}},
         ("POST", "/api/curls/ajustes"): {"entrada": entrada(ajustes_entrada), "salida": {"200": ajustes}},
         ("GET", base): {"entrada": entrada(), "salida": {"200": objeto({"pruebas": lista(guardada)})}},
-        ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})), "salida": {"201": guardada}},
+        ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
+                         "salida": {"201": objeto({**guardada["properties"], "aviso": cadena(
+                             "operativo", description="Solo con la primera prueba de la instalación: qué red necesita.")},
+                             requeridas=tuple(guardada["properties"]))}},
         ("GET", base + "/{prueba}"): {"entrada": entrada(), "salida": {"200": guardada}},
         ("POST", base + "/{prueba}"): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
                                        "salida": {"200": guardada}},
