@@ -124,7 +124,7 @@ class HistorialSaneado(unittest.TestCase):
         raiz = repositorio(casos["enlace_en_refs"])
         (raiz / ".git" / "refs" / "heads" / "malo").symlink_to("/etc/passwd")
         raiz = repositorio(casos["enlace_en_objects"])
-        (raiz / ".git" / "objects" / "ab").mkdir()
+        (raiz / ".git" / "objects" / "ab").mkdir(exist_ok=True)
         (raiz / ".git" / "objects" / "ab" / ("c" * 38)).symlink_to("/etc/passwd")
         raiz = repositorio(casos["sin_objects"])
         shutil.rmtree(raiz / ".git" / "objects")
@@ -140,6 +140,15 @@ class HistorialSaneado(unittest.TestCase):
                 finally:
                     runner.MAX_ARCHIVOS_GIT = limite
                 self.assertEqual(list(self.salida.iterdir()), [])
+
+    def test_enlace_en_objects_con_subcarpeta_ya_existente_es_error_tecnico(self):
+        raiz = repositorio(self.base)
+        # Un objeto real de git ya cayó en objects/ab: el caso que hacía fallar al test anterior de forma intermitente.
+        (raiz / ".git" / "objects" / "ab").mkdir(exist_ok=True)
+        (raiz / ".git" / "objects" / "ab" / ("c" * 38)).symlink_to("/etc/passwd")
+        with self.assertRaises(RuntimeError):
+            self.correr(self.base)
+        self.assertEqual(list(self.salida.iterdir()), [])
 
     def test_tope_de_bytes(self):
         repositorio(self.base)

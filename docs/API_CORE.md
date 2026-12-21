@@ -6,6 +6,8 @@
 
 **Inventario de datos:** `python3 -m omega.openapi inventario` genera `docs/seguridad/inventario-datos-api.md` (campos de entrada y salida de cada endpoint, con su clasificación) y `python3 -m omega.openapi especificacion` genera `docs/api/openapi.json`. Ambos se versionan; `tests/test_inventario_datos_api.py` falla si se editan los esquemas y no se regeneran.
 
+**Inventario de la base:** `python3 -m omega.inventario_bd` genera `docs/seguridad/inventario-datos-bd.md` (tablas y columnas de SQLite con su clasificación, retención, respaldo y protección en reposo) y `python3 -m omega.inventario_bd --verificar` comprueba que lo versionado coincide. `tests/test_inventario_bd.py` falla si una columna queda sin clasificar. Para regenerar todo: `python3 -m omega.openapi especificacion`, `python3 -m omega.openapi inventario` y `python3 -m omega.inventario_bd`.
+
 ## Cómo se autoriza cada ruta
 
 El despacho aplica, en este orden, antes de llamar al handler: sesión, permiso, alcance del lector y CSRF. Todo POST exige la cabecera CSRF, salvo los internos. Ninguna protección depende de la posición de una ruta.

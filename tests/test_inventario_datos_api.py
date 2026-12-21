@@ -29,11 +29,11 @@ class DerivaDelInventario(unittest.TestCase):
             for metodo in metodos:
                 self.assertIn(f"### `{metodo.upper()} {camino}`", texto)
 
-    def test_el_inventario_menciona_exentas_y_siguiente_paso(self):
+    def test_el_inventario_menciona_exentas_y_enlaza_el_de_la_base(self):
         texto = openapi.inventario()
         for metodo, camino in esquemas_api.EXENTAS:
             self.assertIn(f"`{metodo} {camino}`", texto)
-        self.assertIn("Siguiente paso (no hecho)", texto)
+        self.assertIn("inventario-datos-bd.md", texto)
 
     def test_el_mensaje_de_deriva_nombra_el_comando(self):
         self.assertIn("python3 -m omega.openapi", openapi.COMANDO_INVENTARIO)
