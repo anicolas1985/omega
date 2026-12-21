@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import config
 from . import data
+from . import totp_secreto
 
 JERARQUIA = ("lector", "analista", "revisor", "admin")
 ROLES = JERARQUIA + ("auditor",)
@@ -242,6 +243,31 @@ def verificar_totp(clave: bytes, codigo: object, ultimo: int = 0, ahora: float |
     return aceptado
 
 
+def revisar_cifrado_totp() -> None:
+    """Aviso de arranque (log del Core, no el de seguridad) sobre el estado del cifrado de los secretos TOTP."""
+    with data.connect() as con:
+        n = con.execute("SELECT count(*) FROM users WHERE totp_secret IS NOT NULL").fetchone()[0]
+        cifrados = con.execute("SELECT count(*) FROM users WHERE totp_secret LIKE ?",
+                               (totp_secreto.PREFIJO + "%",)).fetchone()[0]
+        ejemplo = con.execute("SELECT totp_secret FROM users WHERE totp_secret LIKE ? LIMIT 1",
+                              (totp_secreto.PREFIJO + "%",)).fetchone()
+    claros = n - cifrados
+    if not totp_secreto.cifrado_disponible():
+        if cifrados:
+            print("OMEGA auth: ERROR hay %d secretos TOTP cifrados y no hay identidad age utilizable: "
+                  "esos usuarios solo pueden ingresar con códigos de recuperación" % cifrados, flush=True)
+        print("OMEGA auth: AVISO el secreto TOTP se guarda en CLARO (sin identidad age montada)"
+              + (" en %d usuarios" % claros if claros else ""), flush=True)
+        return
+    if ejemplo:
+        try:
+            totp_secreto.descifrar(ejemplo[0])
+        except totp_secreto.NoDescifrable as exc:
+            print("OMEGA auth: ERROR %s; revisá la identidad age montada" % exc, flush=True)
+    if claros:
+        print("OMEGA auth: %d secretos TOTP en claro se cifrarán cuando cada usuario ingrese" % claros, flush=True)
+
+
 def _hash_recuperacion(codigo: str) -> str:
     return hashlib.sha256(re.sub(r"[\s-]", "", codigo).lower().encode("utf-8")).hexdigest()
 
@@ -250,20 +276,42 @@ def _nuevos_codigos_recuperacion() -> list[str]:
     return [(lambda t: t[:5] + "-" + t[5:])(secrets.token_hex(5)) for _ in range(CODIGOS_RECUPERACION)]
 
 
+def _clave_totp(row) -> bytes:
+    """Clave TOTP en bytes. Un secreto cifrado que no se puede descifrar falla cerrado: devuelve b"" y no valida."""
+    try:
+        return base64.b32decode(totp_secreto.descifrar(row["totp_secret"] or ""))
+    except totp_secreto.NoDescifrable as exc:
+        print("OMEGA auth: %s (usuario %s); el código TOTP no valida, quedan los de recuperación"
+              % (exc, row["username"]), file=sys.stderr, flush=True)
+    except ValueError:
+        pass
+    return b""
+
+
+def _secreto_migrado(row) -> str | None:
+    """Valor cifrado para reemplazar un secreto en claro, o None si ya está cifrado o no se puede cifrar."""
+    guardado = row["totp_secret"]
+    if not guardado or totp_secreto.esta_cifrado(guardado):
+        return None
+    try:
+        return totp_secreto.cifrar(guardado)
+    except totp_secreto.SinCifrado:
+        return None
+
+
 def _segundo_factor_valido(row, codigo: object) -> bool:
     """Valida un código TOTP (consumiéndolo) o uno de recuperación (de un solo uso)."""
     if not isinstance(codigo, str) or not 6 <= len(codigo) <= 20:
         return False
     username = row["username"]
-    try:
-        clave = base64.b32decode(row["totp_secret"] or "")
-    except ValueError:
-        clave = b""
+    clave = _clave_totp(row)
     contador = verificar_totp(clave, codigo, row["totp_last"]) if clave else None
     if contador is not None:
+        migrado = _secreto_migrado(row)  # un secreto en claro se cifra al ingresar, junto con el contador
         with data.connect() as con:
-            cambio = con.execute("UPDATE users SET totp_last=? WHERE username=? AND totp_last<?",
-                                 (contador, username, contador)).rowcount
+            cambio = con.execute("UPDATE users SET totp_last=?,totp_secret=COALESCE(?,totp_secret) "
+                                 "WHERE username=? AND totp_last<? AND totp_secret=?",
+                                 (contador, migrado, username, contador, row["totp_secret"])).rowcount
         return bool(cambio)
     candidato = _hash_recuperacion(codigo)
     guardados = json.loads(row["recovery"] or "[]")
@@ -288,6 +336,21 @@ def _usuario_local(username: str):
     return row
 
 
+def _secreto_para_guardar(secreto: str) -> str:
+    """Cifrado con age si hay identidad. Sin identidad, en claro solo si no hay secretos cifrados (modo local)."""
+    try:
+        return totp_secreto.cifrar(secreto)
+    except totp_secreto.SinCifrado as exc:
+        with data.connect() as con:
+            hay_cifrados = con.execute("SELECT 1 FROM users WHERE totp_secret LIKE ? LIMIT 1",
+                                       (totp_secreto.PREFIJO + "%",)).fetchone()
+        if hay_cifrados:  # la identidad se perdió o no está montada: no mezclar formatos ni degradar
+            print("OMEGA auth: no se puede dar de alta MFA, hay secretos TOTP cifrados y " + str(exc),
+                  file=sys.stderr, flush=True)
+            raise AuthError("La verificación en dos pasos no está disponible ahora; avisá a un administrador") from None
+        return secreto
+
+
 def iniciar_mfa(username: str) -> dict:
     """Genera el secreto TOTP pendiente de confirmar; el segundo factor no rige hasta confirmarlo."""
     row = _usuario_local(username)
@@ -295,7 +358,8 @@ def iniciar_mfa(username: str) -> dict:
         raise AuthError("La verificación en dos pasos ya está activa")
     secreto = base64.b32encode(secrets.token_bytes(20)).decode("ascii")
     with data.connect() as con:
-        con.execute("UPDATE users SET totp_secret=?,totp_last=0 WHERE username=?", (secreto, username))
+        con.execute("UPDATE users SET totp_secret=?,totp_last=0 WHERE username=?",
+                    (_secreto_para_guardar(secreto), username))
     return {"secret": secreto,
             "otpauth": f"otpauth://totp/{EMISOR_TOTP}:{username}?secret={secreto}&issuer={EMISOR_TOTP}"
                        f"&algorithm=SHA1&digits={TOTP_DIGITOS}&period={TOTP_PASO}"}
@@ -306,13 +370,16 @@ def confirmar_mfa(username: str, codigo: object) -> list[str]:
     row = _usuario_local(username)
     if row["totp_enabled"] or not row["totp_secret"]:
         raise AuthError("Primero iniciá el alta de la verificación en dos pasos")
-    contador = verificar_totp(base64.b32decode(row["totp_secret"]), codigo, 0)
+    clave = _clave_totp(row)
+    contador = verificar_totp(clave, codigo, 0) if clave else None
     if contador is None:
         raise AuthError("El código no es válido")
     codigos = _nuevos_codigos_recuperacion()
     with data.connect() as con:
-        con.execute("UPDATE users SET totp_enabled=1,totp_last=?,recovery=?,updated=? WHERE username=?",
-                    (contador, json.dumps([_hash_recuperacion(c) for c in codigos]), data.now(), username))
+        con.execute("UPDATE users SET totp_enabled=1,totp_last=?,recovery=?,updated=?,"
+                    "totp_secret=COALESCE(?,totp_secret) WHERE username=?",
+                    (contador, json.dumps([_hash_recuperacion(c) for c in codigos]), data.now(),
+                     _secreto_migrado(row), username))
     audit(username, "mfa.alta", username, "TOTP activado")
     return codigos
 
