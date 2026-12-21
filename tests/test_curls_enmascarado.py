@@ -92,6 +92,26 @@ class CuerposTest(unittest.TestCase):
         self.assertIn("hola", texto)
 
 
+class CuerpoNoJsonTest(unittest.TestCase):
+    def test_secreto_con_salto_de_linea_se_tapa(self):
+        e = Enmascarador(["linea-uno\nlinea-dos"])
+        texto, _ = e.cuerpo("hola\nlinea-uno\nlinea-dos\nchau")
+        self.assertNotIn("linea-uno", texto)
+        self.assertNotIn("linea-dos", texto)
+
+    def test_variantes_hex_y_entidades_html(self):
+        secreto = "s3creto-ñandú"
+        e = Enmascarador([secreto])
+        crudo = secreto.encode()
+        formas = [crudo.hex(), crudo.hex().upper(), "".join(f"&#{ord(c)};" for c in secreto),
+                  "".join(f"&#x{ord(c):x};" for c in secreto), "".join(f"&#x{ord(c):X};" for c in secreto)]
+        for forma in formas:
+            with self.subTest(forma[:20]):
+                texto, _ = e.cuerpo(f"<p>dato {forma} fin</p>")
+                self.assertNotIn(forma, texto)
+                self.assertIn(TAPADO, texto)
+
+
 class ValoresConocidosTest(unittest.TestCase):
     def test_se_tapa_en_cualquier_salida_aunque_la_clave_no_se_reconozca(self):
         e = Enmascarador(["Valor-Secreto-9981"])

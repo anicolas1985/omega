@@ -227,6 +227,15 @@ class Almacen(unittest.TestCase):
                 self.assertEqual(segundo["pedidos"][0]["url"], primero["pedidos"][0]["url"])
                 self.assertEqual(segundo["pedidos"][0]["cabeceras"], primero["pedidos"][0]["cabeceras"])
 
+    def test_hosts_nuevos_exigen_confirmacion_explicita(self):
+        almacen.guardar_hosts_globales(["a.test"])
+        for confirmados in (None, [], ["otro.test"], ["b.test", "c.test"]):
+            with self.subTest(confirmados=confirmados), self.assertRaises(EntradaInvalida):
+                almacen.exigir_confirmacion_hosts(["a.test", "b.test"], confirmados)
+        self.assertEqual(almacen.exigir_confirmacion_hosts(["a.test", "B.test"], ["b.test"]), ["b.test"])
+        self.assertEqual(almacen.exigir_confirmacion_hosts(["a.test"], None), [])  # sin hosts nuevos no hace falta
+        self.assertEqual(almacen.exigir_confirmacion_hosts([], None), [])
+
     def test_hosts_globales_se_normalizan_y_validan(self):
         self.assertEqual(almacen.guardar_hosts_globales(["B.test", "a.test:8443", "b.test"]), ["a.test:8443", "b.test"])
         for malo in ("a.test", ["a b"], ["http://a.test"], ["x" * 300], [str(i) + ".test" for i in range(60)]):

@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-114 operaciones, 1802 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+114 operaciones, 1803 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -13,7 +13,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 970 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 283 | Ajustes de la instalación, de integraciones y de políticas. |
+| configuracion | 284 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -496,6 +496,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
 | entrada (cuerpo) | `hosts_permitidos[]` | string | configuracion | sí |
+| entrada (cuerpo) | `confirmar_hosts_nuevos[]` | string | configuracion | sí |
 | salida 200 | `hosts_permitidos[]` | string | configuracion | sí |
 
 ### `POST /api/curls/analizar`

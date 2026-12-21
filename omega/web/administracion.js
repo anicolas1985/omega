@@ -663,7 +663,11 @@ async function ejecutarCurl(p, repositorio) {
 el("curl-hosts-form").onsubmit = async event => {
   event.preventDefault();
   try {
-    const r = await post("/api/curls/ajustes", { hosts_permitidos: curlLineas(el("curl-hosts").value) });
+    const hosts = curlLineas(el("curl-hosts").value);
+    const actuales = (await api("/api/curls/ajustes")).hosts_permitidos;
+    const nuevos = [...new Set(hosts.map(h => h.trim().toLowerCase()))].filter(h => !actuales.includes(h));
+    if (nuevos.length && !window.confirm("Estos hosts quedan permitidos para todas las pruebas curl:\n\n" + nuevos.join("\n") + "\n\n¿Confirmás agregarlos?")) return;
+    const r = await post("/api/curls/ajustes", { hosts_permitidos: hosts, confirmar_hosts_nuevos: nuevos });
     el("curl-hosts").value = r.hosts_permitidos.join("\n");
     el("curl-hosts-result").textContent = "Guardado. Hosts permitidos: " + (r.hosts_permitidos.length || "ninguno");
   } catch (e) {
@@ -680,7 +684,7 @@ el("curl-example").onclick = async () => {
     const { hosts_permitidos } = await api("/api/curls/ajustes");
     if (!hosts_permitidos.includes("example.com")) {
       if (!window.confirm("Para crear el ejemplo hay que permitir el host example.com en todas las pruebas. ¿Lo agrego?")) return;
-      const r = await post("/api/curls/ajustes", { hosts_permitidos: [...hosts_permitidos, "example.com"] });
+      const r = await post("/api/curls/ajustes", { hosts_permitidos: [...hosts_permitidos, "example.com"], confirmar_hosts_nuevos: ["example.com"] });
       el("curl-hosts").value = r.hosts_permitidos.join("\n");
     }
     const repo = curlNodos().find(n => n.kind === "repository");

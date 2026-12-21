@@ -443,7 +443,7 @@ El objeto evaluado es el contexto de la evaluación (institución, producto, com
 | `POST /api/curls/secretos/{nombre}` | `ajustes` | `SecretoCurlEntrada` | `SecretoCurl` | Carga o rota un secreto. |
 | `DELETE /api/curls/secretos/{nombre}` | `ajustes` | | `Confirmacion` | Borra un secreto. |
 | `GET /api/curls/ajustes` | `ajustes` | | `AjustesCurls` | Hosts permitidos globales y límites vigentes. |
-| `POST /api/curls/ajustes` | `ajustes` | `AjustesCurls` | `AjustesCurls` | Cambia los hosts permitidos globales. |
+| `POST /api/curls/ajustes` | `ajustes` | `AjustesCurls` | `AjustesCurls` | Cambia los hosts permitidos globales. Los hosts que no estaban ya tienen que repetirse en `confirmar_hosts_nuevos`; si no coinciden, 400. |
 
 Los nombres de ruta definitivos se ajustan a la convención que tenga `omega/api.py` en ese momento. Los esquemas usan los helpers de `omega/esquemas_api.py` (`cadena`, etc.) y toda propiedad hoja lleva `x-omega-datos` del vocabulario cerrado `DATOS`. Al agregar rutas se regeneran `docs/api/openapi.json` (`python3 -m omega.openapi especificacion`) y `docs/seguridad/inventario-datos-api.md` (`python3 -m omega.openapi inventario`); los tests existentes fallan si se desvían.
 
@@ -573,6 +573,9 @@ Tomadas (se pueden cambiar, pero son las del diseño):
 7. Todo valor extraído es secreto salvo `"secreto": false`.
 8. `continuar_si_falla` por defecto `omitir`.
 9. Regex acotadas con defensas en capas, no un motor propio.
+10. Control compensatorio de los hosts globales: agregar un host abre la red de todas las pruebas, así que `POST /api/curls/ajustes` exige `confirmar_hosts_nuevos` con exactamente los hosts agregados (la UI los muestra y pide confirmar) y deja dos registros con `auth.audit`: `curls.hosts` (lista completa) y `curls.hosts.agregados` (solo los nuevos). No se agregan eventos al SIEM.
+11. `${SECRETO:alias}` solo resuelve alias de la bóveda con `kind` `header_token`, `api_key`, `basic_auth` o `generic` y `source_match` `curl` o `*`; cualquier otro se trata como faltante.
+12. El tapado de cuerpos que no son JSON ni formulario corre primero sobre el texto completo (secretos con saltos de línea) y cubre las formas porcentaje, JSON, base64, hexadecimal y entidades HTML decimales y hexadecimales.
 10. SVG en línea en el HTML; PDF con equivalente textual.
 11. Sin reintentos automáticos (se ignoran `--retry*`).
 12. Formato JSON declarativo con rechazo de claves desconocidas y versión entera.

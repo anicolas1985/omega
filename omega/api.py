@@ -892,8 +892,12 @@ class Handler(BaseHTTPRequestHandler):
     def _curl_ajustes(self, p: Pedido):
         from .curls import almacen
         if self.command == "POST":
-            hosts = almacen.guardar_hosts_globales(self.json_body(16 * 1024).get("hosts_permitidos"))
+            obj = self.json_body(16 * 1024)
+            nuevos = almacen.exigir_confirmacion_hosts(obj.get("hosts_permitidos"), obj.get("confirmar_hosts_nuevos"))
+            hosts = almacen.guardar_hosts_globales(obj.get("hosts_permitidos"))
             auth.audit(p.usuario["username"], "curls.hosts", "global", ",".join(hosts))
+            if nuevos:
+                auth.audit(p.usuario["username"], "curls.hosts.agregados", "global", ",".join(nuevos))
         else:
             hosts = almacen.hosts_globales()
         return self.json(200, {"hosts_permitidos": hosts})
