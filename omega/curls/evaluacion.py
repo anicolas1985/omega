@@ -251,6 +251,7 @@ def hallazgos(eid: str) -> list[dict]:
                            "captura_hash": huellas.get(f["prueba_id"], "")})
         elif f["veredicto"] == "error" and f["paso"] == RESUMEN:
             salida.append({"path": f"curl:{f['prueba_id']}:error", "severidad": "informativa",
-                           "mensaje": f"Prueba «{f['nombre']}»: no se pudo ejecutar: {f['motivo'] or 'sin detalle'}",
+                           "mensaje": f"Prueba «{f['nombre']}» (severidad declarada: {f['severidad']}): no se pudo ejecutar, "
+                                      f"no se evaluó su criterio: {f['motivo'] or 'sin detalle'}",
                            "captura_hash": f["captura_hash"], "error": True})
     return salida

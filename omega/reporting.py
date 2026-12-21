@@ -159,6 +159,10 @@ def motivo_riesgo(item: dict) -> str:
             fuentes = ["KEV", "EPSS"]
         if fuentes:
             motivo += "; sin datos de " + "/".join(fuentes) + " para concluir sobre explotación"
+    sin_ejecutar = int(item.get("curls_no_ejecutadas") or 0)
+    if sin_ejecutar:
+        motivo += (f"; {sin_ejecutar} pruebas HTTP no pudieron ejecutarse (cobertura incompleta): "
+                   "el riesgo no las incluye, no equivale a que cumplan")
     return motivo
 
 

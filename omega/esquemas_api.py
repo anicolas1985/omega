@@ -441,6 +441,8 @@ def _analisis_normalizado() -> dict:
         "created": cadena("operativo", format="date-time"),
         "state": cadena("operativo", enum=ESTADOS),
         "artefactos_completos": booleano("operativo"),
+        "curls_no_ejecutadas": entero("operativo", description="Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 "
+                                                               "la cobertura es incompleta y el riesgo no las refleja."),
         "dast_motor": anulable(libre("hallazgo")),
         "status": cadena("operativo", enum=["completa", "parcial"]),
         "context": anulable(libre("operativo"), description="Linaje del repositorio en el catálogo; null sin repositorio."),

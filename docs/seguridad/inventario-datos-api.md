@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-117 operaciones, 1893 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+117 operaciones, 1896 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,7 +12,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 1030 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| operativo | 1033 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 290 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
@@ -863,6 +863,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `created` | string | operativo | sí |
 | salida 200 | `state` | string | operativo | sí |
 | salida 200 | `artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `curls_no_ejecutadas` | integer | operativo | sí |
 | salida 200 | `dast_motor` | object? | hallazgo | sí |
 | salida 200 | `status` | string | operativo | sí |
 | salida 200 | `context` | object? | operativo | sí |
@@ -995,6 +996,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `created` | string | operativo | sí |
 | salida 200 | `state` | string | operativo | sí |
 | salida 200 | `artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `curls_no_ejecutadas` | integer | operativo | sí |
 | salida 200 | `dast_motor` | object? | hallazgo | sí |
 | salida 200 | `status` | string | operativo | sí |
 | salida 200 | `context` | object? | operativo | sí |
@@ -1536,6 +1538,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.created` | string | operativo | sí |
 | salida 200 | `content.state` | string | operativo | sí |
 | salida 200 | `content.artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `content.curls_no_ejecutadas` | integer | operativo | sí |
 | salida 200 | `content.dast_motor` | object? | hallazgo | sí |
 | salida 200 | `content.status` | string | operativo | sí |
 | salida 200 | `content.context` | object? | operativo | sí |

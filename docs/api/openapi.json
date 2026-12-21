@@ -8733,6 +8733,11 @@
             "type": "boolean",
             "x-omega-datos": "operativo"
           },
+          "curls_no_ejecutadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
+          },
           "dast_motor": {
             "type": "object",
             "x-omega-datos": "hallazgo",
@@ -9270,6 +9275,7 @@
           "created",
           "state",
           "artefactos_completos",
+          "curls_no_ejecutadas",
           "dast_motor",
           "status",
           "context",
@@ -9511,6 +9517,11 @@
           "artefactos_completos": {
             "type": "boolean",
             "x-omega-datos": "operativo"
+          },
+          "curls_no_ejecutadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
           },
           "dast_motor": {
             "type": "object",
@@ -10736,6 +10747,7 @@
           "created",
           "state",
           "artefactos_completos",
+          "curls_no_ejecutadas",
           "dast_motor",
           "status",
           "context",
@@ -11517,6 +11529,11 @@
               "artefactos_completos": {
                 "type": "boolean",
                 "x-omega-datos": "operativo"
+              },
+              "curls_no_ejecutadas": {
+                "type": "integer",
+                "x-omega-datos": "operativo",
+                "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
               },
               "dast_motor": {
                 "type": "object",
@@ -12742,6 +12759,7 @@
               "created",
               "state",
               "artefactos_completos",
+              "curls_no_ejecutadas",
               "dast_motor",
               "status",
               "context",

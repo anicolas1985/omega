@@ -132,6 +132,9 @@ def _resumen(item: dict, hallazgos: list[Hallazgo], incompleta: bool, validacion
             + metrica("Observaciones técnicas", str(len(hallazgos)), "Sin contar fallas de ejecución")
             + metrica("Señales de credenciales", str(n_secretos), "No implica credenciales vigentes o expuestas")
             + metrica("Casos DAST con veredicto", n_dast, "Última carga disponible")
+            + (metrica("Pruebas HTTP sin ejecutar", str(item["curls_no_ejecutadas"]),
+                       "Cobertura incompleta: no cuentan como cumplidas ni entran en el riesgo")
+               if item.get("curls_no_ejecutadas") else "")
             + '</div>')
 
 
