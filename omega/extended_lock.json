@@ -2,7 +2,7 @@
   "bearer": "omega-registry.invalid/omega/omega-v2-bearer@sha256:dacad476f8fbf4e2a85e77c353ac7d107b3a21b65576ac4dfb219eb668256015",
   "checkov": "omega-registry.invalid/omega/omega-v2-checkov@sha256:68332f49137620cb9439d5d4c77feeb97ce17a9960c54fc59d16d3e365c332b8",
   "dotnet": "omega-registry.invalid/omega/omega-v2-dotnet@sha256:51e5b776228fe154e4511616aa0e19db9cdccb52ad0dc1f5c0dc39a100929f77",
-  "gitleaks": "omega-registry.invalid/omega/omega-v2-gitleaks@sha256:1535ab46bb4d224e3224db527d6a225f92eae289221093ca105c7c189e6431c0",
+  "gitleaks": "omega-registry.invalid/omega/omega-v2-gitleaks@sha256:cf7d8551c456910bae324db96ce613de6bcd088163ac9dcc61445dd682a7a65a",
   "grype": "omega-registry.invalid/omega/omega-v2-grype@sha256:7278ae0106828856948c628c2ea083cfa274cd6ed6a9fb2f3c1ad5384108b022",
   "guarddog": "omega-registry.invalid/omega/omega-v2-guarddog@sha256:a747550e35a063b6971446a4e05aeb94d546ce5c27af9e70baec4303afc6b389",
   "nuget": "omega-registry.invalid/omega/omega-v2-nuget@sha256:f0045c1478d51aa8248bbcaa0d4a832df795c9cbaeb69ff83fc43634f0736252",
@@ -10,6 +10,6 @@
   "presidio": "omega-registry.invalid/omega/omega-v2-presidio@sha256:3cd56e050b2f18c3cbc35fe56949c74a33f249493b40d618d4616aca2bafc313",
   "scorecard": "omega-registry.invalid/omega/omega-v2-scorecard@sha256:a0c6ab3e282a96c558ae03f587dd980ad78d4159eea23d7859c196a0bcdd3ccc",
   "spectral": "omega-registry.invalid/omega/omega-v2-spectral@sha256:1c45edf15606f893e761079e7db4ac4f3e59b9bfb6bacd13b6dab6bfaed50e64",
-  "trufflehog": "omega-registry.invalid/omega/omega-v2-trufflehog@sha256:5c432540819e28015325c101303910f7255dcaa9ba0aa0015ebc5bc57bf0fc5a",
+  "trufflehog": "omega-registry.invalid/omega/omega-v2-trufflehog@sha256:9c2d7dd9fa149390fdee4ad287921990affdc1d31562e4a2e3bcab66aeb7dcb0",
   "zizmor": "omega-registry.invalid/omega/omega-v2-zizmor@sha256:8148118b24b2c16594396b0fa1d49ca3eeac9113b11249e893055d7e0eacdf19"
 }
