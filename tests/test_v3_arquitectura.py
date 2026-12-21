@@ -64,19 +64,31 @@ class Diagramas(unittest.TestCase):
                 patch.object(report.data, "artifact_bytes", return_value=json.dumps(sbom()).encode()):
             return fn(self.item()).decode() if fn is report.render else fn(self.item())
 
-    def test_cuatro_vistas_iguales_en_informe_y_web(self):
+    def test_web_e_informe_conservan_las_cuatro_vistas_sin_duplicar_el_inventario(self):
         _dast = patch("omega.validaciones_dinamicas.listar", return_value={"resultados": [], "resumen": {}})
         _dast.start()
         self.addCleanup(_dast.stop)
         fragmento = self.render(report.diagramas)
-        ids = re.findall(r'<div class="sub-seccion" id="([^"]+)"', fragmento)
-        self.assertEqual(ids, ["dg-arquitectura", "dg-datos", "dg-dependencias", "dg-endpoints"])
-        self.assertNotIn("<script", fragmento)
-        self.assertNotIn("<html", fragmento)
-        self.assertIn("express", fragmento)
         informe = self.render(report.render)
-        self.assertIn(fragmento, informe)
-        self.assertIn('id="actualizar"', informe)  # «Qué actualizo primero» pasa a hallazgos
+        esperadas = ["dg-arquitectura", "dg-datos", "dg-dependencias", "dg-endpoints"]
+        for nombre, html in (("web", fragmento), ("informe portátil", informe)):
+            with self.subTest(superficie=nombre):
+                ids = re.findall(r'<div class="sub-seccion" id="([^"]+)"', html)
+                self.assertEqual(ids, esperadas)
+                self.assertTrue("express" in html, f"{nombre}: falta la dependencia directa del fixture")
+        self.assertFalse("<script" in fragmento or "<html" in fragmento, "La web recibe solo el fragmento")
+        diagramas = re.search(r'<details[^>]*id="diagramas"', informe)
+        inventario = re.search(r'<section[^>]*id="hallazgos"', informe)
+        self.assertIsNotNone(diagramas, "El HTML debe conservar los diagramas como anexo")
+        self.assertIsNotNone(inventario, "El HTML debe conservar un solo inventario")
+        anexo = informe[diagramas.start():inventario.start()]
+        self.assertFalse('class="hz-cuerpo"' in anexo.split('id="dg-datos"', 1)[0],
+                         "La arquitectura del export no debe renderizar tarjetas de hallazgo de nuevo")
+        self.assertTrue('href="#hallazgos"' in anexo, "La arquitectura compacta debe enlazar al inventario")
+        hallazgos = informe[inventario.start():]
+        self.assertEqual(hallazgos.count('class="fila-hz"'), 1)
+        self.assertTrue("6.5.0" in hallazgos and "6.7.0" in hallazgos,
+                        "El inventario debe conservar las versiones observada y corregida")
 
     def test_estilos_acotados_al_contenedor(self):
         reglas = [r for r in report.DIAGRAMAS_CSS.split("\n") if r and not r.startswith("@media")]
