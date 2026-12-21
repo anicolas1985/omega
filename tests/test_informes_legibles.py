@@ -230,6 +230,14 @@ class Trazabilidad(unittest.TestCase):
         self.assertIn("&lt;img src=x", html)
         self.assertIn("valor no válido omitido", html)
 
+    def test_commit_con_forma_de_token_no_se_imprime(self):
+        for secreto in ("ghp_aB3dEf9Gh1JkLm0pQrStUvWxYz1234567890", "AKIAIOSFODNN7EXAMPLE", "password123", "release-2.0"):
+            html = reporting.as_html(item("tecnico", S3, commit=secreto)).decode()
+            self.assertNotIn(secreto, html)
+            self.assertIn("valor no válido omitido", html)
+        abreviado = reporting.as_html(item("tecnico", S3, commit="2dbe748")).decode()
+        self.assertIn("2dbe748", abreviado)
+
     def test_pdf_incluye_huellas_y_aviso(self):
         pdf = reporting.as_pdf(self.item())
         self.assertIn(b"Trazabilidad de la evidencia", pdf)

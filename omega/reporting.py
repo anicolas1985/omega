@@ -275,7 +275,7 @@ def con_alcance_en_th(documento: str) -> str:
 
 
 HUELLA = re.compile(r"[0-9a-f]{64}")
-COMMIT = re.compile(r"[0-9A-Za-z._/-]{4,64}")
+COMMIT = re.compile(r"[0-9a-f]{7,64}")
 OMITIDO = "valor no válido omitido"
 SIN_FUENTE = "Sin commit ni huella de la fuente en los metadatos del informe"
 
