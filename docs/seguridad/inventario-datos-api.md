@@ -104,9 +104,9 @@ Particularidades que el esquema modela como campos opcionales o nulables, sin ca
 - `GET /api/v3/variants`: `options` es una lista heterogénea `[parámetro, valores]` (string y array).
 - `GET /api/v3/controls`: `recipes[motor].details` expone la especificación del Job (imagen, uid/gid, cuenta de servicio, namespace, montajes): datos de configuración de la instalación para cualquier rol con permiso «leer».
 
-## Siguiente paso (no hecho)
+## Datos guardados en la base
 
-Inventariar las tablas y columnas de SQLite (`omega/data.py`) con el mismo criterio de clasificación, para cruzar qué datos se guardan con los que circulan por la API.
+Lo que se guarda en SQLite, tabla por tabla y con la misma clasificación, está en [inventario-datos-bd.md](inventario-datos-bd.md) (se regenera con `python3 -m omega.inventario_bd`).
 
 ## Detalle por endpoint
 
