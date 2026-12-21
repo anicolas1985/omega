@@ -57,6 +57,23 @@ class Maquetacion(unittest.TestCase):
         media = next(l for l in lineas if l[4] == "Media")
         self.assertLess(media[3], alta[3])
 
+    def test_tabla_de_mas_de_una_pagina_repite_el_encabezado(self):
+        anchos = (0.3, 0.7)
+        bloques = [("fila_cab", (anchos, ("Severidad", "Descripcion")))]
+        bloques += [("fila", (anchos, ("alta", "Hallazgo numero %d" % n))) for n in range(120)]
+        bloques += [("p", "Texto posterior a la tabla")]
+        paginas_pdf = paginas(pdf.build(bloques, "pie"))
+        self.assertGreater(len(paginas_pdf), 2)
+        for numero, pagina in enumerate(paginas_pdf[:-1], 1):
+            self.assertEqual(pagina[0][4], "Severidad", f"página {numero}")
+        self.assertEqual(textos(pdf.build(bloques, "pie")).count("Severidad"), len(paginas_pdf))
+
+    def test_encabezado_no_se_repite_en_texto_que_sigue_a_la_tabla(self):
+        anchos = (0.5, 0.5)
+        bloques = [("fila_cab", (anchos, ("Col A", "Col B"))), ("fila", (anchos, ("1", "2")))]
+        bloques += [("p", "linea %d" % n) for n in range(120)]
+        self.assertEqual(textos(pdf.build(bloques, "pie")).count("Col A"), 1)
+
     def test_celda_larga_se_parte_dentro_de_su_columna(self):
         contenido = pdf.build([("fila", ((0.2, 0.8), ("x", "palabra " * 60)))], "pie")
         lineas = paginas(contenido)[0]

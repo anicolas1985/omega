@@ -60,18 +60,27 @@ def build(blocks: list[tuple[str, object]], footer: str) -> bytes:
         pages.append([])
         y = PAGE_H - MARGIN
 
+    encabezado: list = []  # (anchos, celdas) del encabezado de la tabla en curso; vacío fuera de una tabla
+
     def fila(anchos, celdas, cabecera: bool, siguiente: int) -> None:
         nonlocal y
+        if cabecera:
+            encabezado[:] = [(anchos, celdas)]
+
+        def pagina_de_tabla() -> None:
+            nueva_pagina()
+            if not cabecera and encabezado:  # la tabla sigue en otra página: se repiten los rótulos de columna
+                fila(*encabezado[0], True, 0)
         columnas = [_cell_lines(c, util * a, cabecera) for a, c in zip(anchos, celdas)]
         while True:
             lineas = max(len(c) for c in columnas)
             alto = lineas * FILA_LEADING + FILA_PAD
             if y - alto - (siguiente if cabecera else 0) < BOTTOM and alto <= alto_pagina:
-                nueva_pagina()
+                pagina_de_tabla()
             quedan = int((y - BOTTOM - FILA_PAD) // FILA_LEADING)
             if lineas > quedan:  # fila más alta que la página: se parte por líneas
                 if quedan < 1:
-                    nueva_pagina()
+                    pagina_de_tabla()
                     continue
                 parte, columnas = [c[:quedan] for c in columnas], [c[quedan:] for c in columnas]
                 lineas, alto = quedan, quedan * FILA_LEADING + FILA_PAD
@@ -90,13 +99,14 @@ def build(blocks: list[tuple[str, object]], footer: str) -> bytes:
             pages[-1].append(f"0.8 G 0.5 w {MARGIN} {y} m {MARGIN + util} {y} l S 0 G")
             if not columnas or not any(columnas):
                 return
-            nueva_pagina()
+            pagina_de_tabla()
 
     for style, text in blocks:
         if style in ("fila", "fila_cab"):
             anchos, celdas = text
             fila(anchos, celdas, style == "fila_cab", 2 * FILA_LEADING + FILA_PAD)
             continue
+        encabezado.clear()
         font, size, leading, _ = STYLES.get(style, STYLES["p"])
         lines = _wrap(style if style in STYLES else "p", text)
         if style in ("h1", "h2"):
