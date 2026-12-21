@@ -115,7 +115,10 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                     level = str(item.get("level") or rules_level.get(item.get("ruleId")) or "warning").lower()[:30]
                     msg = item.get("message")
                     message = str(msg.get("text", "") if isinstance(msg, dict) else (msg or ""))[:500]
-                    identity = "\x00".join((motor, rule, path, str(line or "")))
+                    columna = region.get("startColumn") if isinstance(region, dict) else None
+                    columna = columna if isinstance(columna, int) and columna > 0 else 0
+                    # La columna distingue dos sumideros de la misma regla en una línea; el repetido exacto se descarta.
+                    identity = "\x00".join((motor, rule, path, str(line or ""), str(columna)))
                     fid = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
                     if fid in seen:
                         continue
@@ -127,6 +130,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                "path": path, "line": line, "message": message,
                                "motores": [n for n in item.get("properties", {}).get("omegaEngines", [])
                                            if n in ("semgrep", "opengrep")] or ["semgrep/opengrep (sin atribución)"]}
+                    if columna:
+                        finding["_columna"] = columna  # Solo para ordenar; `_identidad_estable` lo quita.
                     if item.get("ruleId") in rules_low:
                         finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
                     if rule in rules_cwe:
@@ -560,8 +565,36 @@ def unir_sca(findings: list) -> list:
     return resto + unidos
 
 
+def _repartir_por_ocurrencia(grupos: dict[tuple, list], propio, orden) -> dict[tuple, list]:
+    """Divide cada grupo por número de ocurrencia (desde 0) dentro de lo que tiene en común `propio(f)`.
+
+    Dos motores que ven lo mismo comparten ordinal y se unen; lo que un mismo motor ve más de una vez en
+    la ubicación queda con ordinales distintos y no se une. `orden(f)` fija el orden de las ocurrencias y
+    no debe depender de la línea.
+    """
+    salida: dict[tuple, list] = {}
+    for clave, miembros in grupos.items():
+        vistos: dict[tuple, int] = {}
+        for f in sorted(miembros, key=orden):
+            k = propio(f)
+            salida.setdefault((*clave, str(vistos.get(k, 0))), []).append(f)
+            vistos[k] = vistos.get(k, 0) + 1
+    return salida
+
+
+def _regla_sin_motor(f: dict) -> str:
+    """Regla en minúsculas y sin el prefijo «motor/» que le pone el adaptador, para ordenar secretos."""
+    return str(f.get("rule") or "").split("/", 1)[-1].lower()
+
+
 def unir_secretos(findings: list) -> list:
-    """Una fila por secreto en la misma ubicación (ruta, línea y commit) entre motores distintos."""
+    """Una fila por secreto en la misma ubicación (ruta, línea y commit) entre motores distintos.
+
+    Los motores no entregan el valor ni una huella (se pide `--redact`), así que dos secretos de la misma
+    línea y commit se distinguen por su ocurrencia dentro de cada motor, ordenada por regla. Nunca se usa
+    ni se guarda el valor del secreto. Limitación: dos secretos de la misma regla en la misma línea
+    siguen siendo un solo hallazgo, porque el motor entrega una sola fila.
+    """
     grupos: dict[tuple, list] = {}
     resto = []
     for f in findings:
@@ -572,10 +605,13 @@ def unir_secretos(findings: list) -> list:
             grupos.setdefault(clave, []).append(f)
         else:
             resto.append(f)
+    subgrupos = _repartir_por_ocurrencia(
+        grupos, lambda f: (f.get("engine"),), lambda f: (_regla_sin_motor(f), str(f.get("id") or "")))
     unidos = []
-    for clave, miembros in grupos.items():
+    for clave, miembros in subgrupos.items():
         fila = _combinar_grupo(miembros, None, clave)
-        fila["_id_anterior"] = _hash_clave("secreto", clave)
+        if clave[3] == "0":  # El formato anterior unía todo en una fila: solo la primera hereda su id.
+            fila["_id_anterior"] = _hash_clave("secreto", clave[:3])
         unidos.append(fila)
     return resto + unidos
 
@@ -596,9 +632,12 @@ def unir_sast(findings: list) -> list:
         else:
             resto.append(f)
     unidos = []
-    for clave, miembros in grupos.items():
+    subgrupos = _repartir_por_ocurrencia(
+        grupos, lambda f: (f.get("engine"), f.get("rule")), lambda f: str(f.get("id") or ""))
+    for clave, miembros in subgrupos.items():
         fila = _combinar_grupo(miembros, None, clave)
-        fila["_id_anterior"] = _hash_clave("sast", clave)
+        if clave[3] == "0":  # El formato anterior unía todo en una fila: solo la primera hereda su id.
+            fila["_id_anterior"] = _hash_clave("sast", clave[:3])
         fila["cwe"] = clave[2]
         if any(m.get("capability") == "Flujo de datos" for m in miembros):
             fila["capability"] = "Flujo de datos"
@@ -613,7 +652,8 @@ def _identidad_estable(findings: list) -> None:
     se distinguen por el orden en que aparecen, de arriba hacia abajo.
     """
     ocurrencia: dict[tuple, int] = {}
-    for f in sorted(findings, key=lambda x: (x.get("line") or 0, x["id"])):
+    for f in sorted(findings, key=lambda x: (x.get("line") or 0, x.get("_columna") or 0, x["id"])):
+        f.pop("_columna", None)
         if f.get("rule") == "control-no-ejecutado":
             continue
         base = (f.get("engine"), f.get("capability"), f.get("rule"), f.get("path"),
