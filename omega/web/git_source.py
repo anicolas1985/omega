@@ -6,7 +6,9 @@ import base64
 import json
 import os
 import re
+import signal
 import subprocess
+import time
 import tempfile
 import zipfile
 from pathlib import Path
@@ -74,6 +76,79 @@ def _descargar(response, destino):
             salida.write(bloque)
 
 CLON_SEGUNDOS = 600
+VIGILANCIA_SEGUNDOS = 1.0
+# Tope en disco del clon mientras corre. Se mide el tamaño sin comprimir (lo único medible antes de empaquetar) y
+# es el mismo que valida_zip aplica al ZIP resultante: un clon que lo supere se rechazaría igual al empaquetar.
+# MAX_ZIP (comprimido) no sirve como tope de disco: el árbol de trabajo comprime y rechazaría repositorios válidos.
+LIMITE_CLON = data.MAX_UNZIPPED
+# Entradas (archivos y carpetas) que se cuentan como máximo por pasada: acota el costo de vigilar y corta los
+# repositorios con millones de archivos diminutos. Diez veces los archivos que admite el ZIP.
+MAX_ENTRADAS_CLON = data.MAX_ARCHIVOS_ZIP * 10
+
+
+def _exceso_clon(limite):
+    return EntradaInvalida(f"El repositorio supera el máximo de {limite // BLOQUE} MiB sin comprimir que acepta OMEGA. "
+                           "Probá con otra rama o cargá un ZIP más liviano.")
+
+
+def _uso_del_clon(carpeta, limite):
+    """(bytes, entradas) de la carpeta sin seguir enlaces. Corta apenas se supera el tope de bytes o de entradas."""
+    total = entradas = 0
+    pendientes = [carpeta]
+    while pendientes:
+        try:
+            with os.scandir(pendientes.pop()) as it:
+                for entrada in it:
+                    entradas += 1
+                    info = entrada.stat(follow_symlinks=False)
+                    # El mayor entre el tamaño y los bloques en disco: cuenta los archivos diminutos y los dispersos.
+                    total += max(info.st_size, info.st_blocks * 512)
+                    if entrada.is_dir(follow_symlinks=False):
+                        pendientes.append(entrada.path)
+                    if total > limite or entradas > MAX_ENTRADAS_CLON:
+                        return total, entradas
+        except OSError:
+            continue  # Carpeta que git borra o mueve mientras se mide.
+    return total, entradas
+
+
+def _matar_grupo(proceso):
+    try:
+        os.killpg(proceso.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proceso.wait()
+
+
+def _ejecutar_git(command, env, vigilar=None):
+    """Corre git en su propio grupo de procesos con tiempo máximo y, si se indica, vigilando el tamaño de «vigilar».
+
+    Si se supera el tiempo o el tope se mata el grupo entero (git y sus hijos, como git-remote-https). La salida
+    de git se descarta: puede traer la URL y nunca debe llegar a un mensaje ni a un log."""
+    proceso = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, start_new_session=True)
+    limite_tiempo = time.monotonic() + CLON_SEGUNDOS
+    try:
+        while True:
+            restante = limite_tiempo - time.monotonic()
+            try:
+                proceso.wait(timeout=max(0.0, min(VIGILANCIA_SEGUNDOS, restante)))
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if restante <= 0:
+                raise subprocess.TimeoutExpired(command, CLON_SEGUNDOS)
+            if vigilar is not None:
+                usado, entradas = _uso_del_clon(vigilar, LIMITE_CLON)
+                if usado > LIMITE_CLON:
+                    raise _exceso_clon(LIMITE_CLON)
+                if entradas > MAX_ENTRADAS_CLON:
+                    raise EntradaInvalida(f"El repositorio con historial supera los {MAX_ENTRADAS_CLON} archivos que acepta OMEGA al clonar.")
+    except BaseException:
+        _matar_grupo(proceso)
+        raise
+    if proceso.returncode != 0:
+        raise subprocess.CalledProcessError(proceso.returncode, command)
 
 
 def _git_env(provider, token, home):
@@ -149,8 +224,7 @@ def _clonar(provider, project, branch, revision, token, destino, historia=True):
                  *(["--branch", branch] if branch else []), "--", url, str(repo)]
         try:
             for command in (clone, ["git", "-C", str(repo), "checkout", "--quiet", "--detach", revision]):
-                subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, timeout=CLON_SEGUNDOS, check=True)
+                _ejecutar_git(command, env, vigilar=repo)
         except FileNotFoundError:
             raise EntradaInvalida("Esta instalación de OMEGA no tiene git para clonar con historial.") from None
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
