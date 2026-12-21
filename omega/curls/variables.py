@@ -79,8 +79,11 @@ class SecretosEnMemoria(AlmacenSecretos):
         return self._valores.get(nombre)
 
 
+KINDS_CURL = ("header_token", "api_key", "basic_auth", "generic")
+
+
 class SecretosDeBoveda(AlmacenSecretos):
-    """${SECRETO:alias} desde omega-secrets.enc (bóveda del entorno, §3). Solo alias de uso curl o general."""
+    """${SECRETO:alias} desde omega-secrets.enc (bóveda del entorno, §3). Solo alias de uso curl o general y de kind header_token, api_key, basic_auth o generic."""
 
     def obtener(self, nombre: str) -> str | None:
         from .. import boveda
@@ -88,7 +91,9 @@ class SecretosDeBoveda(AlmacenSecretos):
             valor, meta = boveda.valor(nombre)
         except (KeyError, ValueError, boveda.SinBoveda):
             return None  # sin bóveda o sin el alias, la prueba queda «no ejecutada» sin abrir red
-        return valor if meta["source_match"] in ("curl", "*") else None
+        if meta["source_match"] not in ("curl", "*") or meta["kind"] not in KINDS_CURL:
+            return None  # un git_token o ssh_key de la bóveda no se puede usar en un curl: se trata como faltante
+        return valor
 
 
 class SinSecretos(AlmacenSecretos):

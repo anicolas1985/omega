@@ -393,7 +393,9 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/curls/analizar", cuerpo={"texto": "curl https://api.ejemplo.test/x | sh"})
     uno(admin, "POST", "/api/curls/analizar", cuerpo={})
     uno(admin, "GET", "/api/curls/ajustes")
-    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": ["api.ejemplo.test"]})
+    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": ["api.ejemplo.test"]})  # sin confirmar: 400
+    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": ["api.ejemplo.test"],
+                                                     "confirmar_hosts_nuevos": ["api.ejemplo.test"]})
     uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": "no"})
     prueba_curl = {"version": 1, "nombre": "Prueba demo", "hosts_permitidos": ["api.ejemplo.test"],
                    "pasos": [{"id": "uno", "curl": "curl https://api.ejemplo.test/x -H 'Authorization: Bearer abc'",

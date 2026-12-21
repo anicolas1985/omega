@@ -1627,6 +1627,8 @@ def _curls() -> dict:
         "captura_hash": cadena("operativo"),
     })
     ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
+    ajustes_entrada = objeto({"hosts_permitidos": lista(cadena("configuracion")),
+                              "confirmar_hosts_nuevos": lista(cadena("configuracion"))})
     variables_nodo = objeto({"variables": mapa(cadena("configuracion"), description="Nombre a valor; se heredan hacia abajo.")})
     ok = objeto({"ok": booleano("operativo")})
     base = "/api/objetos/{repositorio}/curls"
@@ -1637,7 +1639,7 @@ def _curls() -> dict:
             "salida": {"200": analisis},
         },
         ("GET", "/api/curls/ajustes"): {"entrada": entrada(), "salida": {"200": ajustes}},
-        ("POST", "/api/curls/ajustes"): {"entrada": entrada(ajustes), "salida": {"200": ajustes}},
+        ("POST", "/api/curls/ajustes"): {"entrada": entrada(ajustes_entrada), "salida": {"200": ajustes}},
         ("GET", base): {"entrada": entrada(), "salida": {"200": objeto({"pruebas": lista(guardada)})}},
         ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})), "salida": {"201": guardada}},
         ("GET", base + "/{prueba}"): {"entrada": entrada(), "salida": {"200": guardada}},

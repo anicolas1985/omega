@@ -61,13 +61,18 @@ def tapar_linea_total(linea: str) -> str:
 
 
 def _variantes(valor: str) -> set[str]:
-    """El valor y las formas en que suele aparecer escrito: en porcentaje, escapado en JSON o en base64."""
+    """El valor y las formas en que suele aparecer escrito: en porcentaje, escapado en JSON, en base64, en hexadecimal o como entidades HTML (decimales y hexadecimales)."""
     variantes = {valor, quote(valor, safe=""), quote(valor), json.dumps(valor)[1:-1],
                  json.dumps(valor, ensure_ascii=False)[1:-1]}
     crudo = valor.encode("utf-8")
     variantes.add(base64.b64encode(crudo).decode())
     variantes.add(base64.b64encode(crudo).decode().rstrip("="))
     variantes.add(base64.urlsafe_b64encode(crudo).decode().rstrip("="))
+    hexa = crudo.hex()
+    variantes |= {hexa, hexa.upper()}
+    variantes.add("".join(f"&#{ord(c)};" for c in valor))
+    variantes.add("".join(f"&#x{ord(c):x};" for c in valor))
+    variantes.add("".join(f"&#x{ord(c):X};" for c in valor))
     return {v for v in variantes if len(v) >= MIN_SECRETO}
 
 
@@ -164,7 +169,7 @@ class Enmascarador:
         return self.texto(nodo) if isinstance(nodo, str) else nodo
 
     def cuerpo(self, datos, limite: int = MAX_CUERPO_EVIDENCIA) -> tuple[str, bool]:
-        """Devuelve (texto tapado, truncado). JSON y formularios se tapan por clave; el resto, línea por línea."""
+        """Devuelve (texto tapado, truncado). JSON y formularios se tapan por clave; el resto, primero valores conocidos sobre el texto completo y después línea por línea."""
         texto = datos.decode("utf-8", "replace") if isinstance(datos, (bytes, bytearray)) else str(datos or "")
         truncado = len(texto) > limite
         texto = texto[:limite]
@@ -180,6 +185,9 @@ class Enmascarador:
                 clave, _, valor = p.partition("=")
                 partes.append(f"{clave}={TAPADO}" if clave_sensible(unquote_plus(clave)) else f"{clave}={self.texto(valor)}")
             return "&".join(partes), truncado
+        # Primero los valores conocidos sobre el texto completo: un secreto con saltos de línea no se puede tapar
+        # línea por línea porque ninguna línea lo contiene entero.
+        texto = self.valores_conocidos(texto)
         lineas = [tapar_linea_total(self.texto(linea)) for linea in texto.split("\n")]
         return "\n".join(lineas), truncado
 

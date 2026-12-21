@@ -15765,11 +15765,19 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "confirmar_hosts_nuevos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
           }
         },
         "additionalProperties": false,
         "required": [
-          "hosts_permitidos"
+          "hosts_permitidos",
+          "confirmar_hosts_nuevos"
         ]
       },
       "Post_api_curls_ajustesSalida200": {
