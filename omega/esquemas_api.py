@@ -699,6 +699,9 @@ def _informe() -> dict:
             "marcada": entero("codigo-fuente"),
             "archivo": cadena("codigo-fuente"),
         }), description="Solo en el informe técnico. Clave «archivo:línea»."),
+        "curls": lista(_resultado_evaluacion(paso_resultado=True),
+                       description="Solo en el informe técnico y si hay pruebas curl. Sin la captura SVG: se baja de "
+                                   "/api/evaluations/{id}/curls/{prueba}/captura.svg."),
         "openapi_document": libre("codigo-fuente", description="Contrato OpenAPI conservado al crear la evaluación."),
         "alcance_datos": objeto({
             "operaciones": entero("operativo"),
@@ -740,7 +743,7 @@ def _informe() -> dict:
                        "treatment", "due_days")), description="Solo en el informe de remediación."),
     })
     # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).
-    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "alcance_datos", "actions", "findings"}
+    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "alcance_datos", "actions", "findings", "curls"}
     requeridas = tuple(nombre for nombre in propiedades if nombre not in opcionales)
     return objeto(propiedades, requeridas=requeridas)
 
@@ -1564,12 +1567,32 @@ def _diagnostico() -> dict:
                 "409": ERROR,
             },
         },
+        ("POST", "/internal/curls/{evaluacion}"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"pruebas": entero("operativo"), "cumplen": entero("operativo"),
+                                      "no_cumplen": entero("operativo"), "errores": entero("operativo")}),
+                       "409": ERROR},
+        },
         ("POST", "/internal/result/{evaluacion}/{motor}"): {
             # El cuerpo es el JSON crudo del motor, sin forma fija: se publica como binario (openapi.CUERPOS_BINARIOS).
             "entrada": entrada(),
             "salida": {"200": objeto({"sha256": cadena("operativo", pattern="^[a-f0-9]{64}$")})},
         },
     }
+
+
+def _resultado_evaluacion(paso_resultado: bool = False) -> dict:
+    """Fila de `curl_resultados` tal como la devuelve la API: todo ya tapado, sin el SVG ni valores `credencial`."""
+    campos = {"prueba_id": cadena("operativo"), "paso": cadena("operativo"), "revision": entero("operativo"),
+              "objeto": cadena("operativo"), "nombre": cadena("configuracion"),
+              "veredicto": cadena("operativo", enum=["cumple", "no_cumple", "error"]),
+              "motivo": cadena("hallazgo"), "asercion": cadena("hallazgo"), "esperado": cadena("hallazgo"),
+              "obtenido": cadena("hallazgo"), "inicio": cadena("operativo"), "duracion_ms": entero("operativo"),
+              "captura_hash": cadena("operativo"),
+              "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "informativa"])}
+    if paso_resultado:
+        campos["pasos"] = lista(_resultado_evaluacion())
+    return objeto(campos)
 
 
 def _curls() -> dict:
@@ -1650,6 +1673,8 @@ def _curls() -> dict:
             "variables": mapa(cadena("configuracion")),
             "repositorio": cadena("operativo", description="Repositorio contra el que corre si la prueba es de un nodo superior.")})),
             "salida": {"200": resultado}},
+        ("GET", "/api/evaluations/{evaluacion}/curls"): {"entrada": entrada(), "salida": {"200": objeto({
+            "resultados": lista(_resultado_evaluacion(paso_resultado=True))})}},
         ("GET", "/api/curls"): {"entrada": entrada(), "salida": {"200": objeto({
             "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion"))})}},
         ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},
@@ -1712,6 +1737,9 @@ ESQUEMAS = _tabla()
 EXENTAS: dict[tuple[str, str], str] = {
     ("GET", "/internal/input/{evaluacion}"): "Entrega el ZIP de la fuente (application/zip) al Job; no hay cuerpo JSON "
                                              "que describir. Los errores usan el esquema genérico.",
+    ("GET", "/api/evaluations/{evaluacion}/curls/{prueba}/captura.svg"):
+        "Entrega la captura de la prueba como image/svg+xml (ya tapada, solo etiquetas de la lista blanca, con CSP de "
+        "archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico.",
     ("GET", "/api/oidc/login"): "Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.",
     ("GET", "/api/oidc/callback"): "Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; "
                                    "no devuelve JSON.",

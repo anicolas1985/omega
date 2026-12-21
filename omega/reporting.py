@@ -205,6 +205,12 @@ def report(eid: str, kind: str) -> dict | None:
             except (OSError, ValueError):
                 result["source_inventory"] = None
         result["fragmentos"] = _fragmentos(eid, result.get("findings") or [])
+        # Pruebas HTTP ad-hoc: veredicto y criterio por prueba y paso. La captura SVG (hasta 2 MB por prueba) no viaja
+        # en el JSON: queda su huella y se baja de /api/evaluations/{id}/curls/{prueba}/captura.svg.
+        from .curls import evaluacion as curls_evaluacion
+        pruebas = curls_evaluacion.resultados(eid)
+        if pruebas:
+            result["curls"] = pruebas
     if kind == "ejecutivo":
         result["summary"] = {
             "evaluaciones": 1, "hallazgos_observados": base["findings_count"],
@@ -225,6 +231,19 @@ def report(eid: str, kind: str) -> dict | None:
         ]
         result.pop("findings")
     return result
+
+
+VEREDICTO_CURL = {"cumple": "Cumple", "no_cumple": "No cumple", "error": "Error: no se pudo ejecutar"}
+AVISO_PDF_CURLS = ("Este PDF muestra la evidencia de las pruebas HTTP como texto. La captura como imagen SVG está en "
+                   "el informe HTML y en la API de la evaluación.")
+
+
+def linea_curl(paso: dict) -> str:
+    """Criterio de un paso con esperado y obtenido (ya tapados al guardar)."""
+    texto = paso.get("asercion") or paso.get("motivo") or "Todas las aserciones se cumplen"
+    if paso.get("esperado") or paso.get("obtenido"):
+        texto += f" · esperado: {paso.get('esperado') or '-'} · obtenido: {paso.get('obtenido') or '-'}"
+    return texto
 
 
 def as_html(item: dict) -> bytes:
@@ -297,6 +316,15 @@ def as_html(item: dict) -> bytes:
         for cap, details in item.get("coverage", {}).items():
             parts.append("<li>"+esc(cap)+" · "+esc(details["estado"].replace("_"," "))+"</li>")
         parts.append("</ul>")
+    if item.get("curls"):
+        parts.append("<h2>Pruebas HTTP ad-hoc</h2><table><thead><tr><th>Prueba</th><th>Paso</th><th>Criterio</th>"
+                     "<th>Veredicto</th></tr></thead><tbody>")
+        for prueba in item["curls"]:
+            for paso in prueba.get("pasos") or [{**prueba, "paso": "-"}]:
+                parts.append("<tr><td>" + esc(prueba["nombre"]) + "</td><td>" + esc(paso["paso"]) + "</td><td>" +
+                             esc(linea_curl(paso)) + "</td><td>" + esc(VEREDICTO_CURL.get(paso["veredicto"], "Error")) +
+                             "</td></tr>")
+        parts.append("</tbody></table>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<h2>Hallazgos por prioridad</h2>")
         parts.append('<form id="report-filters"><label>Buscar <input name="query" type="search" placeholder="Regla, archivo o descripción"></label> <label>Prioridad <select name="priority"></select></label> <label>Severidad <select name="severity"></select></label> <label>Motor <select name="engine"></select></label> <button type="button" name="prev">Anterior</button> <button type="button" name="next">Siguiente</button> <output aria-live="polite"></output></form>')
@@ -542,6 +570,18 @@ def as_pdf(item: dict) -> bytes:
             blocks.append(("p", t["label"] + " · " + ", ".join(t["capabilities"]) + " · " + t["estado"] +
                            (" · bases " + t["bases"] if t["bases"] else "")))
             blocks.append(("mono", t["image"]))
+    if item.get("curls"):
+        from .curls import captura, evaluacion as curls_evaluacion
+        blocks += [("h2", "Pruebas HTTP ad-hoc"), ("small", AVISO_PDF_CURLS)]
+        for prueba in item["curls"]:
+            blocks.append(("p", prueba["nombre"] + " · " + VEREDICTO_CURL.get(prueba["veredicto"], "Error")))
+            for paso in prueba.get("pasos") or []:
+                blocks.append(("small", "Paso " + paso["paso"] + ": " + VEREDICTO_CURL.get(paso["veredicto"], "Error") +
+                               " · " + linea_curl(paso)))
+        # Equivalente textual de la captura: las mismas líneas ya tapadas que dibuja el SVG, en Courier.
+        for prueba in curls_evaluacion.capturas(item["id"]):
+            if prueba["svg"]:
+                blocks.append(("mono", "\n".join(captura.texto(prueba["svg"]))))
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))
