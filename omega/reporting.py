@@ -77,6 +77,24 @@ def resumen_plazos(conteo: dict | None) -> str:
     return " · ".join(partes)
 
 
+def linea_tendencia(item: dict) -> str:
+    """Hallazgos nuevos contra la evaluación anterior, con los campos que el informe ya trae."""
+    if "previous_evaluation" not in item:
+        return ""
+    if not item["previous_evaluation"]:
+        return "Tendencia: sin evaluación anterior para comparar."
+    nuevos = int(item.get("new_findings") or 0)
+    cantidad = ("1 hallazgo nuevo" if nuevos == 1 else f"{nuevos} hallazgos nuevos") if nuevos else "sin hallazgos nuevos"
+    return "Tendencia: " + cantidad + " desde la evaluación anterior."
+
+
+def aviso_vencidos(conteo: dict | None) -> str:
+    """Alerta cuando hay plazos vencidos; los por vencer acompañan para anticiparse."""
+    if not conteo or not conteo.get("vencido"):
+        return ""
+    return f"Plazos vencidos: {conteo['vencido']}" + (f" · por vencer: {conteo['por_vencer']}" if conteo.get("por_vencer") else "")
+
+
 def lineas_metricas(m: dict | None) -> list[str]:
     """Métricas de remediación del repositorio y la rama, en frases para el informe ejecutivo."""
     if not m:
@@ -279,9 +297,18 @@ def as_html(item: dict) -> bytes:
                      "</strong> · " + esc(summary["motivo_riesgo"]) + "</p><p>Cobertura: " +
                      esc(item.get("status", "")) + " · " + str(len(item["engines"])) + " de " +
                      str(len(item["engines"]) + len(item["not_evaluated"])) + " motores con evidencia</p>")
-        parts.append("<table><thead><tr>" + "".join("<th>" + esc(s) + "</th>" for s in summary["severidades"]) +
-                     "</tr></thead><tbody><tr>" + "".join("<td>" + str(n) + "</td>" for n in summary["severidades"].values()) +
-                     "</tr></tbody></table>" if summary["severidades"] else "<p>Sin hallazgos en lo evaluado.</p>")
+        if linea_tendencia(item):
+            parts.append("<p>" + esc(linea_tendencia(item)) + "</p>")
+        if summary["severidades"]:
+            parts.append("<h2>Hallazgos por severidad</h2><table><thead><tr><th>Severidad</th><th>Hallazgos</th></tr></thead><tbody>" +
+                         "".join("<tr><td>" + esc(k) + "</td><td>" + str(n) + "</td></tr>" for k, n in summary["severidades"].items()) +
+                         "<tr><th>Total</th><td>" + str(sum(summary["severidades"].values())) + "</td></tr></tbody></table>")
+        else:
+            parts.append("<p>Sin hallazgos en lo evaluado.</p>")
+        if aviso_vencidos(summary.get("plazos")):
+            aviso = aviso_vencidos(summary["plazos"]).split(" · ", 1)
+            parts.append("<div class='warning'><strong>" + esc(aviso[0]) + "</strong>" +
+                         (" · " + esc(aviso[1]) if len(aviso) > 1 else "") + "</div>")
         if resumen_plazos(summary.get("plazos")):
             parts.append("<p><strong>Plazos de remediación:</strong> " + esc(resumen_plazos(summary["plazos"])) + "</p>")
         if lineas_metricas(summary.get("metricas")):
@@ -427,12 +454,17 @@ def as_html(item: dict) -> bytes:
             if inventory["skipped"]:
                 parts.append("<p>Lectura parcial: "+esc(inventory["skipped"])+" archivos omitidos o incompletos.</p>")
     if item.get("tools"):
-        parts.append("<h2>Herramientas y versiones</h2><table><thead><tr><th>Motor</th><th>Capacidades</th>"
+        plegada = item["report_type"] == "ejecutivo"  # el ejecutivo ve la cobertura arriba; el detalle queda a un clic
+        parts.append("<details><summary>Herramientas y versiones (" + str(len(item["tools"])) + ")</summary>" if plegada
+                     else "<h2>Herramientas y versiones</h2>")
+        parts.append("<table><thead><tr><th>Motor</th><th>Capacidades</th>"
                      "<th>Imagen (digest)</th><th>Estado</th><th>Bases</th></tr></thead><tbody>")
         for t in item["tools"]:
             parts.append("<tr><td>" + esc(t["label"]) + "</td><td>" + esc(", ".join(t["capabilities"])) + "</td><td>" +
                          esc(t["image"]) + "</td><td>" + esc(t["estado"]) + "</td><td>" + esc(t["bases"] or "—") + "</td></tr>")
         parts.append("</tbody></table>")
+        if plegada:
+            parts.append("</details>")
     parts.append("<h2>Limitaciones</h2><div class='warning'><ul>")
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
@@ -522,6 +554,10 @@ def as_pdf(item: dict) -> bytes:
                ("p", "Cobertura: " + str(item.get("status", "")) + " · " + str(len(item["engines"])) + " de " +
                 str(total_motores) + " motores con evidencia")]
     if summary.get("veredicto"):
+        if linea_tendencia(item):
+            blocks.append(("p", linea_tendencia(item)))
+        if aviso_vencidos(summary.get("plazos")):
+            blocks.append(("warn", aviso_vencidos(summary["plazos"])))
         blocks += [("p", "Decisión que se pide: " + summary["decision"]),
                    ("p", "Riesgo técnico: " + summary["riesgo"] + " · " + summary["motivo_riesgo"])]
     elif kind == "tecnico":
@@ -535,8 +571,9 @@ def as_pdf(item: dict) -> bytes:
                ("p", "Motores con evidencia: " + (", ".join(item["engines"]) or "ninguno")),
                ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno"))]
     if summary.get("veredicto"):
-        blocks.append(("p", "Por severidad: " + (", ".join(k + " " + str(v) for k, v in summary["severidades"].items())
-                                                 or "sin hallazgos")))
+        blocks.append(("p", "Hallazgos por severidad: " + (
+            ", ".join(k + " " + str(v) for k, v in summary["severidades"].items()) +
+            " · total " + str(sum(summary["severidades"].values())) if summary["severidades"] else "sin hallazgos")))
         if resumen_plazos(summary.get("plazos")):
             blocks.append(("p", "Plazos de remediación: " + resumen_plazos(summary["plazos"])))
         if lineas_metricas(summary.get("metricas")):
