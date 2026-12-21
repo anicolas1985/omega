@@ -13,6 +13,7 @@ from pathlib import Path
 
 import arnes
 import schemathesis_omega
+import dotnet_dast
 from omega import dast_plan, dast_rutas, dependencias
 
 REPO = Path(os.environ.get("DAST_REPO", "/repo"))
@@ -62,7 +63,7 @@ def plan_desde_repo(raiz: Path, doc_sarif: dict | None):
     fuentes = {rel: (raiz / rel).read_text(encoding="utf-8", errors="replace") for rel in archivos_fuente(raiz)}
     # El stack se detecta sobre todos los archivos (package.json, pom.xml…), no solo sobre el código fuente.
     todos = [p.relative_to(raiz).as_posix() for p in raiz.rglob("*") if p.is_file() and not p.is_symlink()]
-    stack = dast_rutas.detectar_stack(todos)
+    stack = "dotnet" if dotnet_dast.web_project(raiz) else dast_rutas.detectar_stack(todos)
     rutas, contratos = dast_rutas.mapa_de_rutas(fuentes)
     hallazgos = hallazgos_desde_sarif(doc_sarif, raiz) if doc_sarif else []
 
@@ -80,7 +81,7 @@ def arrancar(stack: str | None):
     """Copia el repositorio (solo lectura en origen) y arranca la app con el comando del stack."""
     comando = json.loads(os.environ["OMEGA_DAST_ARRANQUE"]) if os.environ.get("OMEGA_DAST_ARRANQUE") \
         else dast_rutas.arranque_sugerido(stack)
-    if not comando:
+    if not comando and stack != "dotnet":
         return None
     shutil.rmtree(APP, ignore_errors=True)
     shutil.copytree(REPO, APP, symlinks=False, ignore_dangling_symlinks=True)
@@ -89,6 +90,11 @@ def arrancar(stack: str | None):
         (APP / "node_modules").symlink_to(DEPS / "node_modules")
     # PYTHONUNBUFFERED: que el log llegue a /tmp/app.log en el momento en que la app lo escribe.
     entorno = {**os.environ, "PORT": str(PUERTO), "HOME": "/tmp", "PYTHONUNBUFFERED": "1"}
+    if not comando and stack == "dotnet":
+        proyecto = dotnet_dast.web_project(APP)
+        if proyecto is None:
+            raise RuntimeError("se requiere un único proyecto web ASP.NET Core")
+        comando = dotnet_dast.prepare_run(APP, proyecto, DEPS, PUERTO, entorno)
     registro = open("/tmp/app.log", "w", encoding="utf-8")
     return subprocess.Popen(comando, cwd=APP, env=entorno, stdout=registro, stderr=registro,
                             start_new_session=True)
@@ -106,12 +112,22 @@ def documento_sin_app(plan: dict, motivo_general: str = "sin aplicación para va
 def instalar_dependencias() -> int:
     """Etapa deps: instala las dependencias fijadas del repositorio en /deps y deja el resultado en estado.json.
 
-    Solo npm en esta fase (npm ci --ignore-scripts). Siempre termina con código 0: el scan lee el estado y
+    npm ci sin scripts o descarga de paquetes NuGet fijados, sin ejecutar MSBuild con red.
+    Termina con código 0: el scan lee el estado y
     marca los hallazgos como «no probados» si no hubo instalación.
     """
     archivos = [p.relative_to(REPO).as_posix() for p in REPO.rglob("*") if p.is_file() and not p.is_symlink()]
     requisitos = REPO / "requirements.txt"
     texto = requisitos.read_text(encoding="utf-8", errors="replace") if requisitos.is_file() else None
+    if dotnet_dast.web_project(REPO):
+        DEPS.mkdir(parents=True, exist_ok=True)
+        try:
+            dotnet_dast.download_feed(REPO, DEPS / "nuget-feed")
+            estado = {"estado": "instalado", "gestor": "nuget"}
+        except (OSError, ValueError, KeyError, TypeError):
+            estado = {"estado": "fallido", "gestor": "nuget", "motivo": "no se pudo verificar el feed NuGet fijado"}
+        ESTADO_DEPS.write_text(json.dumps(estado), encoding="utf-8")
+        return 0
     plan = dependencias.plan_dependencias(archivos, texto)
     if "sin_plan" not in plan and plan["gestor"] != "npm":
         plan = {"sin_plan": f"gestor {plan['gestor']} aún no soportado en la etapa de dependencias"}
@@ -152,20 +168,24 @@ def correr() -> int:
                                ensure_ascii=False), encoding="utf-8")
     dep = estado_dependencias()
     hay_spec = bool(schemathesis_omega.openapi.especificaciones(REPO))
-    sin_dotnet = stack == "dotnet" and not os.environ.get("OMEGA_DAST_ARRANQUE")
-    if (not plan["hallazgos"] and not hay_spec) or (dep and dep.get("estado") == "fallido") or sin_dotnet:
+    if (not plan["hallazgos"] and not hay_spec) or (dep and dep.get("estado") == "fallido"):
         # Nada que ejecutar, o la app no tiene dependencias instaladas: no se arranca; los motivos quedan en el documento.
         motivo = "sin aplicación para validar"
         if dep and dep.get("estado") == "fallido":
             motivo = "dependencias no instaladas: " + (dep.get("motivo") or "error de instalación")
-        elif sin_dotnet:
-            motivo = "ejecución .NET no disponible en la imagen DAST"
         SALIDA.parent.mkdir(parents=True, exist_ok=True)
         SALIDA.write_text(json.dumps(documento_sin_app(plan, motivo), ensure_ascii=False, indent=2),
                           encoding="utf-8")
         agregar_schemathesis({"skipped": motivo if hay_spec else schemathesis_omega.openapi.SIN_SPEC, "findings": []})
         return 0
-    proceso = arrancar(stack)
+    try:
+        proceso = arrancar(stack)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
+        motivo = str(error) if isinstance(error, RuntimeError) else "no se pudo iniciar la aplicación"
+        SALIDA.parent.mkdir(parents=True, exist_ok=True)
+        SALIDA.write_text(json.dumps(documento_sin_app(plan, motivo), ensure_ascii=False), encoding="utf-8")
+        agregar_schemathesis({"skipped": motivo, "findings": []})
+        return 0
     os.environ["DAST_PLAN"] = str(PLAN)
     os.environ["DAST_SALIDA"] = str(SALIDA)
     os.environ.setdefault("DAST_BASE_URL", f"http://127.0.0.1:{PUERTO}")

@@ -33,7 +33,7 @@ TECHNOLOGIES = {
     "presidio": ["Texto"], "zizmor": ["GitHub Actions"], "scorecard": ["Git"],
     "gitleaks": ["Archivos"], "trufflehog": ["Archivos"], "spectral": ["OpenAPI 3.x", "Swagger 2.0"],
     "dotnet": [".csproj", ".fsproj", ".vbproj"],
-    "dast": ["Aplicaciones web (Node, Python, Java)"],
+    "dast": ["Aplicaciones web (Node, Python, Java, ASP.NET Core)"],
 }
 
 def technologies(check):

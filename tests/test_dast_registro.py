@@ -35,7 +35,7 @@ class RegistroDast(unittest.TestCase):
     def test_aparece_en_la_lista_de_controles(self):
         from omega.web import control_library
         self.assertIn("dast", control_library.INFO)
-        self.assertEqual(control_library.technologies("dast"), ["Aplicaciones web (Node, Python, Java)"])
+        self.assertEqual(control_library.technologies("dast"), ["Aplicaciones web (Node, Python, Java, ASP.NET Core)"])
 
 
 if __name__ == "__main__":
