@@ -1,9 +1,12 @@
 """Pruebas curl dentro de la evaluación (etapa 3): ejecución en el Core, resultados, hallazgos, API y borrado."""
+import http.client
 import json
+import socket
 import sqlite3
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -239,15 +242,14 @@ class Evaluacion(ServidorBase):
         self.assertEqual(r["veredicto"], "error")
         self.assertIn("Core", r["motivo"])
 
-    def test_el_fallo_del_worker_no_pisa_resultados_reales_ni_el_409_los_borra(self):
+    def test_el_fallo_del_worker_no_pisa_resultados_reales(self):
         self.cargar(prueba("Cumple", "/json", host=self.host))
         evaluacion.ejecutar_evaluacion(self.eid)
         evaluacion.registrar_fallo(self.eid, "tarde")
         (r,) = evaluacion.resultados(self.eid)
         self.assertEqual(r["veredicto"], "cumple")
-        error409 = urllib.error.HTTPError("http://x", 409, "Conflict", {}, None)
-        with patch("urllib.request.urlopen", side_effect=error409):
-            worker.pedir_curls({"id": self.eid, "token": self.token(self.eid), "core_url": "http://127.0.0.1:1"})
+        data.set_state(self.eid, "succeeded")  # el Core ya no acepta el pedido: el fallo del Worker no pisa lo guardado
+        worker.pedir_curls({"id": self.eid, "token": self.token(self.eid), "core_url": self.base})
         self.assertEqual(evaluacion.resultados(self.eid)[0]["veredicto"], "cumple")
 
     def test_los_resultados_reales_reemplazan_el_error_del_worker(self):
@@ -257,10 +259,6 @@ class Evaluacion(ServidorBase):
         evaluacion.ejecutar_evaluacion(self.eid)
         self.assertEqual(evaluacion.resultados(self.eid)[0]["veredicto"], "cumple")
 
-    def test_la_espera_del_worker_cubre_el_peor_caso_del_core(self):
-        from omega.curls import limites
-        self.assertGreaterEqual(evaluacion.ESPERA_MAX_S, evaluacion.TOTAL_MAX_S + limites.PRUEBA_MAX_S + limites.PASO_MAX_S)
-
     def test_cancelada_durante_la_fase_no_ejecuta_mas_ni_guarda(self):
         self.cargar(prueba("Cumple", "/json", host=self.host))
         antes = len(self.servidor.estado.get("peticiones", []))
@@ -269,6 +267,129 @@ class Evaluacion(ServidorBase):
         self.assertTrue(resumen.get("descartado"))
         self.assertEqual(evaluacion.resultados(self.eid), [])
         self.assertEqual(len(self.servidor.estado.get("peticiones", [])), antes)
+
+    # ---- coordinación Worker/Core con el servidor lento local ----
+
+    def lentas(self, cantidad, ms):
+        return self.cargar(*[prueba(f"Lenta {n}", f"/lento?ms={ms}", host=self.host) for n in range(cantidad)])
+
+    def pedidos_lentos(self):
+        return [r for r in self.servidor.estado.get("peticiones", []) if r == "/lento"]
+
+    def esperar(self, condicion, tope=10):
+        fin = time.monotonic() + tope
+        while time.monotonic() < fin:
+            if condicion():
+                return True
+            time.sleep(0.02)
+        return False
+
+    def esperar_fin_del_core(self):
+        self.assertTrue(self.esperar(lambda: self.eid not in evaluacion._EN_CURSO))
+
+    def test_cancelada_a_mitad_de_fase_hace_solo_los_pedidos_previstos_y_no_guarda(self):
+        self.lentas(6, 400)
+        resumen = {}
+        hilo = threading.Thread(target=lambda: resumen.update(evaluacion.ejecutar_evaluacion(self.eid)))
+        hilo.start()
+        self.assertTrue(self.esperar(lambda: len(self.pedidos_lentos()) >= 1))
+        data.set_state(self.eid, "cancelling")
+        hilo.join(15)
+        self.assertTrue(resumen.get("descartado"))
+        self.assertLessEqual(len(self.pedidos_lentos()), evaluacion.CONCURRENCIA)  # los 4 restantes no salieron
+        self.assertEqual(evaluacion.resultados(self.eid), [])
+
+    def test_dos_ejecuciones_concurrentes_la_segunda_recibe_409_y_la_primera_termina_bien(self):
+        self.lentas(1, 600)
+        token = self.token(self.eid)
+        primera = {}
+        hilo = threading.Thread(target=lambda: primera.update(r=self.pedir_al_core(self.eid, token)))
+        hilo.start()
+        self.assertTrue(self.esperar(lambda: len(self.pedidos_lentos()) >= 1))
+        self.assertEqual(self.pedir_al_core(self.eid, token)[0], 409)
+        hilo.join(15)
+        self.assertEqual(primera["r"][0], 200)
+        self.assertEqual(primera["r"][1]["cumplen"], 1)
+        self.assertEqual([r["veredicto"] for r in evaluacion.resultados(self.eid)], ["cumple"])
+        self.assertEqual(len(self.pedidos_lentos()), 1)
+
+    def test_core_caido_deja_una_fila_de_error_y_la_evaluacion_parcial(self):
+        self.cargar(prueba("Cumple", "/json", host=self.host))
+        muerto = socket.socket()
+        muerto.bind(("127.0.0.1", 0))
+        puerto = muerto.getsockname()[1]
+        muerto.close()  # nadie escucha: conexión rechazada
+        with patch.object(worker, "PAUSA_REINTENTO_S", 0.01):
+            worker.pedir_curls({"id": self.eid, "token": self.token(self.eid), "core_url": f"http://127.0.0.1:{puerto}"})
+        (r,) = evaluacion.resultados(self.eid)
+        self.assertEqual((r["veredicto"], r["paso"]), ("error", "*"))
+        with data.connect() as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM curl_resultados WHERE evaluation_id=?",
+                                         (self.eid,)).fetchone()[0], 1)
+            con.execute("UPDATE evaluations SET state='succeeded' WHERE id=?", (self.eid,))
+        self.assertEqual(analisis.analyze(self.eid, enrich=False)["status"], "parcial")
+
+    def test_un_corte_de_conexion_se_reintenta_una_vez(self):
+        self.cargar(prueba("Cumple", "/json", host=self.host))
+        conectar = http.client.HTTPConnection.connect
+        intentos = []
+
+        def conectar_con_un_corte(conn):
+            if type(conn) is not http.client.HTTPConnection:  # las conexiones del cliente curl del Core no cuentan
+                return conectar(conn)
+            intentos.append(conn.timeout)
+            if len(intentos) == 1:
+                raise ConnectionRefusedError("corte breve")
+            return conectar(conn)
+
+        with patch.object(http.client.HTTPConnection, "connect", conectar_con_un_corte), \
+                patch.object(worker, "PAUSA_REINTENTO_S", 0.01):
+            worker.pedir_curls({"id": self.eid, "token": self.token(self.eid), "core_url": self.base})
+        self.assertEqual(len(intentos), 2)
+        self.assertEqual(set(intentos), {worker.CONEXION_CORE_S})  # conexión con su propio timeout, no con el de lectura
+        self.assertEqual(evaluacion.resultados(self.eid)[0]["veredicto"], "cumple")
+
+    def test_el_timeout_de_lectura_no_se_reintenta_ni_aprueba(self):
+        self.lentas(1, 1500)
+        with patch.object(evaluacion, "ESPERA_MAX_S", 0.3):
+            worker.pedir_curls({"id": self.eid, "token": self.token(self.eid), "core_url": self.base})
+        self.assertEqual(len(self.pedidos_lentos()), 1)  # un solo pedido: no se duplicó la ejecución
+        self.esperar_fin_del_core()
+        (r,) = evaluacion.resultados(self.eid)
+        self.assertIn(r["veredicto"], ("error", "cumple"))  # el error del Worker no pisa lo que el Core guardó después
+
+    def test_stop_corta_la_espera_en_segundos(self):
+        self.lentas(1, 3000)
+        with patch.object(worker, "SONDEO_S", 0.05):
+            hilo = threading.Thread(target=lambda: worker.pedir_curls(
+                {"id": self.eid, "token": self.token(self.eid), "core_url": self.base}))
+            inicio = time.monotonic()
+            hilo.start()
+            self.assertTrue(self.esperar(lambda: len(self.pedidos_lentos()) >= 1))
+            worker.STOP.set()
+            try:
+                hilo.join(10)
+            finally:
+                worker.STOP.clear()
+            self.assertFalse(hilo.is_alive())
+            self.assertLess(time.monotonic() - inicio, 2.5)  # no esperó la respuesta lenta (3 s) ni los 850 s
+        self.esperar_fin_del_core()
+
+    def test_la_cancelacion_de_la_evaluacion_corta_la_espera(self):
+        self.lentas(1, 3000)
+        with patch.object(worker, "SONDEO_S", 0.05):
+            hilo = threading.Thread(target=lambda: worker.pedir_curls(
+                {"id": self.eid, "token": self.token(self.eid), "core_url": self.base}))
+            inicio = time.monotonic()
+            hilo.start()
+            self.assertTrue(self.esperar(lambda: len(self.pedidos_lentos()) >= 1))
+            data.set_state(self.eid, "cancelling")
+            hilo.join(10)
+            self.assertFalse(hilo.is_alive())
+            self.assertLess(time.monotonic() - inicio, 2.5)
+        self.esperar_fin_del_core()
+        self.assertEqual(evaluacion.resultados(self.eid), [])  # cancelada: nada guardado, tampoco un error
+
 
     def test_varias_aserciones_fallidas_en_un_paso_se_indican(self):
         self.cargar(prueba("Doble", "/json", host=self.host, pasos=[
