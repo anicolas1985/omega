@@ -184,5 +184,65 @@ class AccesibilidadClasicos(unittest.TestCase):
         self.assertIn("#5B6472", __import__("inspect").getsource(informe_completo))
 
 
+SHA_A = "a" * 64
+SHA_B = "0123456789abcdef" * 4
+
+
+class Trazabilidad(unittest.TestCase):
+    """Huellas de la evidencia, límites de lo evaluado y aviso cuando falta commit o huella de la fuente."""
+    artefactos = [{"motor": "checkov", "sha256": SHA_A, "created": "2026-12-19T12:39:05+00:00"},
+                  {"motor": "semgrep", "sha256": SHA_B, "created": "2026-12-19T12:40:05+00:00"}]
+
+    def item(self, kind="tecnico", **extra):
+        return item(kind, S3, artifacts=self.artefactos, **extra)
+
+    def test_html_lista_huellas_de_cada_artefacto(self):
+        for kind in ("ejecutivo", "tecnico", "remediacion"):
+            html = reporting.as_html(self.item(kind)).decode()
+            self.assertIn("<h2>Trazabilidad de la evidencia</h2>", html)
+            self.assertIn("<th scope='col'>SHA-256</th>", html)
+            self.assertIn("<code>" + SHA_A + "</code>", html)
+            self.assertIn("<code>" + SHA_B + "</code>", html)
+
+    def test_aviso_cuando_falta_commit_y_huella_de_la_fuente(self):
+        html = reporting.as_html(self.item()).decode()
+        self.assertIn("Sin commit ni huella de la fuente en los metadatos del informe", html)
+        con = reporting.as_html(self.item(commit="abc1234", source_sha256=SHA_A)).decode()
+        self.assertNotIn("Sin commit ni huella", con)
+        self.assertIn("Commit: <code>abc1234</code>", con)
+        self.assertIn("Huella de la fuente: <code>" + SHA_A + "</code>", con)
+
+    def test_limites_de_la_evaluacion_en_un_solo_bloque(self):
+        html = reporting.as_html(self.item()).decode()
+        self.assertIn("Alcance: 1 de 2 motores con evidencia", html)
+        self.assertIn("Sin evidencia: semgrep", html)
+
+    def test_sin_artefactos_lo_dice(self):
+        html = reporting.as_html(item("tecnico", S3)).decode()
+        self.assertIn("No hay artefactos con huella en esta evaluación", html)
+
+    def test_texto_de_terceros_escapado_y_valores_raros_omitidos(self):
+        raro = [{"motor": "<img src=x onerror=alert(1)>", "sha256": "token=AKIAABCDEFGHIJKLMNOP", "created": "<b>"}]
+        html = reporting.as_html(item("tecnico", S3, artifacts=raro, commit="<script>x</script>")).decode()
+        self.assertNotIn("<img src=x", html)
+        self.assertNotIn("<script>x", html)
+        self.assertNotIn("AKIAABCDEFGHIJKLMNOP", html)
+        self.assertIn("&lt;img src=x", html)
+        self.assertIn("valor no válido omitido", html)
+
+    def test_pdf_incluye_huellas_y_aviso(self):
+        pdf = reporting.as_pdf(self.item())
+        self.assertIn(b"Trazabilidad de la evidencia", pdf)
+        self.assertIn(SHA_A.encode(), pdf)
+        self.assertIn(b"Sin commit ni huella de la fuente", pdf)
+
+    def test_portable_comparte_las_huellas_y_el_aviso(self):
+        from omega.web.informe import informe_completo as ic
+        html = ic._huellas_html(self.item())
+        self.assertIn(SHA_A, html)
+        self.assertIn("Sin commit ni huella de la fuente", html)
+        self.assertNotIn("<script", ic._huellas_html(item("tecnico", S3, artifacts=[{"motor": "<script>", "sha256": SHA_A}])))
+
+
 if __name__ == "__main__":
     unittest.main()

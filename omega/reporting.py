@@ -274,6 +274,33 @@ def con_alcance_en_th(documento: str) -> str:
     return documento.replace("<th>", "<th scope='row'>")
 
 
+HUELLA = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9A-Za-z._/-]{4,64}")
+OMITIDO = "valor no válido omitido"
+SIN_FUENTE = "Sin commit ni huella de la fuente en los metadatos del informe"
+
+
+def trazabilidad(item: dict) -> dict:
+    """Lo que un auditor necesita para repetir la lectura: huellas de la evidencia, alcance y datos de la fuente.
+
+    Solo viajan valores con forma de huella o de commit; cualquier otra cosa (incluido un secreto pegado por error) se
+    reemplaza por un aviso. El texto libre, como el nombre del motor, se escapa al dibujar.
+    """
+    con_evidencia, sin_evidencia = item.get("engines") or [], item.get("not_evaluated") or []
+    fuente = []
+    for etiqueta, clave, forma in (("Commit", "commit", COMMIT), ("Huella de la fuente", "source_sha256", HUELLA)):
+        valor = item.get(clave)
+        if valor:
+            fuente.append((etiqueta, str(valor) if forma.fullmatch(str(valor)) else OMITIDO))
+    return {
+        "alcance": "Alcance: " + str(len(con_evidencia)) + " de " + str(len(con_evidencia) + len(sin_evidencia)) +
+                   " motores con evidencia · Sin evidencia: " + (", ".join(sin_evidencia) or "ninguno"),
+        "fuente": fuente,
+        "aviso": None if fuente else SIN_FUENTE,
+        "huellas": [(str(a.get("motor", ""))[:80], a["sha256"] if HUELLA.fullmatch(str(a.get("sha256"))) else OMITIDO,
+                     fecha(a["created"]) if a.get("created") else "Sin fecha") for a in item.get("artifacts") or []]}
+
+
 def as_html(item: dict) -> bytes:
     esc = lambda x: html.escape(str(x), quote=True)
     typ = TITLES.get(item["report_type"], "Informe")
@@ -472,6 +499,19 @@ def as_html(item: dict) -> bytes:
         parts.append("</tbody></table>")
         if plegada:
             parts.append("</details>")
+    traza = trazabilidad(item)
+    parts.append("<h2>Trazabilidad de la evidencia</h2><p>" + esc(traza["alcance"]) + "</p>")
+    for etiqueta, valor in traza["fuente"]:
+        parts.append("<p>" + esc(etiqueta) + ": <code>" + esc(valor) + "</code></p>")
+    if traza["aviso"]:
+        parts.append("<p class='warning'>" + esc(traza["aviso"]) + "</p>")
+    if traza["huellas"]:
+        parts.append("<table><thead><tr><th>Motor</th><th>SHA-256</th><th>Fecha</th></tr></thead><tbody>")
+        for motor, huella, cuando in traza["huellas"]:
+            parts.append("<tr><td>" + esc(motor) + "</td><td><code>" + esc(huella) + "</code></td><td>" + esc(cuando) + "</td></tr>")
+        parts.append("</tbody></table>")
+    else:
+        parts.append("<p>No hay artefactos con huella en esta evaluación.</p>")
     parts.append("<h2>Limitaciones</h2><div class='warning'><ul>")
     for note in item["limitations"]:
         parts.append("<li>"+esc(note)+"</li>")
@@ -648,6 +688,15 @@ def as_pdf(item: dict) -> bytes:
             elif prueba.get("svg_omitido"):
                 blocks.append(("small", "Captura de «" + prueba["nombre"] + "» omitida por el tope de tamaño del informe; "
                                "se baja de la API."))
+    traza = trazabilidad(item)
+    blocks += [("h2", "Trazabilidad de la evidencia"), ("p", traza["alcance"])]
+    blocks += [("p", etiqueta + ": " + valor) for etiqueta, valor in traza["fuente"]]
+    if traza["aviso"]:
+        blocks.append(("warn", traza["aviso"]))
+    if traza["huellas"]:
+        blocks += _filas_pdf((0.14, 0.62, 0.24), ("Motor", "SHA-256", "Fecha"), traza["huellas"])
+    else:
+        blocks.append(("p", "No hay artefactos con huella en esta evaluación."))
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))

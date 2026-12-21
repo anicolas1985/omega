@@ -133,7 +133,7 @@ class VersionesGuardadas(unittest.TestCase):
         data.initialize(); auth.initialize(); informes_guardados.initialize()
         eid = data.create("demo", "normal")
         data.set_state(eid, "partial", "x")
-        base = item("tecnico", S3 + SAST, id=eid)
+        base = item("tecnico", S3 + SAST, id=eid, artifacts=[{"motor": "checkov", "sha256": "a" * 64, "created": "2026-11-01"}])
         self.contenido = json.dumps(base, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         self.huella = hashlib.sha256(self.contenido.encode("utf-8")).hexdigest()
         self.rid = "inf-" + "d" * 20
@@ -150,7 +150,7 @@ class VersionesGuardadas(unittest.TestCase):
         renderizado = informes_guardados.rendered(self.rid)
         self.assertTrue(renderizado["integrity_ok"])
         self.assertIn(b"Resumen", reporting.as_pdf(renderizado))
-        self.assertTrue(reporting.as_html(renderizado))
+        self.assertIn("Trazabilidad de la evidencia", reporting.as_html(renderizado).decode())
         with data.connect() as con:
             fila = con.execute("SELECT content,sha256 FROM report_versions WHERE id=?", (self.rid,)).fetchone()
         self.assertEqual(fila["content"], self.contenido)

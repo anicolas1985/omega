@@ -455,6 +455,17 @@ def armar_diagramas(modelo: dict, repo: str, compacto: bool = False) -> str:
 # ------------------------------------------------------------------------------------------------- herramientas y fuentes
 
 
+def _huellas_html(item: dict) -> str:
+    """Huellas SHA-256 de la evidencia y datos de la fuente; comparte la lógica y el tapado con los informes clásicos."""
+    from ... import reporting
+    traza = reporting.trazabilidad(item)
+    html = f'<p>{e(traza["alcance"])}</p>' + "".join(f"<p>{e(k)}: <code>{e(v)}</code></p>" for k, v in traza["fuente"])
+    if traza["aviso"]:
+        html += f'<p class="aviso">{e(traza["aviso"])}</p>'
+    return html + tabla(["Motor", "SHA-256", "Fecha"], [fila(e(m), f"<code>{e(h)}</code>", e(c)) for m, h, c in traza["huellas"]],
+                        "No hay artefactos con huella en esta evaluación.")
+
+
 def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, contrato_html, fuentes_html, herramientas_html,
           validaciones=None, eventos=(), alcance_contrato=None, curls=()):
     context = item.get("context") or {}
@@ -491,6 +502,7 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
         cobertura += _anexo("dast", "Validación dinámica (DAST)", _dast_html(validaciones))
     if curls:
         cobertura += _anexo("curls", "Pruebas HTTP ad-hoc", _curls_html(curls))
+    cobertura += _anexo("huellas", "Huellas de la evidencia", _huellas_html(item))
     cobertura += _anexo("herramientas", "Herramientas y versiones", herramientas_html)
     cobertura += _anexo("practicas", "Buenas prácticas del repo", higiene_html)
     cobertura += _anexo("fuentes", "Fuentes y criterios", fuentes_html)
