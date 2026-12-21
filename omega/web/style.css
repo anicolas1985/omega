@@ -341,7 +341,7 @@ form, fieldset { min-width: 0; }
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .skip{position:absolute;left:8px;top:-60px;z-index:1000;padding:8px 14px;border-radius:8px;background:var(--brand);color:#fff;text-decoration:none}
 .skip:focus{top:8px}
-dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem;line-height:1.5}dialog.confirmar .row{justify-content:flex-end}
+dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem;line-height:1.5;white-space:pre-line}dialog.confirmar .row{justify-content:flex-end}
 #omega button.danger{background:var(--red);border-color:var(--red-dark);color:#fff}
 #omega button.danger:hover{background:var(--red-dark)}
 
@@ -467,3 +467,8 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega .step.succeeded { border-color: var(--sev-ok); }
 #omega .step:is(.failed, .timed_out, .cleanup_failed) { border-color: var(--sev-critica); }
 .curl-captura{overflow:auto;max-width:100%}.curl-captura svg{display:block;max-width:none}.curl-resultado{margin:.6rem 0}
+/* WCAG 2.2, criterio 2.5.8: enlaces, casillas y botones de Inicio, Evaluaciones y Hallazgos miden al menos 24 x 24 px. */
+#omega input[type=checkbox],#omega input[type=radio]{width:24px;height:24px}
+#omega :is(.rutas,.card-head,.priority-alert,.hero,#recent,#alerts,#findings,#history,#search-findings,#all-findings,.history-filters) a{display:inline-flex;align-items:center;min-height:24px}
+#omega .rutas a{padding-inline:2px}
+#omega :is(#findings,#all-findings,#search-findings,#history) summary{min-height:24px;box-sizing:border-box;padding-block:2px}
