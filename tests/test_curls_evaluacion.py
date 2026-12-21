@@ -239,6 +239,45 @@ class Evaluacion(ServidorBase):
         self.assertEqual(r["veredicto"], "error")
         self.assertIn("Core", r["motivo"])
 
+    def test_el_fallo_del_worker_no_pisa_resultados_reales_ni_el_409_los_borra(self):
+        self.cargar(prueba("Cumple", "/json", host=self.host))
+        evaluacion.ejecutar_evaluacion(self.eid)
+        evaluacion.registrar_fallo(self.eid, "tarde")
+        (r,) = evaluacion.resultados(self.eid)
+        self.assertEqual(r["veredicto"], "cumple")
+        error409 = urllib.error.HTTPError("http://x", 409, "Conflict", {}, None)
+        with patch("urllib.request.urlopen", side_effect=error409):
+            worker.pedir_curls({"id": self.eid, "token": self.token(self.eid), "core_url": "http://127.0.0.1:1"})
+        self.assertEqual(evaluacion.resultados(self.eid)[0]["veredicto"], "cumple")
+
+    def test_los_resultados_reales_reemplazan_el_error_del_worker(self):
+        self.cargar(prueba("Cumple", "/json", host=self.host))
+        evaluacion.registrar_fallo(self.eid, "se rindió")
+        self.assertEqual(evaluacion.resultados(self.eid)[0]["veredicto"], "error")
+        evaluacion.ejecutar_evaluacion(self.eid)
+        self.assertEqual(evaluacion.resultados(self.eid)[0]["veredicto"], "cumple")
+
+    def test_la_espera_del_worker_cubre_el_peor_caso_del_core(self):
+        from omega.curls import limites
+        self.assertGreaterEqual(evaluacion.ESPERA_MAX_S, evaluacion.TOTAL_MAX_S + limites.PRUEBA_MAX_S + limites.PASO_MAX_S)
+
+    def test_cancelada_durante_la_fase_no_ejecuta_mas_ni_guarda(self):
+        self.cargar(prueba("Cumple", "/json", host=self.host))
+        antes = len(self.servidor.estado.get("peticiones", []))
+        data.set_state(self.eid, "cancelling")
+        resumen = evaluacion.ejecutar_evaluacion(self.eid)
+        self.assertTrue(resumen.get("descartado"))
+        self.assertEqual(evaluacion.resultados(self.eid), [])
+        self.assertEqual(len(self.servidor.estado.get("peticiones", [])), antes)
+
+    def test_varias_aserciones_fallidas_en_un_paso_se_indican(self):
+        self.cargar(prueba("Doble", "/json", host=self.host, pasos=[
+            {"id": "uno", "curl": f"curl http://{self.host}/json", "criterio": {"tipo": "todas", "de": [
+                {"tipo": "estado", "igual": 500}, {"tipo": "estado", "igual": 501}]}}]))
+        evaluacion.ejecutar_evaluacion(self.eid)
+        (r,) = evaluacion.resultados(self.eid)
+        self.assertIn("y 1 más", r["obtenido"])
+
     def test_el_worker_pide_al_core_con_la_credencial_de_la_evaluacion(self):
         self.cargar(prueba("Cumple", "/json", host=self.host))
         worker.pedir_curls({"id": self.eid, "token": self.token(self.eid), "core_url": self.base})

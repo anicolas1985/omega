@@ -235,7 +235,10 @@ def _leer(svg: str):
             etiqueta, atributos, texto = "text", m.group(6), m.group(7)
         if not _atributos_validos(etiqueta, atributos):
             return None
-        elementos.append((etiqueta, html.unescape(texto)))
+        texto = html.unescape(texto)
+        if any(ord(c) < 32 and c != "\n" for c in texto):  # entidades como &#1; o &#13; no pueden colar controles
+            return None
+        elementos.append((etiqueta, texto))
         pos = m.end()
     return elementos
 

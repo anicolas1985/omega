@@ -5,6 +5,7 @@ import re
 import signal
 import threading
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
@@ -195,14 +196,23 @@ def pedir_curls(evaluation: dict) -> None:
             return
         req = urllib.request.Request(evaluation["core_url"].rstrip("/") + "/internal/curls/" + eid, data=b"", method="POST",
                                      headers={"Authorization": "Bearer " + evaluation["token"]})
-        with urllib.request.urlopen(req, timeout=evaluacion.TOTAL_MAX_S + 60) as resp:
+        with urllib.request.urlopen(req, timeout=evaluacion.ESPERA_MAX_S) as resp:
             resp.read(4096)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 409:  # ya corre (otro pedido) o la evaluación dejó de correr: no se toca lo que haya
+            print("OMEGA Worker: el Core no ejecutó las pruebas curl (409)", flush=True)
+            return
+        _fallo_curls(evaluacion, eid, exc)
     except Exception as exc:
-        print("OMEGA Worker: pruebas curl sin ejecutar:", type(exc).__name__, flush=True)
-        try:
-            evaluacion.registrar_fallo(eid, "No se pudo pedir la ejecución al Core (" + type(exc).__name__ + ")")
-        except Exception:
-            print("OMEGA Worker: no se pudo registrar el fallo de las pruebas curl", flush=True)
+        _fallo_curls(evaluacion, eid, exc)
+
+
+def _fallo_curls(evaluacion, eid: str, exc: Exception) -> None:
+    print("OMEGA Worker: pruebas curl sin ejecutar:", type(exc).__name__, flush=True)
+    try:
+        evaluacion.registrar_fallo(eid, "No se pudo pedir la ejecución al Core (" + type(exc).__name__ + ")")
+    except Exception:
+        print("OMEGA Worker: no se pudo registrar el fallo de las pruebas curl", flush=True)
 
 
 def evaluate(evaluation: dict) -> None:

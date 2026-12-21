@@ -25,6 +25,9 @@ REGLA = "curl-prueba"
 RESUMEN = "*"            # «paso» de la fila que resume la prueba entera
 CONCURRENCIA = 2
 TOTAL_MAX_S = 600        # tope de toda la fase por evaluación; lo que no arrancó queda como error
+# Peor caso de la fase: la última prueba puede arrancar justo antes del tope total y durar hasta PRUEBA_MAX_S más un
+# pedido en curso; el margen cubre redirecciones. El Worker espera esto, no menos, para no rendirse con el Core corriendo.
+ESPERA_MAX_S = TOTAL_MAX_S + L.PRUEBA_MAX_S + L.PASO_MAX_S + 120
 MAX_TEXTO = 500
 VEREDICTO = {"cumplida": "cumple", "incumplida": "no_cumple", "error": "error", "omitido": "error",
              "no_ejecutada": "error"}
@@ -77,6 +80,20 @@ def _primera_fallida(asercion) -> dict | None:
     return asercion
 
 
+def _cantidad_fallidas(asercion) -> int:
+    """Hojas fallidas de un criterio (los combinadores traen `hijos`)."""
+    if not isinstance(asercion, dict) or asercion.get("cumplida", True):
+        return 0
+    return sum(_cantidad_fallidas(h) for h in asercion.get("hijos") or []) or 1
+
+
+def _obtenido(hoja, asercion) -> str:
+    """Lo obtenido por la primera aserción fallida; si fallaron otras del mismo paso lo indica («y N más»)."""
+    otras = _cantidad_fallidas(asercion) - 1
+    texto = _recortar(hoja and hoja.get("obtenido"))
+    return f"{texto} (y {otras} más fallaron en este paso)" if hoja and otras > 0 else texto
+
+
 def _filas(eid: str, prueba: dict, resultado: dict, inicio: str) -> list[tuple]:
     p, cuerpo = prueba, prueba["prueba"]
     svg = captura.generar(resultado, nombre=cuerpo["nombre"]) if resultado.get("pasos") else ""
@@ -86,20 +103,20 @@ def _filas(eid: str, prueba: dict, resultado: dict, inicio: str) -> list[tuple]:
     filas, primera = [], None
     for paso in resultado.get("pasos") or []:
         hoja = _primera_fallida(paso.get("aserciones"))
-        primera = primera or (hoja and (paso["id"], hoja))
+        primera = primera or (hoja and (paso["id"], hoja, paso.get("aserciones")))
         filas.append((*base, paso["id"], *comunes, VEREDICTO.get(paso["estado"], "error"), _recortar(paso.get("motivo")),
                       _recortar(hoja and hoja.get("descripcion")), _recortar(hoja and hoja.get("esperado")),
-                      _recortar(hoja and hoja.get("obtenido")), inicio, int(paso.get("duracion_ms") or 0), "", "", sev))
+                      _obtenido(hoja, paso.get("aserciones")), inicio, int(paso.get("duracion_ms") or 0), "", "", sev))
     estado = resultado.get("estado", "error")
     motivo = ""
     if estado == "no_ejecutada" or not resultado.get("pasos"):
         motivo = " ".join(resultado.get("advertencias") or []) or "La prueba no se ejecutó"
     elif estado != "cumplida":
         motivo = next((f[7] for f in filas if f[7]), "")
-    paso_fallido, hoja = primera or ("", None)
+    paso_fallido, hoja, aserciones = primera or ("", None, None)
     filas.append((*base, RESUMEN, *comunes, VEREDICTO.get(estado, "error"), _recortar(motivo),
                   _recortar(hoja and hoja.get("descripcion")), _recortar(hoja and hoja.get("esperado")),
-                  _recortar(hoja and hoja.get("obtenido")), inicio,
+                  _obtenido(hoja, aserciones), inicio,
                   sum(int(x.get("duracion_ms") or 0) for x in resultado.get("pasos") or []),
                   captura.hash_captura(svg) if svg else "", svg, sev))
     return filas
@@ -107,7 +124,9 @@ def _filas(eid: str, prueba: dict, resultado: dict, inicio: str) -> list[tuple]:
 
 def _correr(eid: str, prueba: dict, repo: str, inicio_total: float, ejecutar_pedido) -> list[tuple]:
     inicio = data.now()
-    if time.monotonic() - inicio_total > TOTAL_MAX_S:
+    if data.state(eid) != "running":
+        resultado = {"estado": "error", "pasos": [], "advertencias": ["No se ejecutó: la evaluación ya no está en ejecución"]}
+    elif time.monotonic() - inicio_total > TOTAL_MAX_S:
         resultado = {"estado": "error", "pasos": [], "advertencias": [
             f"No se ejecutó: se agotó el tiempo total de las pruebas de la evaluación ({TOTAL_MAX_S} s)"]}
     else:
@@ -135,6 +154,8 @@ def ejecutar_evaluacion(eid: str, ejecutar_pedido=None) -> dict:
         inicio_total = time.monotonic()
         with ThreadPoolExecutor(max_workers=CONCURRENCIA) as pool:
             tandas = list(pool.map(lambda p: _correr(eid, p, repo, inicio_total, ejecutar_pedido), pruebas))
+        if data.state(eid) != "running":  # cancelada durante la fase: no se guarda nada
+            return {"pruebas": len(pruebas), "cumplen": 0, "no_cumplen": 0, "errores": 0, "descartado": True}
         with data.connect() as con:
             con.execute("DELETE FROM curl_resultados WHERE evaluation_id=?", (eid,))
             con.executemany("INSERT INTO curl_resultados VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -149,15 +170,17 @@ def ejecutar_evaluacion(eid: str, ejecutar_pedido=None) -> dict:
 
 
 def registrar_fallo(eid: str, motivo: str) -> None:
-    """El Worker no pudo pedirle al Core la ejecución: cada prueba queda como error, nunca como cumplida ni ausente."""
+    """El Worker no pudo pedirle al Core la ejecución: cada prueba queda como error, nunca como cumplida ni ausente.
+    No pisa nada: si el Core ya guardó resultados (corrida lenta o pedido repetido) quedan los reales, y si el Core
+    termina después, sus resultados reemplazan estos errores."""
     evaluacion = data.get(eid)
     inicio = data.now()
     filas = [(eid, p["id"], RESUMEN, p["revision"], p["objeto"], p["prueba"]["nombre"][:200], "error", _recortar(motivo),
               "", "", "", inicio, 0, "", "", SEVERIDAD.get(p["prueba"].get("severidad", "media"), "media"))
              for p in aplicables(evaluacion.get("repository_id") if evaluacion else None)]
     with data.connect() as con:
-        con.execute("DELETE FROM curl_resultados WHERE evaluation_id=?", (eid,))
-        con.executemany("INSERT INTO curl_resultados VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", filas)
+        if not con.execute("SELECT 1 FROM curl_resultados WHERE evaluation_id=? LIMIT 1", (eid,)).fetchone():
+            con.executemany("INSERT OR IGNORE INTO curl_resultados VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", filas)
 
 
 def resultados(eid: str) -> list[dict]:
