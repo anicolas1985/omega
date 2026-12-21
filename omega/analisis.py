@@ -251,6 +251,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
     findings = unir_sast(findings)
     # Excepciones aprobadas (con vencimiento) quitan el hallazgo del riesgo; siguen listados, marcados.
     activos = excepciones.aplicar(findings, evaluation.get("repository_id"))
+    for f in findings:
+        f.pop("_id_anterior", None)
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
     previous = previous_ids(evaluation, baseline_branch=baseline_branch) if enrich else None
     for f in findings:
@@ -503,10 +505,24 @@ def _extraer_cwe(*fuentes: object) -> str:
     return ""
 
 
-def _combinar_grupo(miembros: list[dict], prefijo: str, clave: tuple[str, ...]) -> dict:
-    miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), str(m.get("engine") or "")))
+def _hash_clave(prefijo: str, clave: tuple[str, ...]) -> str:
+    return hashlib.sha256("\x00".join([prefijo, *clave]).encode("utf-8")).hexdigest()[:24]
+
+
+def _combinar_grupo(miembros: list[dict], prefijo: str | None, clave: tuple[str, ...]) -> dict:
+    """Une un grupo en una fila. El miembro representativo es el más grave; el desempate es por motor,
+    regla e id, así que no depende del orden de entrada.
+
+    Con `prefijo` el id sale de la clave del grupo (SCA: depende solo de la dependencia). Sin `prefijo`
+    la fila conserva el id estable del representativo (ya calculado por `_identidad_estable`, que no
+    depende de la línea): un grupo de un solo miembro queda con exactamente su id, y el de un grupo con
+    varios no cambia mientras el representativo sea el mismo.
+    """
+    miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), str(m.get("engine") or ""),
+                                 str(m.get("rule") or ""), str(m.get("id") or "")))
     fila = dict(miembros[0])
-    fila["id"] = hashlib.sha256("\x00".join([prefijo, *clave]).encode("utf-8")).hexdigest()[:24]
+    if prefijo is not None:
+        fila["id"] = _hash_clave(prefijo, clave)
     motores = sorted({str(m["engine"]) for m in miembros if m.get("engine")})
     if motores:
         fila["engine"] = motores[0]
@@ -556,7 +572,11 @@ def unir_secretos(findings: list) -> list:
             grupos.setdefault(clave, []).append(f)
         else:
             resto.append(f)
-    unidos = [_combinar_grupo(miembros, "secreto", clave) for clave, miembros in grupos.items()]
+    unidos = []
+    for clave, miembros in grupos.items():
+        fila = _combinar_grupo(miembros, None, clave)
+        fila["_id_anterior"] = _hash_clave("secreto", clave)
+        unidos.append(fila)
     return resto + unidos
 
 
@@ -577,7 +597,8 @@ def unir_sast(findings: list) -> list:
             resto.append(f)
     unidos = []
     for clave, miembros in grupos.items():
-        fila = _combinar_grupo(miembros, "sast", clave)
+        fila = _combinar_grupo(miembros, None, clave)
+        fila["_id_anterior"] = _hash_clave("sast", clave)
         fila["cwe"] = clave[2]
         if any(m.get("capability") == "Flujo de datos" for m in miembros):
             fila["capability"] = "Flujo de datos"

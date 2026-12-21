@@ -114,7 +114,9 @@ def aplicar(findings: list, repository_id: str | None) -> list:
     excepciones = vigentes(repository_id)
     activos = []
     for f in findings:
-        exc = excepciones.get(f["id"])
+        # `_id_anterior`: id con el formato previo a la estabilización (ruta, línea y CWE o commit), para que
+        # sigan valiendo las excepciones aprobadas antes. Solo lo traen las filas de `unir_sast` y `unir_secretos`.
+        exc = excepciones.get(f["id"]) or excepciones.get(f.get("_id_anterior"))
         if exc is None:
             f["excepcion"] = None
             activos.append(f)
