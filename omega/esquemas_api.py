@@ -682,7 +682,7 @@ def _informe() -> dict:
             "motores_con_evidencia": entero("operativo"),
             "motores_no_evaluados": lista(cadena("operativo")),
             "mensaje": cadena("operativo"),
-            "veredicto": cadena("hallazgo", enum=["No apto", "Apto con condiciones", "Apto en lo evaluado"]),
+            "veredicto": cadena("hallazgo", enum=["No apto", "Apto con condiciones", "Apto en lo evaluado", "Evaluación incompleta"]),
             "decision": cadena("hallazgo"),
             "riesgo": cadena("hallazgo"),
             "motivo_riesgo": cadena("hallazgo"),
@@ -700,6 +700,11 @@ def _informe() -> dict:
             "archivo": cadena("codigo-fuente"),
         }), description="Solo en el informe técnico. Clave «archivo:línea»."),
         "openapi_document": libre("codigo-fuente", description="Contrato OpenAPI conservado al crear la evaluación."),
+        "alcance_datos": objeto({
+            "operaciones": entero("operativo"),
+            "con_datos": entero("operativo"),
+            "con_diferencias": entero("operativo"),
+        }, description="Solo en el informe técnico con contrato conservado; cobertura documental, no validación dinámica."),
         "source_inventory": objeto({
             "fields": lista(libre("codigo-fuente")),
             "parts": lista(objeto({
@@ -735,7 +740,7 @@ def _informe() -> dict:
                        "treatment", "due_days")), description="Solo en el informe de remediación."),
     })
     # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).
-    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "actions", "findings"}
+    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "alcance_datos", "actions", "findings"}
     requeridas = tuple(nombre for nombre in propiedades if nombre not in opcionales)
     return objeto(propiedades, requeridas=requeridas)
 

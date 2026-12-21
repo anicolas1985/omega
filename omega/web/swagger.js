@@ -24,7 +24,8 @@ window.addEventListener("load", () => {
     // Ignorar ?url= y ?configUrl= de la dirección: solo se muestra la especificación del Core.
     queryConfigEnabled: false,
     deepLinking: false,
-    docExpansion: "none",
-    defaultModelsExpandDepth: -1,
+    docExpansion: id ? "list" : "none",
+    defaultModelsExpandDepth: id ? 1 : -1,
+    showExtensions: Boolean(id),
   });
 });

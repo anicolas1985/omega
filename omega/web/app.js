@@ -898,7 +898,7 @@ async function drawOutcome(e){
   const s=r.summary||{};
   if(currentRun!==e.id||!s.veredicto)return;
   const chip=node("span",s.veredicto);chip.className="run-badge";
-  chip.dataset.state=s.veredicto==="No apto"?"failed":s.veredicto.startsWith("Apto con")?"partial":"succeeded";
+  chip.dataset.state=s.veredicto==="No apto"?"failed":s.veredicto==="Apto en lo evaluado"?"succeeded":"partial";
   const head=node("div","");head.className="card-head";head.append(node("h2","Resultado"),chip);
   const sev=Object.entries(s.severidades||{});
   const conteo=node("p",sev.length?sev.map(([k,n])=>n+" "+(SEV_NOMBRE[k]||k).toLowerCase()).join(" · "):"Sin hallazgos en lo evaluado.");

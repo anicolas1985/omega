@@ -30,6 +30,34 @@ class ContratosAuditados(unittest.TestCase):
         self.assertIn('requestBody', doc['paths']['/privado']['post'])
         self.assertIn('bearer', doc['components']['securitySchemes'])
 
+    def test_inventario_cruza_spec_y_codigo_sin_cambiar_el_contrato(self):
+        spec = {"openapi": "3.0.3", "security": [{"bearer": []}], "components": {
+            "securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}},
+            "schemas": {"Cliente": {"type": "object", "properties": {"email": {
+                "type": "string", "example": "no-copiar@ejemplo.invalid"}}}}},
+            "paths": {"/clientes/{id}": {"post": {
+                "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Cliente"}}}},
+                "responses": {"201": {"description": "Alta", "content": {"application/json": {
+                    "schema": {"type": "object", "properties": {"id": {"type": "integer"}}}}}}}}}}}
+        eps = endpoints.extraer_de_openapi_json(spec, "openapi.json")
+        eps.append(endpoints.Endpoint("POST", "/clientes/{id}", "app.py", 8, "Python"))
+        eps.append(endpoints.Endpoint("GET", "/estado", "app.py", 20, "Python"))
+        campos = [{"archivo": "app.py", "linea": 8, "entra": {"cuerpo": {"campos": [
+            {"nombre": "email", "tipo": "str"}, {"nombre": "password", "tipo": "str"}]}}}]
+        doc, _ = contrato.construir("demo", "abc", eps, [], campos)
+        op = doc["paths"]["/clientes/{id}"]["post"]
+        ficha = op["x-omega-datos"]
+        self.assertEqual(op["requestBody"], spec["paths"]["/clientes/{id}"]["post"]["requestBody"])
+        self.assertEqual(list(op["responses"]), ["201"])
+        self.assertEqual(op["security"], [{"bearer": []}])
+        self.assertEqual(ficha["inferidos_no_declarados"], [{"ubicacion": "entrada", "campo": "password"}])
+        self.assertIn(("declarado", "entrada", "email", "email"),
+                      [(x["origen"], x["ubicacion"], x["campo"], x["clasificacion"]) for x in ficha["campos"]])
+        from omega import reporting
+        self.assertEqual(reporting.alcance_datos(doc, {}), {"operaciones": 2, "con_datos": 1, "con_diferencias": 1})
+        self.assertNotIn("no-copiar", json.dumps(ficha))
+        self.assertEqual(doc["paths"]["/estado"]["get"]["x-omega-datos"]["estado"], "sin evidencia de campos")
+
     def test_contrato_persiste_sin_zip(self):
         import io, zipfile
         from omega import reporting

@@ -30,7 +30,8 @@ class Veredicto(unittest.TestCase):
 
     def test_altos_o_cobertura_parcial_piden_condiciones(self):
         self.assertEqual(reporting.veredicto(S3, "completa")[0], "Apto con condiciones")
-        self.assertEqual(reporting.veredicto([], "parcial")[0], "Apto con condiciones")
+        self.assertEqual(reporting.veredicto([], "parcial")[0], "Evaluación incompleta")
+        self.assertEqual(reporting.veredicto([], "completa", "failed")[0], "Evaluación incompleta")
         self.assertIn("cobertura pendiente", reporting.veredicto([], "parcial")[1])
 
     def test_sin_hallazgos_y_cobertura_completa(self):
@@ -66,12 +67,12 @@ class Ejecutivo(unittest.TestCase):
     def test_resumen_con_veredicto_conteos_y_temas(self):
         base = item("ejecutivo", S3 + SG + SAST)
         resumen = reporting.resumen_ejecutivo(base)
-        self.assertEqual(resumen["veredicto"], "Apto con condiciones")
+        self.assertEqual(resumen["veredicto"], "Evaluación incompleta")
         self.assertEqual(resumen["severidades"], {"alta": 4, "media": 1})
         self.assertEqual(resumen["temas"][0], {"tema": "infra/main.tf:1 · 3 controles", "prioridad": "P2", "hallazgos": 3})
-        self.assertIn("ninguno con explotación conocida", resumen["motivo_riesgo"])
+        self.assertIn("sin datos de KEV/EPSS", resumen["motivo_riesgo"])
         html = reporting.as_html({**base, "summary": resumen}).decode()
-        self.assertIn("Veredicto: Apto con condiciones", html)
+        self.assertIn("Veredicto: Evaluación incompleta", html)
         self.assertIn("INFORME EJECUTIVO GENERADO POR OMEGA", html)
         self.assertNotIn("TÉCNICO", html)
         pdf = reporting.as_pdf({**base, "summary": resumen})
@@ -90,6 +91,11 @@ class Formato(unittest.TestCase):
         html = reporting.as_html(item("tecnico", S3)).decode()
         self.assertIn("<strong>P2 · Ensure S3 control 18</strong>", html)
         self.assertIn("Regla CKV_AWS_18", html)
+
+    def test_inventario_datos_en_html_y_pdf(self):
+        base = item("tecnico", [], alcance_datos={"operaciones": 3, "con_datos": 2, "con_diferencias": 1})
+        self.assertIn("2 de 3 operaciones con evidencia de campos", reporting.as_html(base).decode())
+        self.assertIn(b"2 de 3 operaciones con evidencia de campos", reporting.as_pdf(base))
 
     def test_pdf_tecnico_trae_las_secciones_del_html(self):
         pdf = reporting.as_pdf(item("tecnico", S3 + SAST))

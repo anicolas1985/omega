@@ -19,3 +19,12 @@ Las nuevas evaluaciones conservan el documento OpenAPI y su inventario al crears
 Se conservan los requisitos globales y las excepciones de autenticación de cada operación, parámetros, cuerpos, respuestas y componentes declarados en OpenAPI JSON o YAML. La autenticación inferida se marca como no determinada. Esto no acredita que el servidor aplique el contrato. El contraste con middleware y evidencia dinámica sigue pendiente.
 
 Las evaluaciones anteriores sin contrato guardado conservan la generación a demanda cuando sus fuentes o informes archivados están disponibles. No se puede reconstruir evidencia que ya fue eliminada. Las referencias externas no se descargan desde Swagger. El lector YAML rechaza aliases para evitar su expansión.
+
+
+## Inventario visible por operación
+
+Swagger por evaluación muestra los modelos reutilizables y la extensión `x-omega-datos`. Esta sección enumera
+nombres de campos y tipos declarados o inferidos, clasifica por nombre y señala campos inferidos que no figuran
+en la especificación. No incluye valores ni ejemplos en el inventario, no ejecuta llamadas a la API evaluada y
+no cambia sus declaraciones. Un campo sin clasificar requiere revisión; una operación sin evidencia no prueba
+que no trate datos. Para evaluaciones anteriores se utiliza el contrato y el inventario que ya estaban guardados.

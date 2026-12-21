@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+from copy import deepcopy
 import re
 from dataclasses import replace
 from pathlib import PurePosixPath
@@ -134,7 +135,7 @@ def preparar(item):
     inv = item.get("source_inventory") or {}
     hs, miembros = unir_sca([finding(f) for f in item["findings"]], item["findings"])
     eps = [Endpoint(**ep) for ep in inv.get("endpoints", [])]
-    layout = {"partes": inv.get("parts", [])} if inv else None
+    layout = {"partes": inv.get("parts", []), "campos": inv.get("fields", [])} if inv else None
     snippets = {}
     checks = None
     if item.get("source_inventory") is not None:
@@ -174,7 +175,10 @@ def diagramas(item):
 def openapi_evaluacion(item):
     """Contrato recuperable con la misma evidencia que usa el informe técnico."""
     if item.get("openapi_document") is not None:
-        return item["openapi_document"]
+        doc = item["openapi_document"]
+        if (doc.get("info") or {}).get("x-omega-inventario-datos") == 1:
+            return doc
+        return contrato.mostrar_datos(deepcopy(doc), (item.get("source_inventory") or {}).get("fields", []))
     if item.get("source_inventory") is None:
         raise ValueError("No hay inventario de código disponible para generar OpenAPI")
     base = preparar(item)

@@ -160,7 +160,8 @@ def run(base, eid, datadir):
         page.goto(base + "/v3#live/" + eid)
         expect(page.locator("#live")).to_contain_text("pagos-api")
         # Resumen: primero el resultado (veredicto del informe ejecutivo); el detalle por herramienta, plegado.
-        expect(page.locator("#run-outcome")).to_contain_text("Apto con condiciones")
+        expect(page.locator("#run-outcome")).to_contain_text("Evaluación incompleta")
+        expect(page.locator("#run-outcome .run-badge")).to_have_attribute("data-state", "partial")
         expect(page.locator("#run-outcome")).to_contain_text("2 altas")
         expect(page.get_by_role("button",name="Reintentar cdxgen",exact=True)).to_be_hidden()
         page.locator("#run-summary details.engine-detail > summary").click()
