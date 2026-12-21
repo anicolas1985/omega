@@ -689,8 +689,9 @@ el("curl-example").onclick = async () => {
     }
     const repo = curlNodos().find(n => n.kind === "repository");
     if (!repo) throw new Error("Primero creá un repositorio en el catálogo.");
-    await post("/api/objetos/" + repo.id + "/curls", { prueba: CURL_EJEMPLO });
+    const creada = await post("/api/objetos/" + repo.id + "/curls", { prueba: CURL_EJEMPLO });
     await renderCurlLista();
+    if (creada.aviso) el("curl-run-result").textContent = creada.aviso;
   } catch (e) {
     el("curl-run-result").textContent = e.message;
   }
@@ -746,9 +747,9 @@ el("curl-form").onsubmit = async event => {
   if (catalogo.length) prueba.catalogo = catalogo;
   const base = "/api/objetos/" + el("curl-repo").value + "/curls";
   try {
-    await post(curlEditando ? base + "/" + curlEditando : base, { prueba });
+    const guardada = await post(curlEditando ? base + "/" + curlEditando : base, { prueba });
     curlCerrarFormulario();
-    el("curl-run-result").textContent = "Prueba «" + prueba.nombre + "» guardada.";
+    el("curl-run-result").textContent = "Prueba «" + prueba.nombre + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
     await renderCurlLista();
   } catch (e) {
     el("curl-form-result").textContent = e.message;

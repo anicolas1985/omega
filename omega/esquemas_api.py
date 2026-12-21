@@ -441,6 +441,8 @@ def _analisis_normalizado() -> dict:
         "created": cadena("operativo", format="date-time"),
         "state": cadena("operativo", enum=ESTADOS),
         "artefactos_completos": booleano("operativo"),
+        "curls_no_ejecutadas": entero("operativo", description="Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 "
+                                                               "la cobertura es incompleta y el riesgo no las refleja."),
         "dast_motor": anulable(libre("hallazgo")),
         "status": cadena("operativo", enum=["completa", "parcial"]),
         "context": anulable(libre("operativo"), description="Linaje del repositorio en el catálogo; null sin repositorio."),
@@ -1581,13 +1583,18 @@ def _diagnostico() -> dict:
     }
 
 
+_PERSONAL_SERVICIO = ("Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos "
+                      "tapados) y, por lo tanto, datos personales de ese servicio.")
+
+
 def _resultado_evaluacion(paso_resultado: bool = False) -> dict:
     """Fila de `curl_resultados` tal como la devuelve la API: todo ya tapado, sin el SVG ni valores `credencial`."""
     campos = {"prueba_id": cadena("operativo"), "paso": cadena("operativo"), "revision": entero("operativo"),
               "objeto": cadena("operativo"), "nombre": cadena("configuracion"),
               "veredicto": cadena("operativo", enum=["cumple", "no_cumple", "error"]),
-              "motivo": cadena("hallazgo"), "asercion": cadena("hallazgo"), "esperado": cadena("hallazgo"),
-              "obtenido": cadena("hallazgo"), "inicio": cadena("operativo"), "duracion_ms": entero("operativo"),
+              "motivo": cadena("hallazgo"), "asercion": cadena("hallazgo"),
+              "esperado": cadena("personal", description=_PERSONAL_SERVICIO),
+              "obtenido": cadena("personal", description=_PERSONAL_SERVICIO), "inicio": cadena("operativo"), "duracion_ms": entero("operativo"),
               "captura_hash": cadena("operativo"),
               "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "informativa"])}
     if paso_resultado:
@@ -1664,7 +1671,10 @@ def _curls() -> dict:
         ("GET", "/api/curls/ajustes"): {"entrada": entrada(), "salida": {"200": ajustes}},
         ("POST", "/api/curls/ajustes"): {"entrada": entrada(ajustes_entrada), "salida": {"200": ajustes}},
         ("GET", base): {"entrada": entrada(), "salida": {"200": objeto({"pruebas": lista(guardada)})}},
-        ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})), "salida": {"201": guardada}},
+        ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
+                         "salida": {"201": objeto({**guardada["properties"], "aviso": cadena(
+                             "operativo", description="Solo con la primera prueba de la instalación: qué red necesita.")},
+                             requeridas=tuple(guardada["properties"]))}},
         ("GET", base + "/{prueba}"): {"entrada": entrada(), "salida": {"200": guardada}},
         ("POST", base + "/{prueba}"): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
                                        "salida": {"200": guardada}},
@@ -1739,7 +1749,9 @@ EXENTAS: dict[tuple[str, str], str] = {
                                              "que describir. Los errores usan el esquema genérico.",
     ("GET", "/api/evaluations/{evaluacion}/curls/{prueba}/captura.svg"):
         "Entrega la captura de la prueba como image/svg+xml (ya tapada, solo etiquetas de la lista blanca, con CSP de "
-        "archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico.",
+        "archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico. Clasificación: "
+        "personal (posible): el SVG lleva hasta 16 KiB de cuerpo y cabeceras de la respuesta del servicio probado por paso "
+        "(con los secretos tapados), que pueden incluir datos personales de ese servicio.",
     ("GET", "/api/oidc/login"): "Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.",
     ("GET", "/api/oidc/callback"): "Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; "
                                    "no devuelve JSON.",

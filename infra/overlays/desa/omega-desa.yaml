@@ -619,6 +619,26 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: allow-worker-to-core
+  namespace: omega-system-desa
+spec:
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: omega-worker
+    ports:
+    - port: 8080
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      app: omega-core
+  policyTypes:
+  - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: default-deny
   namespace: omega-system-desa
 spec:
@@ -646,6 +666,26 @@ spec:
       app: omega-core
   policyTypes:
   - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: omega-worker-to-core
+  namespace: omega-system-desa
+spec:
+  egress:
+  - ports:
+    - port: 8080
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: omega-core
+  podSelector:
+    matchLabels:
+      app: omega-worker
+  policyTypes:
+  - Egress
 ---
 apiVersion: v1
 kind: ResourceQuota

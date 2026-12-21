@@ -295,6 +295,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                       f"{detalle} No acredita cobertura de toda la aplicación.")
     return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
             "artefactos_completos": artefactos_completos,
+            "curls_no_ejecutadas": curls_sin_aprobar or 0,
             "dast_motor": dast, "status": status, "context": context, "branch": evaluation.get("branch"),
             "source_name": evaluation.get("source_name"), "engines": sorted(validated),
             "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
@@ -664,7 +665,8 @@ def _hallazgos_curls(eid: str, findings: list, seen: set, issues: list) -> int |
             findings[-1]["severity"] = h["severidad"]
     errores = sum(r["veredicto"] == "error" for r in resultados)
     if errores:
-        issues.append(f"Pruebas HTTP ad-hoc: {errores} sin poder ejecutarse; no cuentan como cumplidas")
+        issues.append(f"Pruebas HTTP ad-hoc: {errores} pruebas HTTP no pudieron ejecutarse; la cobertura queda incompleta "
+                      "y no cuentan como cumplidas (el nivel de riesgo no las incluye)")
     return errores
 
 

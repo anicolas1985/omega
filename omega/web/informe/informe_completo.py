@@ -132,6 +132,9 @@ def _resumen(item: dict, hallazgos: list[Hallazgo], incompleta: bool, validacion
             + metrica("Observaciones técnicas", str(len(hallazgos)), "Sin contar fallas de ejecución")
             + metrica("Señales de credenciales", str(n_secretos), "No implica credenciales vigentes o expuestas")
             + metrica("Casos DAST con veredicto", n_dast, "Última carga disponible")
+            + (metrica("Pruebas HTTP sin ejecutar", str(item["curls_no_ejecutadas"]),
+                       "Cobertura incompleta: no cuentan como cumplidas ni entran en el riesgo")
+               if item.get("curls_no_ejecutadas") else "")
             + '</div>')
 
 
@@ -183,9 +186,14 @@ def _curls_html(curls) -> str:
         if prueba.get("svg"):
             capturas.append(f'<details class="tarjeta"><summary>Captura de «{e(prueba["nombre"])}» · {e(veredicto)}'
                             f'</summary><div class="tabla">{prueba["svg"]}</div></details>')
+    omitidas = [p for p in curls if p.get("svg_omitido")]
+    aviso = (f'<p class="nota"><strong>Capturas omitidas:</strong> {len(omitidas)} de {len(curls)} no se incluyen en este '
+             'informe porque se alcanzó el tope de tamaño de las capturas. Se bajan una por una de '
+             '<code>/api/evaluations/{evaluación}/curls/{prueba}/captura.svg</code>: '
+             + ", ".join(e(p["nombre"]) for p in omitidas) + '.</p>') if omitidas else ""
     return ('<p class="nota">Pruebas HTTP que definió el equipo para este repositorio y que OMEGA ejecutó contra los '
             'hosts declarados. Los secretos, cookies y tokens salen tapados.</p>'
-            + tabla(["Prueba", "Paso", "Criterio", "Veredicto"], filas) + "".join(capturas))
+            + aviso + tabla(["Prueba", "Paso", "Criterio", "Veredicto"], filas) + "".join(capturas))
 
 
 # ------------------------------------------------------------------------------------------------- hallazgos

@@ -237,6 +237,11 @@ def _fila(f) -> dict:
             "secretos_requeridos": sorted(variables.secretos_requeridos(prueba))}
 
 
+AVISO_RED = ("Primera prueba curl guardada. Para que se ejecute en las evaluaciones, plataforma tiene que habilitar la red: "
+             "el Worker debe llegar al Core (TCP 8080) y el Core debe llegar a los hosts declarados (DNS y puerto 80 o 443). "
+             "Sin eso las evaluaciones del objeto salen parciales, con la prueba en error. Detalle en docs/curls-evaluacion-red.md.")
+
+
 def listar_todas() -> list[dict]:
     """Todas las pruebas vigentes, de cualquier nodo del catálogo."""
     with data.connect() as con:

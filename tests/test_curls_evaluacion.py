@@ -14,9 +14,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from omega import analisis, api, auth, catalog, data, defectdojo, informes_guardados, respaldo, worker
+from omega import analisis, api, reporting, auth, catalog, data, defectdojo, informes_guardados, respaldo, worker
 from omega.curls import almacen, evaluacion
-from omega.web import schedules
+from omega.web import report, schedules
 from auth_apoyo import aceptar_clave_inicial
 from curls_servidor import ServidorBase, TOKEN
 from test_identidad_informes import ADMIN_PASSWORD, Client
@@ -151,6 +151,14 @@ class Evaluacion(ServidorBase):
         self.assertIn("no se pudo ejecutar", hallazgo[0]["message"])
         self.assertEqual(informe["status"], "parcial")
         self.assertEqual(informe["coverage"]["Pruebas HTTP ad-hoc"]["estado"], "sin_evidencia")
+        # No se infla la severidad, pero el hecho es visible: contador, mensaje con la severidad declarada y motivo del riesgo.
+        self.assertEqual(informe["curls_no_ejecutadas"], 1)
+        self.assertIn("severidad declarada: media", hallazgo[0]["message"])
+        self.assertIn("1 pruebas HTTP no pudieron ejecutarse", " ".join(informe["limitations"]))
+        self.assertIn("1 pruebas HTTP no pudieron ejecutarse", reporting.motivo_riesgo(informe))
+        self.assertEqual(informe["risk_level"], "Bajo")
+        resumen = report.render(reporting.report(self.eid, "tecnico")).decode()
+        self.assertIn("Pruebas HTTP sin ejecutar", resumen)
 
     def test_secreto_faltante_es_error_sin_abrir_red(self):
         self.cargar(prueba("Con secreto", "/perfil", host=self.host, pasos=[
@@ -268,6 +276,17 @@ class Evaluacion(ServidorBase):
         self.assertEqual(evaluacion.resultados(self.eid), [])
         self.assertEqual(len(self.servidor.estado.get("peticiones", [])), antes)
 
+    def test_la_primera_prueba_guardada_avisa_que_red_necesita_y_la_segunda_no(self):
+        cuerpo = {"prueba": prueba("Una", "/json", host=self.host)}
+        estado, primera = self.admin.call("POST", f"/api/objetos/{self.repo}/curls", cuerpo)
+        self.assertEqual(estado, 201)
+        self.assertIn("Worker", primera["aviso"])
+        self.assertIn("8080", primera["aviso"])
+        self.assertIn("curls-evaluacion-red.md", primera["aviso"])
+        estado, segunda = self.admin.call("POST", f"/api/objetos/{self.repo}/curls",
+                                          {"prueba": prueba("Otra", "/json", host=self.host)})
+        self.assertEqual(estado, 201)
+        self.assertNotIn("aviso", segunda)
     # ---- coordinación Worker/Core con el servidor lento local ----
 
     def lentas(self, cantidad, ms):

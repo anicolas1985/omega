@@ -1,6 +1,6 @@
 # Pruebas curl en la evaluación: política de red
 
-Este documento es para el equipo de plataforma. Explica dónde corren las pruebas curl de una evaluación, qué tráfico nuevo generan y qué hay que habilitar para usarlas. Con la función sin uso (ninguna prueba cargada) no hay tráfico nuevo y este documento no exige ningún cambio.
+Este documento es para el equipo de plataforma. Explica dónde corren las pruebas curl de una evaluación, qué tráfico nuevo generan y qué hay que habilitar para usarlas. Con la función sin uso (ninguna prueba cargada) no hay llamadas nuevas del Worker al Core ni salidas del Core.
 
 ## Dónde corren y por qué
 
@@ -20,10 +20,45 @@ Las pruebas se ejecutan con el límite de 2 pruebas en paralelo, 120 s por prueb
 
 El Worker necesita llegar al Service `omega-core` en el puerto TCP 8080 (la dirección que ya usa para `core_url`).
 
-- Kubernetes: hoy `allow-trusted-transfer-to-core` solo admite ingreso desde los Pods `omega-role: transfer` del namespace `omega-exec`, y `omega-worker-kubeapi` solo da al Worker salida al kube-apiserver. Hay que sumar (sin reemplazar) una entrada en el Core desde `app: omega-worker` y una salida del Worker hacia `app: omega-core` en el 8080.
-- Docker Compose: el Worker está en la red `control` y el Core en `frontal` y `transferencia`. Hay que conectarlos en una red común (por ejemplo, sumar `control` al Core).
+- Kubernetes: `infra/k8s/omega-system/worker-core-red.yaml` (incluido en el `kustomization.yaml` de `omega-system`, y por lo tanto en el overlay corporativo y, regenerado, en `infra/overlays/desa/omega-desa.yaml`) suma, sin reemplazar nada, dos `NetworkPolicy`: `allow-worker-to-core` (ingreso al Core solo desde `app: omega-worker`, TCP 8080) y `omega-worker-to-core` (salida del Worker solo hacia `app: omega-core`, TCP 8080). No abren egress general ni otro puerto. El Worker usa la IP del Service (`core_service_url`), así que no necesita DNS.
+- Docker Compose: `docker/compose.yaml` define la red interna `worker-core` con el Core y el Worker (`http://core:8080`). El proxy del socket de Docker sigue solo en `control`: el Core no llega a él.
+- Si el clúster usa solo políticas Cilium para el namespace y no aplica las `NetworkPolicy` de Kubernetes, el equivalente es:
 
-Si esto no se habilita, la evaluación no falla: cada prueba queda con veredicto `error` ("No se pudo pedir la ejecución al Core"), la evaluación sale como parcial y el hallazgo informativo lo deja a la vista.
+```yaml
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-worker-core
+  namespace: omega-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app: omega-worker
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app: omega-core
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: omega-core-desde-worker
+  namespace: omega-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app: omega-core
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: omega-worker
+      toPorts:
+        - ports: [{port: "8080", protocol: TCP}]
+```
+
+Si esto no se habilita, la evaluación no falla: cada prueba queda con veredicto `error` ("No se pudo pedir la ejecución al Core"), la evaluación sale como parcial y el hallazgo informativo lo deja a la vista. El Worker conecta con un timeout de 10 s y reintenta una vez ante un error de conexión (nunca ante un timeout de lectura, para no duplicar la ejecución), de modo que una política que descarta paquetes cuesta unos 22 s por evaluación y no los minutos del kernel. La espera de la respuesta se corta en segundos si la evaluación se cancela o el Worker se apaga.
 
 ### 2. Core hacia los hosts declarados
 
@@ -68,6 +103,6 @@ Un host que resuelve a una IP interna solo se alcanza si además figura en `OMEG
 
 ## Qué no cambia
 
-- Ningún manifiesto de `infra/k8s/` ni `docker/compose.yaml` se modificó con este cambio: lo de arriba es lo que plataforma activa cuando decide usar la función.
 - Los Jobs de motores siguen sin red ni bóveda. No se relaja la admisión (`policies/`).
+- La salida del Core hacia los hosts declarados (punto 2) no se incluye en los manifiestos: depende de los hosts de cada organización y la declara plataforma.
 - El SIEM no cambia. La ejecución se audita en el registro de auditoría con la acción `curls.evaluacion` (texto libre, sin evento de seguridad nuevo).

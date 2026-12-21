@@ -38,15 +38,30 @@ Si el alias no existe o no cumple, se trata como faltante y el paso queda en `er
 
 ## Red
 
-El Worker pide la ejecución al Core y el Core es el único que sale a los hosts declarados. Plataforma tiene que habilitar Worker hacia Core (8080) y, por cada host global, DNS y TCP desde el Core. Detalle y ejemplos en [curls-evaluacion-red.md](curls-evaluacion-red.md). Sin pruebas cargadas no hay tráfico nuevo.
+El Worker pide la ejecución al Core y el Core es el único que sale a los hosts declarados. Worker hacia Core (8080) ya viene en los manifiestos (`worker-core-red.yaml`) y en la red `worker-core` de Compose; plataforma tiene que habilitar, por cada host global, DNS y TCP desde el Core. Detalle y ejemplos en [curls-evaluacion-red.md](curls-evaluacion-red.md). Sin pruebas cargadas no hay tráfico nuevo.
 
 ## Cuándo corren
 
-Las pruebas no son un motor de `engines.CHECKS` ni se activan por separado: corren en toda evaluación de un repositorio que tenga pruebas vigentes (decisión D8, pendiente de confirmar). Límites: 2 en paralelo, 120 s por prueba, 600 s por evaluación.
+Las pruebas no son un motor de `engines.CHECKS` ni se activan por separado: corren en toda evaluación de un repositorio que tenga pruebas vigentes. No existe un interruptor por prueba ni por evaluación (decisión D8, pendiente de confirmar). Límites: 2 en paralelo, 120 s por prueba, 600 s por evaluación.
 
 ## Qué ve el usuario
 
-- **En la evaluación:** los resultados por prueba y paso, con la captura SVG, y la cobertura «Pruebas HTTP ad-hoc». Si alguna prueba no cumple o falla, la evaluación sale parcial.
-- **En el informe HTML:** la captura SVG en línea, ya tapada y verificada.
+- **En la evaluación:** los resultados por prueba y paso, con la captura SVG, y la cobertura «Pruebas HTTP ad-hoc». Una prueba que no cumple genera un hallazgo con la severidad de la prueba y no cambia el estado de la evaluación. Solo una prueba que no pudo ejecutarse (error de red, tiempo agotado, secreto faltante) deja la evaluación parcial y la cobertura «Pruebas HTTP ad-hoc» sin evidencia.
+- **En el informe HTML:** la captura SVG en línea, ya tapada y verificada. El total de capturas por informe tiene un tope agregado de 4 MB (`MAX_SVG_INFORME`; cada una admite hasta 2 MB): las que ya no entran se omiten con el aviso «Capturas omitidas» y siguen disponibles por la API.
 - **En el PDF:** la misma evidencia como texto (el PDF no dibuja imágenes) y un aviso que remite al informe HTML.
 - **En la API:** `GET /api/evaluations/{evaluacion}/curls` (resultados tapados, sin la imagen) y `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg`.
+
+## Cuando una prueba no pudo ejecutarse
+
+Una prueba que no pudo correr (red cerrada, Core inalcanzable, tiempo agotado, secreto sin cargar) queda con veredicto `error` y un hallazgo informativo. La severidad no se sube: si la red todavía no está abierta, todas las evaluaciones del objeto quedarían bloqueadas. En cambio el hecho se hace visible:
+
+- La evaluación sale `parcial` y la cobertura «Pruebas HTTP ad-hoc» queda `sin_evidencia`.
+- La API de análisis e informes trae `curls_no_ejecutadas` (cuántas pruebas no corrieron). Con un valor mayor que 0 la cobertura es incompleta y el riesgo no las refleja.
+- El motivo del riesgo del resumen (HTML, PDF y JSON) dice «N pruebas HTTP no pudieron ejecutarse (cobertura incompleta)» y el informe completo muestra la métrica «Pruebas HTTP sin ejecutar». Las limitaciones lo repiten.
+- El hallazgo informativo nombra la severidad declarada de la prueba («severidad declarada: critica»).
+
+El gate OPA (`policies/omega_gate.rego`) no recibe `coverage` ni `status` en su entrada (solo el manifiesto de la corrida y los hallazgos), y las pruebas curl corren después de él, dentro de la evaluación. Por eso no se cambió: ni los códigos de salida ni los umbrales.
+
+## Clasificación de datos
+
+`esperado`, `obtenido` y la captura SVG pueden traer parte de la respuesta del servicio probado (500 caracteres por aserción, 16 KiB de cuerpo y cabeceras por paso, con los secretos tapados). Se clasifican como `personal` (posible) en `docs/seguridad/inventario-datos-api.md`. Los ve cualquier rol con permiso `leer` y alcance sobre la evaluación, incluido el auditor.

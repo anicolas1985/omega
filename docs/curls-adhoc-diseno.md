@@ -47,7 +47,7 @@ Cómo quedó construido, donde difiere de la propuesta original:
 - **Captura SVG.** `captura.generar` produce el SVG y `captura.es_confiable` lo verifica antes de mostrarlo (informe HTML y `captura.svg`). La verificación no usa `xml.etree` ni otro parser XML: es una lectura con expresiones regulares y una lista blanca de etiquetas y atributos con la forma de cada valor, y exige que el SVG sea exactamente lo que genera `generar`. Se evitó el parser XML por la guardia de ASVS (sin parsers XML en el código propio, riesgo XXE y expansión de entidades). Si falla la verificación, no se muestra la imagen.
 - **PDF.** `omega/pdf.py` no dibuja imágenes ni vectores: el PDF lleva la evidencia como texto (estado, cabeceras y cuerpo tapados, aserciones con esperado y obtenido) y un aviso (`AVISO_PDF_CURLS`) que remite al informe HTML y a la API para la imagen.
 - **Conclusión sobre vectores.** Se descartó dibujar la captura con operadores vectoriales en el PDF (10.5, opción 2) y rasterizarla (opción 3). Alcanza con el texto; el recuadro vectorial queda como mejora posterior solo si el usuario lo pide.
-- **Hallazgos.** Regla `curl-prueba`. Una prueba `no_cumple` genera un hallazgo con la severidad de la prueba; una prueba en `error` genera uno informativo. Si hay pruebas sin aprobar, la cobertura queda `sin_evidencia` y la evaluación `parcial`.
+- **Hallazgos.** Regla `curl-prueba`. Una prueba `no_cumple` genera un hallazgo con la severidad de la prueba; una prueba en `error` genera uno informativo. Si hay pruebas en `error` (no se pudieron ejecutar), la cobertura queda `sin_evidencia` y la evaluación `parcial`; una prueba `no_cumple` no cambia el estado de la evaluación.
 
 Estado de las decisiones D1 a D14 (las tomadas son las de la propuesta salvo que se indique):
 
@@ -464,7 +464,7 @@ Se admite `-H "Host: nombre"` o `-H "Host: nombre:puerto"` para probar virtual h
 
 ### 9.1 Permisos
 
-Se reutilizan los permisos existentes, sin permisos nuevos: `ver` para leer (hoy los GET de evaluaciones), `evaluar` para ejecutar y `ajustes` para crear, editar o borrar pruebas y secretos (los mismos que usan las rutas de ajustes). La decisión final de permiso por ruta va en 12. Todas las rutas siguen el patrón de `omega/api.py`: `Ruta(metodo, regex, permiso, handler, descripcion)`, CSRF con `X-OMEGA-CSRF` en las mutaciones y auditoría con `data`.
+Se reutilizan los permisos existentes, sin permisos nuevos: `leer` para leer (hoy los GET de evaluaciones), `evaluar` para ejecutar y `ajustes` para crear, editar o borrar pruebas y secretos (los mismos que usan las rutas de ajustes). La decisión final de permiso por ruta va en 12. Todas las rutas siguen el patrón de `omega/api.py`: `Ruta(metodo, regex, permiso, handler, descripcion)`, CSRF con `X-OMEGA-CSRF` en las mutaciones y auditoría con `data`.
 
 ### 9.2 Rutas previstas
 
@@ -473,14 +473,14 @@ El objeto evaluado es el contexto de la evaluación (institución, producto, com
 | Método y ruta | Permiso | Entrada | Salida | Descripción |
 |---|---|---|---|---|
 | `POST /api/curls/analizar` | `ajustes` | `AnalizarCurlEntrada` | `AnalizarCurlSalida` | Analiza un texto pegado sin guardar ni ejecutar: devuelve pedidos normalizados tapados, advertencias y secretos a cargar, o el error con qué cambiar. |
-| `GET /api/objetos/{objeto}/curls` | `ver` | | `PruebaCurlLista` | Lista las pruebas del objeto (sin secretos). |
+| `GET /api/objetos/{objeto}/curls` | `leer` | | `PruebaCurlLista` | Lista las pruebas del objeto (sin secretos). |
 | `POST /api/objetos/{objeto}/curls` | `ajustes` | `PruebaCurlEntrada` | `PruebaCurl` | Crea una prueba. |
-| `GET /api/objetos/{objeto}/curls/{prueba}` | `ver` | | `PruebaCurl` | Lee una prueba. |
+| `GET /api/objetos/{objeto}/curls/{prueba}` | `leer` | | `PruebaCurl` | Lee una prueba. |
 | `POST /api/objetos/{objeto}/curls/{prueba}` | `ajustes` | `PruebaCurlEntrada` | `PruebaCurl` | Reemplaza una prueba (revisión nueva; las anteriores quedan para auditar). |
 | `DELETE /api/objetos/{objeto}/curls/{prueba}` | `ajustes` | | `Confirmacion` | Borra (baja lógica). |
 | `POST /api/objetos/{objeto}/curls/{prueba}/ejecutar` | `evaluar` | `EjecutarCurlEntrada` | `ResultadoCurl` | Ejecución en seco (fuera de una evaluación) para ver el resultado y la captura. Con límites de frecuencia. |
-| `GET /api/evaluations/{evaluacion}/curls` | `ver` | | `ResultadoCurlLista` | Resultados de las pruebas de una evaluación (etapa 3). |
-| `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg` | `ver` | | SVG | Captura de evidencia (etapa 4; ver 10.4 sobre `reply`). |
+| `GET /api/evaluations/{evaluacion}/curls` | `leer` | | `ResultadoCurlLista` | Resultados de las pruebas de una evaluación (etapa 3). |
+| `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg` | `leer` | | SVG | Captura de evidencia (etapa 4; ver 10.4 sobre `reply`). |
 | `GET /api/curls/secretos` | `ajustes` | | `SecretoCurlLista` | Nombres, estado cargado o no y fecha. Nunca el valor. |
 | `POST /api/curls/secretos/{nombre}` | `ajustes` | `SecretoCurlEntrada` | `SecretoCurl` | Carga o rota un secreto. |
 | `DELETE /api/curls/secretos/{nombre}` | `ajustes` | | `Confirmacion` | Borra un secreto. |
@@ -598,7 +598,7 @@ Propuesta: etapa 4 entrega HTML con SVG en línea y PDF con el equivalente textu
 
 - Las pruebas del objeto se ejecutan como una fase más de la evaluación, después de los análisis estáticos. **Implementado:** corren en el Core a pedido del Worker (`POST /internal/curls/{eid}`), no en el Worker ni en el pod de escaneo. La política de red está en [curls-evaluacion-red.md](curls-evaluacion-red.md); con la función sin uso no cambia nada.
 - Hallazgo: una prueba `incumplida` genera un hallazgo con regla `curl-prueba`, severidad de la prueba, título «Prueba “nombre” no cumple: descripción de la primera aserción fallida» y la captura asociada. Una prueba en `error` genera un hallazgo informativo («no se pudo ejecutar: motivo») para no confundir un fallo de la red con un incumplimiento. Una prueba cumplida no genera hallazgo, pero queda en el informe como evidencia de control aprobado.
-- Los hallazgos de curl se deduplican por (prueba, aserción) y llevan el `captura_hash` para detectar cambios.
+- Los hallazgos de curl se deduplican por (prueba, paso, huella de la aserción); el de un error, por prueba y llevan el `captura_hash` para detectar cambios.
 - El tipo del hallazgo no es `secreto`: `es_secreto` no aplica y no se tapan por esa vía; se tapan por `enmascarado.py`.
 - Cobertura: una prueba no ejecutada por límite o por bloqueo de destino se informa en «Motores sin evidencia» y no se esconde.
 
@@ -633,8 +633,8 @@ A confirmar:
 | D5 | ¿La imagen va en línea o como `<img data:>`? | En línea (10.3). |
 | D6 | ¿Alcanza el equivalente textual en el PDF o se quiere el recuadro vectorial? | Textual primero (10.5). |
 | D7 | ¿Qué severidad tiene por defecto un hallazgo de curl y quién puede cambiarla? | `media`, editable por prueba. |
-| D8 | ¿Ejecutar curls en cada evaluación, o solo cuando el admin lo pide o en las programadas? | En cada evaluación del objeto que tenga pruebas habilitadas, con un interruptor por prueba. |
-| D9 | ¿Permisos: reutilizar `ver`, `evaluar` y `ajustes` o crear uno propio (`curls`)? | Reutilizar. |
+| D8 | ¿Ejecutar curls en cada evaluación, o solo cuando el admin lo pide o en las programadas? | En cada evaluación del objeto que tenga pruebas habilitadas, con un interruptor por prueba (propuesta original; **no implementado**: hoy corren todas las vigentes, ver D8 arriba). |
+| D9 | ¿Permisos: reutilizar `leer`, `evaluar` y `ajustes` o crear uno propio (`curls`)? | Reutilizar. |
 | D10 | ¿Se guardan los cuerpos de respuesta completos? | No: solo el truncado y tapado de la evidencia. |
 | D11 | ¿Digest, NTLM y otras autenticaciones se soportan alguna vez? | No en esta versión. |
 | D12 | ¿Reemplazar la regex de `re` por un subconjunto propio que garantice tiempo lineal? | No ahora; revisar si aparece un caso de abuso. |

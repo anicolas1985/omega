@@ -159,6 +159,10 @@ def motivo_riesgo(item: dict) -> str:
             fuentes = ["KEV", "EPSS"]
         if fuentes:
             motivo += "; sin datos de " + "/".join(fuentes) + " para concluir sobre explotación"
+    sin_ejecutar = int(item.get("curls_no_ejecutadas") or 0)
+    if sin_ejecutar:
+        motivo += (f"; {sin_ejecutar} pruebas HTTP no pudieron ejecutarse (cobertura incompleta): "
+                   "el riesgo no las incluye, no equivale a que cumplan")
     return motivo
 
 
@@ -582,6 +586,9 @@ def as_pdf(item: dict) -> bytes:
         for prueba in curls_evaluacion.capturas(item["id"]):
             if prueba["svg"]:
                 blocks.append(("mono", "\n".join(captura.texto(prueba["svg"]))))
+            elif prueba.get("svg_omitido"):
+                blocks.append(("small", "Captura de «" + prueba["nombre"] + "» omitida por el tope de tamaño del informe; "
+                               "se baja de la API."))
     blocks.append(("h2", "Limitaciones"))
     for note in item["limitations"]:
         blocks.append(("p", "- " + str(note)))

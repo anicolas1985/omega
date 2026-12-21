@@ -7929,11 +7929,13 @@
                 },
                 "esperado": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "obtenido": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "inicio": {
                   "type": "string",
@@ -8002,11 +8004,13 @@
                       },
                       "esperado": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "obtenido": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "inicio": {
                         "type": "string",
@@ -8729,6 +8733,11 @@
             "type": "boolean",
             "x-omega-datos": "operativo"
           },
+          "curls_no_ejecutadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
+          },
           "dast_motor": {
             "type": "object",
             "x-omega-datos": "hallazgo",
@@ -9266,6 +9275,7 @@
           "created",
           "state",
           "artefactos_completos",
+          "curls_no_ejecutadas",
           "dast_motor",
           "status",
           "context",
@@ -9507,6 +9517,11 @@
           "artefactos_completos": {
             "type": "boolean",
             "x-omega-datos": "operativo"
+          },
+          "curls_no_ejecutadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
           },
           "dast_motor": {
             "type": "object",
@@ -10357,11 +10372,13 @@
                 },
                 "esperado": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "obtenido": {
                   "type": "string",
-                  "x-omega-datos": "hallazgo"
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                 },
                 "inicio": {
                   "type": "string",
@@ -10430,11 +10447,13 @@
                       },
                       "esperado": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "obtenido": {
                         "type": "string",
-                        "x-omega-datos": "hallazgo"
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                       },
                       "inicio": {
                         "type": "string",
@@ -10728,6 +10747,7 @@
           "created",
           "state",
           "artefactos_completos",
+          "curls_no_ejecutadas",
           "dast_motor",
           "status",
           "context",
@@ -11509,6 +11529,11 @@
               "artefactos_completos": {
                 "type": "boolean",
                 "x-omega-datos": "operativo"
+              },
+              "curls_no_ejecutadas": {
+                "type": "integer",
+                "x-omega-datos": "operativo",
+                "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
               },
               "dast_motor": {
                 "type": "object",
@@ -12359,11 +12384,13 @@
                     },
                     "esperado": {
                       "type": "string",
-                      "x-omega-datos": "hallazgo"
+                      "x-omega-datos": "personal",
+                      "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                     },
                     "obtenido": {
                       "type": "string",
-                      "x-omega-datos": "hallazgo"
+                      "x-omega-datos": "personal",
+                      "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                     },
                     "inicio": {
                       "type": "string",
@@ -12432,11 +12459,13 @@
                           },
                           "esperado": {
                             "type": "string",
-                            "x-omega-datos": "hallazgo"
+                            "x-omega-datos": "personal",
+                            "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                           },
                           "obtenido": {
                             "type": "string",
-                            "x-omega-datos": "hallazgo"
+                            "x-omega-datos": "personal",
+                            "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
                           },
                           "inicio": {
                             "type": "string",
@@ -12730,6 +12759,7 @@
               "created",
               "state",
               "artefactos_completos",
+              "curls_no_ejecutadas",
               "dast_motor",
               "status",
               "context",
@@ -17451,6 +17481,11 @@
               "x-omega-datos": "operativo"
             },
             "description": "Secretos ${SECRETO:...} que usa la prueba."
+          },
+          "aviso": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Solo con la primera prueba de la instalación: qué red necesita."
           }
         },
         "additionalProperties": false,

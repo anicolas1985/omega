@@ -29,6 +29,7 @@ TOTAL_MAX_S = 600        # tope de toda la fase por evaluación; lo que no arran
 # pedido en curso; el margen cubre redirecciones. El Worker espera esto, no menos, para no rendirse con el Core corriendo.
 ESPERA_MAX_S = TOTAL_MAX_S + L.PRUEBA_MAX_S + L.PASO_MAX_S + 120
 MAX_TEXTO = 500
+MAX_SVG_INFORME = 4_000_000  # tope agregado de capturas SVG dentro de un informe (HTML o PDF); cada una admite hasta 2 MB
 VEREDICTO = {"cumplida": "cumple", "incumplida": "no_cumple", "error": "error", "omitido": "error",
              "no_ejecutada": "error"}
 SEVERIDAD = {"critica": "critica", "alta": "alta", "media": "media", "baja": "baja", "info": "informativa"}
@@ -203,15 +204,25 @@ def resultados(eid: str) -> list[dict]:
 def capturas(eid: str) -> list[dict]:
     """Resultados por prueba y paso (como `resultados`) más la captura SVG ya enmascarada, para el informe HTML y el PDF.
 
-    Solo trae SVG que pasa la lista blanca de `captura.es_confiable`: la fila podría haberse alterado en la base."""
+    Solo trae SVG que pasa la lista blanca de `captura.es_confiable`: la fila podría haberse alterado en la base.
+    El total de SVG está acotado por MAX_SVG_INFORME: las capturas que ya no entran vuelven con `svg` vacío y
+    `svg_omitido` verdadero, para que el informe lo avise (la captura sigue disponible por la API)."""
     try:
         with data.connect() as con:
             svgs = {f["prueba_id"]: f["captura_svg"] for f in con.execute(
                 "SELECT prueba_id, captura_svg FROM curl_resultados WHERE evaluation_id=? AND paso=?", (eid, RESUMEN))}
     except sqlite3.Error:  # un informe armado fuera de una base (portátil, de prueba) sigue sin la sección
         return []
-    return [{**r, "svg": svgs.get(r["prueba_id"], "") if captura.es_confiable(svgs.get(r["prueba_id"], "")) else ""}
-            for r in resultados(eid)]
+    salida, usado = [], 0
+    for r in resultados(eid):
+        svg = svgs.get(r["prueba_id"], "")
+        svg = svg if captura.es_confiable(svg) else ""
+        omitido = bool(svg) and usado + len(svg) > MAX_SVG_INFORME
+        if omitido:
+            svg = ""
+        usado += len(svg)
+        salida.append({**r, "svg": svg, "svg_omitido": omitido})
+    return salida
 
 
 def captura_de(eid: str, prueba: str) -> str | None:
@@ -240,6 +251,7 @@ def hallazgos(eid: str) -> list[dict]:
                            "captura_hash": huellas.get(f["prueba_id"], "")})
         elif f["veredicto"] == "error" and f["paso"] == RESUMEN:
             salida.append({"path": f"curl:{f['prueba_id']}:error", "severidad": "informativa",
-                           "mensaje": f"Prueba «{f['nombre']}»: no se pudo ejecutar: {f['motivo'] or 'sin detalle'}",
+                           "mensaje": f"Prueba «{f['nombre']}» (severidad declarada: {f['severidad']}): no se pudo ejecutar, "
+                                      f"no se evaluó su criterio: {f['motivo'] or 'sin detalle'}",
                            "captura_hash": f["captura_hash"], "error": True})
     return salida

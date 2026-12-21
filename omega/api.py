@@ -963,9 +963,11 @@ class Handler(BaseHTTPRequestHandler):
             if prueba is None:
                 if self.command == "GET":
                     return self.json(200, {"pruebas": almacen.listar(objeto)})
+                primera = not almacen.listar_todas()
                 creada = almacen.guardar(objeto, self.json_body(300 * 1024).get("prueba"), usuario)
                 auth.audit(usuario, "curls.alta", creada["id"], objeto)
-                return self.json(201, creada)
+                # Aviso de red solo con la primera prueba de la instalación: sin la red habilitada todas las evaluaciones salen parciales.
+                return self.json(201, {**creada, "aviso": almacen.AVISO_RED} if primera else creada)
             if accion == "borrar":
                 almacen.borrar(objeto, prueba, usuario)
                 auth.audit(usuario, "curls.baja", prueba, objeto)
