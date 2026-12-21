@@ -42,11 +42,11 @@ El Worker pide la ejecución al Core y el Core es el único que sale a los hosts
 
 ## Cuándo corren
 
-Las pruebas no son un motor de `engines.CHECKS` ni se activan por separado: corren en toda evaluación de un repositorio que tenga pruebas vigentes (decisión D8, pendiente de confirmar). Límites: 2 en paralelo, 120 s por prueba, 600 s por evaluación.
+Las pruebas no son un motor de `engines.CHECKS` ni se activan por separado: corren en toda evaluación de un repositorio que tenga pruebas vigentes. No existe un interruptor por prueba ni por evaluación (decisión D8, pendiente de confirmar). Límites: 2 en paralelo, 120 s por prueba, 600 s por evaluación.
 
 ## Qué ve el usuario
 
-- **En la evaluación:** los resultados por prueba y paso, con la captura SVG, y la cobertura «Pruebas HTTP ad-hoc». Si alguna prueba no cumple o falla, la evaluación sale parcial.
+- **En la evaluación:** los resultados por prueba y paso, con la captura SVG, y la cobertura «Pruebas HTTP ad-hoc». Una prueba que no cumple genera un hallazgo con la severidad de la prueba y no cambia el estado de la evaluación. Solo una prueba que no pudo ejecutarse (error de red, tiempo agotado, secreto faltante) deja la evaluación parcial y la cobertura «Pruebas HTTP ad-hoc» sin evidencia.
 - **En el informe HTML:** la captura SVG en línea, ya tapada y verificada.
 - **En el PDF:** la misma evidencia como texto (el PDF no dibuja imágenes) y un aviso que remite al informe HTML.
 - **En la API:** `GET /api/evaluations/{evaluacion}/curls` (resultados tapados, sin la imagen) y `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg`.
