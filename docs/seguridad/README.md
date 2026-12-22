@@ -15,7 +15,7 @@ Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué está
 | [alertas-siem.md](alertas-siem.md) | Eventos de seguridad en JSON y reglas de alerta sugeridas |
 | [reglas-logica-negocio.md](reglas-logica-negocio.md) | Reglas heurísticas de Semgrep para lógica de negocio (Spring, ASP.NET Core, Express y NestJS) |
 | [perfil-organizacion.md](perfil-organizacion.md) | Perfil `reglas_org.yml` con envoltorios, fuentes y sanitizadores propios, y modo de taint ruidoso |
-| [opengrep-integracion.md](opengrep-integracion.md) | Opengrep en la imagen de Semgrep: envoltorio de dos pasadas, flujos entre archivos y secuencia de merge |
+| [opengrep-integracion.md](opengrep-integracion.md) | Opengrep como motor propio en paralelo con Semgrep, flujos entre archivos y secuencia de merge |
 
 La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURITY.md).
 
