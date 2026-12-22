@@ -148,6 +148,14 @@ class Runners(unittest.TestCase):
             "${{ github.event_name != 'push' && always() }}",
         )
 
+    def test_vigia_de_smoke_desa_corre_en_hosted_con_la_misma_guarda(self):
+        jobs = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))["jobs"]
+        vigia, smoke = jobs["smoke-desa-vigia"], jobs["smoke-desa"]
+        self.assertEqual(vigia["runs-on"], "ubuntu-24.04")  # si corriera en el runner omega, no vigilaría nada
+        self.assertEqual((vigia["if"], vigia["needs"]), (smoke["if"], smoke["needs"]))
+        self.assertEqual(vigia["permissions"], {"actions": "write"})
+        self.assertIn('select(.name == "smoke-desa")', vigia["steps"][0]["run"])
+
     def runs_on(self, archivo, job):
         cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / archivo).read_text(encoding="utf-8"))
         return cfg["jobs"][job]["runs-on"]

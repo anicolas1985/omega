@@ -593,6 +593,36 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # Vigía de smoke-desa: si ningún runner omega lo toma (behemoth apagado o el servicio caído), la corrida no queda en
+  # cola para siempre ni traba los pushes siguientes de desa, que esperan en el mismo grupo de concurrencia.
+  # Espera 30 min (más que un smoke anterior en curso: 15 min de tope más la espera de Argo), falla con el motivo y
+  # cancela la corrida. No reemplaza al smoke: sin él no se promueve el digest y no se pasa a main.
+  smoke-desa-vigia:
+    needs: publicar
+    if: github.ref == 'refs/heads/desa' && needs.publicar.outputs.promoted == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: write
+    steps:
+      - name: Cortar si ningún runner omega toma smoke-desa
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+          CANCELAR: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel
+        run: |
+          set -Eeuo pipefail
+          for _ in {1..30}; do
+            estado="$(gh api "$JOBS" --jq '.jobs[] | select(.name == "smoke-desa") | .status')"
+            case "$estado" in
+              queued|pending|waiting|requested|"") sleep 60 ;;
+              *) echo "smoke-desa tomado por un runner ($estado)."; exit 0 ;;
+            esac
+          done
+          echo "::error::Ningún runner self-hosted omega tomó smoke-desa en 30 min. Revisá el servicio del runner en behemoth. Se cancela la corrida para no trabar la cola de desa; el digest no se promueve."
+          gh api -X POST "$CANCELAR" >/dev/null
+          exit 1
+
   smoke-desa:
     needs: publicar
     if: github.ref == 'refs/heads/desa' && needs.publicar.outputs.promoted == 'false'

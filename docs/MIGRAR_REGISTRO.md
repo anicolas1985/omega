@@ -37,7 +37,7 @@ Runner propio omega (nodo del laboratorio): cadena, desplegar, smoke-desa, full-
 
 | Workflow o job | Motivo |
 |---|---|
-| Cadena, desplegar, smoke-desa | Hablan con el clúster y el Docker del laboratorio. |
+| Cadena, desplegar, smoke-desa | Hablan con el clúster y el Docker del laboratorio. Si ningún runner `omega` toma `smoke-desa` en 30 min, el job `smoke-desa-vigia` (hosted) falla con el motivo y cancela la corrida para no trabar la cola de desa. |
 | `omega-full-test`, `omega-carga`, `omega-resiliencia`, `omega-respaldo` | Ejercitan el entorno de desa o sus datos. |
 | `omega-bases` | Prueba con las bases persistentes de Trivy (DB y Java DB) del nodo. |
 
