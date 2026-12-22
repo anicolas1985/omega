@@ -10,7 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 import ui_e2e
 
 
-def nueva_evaluacion(base, _eid, _datadir):
+def nueva_evaluacion(base, _eid, _datadir, _historica):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get("CHROME_BIN", "/usr/bin/google-chrome"),
                                              headless=True, args=["--no-proxy-server"])

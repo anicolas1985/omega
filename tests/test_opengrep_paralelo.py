@@ -63,16 +63,12 @@ class ContratoOpengrep(unittest.TestCase):
             with mock.patch.object(extended, "LOCK", lock), self.assertRaises(ValueError):
                 extended.images()
 
-    def test_dockerfile_y_workflow_comparten_binario_y_reglas(self):
+    def test_dockerfile_y_workflow_de_opengrep(self):
         og = (RAIZ / "motores/opengrep/Dockerfile").read_text()
-        sg = (RAIZ / "motores/semgrep/Dockerfile").read_text()
-        for arg in ("OPENGREP_VERSION", "OPENGREP_SHA256"):
-            self.assertEqual(re.search(r"^ARG %s=(\S+)" % arg, og, re.M).group(1),
-                             re.search(r"^ARG %s=(\S+)" % arg, sg, re.M).group(1))
-        self.assertIn("COPY motores/semgrep/reglas-flujos.yml /reglas/omega-flujos.yml", og)
+        self.assertIn("COPY motores/opengrep/reglas-flujos.yml /reglas/omega-flujos.yml", og)
         self.assertIn('ENTRYPOINT ["opengrep"]', og)
         self.assertIn("USER 10001:10001", og)
-        self.assertNotIn("semgrep ", og.replace("motores/semgrep/reglas-flujos.yml", ""))
+        self.assertNotIn("pip install", og)
         flujo = (RAIZ / ".github/workflows/omega-opengrep-imagen.yml").read_text()
         self.assertIn("omega-v2-opengrep", flujo)
         self.assertIn("verify-blob", flujo)

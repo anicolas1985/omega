@@ -12,7 +12,7 @@ preparar_base = ui_e2e.prepare
 
 
 def preparar_contrato(datadir, secret):
-    preparar_base(datadir, secret)
+    _, historica = preparar_base(datadir, secret)
     code = """
 import io, json, zipfile
 from omega import data
@@ -28,10 +28,11 @@ with zipfile.ZipFile(archive, "w") as z:
 input_id = data.store_input(archive.getvalue())
 print(data.create(input_id, "normal"))
 """
-    return subprocess.check_output([sys.executable, "-c", code], cwd=ui_e2e.ROOT,
-                                   env=dict(os.environ, OMEGA_DATA=str(datadir)), text=True).strip()
+    eid = subprocess.check_output([sys.executable, "-c", code], cwd=ui_e2e.ROOT,
+                                  env=dict(os.environ, OMEGA_DATA=str(datadir)), text=True).strip()
+    return [eid, historica]
 
-def run(base, eid, _datadir):
+def run(base, eid, _datadir, _historica):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROME_BIN', '/usr/bin/google-chrome'), headless=True)
         page = browser.new_page()

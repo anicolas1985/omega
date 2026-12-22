@@ -1,0 +1,319 @@
+{
+ "runs": [
+  {
+   "results": [
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_s2/RepositorioS2.cs"
+        },
+        "region": {
+         "endColumn": 67,
+         "endLine": 13,
+         "startColumn": 9,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_s3/RepositorioS3.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 13,
+         "startColumn": 9,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v0/ControladorV0.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 18,
+         "startColumn": 9,
+         "startLine": 18
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una consulta SQL sin parametrizar: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-sql"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v0/ControladorV0.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 18,
+         "startColumn": 9,
+         "startLine": 18
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v1/RepositorioV1.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 13,
+         "startColumn": 9,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v2/RepositorioV2.cs"
+        },
+        "region": {
+         "endColumn": 80,
+         "endLine": 13,
+         "startColumn": 9,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v3/RepositorioV3.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 13,
+         "startColumn": 9,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_s2/RepositorioS2.java"
+        },
+        "region": {
+         "endColumn": 92,
+         "endLine": 12,
+         "startColumn": 16,
+         "startLine": 12
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n: usar PreparedStatement con par\u00e1metros."
+     },
+     "ruleId": "motores.semgrep.omega-java-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_s3/RepositorioS3.java"
+        },
+        "region": {
+         "endColumn": 107,
+         "endLine": 12,
+         "startColumn": 16,
+         "startLine": 12
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n: usar PreparedStatement con par\u00e1metros."
+     },
+     "ruleId": "motores.semgrep.omega-java-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_v0/ControladorV0.java"
+        },
+        "region": {
+         "endColumn": 107,
+         "endLine": 17,
+         "startColumn": 16,
+         "startLine": 17
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n: usar PreparedStatement con par\u00e1metros."
+     },
+     "ruleId": "motores.semgrep.omega-java-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_v1/RepositorioV1.java"
+        },
+        "region": {
+         "endColumn": 107,
+         "endLine": 12,
+         "startColumn": 16,
+         "startLine": 12
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n: usar PreparedStatement con par\u00e1metros."
+     },
+     "ruleId": "motores.semgrep.omega-java-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_v3/RepositorioV3.java"
+        },
+        "region": {
+         "endColumn": 107,
+         "endLine": 12,
+         "startColumn": 16,
+         "startLine": 12
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n: usar PreparedStatement con par\u00e1metros."
+     },
+     "ruleId": "motores.semgrep.omega-java-sql-concatenado"
+    }
+   ],
+   "tool": {
+    "driver": {
+     "name": "Semgrep",
+     "rules": [
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-sql",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-sql-concatenado",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-java-sql-concatenado",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "version": "2.1.0"
+}

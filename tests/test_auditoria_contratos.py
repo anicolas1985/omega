@@ -18,6 +18,17 @@ class ContratosAuditados(unittest.TestCase):
             data.set_state(eid, 'succeeded')
             self.assertEqual(analisis.analyze(eid, enrich=False)['status'], 'parcial')
 
+    def test_semgrep_solo_sin_omega_pasadas_es_cobertura_completa(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(data, 'ROOT', Path(root)):
+            data.initialize()
+            eid = data.create('demo', 'normal', motors=['semgrep'])
+            artifact = {'version':'2.1.0','runs':[{'tool':{'driver':{'name':'Semgrep'}},'results':[]}]}
+            data.store_result(eid, 'semgrep', json.dumps(artifact).encode())
+            data.set_state(eid, 'succeeded')
+            informe = analisis.analyze(eid, enrich=False)
+            self.assertNotEqual(informe['status'], 'parcial')
+            self.assertFalse([i for i in informe.get('issues', []) if 'pasada' in i])
+
     def test_contrato_conserva_seguridad_y_datos_declarados(self):
         spec = {'openapi':'3.0.3','security':[{'bearer':[]}],
             'components':{'securitySchemes':{'bearer':{'type':'http','scheme':'bearer'}}},
