@@ -33,6 +33,7 @@ PERMITIDOS = {
     "ops/omega/argocd-applicationset.yaml", "ops/argocd/root.yaml", "ops/argocd/apps/defectdojo.yaml",
     "ops/argocd/apps/defectdojo-db.yaml", "ops/argocd/apps/defectdojo-project.yaml", "ops/argocd/apps/omega-applicationset.yaml", "ops/argocd/apps/omega-desa.yaml",
     "README.md", "docker/README.md", "tests/test_registro.py",
+    "tests/test_registro_por_entorno.py",  # fija dónde está el registro de cada entorno (#443)
     "omega/web/home.html",  # enlace a la página del workflow; GitHub redirige el repositorio transferido
     "ops/omega/firmas.json",
     "ops/cosign/omega-propias.yaml", "ops/argocd/apps/cosign-admision.yaml",  # política de admisión Cosign: mismo registro e identidad  # identidad exacta del firmante cosign: si el repositorio se transfiere, se revisa a mano
