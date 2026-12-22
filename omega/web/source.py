@@ -20,12 +20,16 @@ def tar_to_zip(payload, target=None):
         with (payload.open("rb") if isinstance(payload, Path) else io.BytesIO(payload)) as raw, \
              tarfile.open(fileobj=raw, mode="r|gz") as source, \
              zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as dest:
+            archivos = 0
             for index, item in enumerate(source):
                 path = PurePosixPath(item.name.replace("\\", "/"))
-                if index >= 10000 or path.is_absolute() or ".." in path.parts:
+                if index >= data.MAX_ENTRADAS_ZIP or path.is_absolute() or ".." in path.parts:
                     raise EntradaInvalida("Contenido TAR no permitido")
                 if item.isdir():
                     continue
+                archivos += 1
+                if archivos > data.MAX_ARCHIVOS_ZIP:
+                    raise EntradaInvalida(f"El TAR tiene más de {data.MAX_ARCHIVOS_ZIP} archivos; el máximo es {data.MAX_ARCHIVOS_ZIP}")
                 total += item.size
                 if not item.isfile() or item.size < 0 or total > data.MAX_UNZIPPED or path in names:
                     raise EntradaInvalida("Entrada TAR duplicada, especial o demasiado grande")

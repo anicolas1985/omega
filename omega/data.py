@@ -37,6 +37,8 @@ PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
 MAX_ZIP = 600 * 1024 * 1024
 MAX_UNZIPPED = 2 * 1024 * 1024 * 1024
 MAX_ARCHIVOS_ZIP = 10000
+# Tope del total de entradas (directorios incluidos): evita que un ZIP con millones de directorios vacíos consuma memoria.
+MAX_ENTRADAS_ZIP = MAX_ARCHIVOS_ZIP * 10
 def _dias_retencion() -> int:
     """OMEGA_RETENCION_FUENTES_DIAS, entre 1 y 365. Un valor inválido deja el default de 7 días."""
     texto = os.getenv("OMEGA_RETENCION_FUENTES_DIAS", "").strip()
@@ -161,8 +163,13 @@ def validate_zip(source) -> None:
     try:
         with _zip_file(source) as z:
             members = z.infolist()
-            if not members or len(members) > MAX_ARCHIVOS_ZIP:
-                raise EntradaInvalida("ZIP vacío o con demasiados archivos")
+            if len(members) > MAX_ENTRADAS_ZIP:
+                raise EntradaInvalida(f"El ZIP tiene {len(members)} entradas; el máximo es {MAX_ENTRADAS_ZIP}")
+            archivos = sum(1 for m in members if not m.is_dir())
+            if not archivos:
+                raise EntradaInvalida("El ZIP está vacío")
+            if archivos > MAX_ARCHIVOS_ZIP:
+                raise EntradaInvalida(f"El ZIP tiene {archivos} archivos; el máximo es {MAX_ARCHIVOS_ZIP}")
             total, names = 0, set()
             for member in members:
                 name = member.filename.replace("\\", "/")
