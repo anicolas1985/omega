@@ -7597,11 +7597,20 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "secretos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Alias de la bóveda de uso curl (sin valores)."
           }
         },
         "additionalProperties": false,
         "required": [
-          "hosts_permitidos"
+          "hosts_permitidos",
+          "secretos"
         ]
       },
       "Get_api_curls_plantillasSalida200": {
@@ -16795,11 +16804,20 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "secretos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Alias de la bóveda de uso curl (sin valores)."
           }
         },
         "additionalProperties": false,
         "required": [
-          "hosts_permitidos"
+          "hosts_permitidos",
+          "secretos"
         ]
       },
       "Post_api_curls_analizarEntrada": {
