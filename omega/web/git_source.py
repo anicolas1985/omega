@@ -494,7 +494,7 @@ def inspect_git(obj, desired=None):
             if not isinstance(revision,str) or not re.fullmatch("[a-f0-9]{40}",revision):
                 raise EntradaInvalida("El proveedor no confirmó el commit")
             if history:
-                # shortcut: GitLab no informa el tamaño sin permisos extra; el clon solo queda acotado por tiempo.
+                # GitLab no informa el tamaño sin permisos extra: ahí el tope lo aplica _clonar mientras corre (LIMITE_CLON).
                 if provider == "github":
                     # Tamaño declarado por GitHub (KiB): evita clonar algo que igual se rechazaría.
                     with opener.open(Request(base, headers=headers), timeout=30) as response:

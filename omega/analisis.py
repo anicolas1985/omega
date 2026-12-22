@@ -344,7 +344,7 @@ def origen(input_id: str | None) -> dict:
     """source_type y alias de la bóveda usados por la fuente (manifest.run.json, §4); nunca la credencial."""
     with data.connect() as con:
         row = con.execute("SELECT source_type, secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
-    # shortcut: las cargas de archivo no registran fila y figuran como zip (tar.gz incluido); distinguirlas si hace falta.
+    # Un ZIP subido no registra fila: tar.gz, openapi-spec y git* sí (web/source.py y git_source.py).
     return {"source_type": row[0] if row else "zip", "secret_alias_used": row[1] if row else None}
 
 

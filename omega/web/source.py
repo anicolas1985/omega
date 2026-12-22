@@ -85,7 +85,8 @@ def inspect_file(path, mime, desired=None):
     return {**plan(result, paths, desired), "input_id": input_id, "source_type": "zip"}
 
 def inspect(payload, mime, desired=None):
-    if mime == "application/gzip":
+    tar = mime == "application/gzip"
+    if tar:
         payload = tar_to_zip(payload)
     elif mime != "application/zip":
         raise EntradaInvalida("Elegí un ZIP o tar.gz")
@@ -93,6 +94,8 @@ def inspect(payload, mime, desired=None):
     version = version_declarada(payload, paths)
     input_id = data.store_input(payload)
     _guardar_version(input_id, version)
+    if tar:
+        _tipo_de_fuente(input_id, "tar")
     return {**plan(result,paths,desired), "input_id":input_id}
 
 
