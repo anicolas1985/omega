@@ -1,0 +1,22 @@
+name: "omega · operación: vigía del runner propio"
+# Queda en rojo (y GitHub avisa por correo) si un job para el runner `omega` lleva más de 30 min en cola.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 ops/omega/vigilar-runner.py "$GITHUB_REPOSITORY" 30

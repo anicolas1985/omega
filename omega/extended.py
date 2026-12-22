@@ -37,7 +37,8 @@ def images():
     return values
 
 LANGUAGES = {
-    "semgrep": {"python", "javascript", "typescript", "java", "csharp"},
+    # Los lenguajes de motores/semgrep/reglas.yml.
+    "semgrep": {"python", "javascript", "typescript", "java", "csharp", "golang", "kotlin", "php", "ruby"},
     # Los lenguajes de omega-flujos.yml (motores/opengrep/reglas-flujos.yml).
     "opengrep": {"python", "javascript", "typescript", "java", "csharp"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
@@ -45,6 +46,10 @@ LANGUAGES = {
     "dotnet": {"csharp"},
     "bearer": {"python", "golang", "ruby", "typescript", "javascript", "java", "php"},
 }
+
+# DAST solo sabe arrancar aplicaciones Node, Java, Python y ASP.NET Core (omega/dast_rutas.py y
+# motores/dast/correr.py): no se ofrece en repositorios que solo tengan otros lenguajes.
+DAST_LANGUAGES = frozenset({"python", "javascript", "typescript", "java", "csharp"})
 
 # Idiomas propios de un control cuando difieren de los de su motor: el taint de Semgrep
 # cuenta como "Flujo de datos" solo en C#, sin cambiar la cobertura de los demás lenguajes.

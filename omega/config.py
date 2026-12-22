@@ -53,6 +53,8 @@ ENTORNO = os.getenv("OMEGA_ENTORNO", "prod")
 # Ruta pública de la consola en el host compartido (especificación v1, §2): /omega en prod, /desa/omega en desa.
 # Vacío: OMEGA se sirve en la raíz. Las rutas sin prefijo siguen respondiendo (Jobs internos, CI y enlaces viejos).
 PREFIJO = os.getenv("OMEGA_PREFIJO", "").rstrip("/")
+# Zona IANA de las fechas de los informes.
+ZONA_HORARIA = os.getenv("OMEGA_ZONA_HORARIA", "America/Argentina/Buenos_Aires")
 # Promoción desa → main desde Administración (spec v1 §1 y §2B): repositorio GitOps en GitHub y alias de la bóveda
 # con un token que pueda leer y abrir PR (contents: read, pull-requests: write). Alias vacío = sin promoción en la consola.
 # El repositorio va acá y no en el deployment: el overlay corporativo no debe llevar el dueño (test_registro.Overlay).

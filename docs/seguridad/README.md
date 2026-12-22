@@ -16,6 +16,7 @@ Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué está
 | [reglas-logica-negocio.md](reglas-logica-negocio.md) | Reglas heurísticas de Semgrep para lógica de negocio (Spring, ASP.NET Core, Express y NestJS) |
 | [perfil-organizacion.md](perfil-organizacion.md) | Perfil `reglas_org.yml` con envoltorios, fuentes y sanitizadores propios, y modo de taint ruidoso |
 | [opengrep-integracion.md](opengrep-integracion.md) | Opengrep como motor propio en paralelo con Semgrep, flujos entre archivos y secuencia de merge |
+| [sonarqube-curls.md](sonarqube-curls.md) | Comandos curl y variables para juntar la evidencia de SonarQube del checklist de ciberseguridad v4.5, y lectura por control |
 
 La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURITY.md).
 

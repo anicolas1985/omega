@@ -15,6 +15,22 @@ def offline_mount(name, current=Path("/var/lib/omega/bases/current")):
     return ["--mount", f"type=bind,src={source},dst=/opt/omega-offline/{name},readonly"]
 
 
+# Imagen mínima fijada por digest: trivy-image analiza su «docker save» (la fuente trae omega-imagen.tar).
+IMAGEN_PRUEBA = "docker.io/library/busybox:1.37.0@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"
+
+
+def fuente(name, root):
+    if name != "trivy-image":
+        return Path("prueba/repo-demo").resolve(strict=True)
+    repo = root / "repo"
+    repo.mkdir()
+    subprocess.run(["docker", "pull", "--quiet", IMAGEN_PRUEBA], check=True, timeout=300)
+    subprocess.run(["docker", "save", "--output", str(repo / "omega-imagen.tar"), IMAGEN_PRUEBA], check=True, timeout=300)
+    (repo / "omega-imagen.tar").chmod(0o644)
+    repo.chmod(0o755)
+    return repo
+
+
 def verify(name):
     contract = engines.release_manifest()["engines"][name]
     with tempfile.TemporaryDirectory() as temp:
@@ -22,7 +38,7 @@ def verify(name):
         out = root / "out"
         out.mkdir()
         out.chmod(0o777)
-        source = Path("prueba/repo-demo").resolve(strict=True)
+        source = fuente(name, root)
         executable, *args = contract["command"]
         subprocess.run(["docker", "run", "--rm", "--network=none", "--user=10001:10001",
                         "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
@@ -42,6 +58,8 @@ def verify(name):
             raise ValueError("Falta evidencia de flujo de datos")
         if name == "presidio" and not isinstance(result.get("truncated"), bool):
             raise ValueError("Falta el indicador de truncamiento")
+        if name == "trivy-image" and (result.get("ArtifactType") != "container_image" or not isinstance(result.get("SchemaVersion"), int)):
+            raise ValueError("trivy-image no analizó la imagen exportada")
         if name == "scorecard" and not isinstance(result.get("scorecard", {}).get("checks"), list):
             raise ValueError("Falta la evidencia de prácticas")
 
@@ -54,8 +72,7 @@ def verify(name):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--matrix"]:
-        # Los dos modos de Trivy tienen fixtures con aserciones específicas en omega-v2-cleanbreak.
-        # shortcut: trivy-image no tiene fixture (pide un docker save); sumarlo cuando haya una imagen chica de prueba.
-        print(json.dumps([m for m in engines.release_manifest()["engines"] if m not in {"trivy", "trivy-fs", "trivy-image"}]))
+        # trivy y trivy-fs tienen fixtures con aserciones específicas en omega-v2-cleanbreak.
+        print(json.dumps([m for m in engines.release_manifest()["engines"] if m not in {"trivy", "trivy-fs"}]))
     else:
         verify(sys.argv[1])

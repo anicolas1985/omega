@@ -87,6 +87,15 @@ jobs:
           set -Eeuo pipefail
           IMAGE="$(bash ops/omega/validar-digest-gitops.sh imagen)"
           [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[a-f0-9]{64}$ ]]
+      # Análisis estático del código propio (#442): pyflakes (ruff.toml), shellcheck y sintaxis JS.
+      - name: Análisis estático (ruff, shellcheck, JS)
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet 'ruff==0.16.9' 'shellcheck-py==0.12.0.1'
+          "$RUNNER_TEMP/lint/bin/ruff" check .
+          git ls-files -z '*.sh' | xargs -0 "$RUNNER_TEMP/lint/bin/shellcheck" -S warning
+          git ls-files -z 'omega/web/*.js' | xargs -0 -n1 node --check
       - uses: ./.github/actions/opa
       - name: Políticas OPA (omega_gate.rego)
         run: |
@@ -412,6 +421,7 @@ jobs:
       packages: write
       id-token: write
       pull-requests: write
+      checks: read
     outputs:
       digest: ${{ steps.promocion.outputs.digest }}
       promoted: ${{ steps.promocion.outputs.promoted }}
@@ -420,6 +430,12 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+      # En el push `probar` no repite la E2E (#427): la exige del PR que trajo este commit a desa.
+      - name: Exigir probar verde en el PR fusionado
+        if: github.ref == 'refs/heads/desa' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash ops/omega/exigir-probar-pr.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
       # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
       - name: Instalar cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import sys
 import fcntl
+import time
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
@@ -30,6 +31,17 @@ OFFICIAL = {
 
 SECRET_ENGINES = {"gitleaks", "trufflehog"}
 SCANNER_BINARIES = {"grype": "/grype", "osv": "/osv-scanner", "zizmor": "/usr/bin/zizmor"}
+
+
+def empujar(tag,intentos=3,espera=5):
+    """GHCR puede responder `unknown blob` cuando la matriz sube capas en paralelo: reintentar el mismo tag."""
+    for intento in range(1,intentos+1):
+        try:
+            return subprocess.run(["docker","push",tag],check=True)
+        except subprocess.CalledProcessError:
+            if intento==intentos:
+                raise
+            time.sleep(espera*intento)
 
 
 def publish(name,base,snapshots,fixture,verify_only=False):
@@ -105,7 +117,7 @@ def publish(name,base,snapshots,fixture,verify_only=False):
             raise ValueError("El smoke de "+name+" no reportó hallazgos sobre su fixture")
         if verify_only:
             return None
-        subprocess.run(["docker","push",tag],check=True)
+        empujar(tag)
         refs=json.loads(subprocess.check_output(["docker","image","inspect","--format","{{json .RepoDigests}}",tag]))
         ref=next(x for x in refs if re.fullmatch(re.escape(prefix)+r"@sha256:[a-f0-9]{64}",x))
         # El lock guarda el placeholder; config.registro_imagen lo relocaliza al registro vigente.

@@ -259,7 +259,7 @@ if motor!="integracion":
     checks=[c["id"] for c in rows if c["motor"]==motor and c["id"] in checks]
     assert checks, motor
 else:
-    assert {c["motor"] for c in rows if c["group"]=="SCA"}=={"trivy","osv","grype"} and all(c["applicability"] for c in rows)
+    assert {c["motor"] for c in rows if c["group"]=="SCA"}=={"trivy","osv","grype","dotnet"} and all(c["applicability"] for c in rows)
     assert fixture_checkov | {"sbom","sca","sast","iac"} <= set(checks)
     assert {c["motor"] for c in rows if c["id"] in checks} == {c["motor"] for c in rows}
 print(json.dumps({"input_id":"demo","priority":"normal","checks":checks}))' "$1")"

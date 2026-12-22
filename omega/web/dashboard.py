@@ -1,7 +1,7 @@
 """Resumen por conjunto de evaluaciones y fecha de inicio (Argentina)."""
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
-from .. import analisis, catalog, data, plazos, reporting
+from .. import analisis, catalog, data, plazos
 from ..errores import EntradaInvalida
 
 LOCAL = timezone(timedelta(hours=-3))

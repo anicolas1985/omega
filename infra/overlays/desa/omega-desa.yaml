@@ -124,6 +124,8 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   labels:
     app.kubernetes.io/part-of: omega-v2
   name: omega-v2-inputs
@@ -138,6 +140,8 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   labels:
     app.kubernetes.io/part-of: omega-v2
   name: omega-v2-state
@@ -152,6 +156,8 @@ spec:
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   labels:
     app.kubernetes.io/part-of: omega-v2
   name: pvc-secrets
@@ -204,7 +210,7 @@ spec:
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:3c4fd5a9d850a52288f6a41e7622ea2b5fa4888b2fc80fdfea25fc34e967c94b
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
         livenessProbe:
           httpGet:
             path: /salud
@@ -367,10 +373,10 @@ spec:
         - name: OMEGA_REGISTRY
           value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:3c4fd5a9d850a52288f6a41e7622ea2b5fa4888b2fc80fdfea25fc34e967c94b
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:3c4fd5a9d850a52288f6a41e7622ea2b5fa4888b2fc80fdfea25fc34e967c94b
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
         livenessProbe:
           exec:
             command:

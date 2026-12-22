@@ -99,4 +99,4 @@ E4="$(new_eval)"; F4="$(wait_state "$E4" "succeeded failed partial cancelled" 20
 
 printf '%s\n' "${RESULTS[@]}"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then { echo "### Resiliencia OMEGA v2 (#16)"; printf -- '- %s\n' "${RESULTS[@]}"; } >> "$GITHUB_STEP_SUMMARY"; fi
-! printf '%s\n' "${RESULTS[@]}" | grep -q '^FALLA'
+! grep -q '^FALLA' < <(printf '%s\n' "${RESULTS[@]}")

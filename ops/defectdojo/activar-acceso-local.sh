@@ -31,7 +31,7 @@ systemctl --user daemon-reload
 systemctl --user enable defectdojo-port-forward.service >/dev/null
 systemctl --user restart defectdojo-port-forward.service
 for _ in $(seq 1 30); do
-  if curl --noproxy '*' -sS --cacert "$HOME/.local/share/defectdojo-auth/ca.crt" --max-time 3 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/login 2>/dev/null | grep -qE '^(200|302)$'; then
+  if grep -qE '^(200|302)$' <<<"$(curl --noproxy '*' -sS --cacert "$HOME/.local/share/defectdojo-auth/ca.crt" --max-time 3 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/login 2>/dev/null)"; then
     echo "DefectDojo disponible en https://127.0.0.1:8443/ (usuario admin; contraseña en ~/.local/share/defectdojo-auth/admin-password)"
     exit 0
   fi

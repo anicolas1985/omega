@@ -13,12 +13,12 @@ class DerivaDelInventario(unittest.TestCase):
     def test_la_especificacion_versionada_coincide_con_la_generada(self):
         self.assertEqual(
             _versionado(openapi.ARCHIVO_ESPECIFICACION), openapi.serializar(openapi.especificacion()),
-            f"docs/api/openapi.json quedó desactualizado. Regeneralo con: {openapi.COMANDO_ESPECIFICACION}")
+            f"docs/api/openapi.json quedó desactualizado. Regeneralo con: {openapi.COMANDO_ESPECIFICACION} (o los tres: python3 -m omega.openapi todo)")
 
     def test_el_inventario_versionado_coincide_con_el_generado(self):
         self.assertEqual(
             _versionado(openapi.ARCHIVO_INVENTARIO), openapi.inventario(),
-            f"docs/seguridad/inventario-datos-api.md quedó desactualizado. Regeneralo con: {openapi.COMANDO_INVENTARIO}")
+            f"docs/seguridad/inventario-datos-api.md quedó desactualizado. Regeneralo con: {openapi.COMANDO_INVENTARIO} (o los tres: python3 -m omega.openapi todo)")
 
     def test_la_generacion_es_deterministica(self):
         self.assertEqual(openapi.inventario(), openapi.inventario())

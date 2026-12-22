@@ -1,5 +1,4 @@
 """Controles de seguridad del pod de validación dinámica: no deben perderse al editar los manifiestos."""
-import glob
 import unittest
 from pathlib import Path
 

@@ -116,6 +116,12 @@ class OrigenesDeArchivo(ConDatos):
         archivo.write_bytes(datos.getvalue())
         r = source.inspect_file(archivo, "application/gzip")
         self.assertEqual((r["source_type"], self.tipo(r["input_id"])), ("tar", ("tar", None)))
+        # La carga en memoria (source.inspect) también deja el tar registrado (otro contenido: otro input_id).
+        otro = io.BytesIO()
+        with tarfile.open(fileobj=otro, mode="w:gz") as t:
+            info = tarfile.TarInfo("otro.py"); info.size = 2
+            t.addfile(info, io.BytesIO(b"y=2"[:2]))
+        self.assertEqual(self.tipo(source.inspect(otro.getvalue(), "application/gzip")["input_id"]), ("tar", None))
         z = self.tmp / "z"
         with zipfile.ZipFile(z, "w") as zz:
             zz.writestr("b.py", "y=2")

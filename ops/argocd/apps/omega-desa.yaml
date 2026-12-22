@@ -57,7 +57,9 @@ spec:
         namespace: omega-system-desa
       syncPolicy:
         automated:
-          prune: false
+          # Prune solo en desarrollo (#445): lo que se quita de git se borra del clúster. Los PVC llevan
+          # Prune=false y los namespaces los crea CreateNamespace (no son recursos de la app): nunca se borran.
+          prune: true
           selfHeal: true
         syncOptions:
           - CreateNamespace=true
