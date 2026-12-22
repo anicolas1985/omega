@@ -102,7 +102,10 @@ def shot(page, name):
 
 
 def login(page, base, user, password, new_password=None):
-    page.goto(base + "/v3")
+    # La interfaz puede mantener recursos de fondo abiertos mientras ya tiene el DOM listo.
+    # Esperar `load` aquí vuelve flaky el reingreso de ui_curls; las aserciones siguientes
+    # comprueban igualmente que la pantalla y la sesión estén operativas.
+    page.goto(base + "/v3", wait_until="domcontentloaded")
     expect(page.locator("#login")).to_be_visible()
     page.fill("#login [name=username]", user)
     page.fill("#login [name=password]", password)
