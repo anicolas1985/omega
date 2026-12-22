@@ -223,6 +223,7 @@ jobs:
           test -x /usr/bin/google-chrome
           "$RUNNER_TEMP/ui/bin/python" tests/ui_openapi_evaluacion.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_nueva_evaluacion.py
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_paquete_a.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
           "$RUNNER_TEMP/ui/bin/python" tests/ui_curls.py "$RUNNER_TEMP/ui-capturas"
       - name: Capturas de la E2E de interfaz

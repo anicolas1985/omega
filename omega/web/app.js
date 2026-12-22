@@ -164,9 +164,11 @@ async function refresh(){
     const row=node("article",""),info=node("div",""),badge=node("span",states[e.state]||e.state),actions=node("div","");
     row.className="evaluation-card";badge.className="run-badge";badge.dataset.state=e.state;actions.className="evaluation-actions";
     row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
-    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")),
-      node("small",[e.id,"source_type: "+e.source_type,e.secret_alias?"secretAliasUsed: "+e.secret_alias:""].filter(Boolean).join(" · ")));
+    const titulo=link(e.repository||e.source_name||e.id,"#live/"+e.id);titulo.title="Identificador: "+e.id;
+    info.append(titulo,node("small",[e.product,e.component,e.branch?"Rama "+e.branch:"",localTime(e.created)].filter(Boolean).join(" · ")),
+      node("small",[origenLabel(e.source_type),e.secret_alias?"Con credencial de la bóveda ("+e.secret_alias+")":""].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
+    actions.append(action("Copiar id",async()=>{await navigator.clipboard.writeText(e.id);avisar("Identificador copiado.");}));
     if(["succeeded","partial"].includes(e.state)){
       actions.append(link("Informe técnico",report(e.id)));
       const gate=action("OPA Gate",async()=>{
@@ -221,6 +223,8 @@ const origenGit=p=>({github:["GitHub","https://github.com/organizacion/repositor
   bitbucket:["Bitbucket","https://bitbucket.org/espacio/repositorio"],
   "azure-devops-git":["Azure DevOps","https://dev.azure.com/organizacion/proyecto/_git/repositorio"],
   git:["el servidor Git","https://"+(gitHosts.git||"git.empresa.example")+"/grupo/repositorio"]})[p]||["Git",""];
+const ORIGENES={zip:"ZIP",tar:"tar.gz",archivo:"Archivo",github:"GitHub",gitlab:"GitLab",bitbucket:"Bitbucket","azure-devops-git":"Azure DevOps",git:"Servidor Git","openapi-spec":"Especificación OpenAPI"};
+const origenLabel=t=>"Origen: "+(ORIGENES[t]||t);
 let canScan=false,canConfigure=false,canApprove=false,canDraft=false,settingsReady=false;
 function setProviders({providers:allowed,hosts}){
   if(hosts){
@@ -414,6 +418,14 @@ async function loadCriticalNotice(){
   box.hidden=false;
 }
 settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-product-type").value.trim(),mode:el("dojo-mode").value}));
+async function opcional(fn){try{return await fn();}catch(err){console.warn("Recurso opcional no disponible:",err.message);return null;}}
+// Inicio y Evaluaciones del lector: sin listados, con el motivo a la vista en lugar de un error.
+function inicioSoloEnlaces(){
+  const aviso="Tu perfil de lector abre las evaluaciones de tus productos desde un enlace directo. Pedile el enlace a quien la lanzó.";
+  el("todo").replaceChildren(node("li",aviso));
+  for(const id of ["hallazgos-title","scope-bar","scope","metrics","priority-panel","dash-panels","history-filters"])el(id).hidden=true;
+  el("history-count").textContent=aviso;
+}
 async function start(user){
   if(user.must_change_password){
     // Hasta cambiar la contraseña inicial el Core rechaza todo lo demás.
@@ -430,14 +442,21 @@ async function start(user){
   el("settings-nav").hidden=canConfigure;el("modo-admin").hidden=!canConfigure;el("consola").hidden=false;
   el("identity").textContent=user.display||user.username;el("identity").dataset.user=user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
-  loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);
-  setProviders(await api("/api/v3/git-providers"));
+  // El lector solo abre evaluaciones e informes de su alcance por enlace directo: el Core le deniega listados y vistas agregadas.
+  const soloEnlaces=user.role==="lector";
+  el("rutas-entorno").hidden=!canConfigure;
+  if(!soloEnlaces){loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);}
+  // Lo opcional no corta el arranque: los proveedores Git solo hacen falta para crear evaluaciones o configurarlos.
+  if(canScan||canConfigure)await opcional(async()=>setProviders(await api("/api/v3/git-providers")));
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   renderAccount(user);
-  await loadAdministration(user.permissions);
+  // El catálogo va primero: la administración (pruebas curl) lo usa para ofrecer repositorios.
+  if(!soloEnlaces)await loadCatalog();
+  await opcional(()=>loadAdministration(user.permissions));
   filterSettings();
-  await loadCatalog();
-  await refresh();showView();
+  if(soloEnlaces)inicioSoloEnlaces();
+  else await refresh();
+  showView();
 
 }
 
@@ -1305,9 +1324,9 @@ function wizardSummary(){
   el("run").hidden=cuando!=="now";el("plan-schedule").hidden=cuando!=="cron";el("pr-gate-help").hidden=cuando!=="pr-gate";
   const origen=document.querySelector("input[name=origen]:checked")?.value;
   const alias=el("secret-alias").selectedOptions[0];
-  el("ws-rama").textContent=el("branch").value.trim()||"Rama por omisión";
+  el("ws-rama").textContent=el("branch").value.trim()||"Por omisión";
   const archivo=el("file").files[0]?.name||"";
-  el("ws-source").textContent=!origen?"—":origen==="archivo"?(/\.(tgz|tar\.gz)$/i.test(archivo)?"tar":"zip"):origen;
+  el("ws-source").textContent=!origen?"—":origen==="archivo"?(/\.(tgz|tar\.gz)$/i.test(archivo)?ORIGENES.tar:ORIGENES.zip):ORIGENES[origen]||origen;
   el("ws-alias").textContent=origen&&!esArchivo(origen)&&alias?.value?alias.value:"—";
   el("ws-perfil").textContent=el("scan-profile").selectedOptions[0]?.textContent||"—";
   el("ws-cuando").textContent={now:"Ahora",cron:"Programada (cron)","pr-gate":"Compuerta de PR"}[cuando];
@@ -1696,7 +1715,7 @@ Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).cat
 // Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
 fetch("/api/version").then(r=>r.json()).then(v=>{
   const ruta=v.entorno==="desa"?"/desa/omega":"/omega";
-  document.getElementById("git-branch").textContent="Rama Git: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
+  document.getElementById("git-branch").textContent="Entorno: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
   for(const a of document.querySelectorAll(".rutas a"))if(a.getAttribute("href")===ruta)a.setAttribute("aria-current","page");
   const el=document.getElementById("release");
   if(el&&/^[0-9a-f]{7,40}$/i.test(v.release||"")){el.textContent="versión "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}

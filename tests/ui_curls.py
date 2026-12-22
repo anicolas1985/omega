@@ -233,10 +233,11 @@ def run(base, host, ids, env):
         page = contexto.new_page()
         instrumentar(page, errores, violaciones)
 
+        # La confirmación es el <dialog> propio de OMEGA: se anota su texto y se acepta.
         def dialogo(d):
-            dialogos.append(d.message)
-            d.accept()
-        page.on("dialog", dialogo)
+            dialogos.append(d.locator("p").inner_text())
+            d.locator("button.primary, button.danger").click()
+        page.add_locator_handler(page.locator("dialog.confirmar"), dialogo)
         login(page, base, "admin", ADMIN, new_password=ADMIN_NUEVA)
         page.goto(base + "/v3#ajustes")
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
