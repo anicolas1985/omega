@@ -126,6 +126,28 @@ class FirmaCosign(unittest.TestCase):
 
 
 class Runners(unittest.TestCase):
+    def test_push_no_repite_pruebas_costosas_de_la_pr(self):
+        cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))
+        pasos = {
+            paso.get("name"): paso
+            for paso in cfg["jobs"]["probar"]["steps"]
+            if paso.get("name")
+        }
+        costosas = (
+            "Espejo de Docker Hub",
+            "Construcción local del Core",
+            "Inventario del Core de OMEGA",
+            "Ejecutar capacidades de Checkov sobre la fuente de prueba aislada",
+            "HTTP smoke sin Kubernetes",
+            "E2E de interfaz en Chrome (sesión, informes y administración)",
+        )
+        for nombre in costosas:
+            self.assertEqual(pasos[nombre].get("if"), "github.event_name != 'push'", nombre)
+        self.assertEqual(
+            pasos["Capturas de la E2E de interfaz"].get("if"),
+            "${{ github.event_name != 'push' && always() }}",
+        )
+
     def runs_on(self, archivo, job):
         cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / archivo).read_text(encoding="utf-8"))
         return cfg["jobs"][job]["runs-on"]
