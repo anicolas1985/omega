@@ -235,7 +235,7 @@ spec:
             ephemeral-storage: 1Gi
             memory: 2Gi
           requests:
-            cpu: 500m
+            cpu: 250m
             ephemeral-storage: 256Mi
             memory: 512Mi
         securityContext:
@@ -375,7 +375,9 @@ spec:
         - name: OMEGA_IMAGE
           value: ghcr.io/anicolas1985/omega/omega-backend@sha256:4796d63ef0a785e449f50c3fca21d2d23434c170d4a21c4ec60f4b8603c551f6
         - name: OMEGA_WORKER_MAX_MOTORES
-          value: "3"
+          value: "1"
+        - name: OMEGA_WORKER_MAX_EVALUACIONES
+          value: "1"
         image: ghcr.io/anicolas1985/omega/omega-backend@sha256:4796d63ef0a785e449f50c3fca21d2d23434c170d4a21c4ec60f4b8603c551f6
         livenessProbe:
           exec:
@@ -394,7 +396,7 @@ spec:
             ephemeral-storage: 1Gi
             memory: 2Gi
           requests:
-            cpu: 500m
+            cpu: 250m
             ephemeral-storage: 256Mi
             memory: 512Mi
         securityContext:
@@ -707,12 +709,12 @@ metadata:
   namespace: omega-exec-desa
 spec:
   hard:
-    limits.cpu: "32"
-    limits.memory: 48Gi
+    limits.cpu: "3"
+    limits.memory: 4Gi
     persistentvolumeclaims: "16"
-    pods: "16"
-    requests.cpu: "4"
-    requests.memory: 8Gi
+    pods: "6"
+    requests.cpu: "1"
+    requests.memory: 1536Mi
     requests.storage: 32Gi
     secrets: "12"
 ---

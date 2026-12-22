@@ -72,7 +72,7 @@ spec:
             # Con Ingress: declarar acá la IP o red del controlador en OMEGA_PROXIES_CONFIABLES (ver
             # docs/IDENTIDAD_Y_APROBACIONES.md); sin eso el límite por IP ve a todos los clientes como uno solo.
           resources:
-            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            requests: {cpu: 250m, memory: 512Mi, ephemeral-storage: 256Mi}
             limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
@@ -234,9 +234,11 @@ spec:
             - name: OMEGA_IMAGE
               value: ghcr.io/anicolas1985/omega/omega-backend@sha256:4796d63ef0a785e449f50c3fca21d2d23434c170d4a21c4ec60f4b8603c551f6
             - name: OMEGA_WORKER_MAX_MOTORES
-              value: "3"
+              value: "1"  # servidor de 8 GiB/4 CPU: ver resource-quota.yaml de omega-exec
+            - name: OMEGA_WORKER_MAX_EVALUACIONES
+              value: "1"
           resources:
-            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            requests: {cpu: 250m, memory: 512Mi, ephemeral-storage: 256Mi}
             limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
