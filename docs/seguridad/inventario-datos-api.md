@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-119 operaciones, 1923 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+119 operaciones, 1926 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -14,7 +14,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 1038 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
 | configuracion | 306 | Ajustes de la instalación, de integraciones y de políticas. |
-| publico | 13 | Información que el Core publica sin sesión. |
+| publico | 16 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
 
@@ -3042,6 +3042,9 @@ Acceso: Pública.
 | salida 200 | `major` | integer | publico | sí |
 | salida 200 | `release` | string | publico | sí |
 | salida 200 | `entorno` | string | publico | sí |
+| salida 200 | `gitops.revision` | string | publico | sí |
+| salida 200 | `gitops.sync` | string | publico | sí |
+| salida 200 | `gitops.health` | string | publico | sí |
 | salida 200 | `ui` | string | publico | sí |
 | salida 200 | `engines[]` | string | publico | sí |
 | salida 200 | `trivy_snapshot` | string? | publico | sí |

@@ -15646,6 +15646,30 @@
             "x-omega-datos": "publico",
             "description": "prod o desa: rama Git y ruta de la consola."
           },
+          "gitops": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string",
+                "x-omega-datos": "publico"
+              },
+              "sync": {
+                "type": "string",
+                "x-omega-datos": "publico"
+              },
+              "health": {
+                "type": "string",
+                "x-omega-datos": "publico"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "revision",
+              "sync",
+              "health"
+            ],
+            "nullable": true
+          },
           "ui": {
             "type": "string",
             "x-omega-datos": "publico"
@@ -15671,6 +15695,7 @@
           "major",
           "release",
           "entorno",
+          "gitops",
           "ui",
           "engines",
           "trivy_snapshot"
