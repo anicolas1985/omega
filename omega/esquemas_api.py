@@ -1561,6 +1561,7 @@ def _diagnostico() -> dict:
                 "major": entero("publico"),
                 "release": cadena("publico"),
                 "entorno": cadena("publico", description="prod o desa: rama Git y ruta de la consola."),
+                "gitops": anulable(objeto({"revision": cadena("publico"), "sync": cadena("publico"), "health": cadena("publico")})),
                 "ui": cadena("publico"),
                 "engines": lista(cadena("publico"), description="Motores habilitados."),
                 "trivy_snapshot": anulable(cadena("publico"), description="Fecha del lock de imagen de Trivy, independiente del lote local de bases."),

@@ -430,8 +430,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, {"status": "ok", "component": "omega-core", "release": config.RELEASE})
 
     def _version(self, p: Pedido):
+        from .revision_gitops import revision
         return self.json(200, {"product": "OMEGA", "major": 3,
                                "release": config.RELEASE, "entorno": config.ENTORNO,
+                               "gitops": revision(),
                                "ui": "security-workspace-v2",
                                "engines": engines.enabled_names(),
                                "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})

@@ -1749,13 +1749,24 @@ el("setting-query").oninput=filterSettings;
 // app.js es diferido: corre antes de DOMContentLoaded, que se dispara cuando terminaron todos los scripts diferidos.
 const scriptsListos=new Promise(listo=>document.readyState==="complete"?listo():document.addEventListener("DOMContentLoaded",listo,{once:true}));
 Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).catch(e=>{if(el("login").hidden)error(e);});
-// Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
-fetch("/api/version").then(r=>r.json()).then(v=>{
+// La revisión GitOps cambia también cuando solo se modifica la infraestructura.
+function actualizarVersion(){fetch("/api/version",{cache:"no-store"}).then(r=>r.json()).then(v=>{
   const ruta=v.entorno==="desa"?"/desa/omega":"/omega";
   document.getElementById("git-branch").textContent="Entorno: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
   for(const a of document.querySelectorAll(".rutas a"))if(a.getAttribute("href")===ruta)a.setAttribute("aria-current","page");
   const el=document.getElementById("release");
-  if(el&&/^[0-9a-f]{7,40}$/i.test(v.release||"")){el.textContent="versión "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
-}).catch(()=>{});
+  if(!el)return;
+  const g=v.gitops;
+  if(g){
+    const listo=g.sync==="Synced"&&g.health==="Healthy";
+    el.textContent="revisión "+g.revision.slice(0,7)+(listo?" · sincronizada":" · "+g.sync+" / "+g.health);
+    el.title="GitOps: "+g.revision+" · Imagen construida desde: "+v.release;
+  }else{
+    el.textContent="revisión no disponible · imagen "+String(v.release||"?").slice(0,7);
+    el.title="Imagen construida desde: "+v.release;
+  }
+}).catch(()=>{document.getElementById("release").textContent="revisión no disponible";});}
+actualizarVersion();
+setInterval(actualizarVersion,30000);
 
 el("skip").onclick=e=>{e.preventDefault();const m=document.querySelector("main");m.tabIndex=-1;m.focus();};
