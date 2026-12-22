@@ -65,6 +65,10 @@ spec:
             # Único destino interno al que el Core puede salir (anti-SSRF); coincide con core-defectdojo-egress.yaml.
             - name: OMEGA_DESTINOS_INTERNOS
               value: defectdojo-django.defectdojo.svc.cluster.local
+            # GitLab o Git con CA propia: crear el ConfigMap omega-git-ca (clave ca.crt) y descomentar. Ver
+            # docs/INTEGRACIONES_CONFIGURABLES.md. Solo la usa el Core, que es quien importa los repositorios.
+            # - name: OMEGA_CA_BUNDLE
+            #   value: /run/omega-git-ca/ca.crt
             # Con Ingress: declarar acá la IP o red del controlador en OMEGA_PROXIES_CONFIABLES (ver
             # docs/IDENTIDAD_Y_APROBACIONES.md); sin eso el límite por IP ve a todos los clientes como uno solo.
           resources:
@@ -80,6 +84,9 @@ spec:
               readOnly: true
             - name: dojo-ca
               mountPath: /run/omega-dojo-ca
+              readOnly: true
+            - name: git-ca
+              mountPath: /run/omega-git-ca
               readOnly: true
             - name: datos
               mountPath: /datos
@@ -127,6 +134,10 @@ spec:
         - name: dojo-ca
           configMap:
             name: omega-dojo-ca
+            optional: true
+        - name: git-ca
+          configMap:
+            name: omega-git-ca
             optional: true
         - name: datos
           persistentVolumeClaim: {claimName: omega-v2-state}

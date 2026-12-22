@@ -37,15 +37,15 @@ class PrecondicionGit(unittest.TestCase):
 
     def test_verificacion_previa_fallida_no_clona_y_actualiza_last_test(self):
         with patch.object(boveda, "valor", return_value=("tok", META)), \
-                patch.object(git_source, "ls_remote", return_value="FAIL") as ls, \
-                self.assertRaisesRegex(EntradaInvalida, "No se clonó nada"):
+                patch.object(git_source, "sondear", return_value=("FAIL", "403")) as ls, \
+                self.assertRaisesRegex(EntradaInvalida, "Sin permiso.*No se clonó nada"):
             self.inspeccionar(secret_alias="git-corp-ro")
         ls.assert_called_once_with("https://github.com/org/repo", "tok")
         self.marcar.assert_called_once_with("git-corp-ro", "FAIL")
 
     def test_verificacion_ok_devuelve_alias_y_token(self):
         with patch.object(boveda, "valor", return_value=("tok", META)), \
-                patch.object(git_source, "ls_remote", return_value="OK"):
+                patch.object(git_source, "sondear", return_value=("OK", None)):
             self.assertEqual(git_source.credencial_git("github", "org/repo", "git-corp-ro"), ("git-corp-ro", "tok"))
         self.marcar.assert_not_called()
 

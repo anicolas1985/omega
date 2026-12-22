@@ -252,6 +252,9 @@ spec:
         - mountPath: /run/omega-dojo-ca
           name: dojo-ca
           readOnly: true
+        - mountPath: /run/omega-git-ca
+          name: git-ca
+          readOnly: true
         - mountPath: /datos
           name: datos
         - mountPath: /datos/inputs
@@ -294,6 +297,10 @@ spec:
           name: omega-dojo-ca
           optional: true
         name: dojo-ca
+      - configMap:
+          name: omega-git-ca
+          optional: true
+        name: git-ca
       - name: datos
         persistentVolumeClaim:
           claimName: omega-v2-state

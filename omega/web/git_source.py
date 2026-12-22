@@ -7,6 +7,8 @@ import json
 import os
 import re
 import signal
+import socket
+import ssl
 import subprocess
 import time
 import tempfile
@@ -19,9 +21,17 @@ from .. import config, data, destinos
 from . import source
 from ..errores import EntradaInvalida
 
+def _contexto_tls():
+    """Contexto TLS del sistema, más OMEGA_CA_BUNDLE si está definida. La verificación nunca se desactiva."""
+    contexto = ssl.create_default_context()
+    if config.CA_BUNDLE:
+        contexto.load_verify_locations(cafile=config.CA_BUNDLE)
+    return contexto
+
+
 def build_opener(*manejadores):
     # Cada conexión valida tras resolver el DNS que el destino no sea interno (anti-SSRF).
-    return destinos.opener(*manejadores)
+    return destinos.opener(*manejadores, context=_contexto_tls())
 
 
 class ArchiveRedirect(HTTPRedirectHandler):
@@ -56,6 +66,61 @@ def set_providers(value):
     return {"providers": allowed_providers()}
 
 BLOQUE = 1024 * 1024
+
+# Causas de un fallo contra el servidor Git, reconocidas en la salida de git (con LC_ALL=C) o en el código HTTP de
+# la API. Del texto de git solo se toma la causa: la salida nunca se devuelve ni se registra (puede traer la URL).
+_PATRONES_GIT = (
+    ("certificado", r"SSL certificate problem|certificate verif|unable to get (?:local )?issuer|self[- ]signed certificate"
+                    r"|SSL: certificate subject name|certificate (?:has expired|is not yet valid)"),
+    ("dns", r"Could not resolve (?:host|proxy)|Temporary failure in name resolution|Name or service not known"),
+    ("conexion", r"Failed to connect|Connection (?:refused|timed out|reset)|Couldn't connect|Operation timed out"
+                 r"|SSL connect error|SSL_ERROR_SYSCALL|Empty reply|No route to host|Network is unreachable"),
+    ("401", r"error: 401|could not read (?:Username|Password)|Authentication failed|Invalid username or (?:token|password)"),
+    ("403", r"error: 403"),
+    ("404", r"error: 404|[Rr]epository '[^']*' not found|Repository not found"),
+    ("422", r"error: 422"),
+    ("429", r"error: 429|Too Many Requests"),
+    ("rama", r"Remote branch .* not found"),
+)
+MENSAJES = {
+    "certificado": "El certificado del servidor Git no es de confianza. Si usa una CA propia, definí OMEGA_CA_BUNDLE "
+                   "con el PEM de la CA (docs/INTEGRACIONES_CONFIGURABLES.md).",
+    "dns": "No se pudo resolver el nombre del servidor Git (DNS). Revisá el dominio del repositorio.",
+    "conexion": "No se pudo conectar con el servidor Git: conexión rechazada o sin respuesta.",
+    "401": "Credencial inválida o vencida (HTTP 401). Rotá el secreto en Ajustes → Bóveda de secretos.",
+    "403": "Sin permiso (HTTP 403): el token no puede leer este repositorio o el servidor limitó el uso. "
+           "Revisá los permisos y reintentá más tarde.",
+    "404": "El repositorio o la rama no existe, o el token no tiene acceso (HTTP 404).",
+    "422": "La rama no es válida (HTTP 422). Revisá su nombre.",
+    "429": "Se alcanzó el límite de uso del proveedor (HTTP 429). Reintentá más tarde.",
+    "rama": "La rama indicada no existe en el repositorio.",
+}
+MENSAJE_GENERICO = "No se pudo acceder al repositorio. Revisá repositorio, rama y token de lectura."
+
+
+def _causa_git(salida):
+    """Causa de un fallo de git según su salida de error, o None si no se reconoce."""
+    return next((causa for causa, patron in _PATRONES_GIT if re.search(patron, salida or "")), None)
+
+
+def _causa_red(exc):
+    """Causa de un fallo de red de urllib: certificado, dns, conexion o None."""
+    motivo = getattr(exc, "reason", exc)
+    if isinstance(motivo, ssl.SSLCertVerificationError) or isinstance(exc, ssl.SSLCertVerificationError):
+        return "certificado"
+    if isinstance(motivo, (socket.gaierror, destinos.DestinoProhibido)) and "resolver" in str(motivo):
+        return "dns"
+    if isinstance(motivo, (ConnectionError, TimeoutError, socket.timeout)):
+        return "conexion"
+    # Errores de socket con errno (red inalcanzable, dirección no asignable, host caído): son de conexión.
+    if (isinstance(motivo, OSError) and motivo.errno is not None
+            and not isinstance(motivo, (ssl.SSLError, destinos.DestinoProhibido))):
+        return "conexion"
+    return None
+
+
+def _mensaje(causa):
+    return MENSAJES.get(causa, MENSAJE_GENERICO)
 
 def _exceso():
     """Mensaje cuando el repositorio descargado supera el máximo comprimido que acepta OMEGA."""
@@ -124,9 +189,20 @@ def _ejecutar_git(command, env, vigilar=None):
     """Corre git en su propio grupo de procesos con tiempo máximo y, si se indica, vigilando el tamaño de «vigilar».
 
     Si se supera el tiempo o el tope se mata el grupo entero (git y sus hijos, como git-remote-https). La salida
-    de git se descarta: puede traer la URL y nunca debe llegar a un mensaje ni a un log."""
+    de git no se devuelve: puede traer la URL y nunca debe llegar a un mensaje ni a un log. Solo se reconoce la
+    causa del fallo (GitFallo.causa)."""
+    with tempfile.TemporaryFile() as errores:
+        _correr(command, env, vigilar, errores)
+
+
+class GitFallo(subprocess.CalledProcessError):
+    """git terminó con error. `causa` es una de las claves de MENSAJES, o None si no se reconoció."""
+    causa = None
+
+
+def _correr(command, env, vigilar, errores):
     proceso = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, start_new_session=True)
+                               stderr=errores, start_new_session=True)
     limite_tiempo = time.monotonic() + CLON_SEGUNDOS
     try:
         while True:
@@ -148,21 +224,43 @@ def _ejecutar_git(command, env, vigilar=None):
         _matar_grupo(proceso)
         raise
     if proceso.returncode != 0:
-        raise subprocess.CalledProcessError(proceso.returncode, command)
+        errores.seek(0)
+        fallo = GitFallo(proceso.returncode, command)
+        fallo.causa = _causa_git(errores.read(65536).decode("utf-8", "replace"))
+        raise fallo
+
+
+def _bundle_ca(home):
+    """Escribe en `home` las CA del sistema más OMEGA_CA_BUNDLE y devuelve la ruta.
+
+    git (curl) reemplaza su almacén por el archivo que recibe: sin las CA del sistema dejaría de alcanzar
+    GitHub o Bitbucket en cuanto se configura una CA propia."""
+    rutas = ssl.get_default_verify_paths()
+    try:
+        sistema = next((Path(r).read_bytes() for r in (rutas.cafile, rutas.openssl_cafile, "/etc/ssl/certs/ca-certificates.crt")
+                        if r and os.path.isfile(r)), b"")
+        propio = Path(config.CA_BUNDLE).read_bytes()
+        destino = Path(home) / "ca-omega.pem"
+        destino.write_bytes(sistema + b"\n" + propio + b"\n")
+    except OSError:
+        raise EntradaInvalida("No se pudo leer OMEGA_CA_BUNDLE. Revisá que el archivo exista y sea legible.") from None
+    return str(destino)
 
 
 def _git_env(provider, token, home):
     """Entorno de git endurecido: solo https, sin redirecciones ni hooks; el token va por variables de entorno."""
-    config = {"http.followRedirects": "false", "core.hooksPath": "/dev/null",
+    ajustes = {"http.followRedirects": "false", "core.hooksPath": "/dev/null",
               "protocol.allow": "never", "protocol.https.allow": "always", "advice.detachedHead": "false"}
+    if config.CA_BUNDLE:
+        ajustes["http.sslCAInfo"] = _bundle_ca(home)
     if token:
         usuario = USUARIO.get(provider, "oauth2")
         # Por variables de entorno y no por argumentos: el token no queda visible en la lista de procesos.
-        config["http.extraHeader"] = "Authorization: Basic " + base64.b64encode((usuario + ":" + token).encode()).decode()
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "GIT_TERMINAL_PROMPT": "0",
+        ajustes["http.extraHeader"] = "Authorization: Basic " + base64.b64encode((usuario + ":" + token).encode()).decode()
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C",
            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_LFS_SKIP_SMUDGE": "1",
-           "GIT_CONFIG_COUNT": str(len(config))}
-    for i, (key, value) in enumerate(config.items()):
+           "GIT_CONFIG_COUNT": str(len(ajustes))}
+    for i, (key, value) in enumerate(ajustes.items()):
         env["GIT_CONFIG_KEY_%d" % i], env["GIT_CONFIG_VALUE_%d" % i] = key, value
     return env
 
@@ -178,19 +276,30 @@ def repositorio(url):
     return provider, project
 
 
-def ls_remote(url, token):
-    """Prueba en memoria de una credencial git* (bóveda, §3): OK, EXPIRED (401/403) o FAIL. No clona nada."""
+def sondear(url, token):
+    """Prueba en memoria de una credencial git* (bóveda, §3): (resultado, causa), sin clonar nada.
+
+    El resultado es OK, EXPIRED o FAIL. EXPIRED solo con un 401: un 403 puede ser el límite de uso del servidor y
+    no debe dejar el alias vencido. La causa es una clave de MENSAJES o None."""
     provider, project = repositorio(url)
     with tempfile.TemporaryDirectory() as tmp:
         try:
             r = subprocess.run(["git", "ls-remote", "--heads", "--", _url_clon(provider, project)],
                                env=_git_env(provider, token, tmp), stdin=subprocess.DEVNULL, capture_output=True,
-                               text=True, timeout=20, check=False)
-        except (OSError, subprocess.TimeoutExpired):
-            return "FAIL"
+                               text=True, errors="replace", timeout=20, check=False)
+        except subprocess.TimeoutExpired:
+            return "FAIL", "conexion"
+        except OSError:
+            return "FAIL", None
     if r.returncode == 0:
-        return "OK"
-    return "EXPIRED" if re.search(r"\b(401|403)\b", r.stderr) else "FAIL"
+        return "OK", None
+    causa = _causa_git(r.stderr)
+    return ("EXPIRED" if causa == "401" else "FAIL"), causa
+
+
+def ls_remote(url, token):
+    """Resultado de sondear: OK, EXPIRED o FAIL."""
+    return sondear(url, token)[0]
 
 
 def _url_clon(provider, project):
@@ -205,12 +314,17 @@ def _resolver(provider, project, branch, token):
         try:
             r = subprocess.run(["git", "ls-remote", "--", _url_clon(provider, project), ref],
                                env=_git_env(provider, token, tmp), stdin=subprocess.DEVNULL, capture_output=True,
-                               text=True, timeout=30, check=False)
-        except (OSError, subprocess.TimeoutExpired):
+                               text=True, errors="replace", timeout=30, check=False)
+        except subprocess.TimeoutExpired:
+            raise EntradaInvalida(_mensaje("conexion")) from None
+        except OSError:
             raise EntradaInvalida("No se pudo consultar el repositorio con git ls-remote.") from None
+    if r.returncode != 0:
+        raise EntradaInvalida(_mensaje(_causa_git(r.stderr)))
     linea = next((l.split("\t") for l in r.stdout.splitlines() if l.endswith("\t" + ref)), None)
-    if r.returncode != 0 or not linea or not re.fullmatch("[a-f0-9]{40}", linea[0]):
-        raise EntradaInvalida("El servidor Git no confirmó el commit de la rama. Revisá repositorio y rama.")
+    if not linea or not re.fullmatch("[a-f0-9]{40}", linea[0]):
+        raise EntradaInvalida("El servidor Git no confirmó el commit de la rama" +
+                              (": no existe en el repositorio." if branch else ". Revisá el repositorio."))
     return linea[0]
 
 
@@ -227,8 +341,10 @@ def _clonar(provider, project, branch, revision, token, destino, historia=True):
                 _ejecutar_git(command, env, vigilar=repo)
         except FileNotFoundError:
             raise EntradaInvalida("Esta instalación de OMEGA no tiene git para clonar con historial.") from None
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            raise EntradaInvalida("No se pudo clonar el repositorio con historial. Revisá repositorio, rama y token.") from None
+        except subprocess.TimeoutExpired:
+            raise EntradaInvalida("No se pudo clonar el repositorio: se agotó el tiempo. " + _mensaje("conexion")) from None
+        except subprocess.CalledProcessError as exc:
+            raise EntradaInvalida("No se pudo clonar el repositorio. " + _mensaje(getattr(exc, "causa", None))) from None
         archivos = 0
         with zipfile.ZipFile(destino, "x", compression=zipfile.ZIP_DEFLATED) as salida:
             for path in sorted(repo.rglob("*")):
@@ -274,12 +390,22 @@ def credencial_git(provider, project, alias):
         raise EntradaInvalida(f"Precondición git*: el secreto «{alias}» tiene caracteres de control. Rotalo en Ajustes.")
     if meta["last_test"] == "EXPIRED":
         raise EntradaInvalida(f"Precondición git*: el secreto «{alias}» está vencido. Rotalo en Ajustes.")
-    resultado = ls_remote("https://" + PROVIDERS[provider] + "/" + project, token)
+    resultado, causa = sondear("https://" + PROVIDERS[provider] + "/" + project, token)
     if resultado != meta["last_test"]:
         boveda.marcar(alias, resultado)
     if resultado != "OK":
-        raise EntradaInvalida(f"Precondición git*: «{alias}» no pasó la verificación previa ({resultado}). No se clonó nada.")
+        raise EntradaInvalida(f"Precondición git*: «{alias}» no pasó la verificación previa. {_mensaje(causa)} "
+                              "No se clonó nada.")
     return alias, token
+
+
+def _marcar_vencido(alias):
+    """Un 401 de la API deja el alias en EXPIRED, igual que la verificación previa."""
+    from .. import boveda
+    try:
+        boveda.marcar(alias, "EXPIRED")
+    except (KeyError, OSError):
+        pass
 
 
 def inspect_git(obj, desired=None):
@@ -342,9 +468,16 @@ def inspect_git(obj, desired=None):
                 with opener.open(Request(url, headers=headers), timeout=30) as response:
                     _descargar(response, temporal)
         except HTTPError as exc:
-            raise EntradaInvalida(f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
+            causa = str(exc.code) if str(exc.code) in MENSAJES else None
+            if causa == "401":
+                _marcar_vencido(alias)
+            raise EntradaInvalida(_mensaje(causa) if causa else
+                                  f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
         except (URLError, TimeoutError, OSError) as exc:
             motivo = getattr(exc, "reason", exc)
+            causa = _causa_red(exc)
+            if causa:
+                raise EntradaInvalida(_mensaje(causa)) from None
             if isinstance(motivo, destinos.DestinoProhibido):
                 raise EntradaInvalida("Destino del proveedor no permitido: " + str(motivo)) from None
             raise EntradaInvalida("No se pudo descargar el repositorio desde el proveedor.") from None

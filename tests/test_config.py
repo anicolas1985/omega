@@ -31,6 +31,17 @@ class Config(unittest.TestCase):
         with self.assertRaises(SystemExit):
             c.arrancar("core")
 
+    def test_ca_bundle_se_valida_como_ruta_de_archivo(self):
+        self.assertFalse([p for p in recargar().errores("core") if "OMEGA_CA_BUNDLE" in p])
+        with tempfile.TemporaryDirectory() as tmp:
+            pem = Path(tmp) / "ca.pem"
+            pem.write_text("x")
+            self.assertEqual(recargar(OMEGA_CA_BUNDLE=str(pem)).errores("core"), [])
+            for malo in ("ca.pem", str(Path(tmp) / "no-existe.pem"), tmp):
+                problemas = " ".join(recargar(OMEGA_CA_BUNDLE=malo).errores("core"))
+                self.assertIn("OMEGA_CA_BUNDLE", problemas, malo)
+            self.assertEqual(recargar(OMEGA_CA_BUNDLE=str(Path(tmp) / "no-existe.pem")).errores("worker"), [])
+
     def test_la_variable_de_tokens_ya_no_se_acepta(self):
         # Los tokens de Git pasaron a un Secret que se carga en Ajustes: la variable en texto plano se rechaza.
         with patch.dict(os.environ, {"OMEGA_SCHEDULE_GIT_TOKENS": '{"https://github.com/a/b": "t"}'}):
