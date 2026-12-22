@@ -1,3 +1,4 @@
+import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -25,6 +26,9 @@ class Panel(unittest.TestCase):
             self.assertEqual([r["technology"] for r in rows if r["capability"]=="SAST"], ["rust"])
             self.assertTrue(all(r["evaluation_id"]==run for r in rows))
             self.assertEqual({c["motor"] for c in controls() if c["group"]=="SCA"}, {"trivy","grype","osv","dotnet"})
+            smoke = (Path(__file__).resolve().parents[1] / "ops/omega/smoke-cleanbreak.sh").read_text()
+            self.assertEqual(set(re.search(r'"SCA"}=={([^}]+)}', smoke)[1].replace('"', "").split(",")),
+                             {c["motor"] for c in controls() if c["group"]=="SCA"}, "smoke-cleanbreak.sh quedó desactualizado")
             controls(["secrets"])
             other = data.create(src, "normal", checks=["secrets"])
             self.assertFalse(any(r["evaluation_id"]==other for r in backlog.listing()))
