@@ -68,6 +68,7 @@ Para cambiar la configuración, editá `docker/.env` y ejecutá `docker/omega.sh
 | `OMEGA_CORE_MEMORIA` | `2g` | Límite del Core. |
 | `OMEGA_REGISTRY` | vacío (el de OMEGA) | Registro (host y espacio de nombres) de las imágenes de los motores. El registro de OMEGA es `ghcr.io/anicolas1985/omega`; ver [docs/MIGRAR_REGISTRO.md](../docs/MIGRAR_REGISTRO.md). |
 | `OMEGA_GITLAB_HOST` | `gitlab.com` | GitLab para importar proyectos. |
+| `OMEGA_CA_BUNDLE` | vacío | Ruta dentro del contenedor de un PEM con la CA propia del GitLab o Git. Se suma a las CA del sistema para la API y para git. Ver [INTEGRACIONES_CONFIGURABLES](../docs/INTEGRACIONES_CONFIGURABLES.md). |
 | `OMEGA_DESTINOS_INTERNOS` | vacío | Nombres, IP o redes CIDR internos a los que el Core puede salir (p. ej. un DefectDojo en la LAN). Sin esto solo sale a direcciones públicas; metadata de nube siempre bloqueada. |
 | `OMEGA_SOCKET_TIMEOUT` | `60` | Segundos sin actividad en el socket antes de cortar (por operación; no limita la duración de una subida). |
 | `OMEGA_DOCKER_SOCKET` | `/var/run/docker.sock` | Socket de Docker. En Docker sin root suele ser `$XDG_RUNTIME_DIR/docker.sock`. |

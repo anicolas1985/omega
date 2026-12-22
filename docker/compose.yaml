@@ -44,6 +44,9 @@ services:
       OMEGA_COOKIE_SECURE: ${OMEGA_COOKIE_SEGURA:-0}
       OMEGA_PUBLIC_HOST: ${OMEGA_HOST_PUBLICO:-}
       OMEGA_GITLAB_HOST: ${OMEGA_GITLAB_HOST:-gitlab.com}
+      # GitLab o Git con CA propia: ruta del PEM dentro del contenedor (montalo con un volumen de solo lectura).
+      # Ver docs/INTEGRACIONES_CONFIGURABLES.md.
+      # OMEGA_CA_BUNDLE: /run/omega-git-ca/ca.crt
       # Destinos internos permitidos (DefectDojo en la LAN, por ejemplo). Vacío: solo direcciones públicas.
       OMEGA_DESTINOS_INTERNOS: ${OMEGA_DESTINOS_INTERNOS:-}
       # Detrás de un proxy inverso: IP o redes de los proxies cuyo X-Forwarded-For se acepta. Sin esto todos los

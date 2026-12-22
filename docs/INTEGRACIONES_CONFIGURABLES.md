@@ -13,6 +13,44 @@ El Core admite un único servidor GitLab por despliegue. El valor predeterminado
 - En OMEGA verificá que **Servidores Git permitidos** muestre el dominio correcto antes de pegar un token. Para una instancia propia usá la URL HTTPS completa. Las rutas abreviadas se rechazan.
 - Al cambiar de dominio, pausá las programaciones previas y retirales el token antes del cambio. Importá los proyectos con la URL nueva y volvé a programarlos. Los permisos y tokens del servidor anterior no se trasladan.
 
+### CA propia (certificado privado) y `OMEGA_CA_BUNDLE`
+
+Si el certificado del GitLab, o del servidor Git genérico, lo firma una CA interna, el Core no lo reconoce y la verificación previa falla con el mensaje «El certificado del servidor Git no es de confianza». `OMEGA_CA_BUNDLE` es la ruta, dentro del contenedor del Core, de un archivo PEM con la CA (o la cadena de CA). OMEGA la suma a las CA del sistema y la usa en las dos vías: la API del proveedor y el `git` que clona. Sin la variable no cambia nada. La verificación TLS nunca se desactiva. El Worker no clona repositorios, así que no la necesita. El arranque del Core rechaza una ruta relativa o un archivo inexistente.
+
+**Kubernetes.**
+
+1. Creá el ConfigMap con la CA pública (no es un secreto) en el namespace del Core: `kubectl -n omega-system create configmap omega-git-ca --from-file=ca.crt=./ca-interna.pem`. En desa, el namespace es `omega-system-desa`. El manifiesto ya monta ese ConfigMap, si existe, en `/run/omega-git-ca`.
+2. Definí `OMEGA_CA_BUNDLE=/run/omega-git-ca/ca.crt` en el contenedor del Core. En `infra/k8s/omega-system/deployment.yaml` la variable está comentada: descomentala o agregala en tu overlay.
+3. Reiniciá el Core (`kubectl -n omega-system rollout restart deployment/omega-core`) y probá el alias con **Probar** en **Ajustes → Bóveda de secretos**.
+4. Si preferís un Secret, cambiá el origen del volumen `git-ca` en tu overlay; la ruta del archivo no cambia.
+
+**Docker local.** Montá el PEM de solo lectura en el servicio del Core y definí la variable en `docker/compose.yaml` (hay una línea comentada) o en un archivo override:
+
+```yaml
+services:
+  core:
+    environment:
+      OMEGA_CA_BUNDLE: /run/omega-git-ca/ca.crt
+    volumes:
+      - ./ca-interna.pem:/run/omega-git-ca/ca.crt:ro
+```
+
+Con un GitLab propio también se necesita `OMEGA_GITLAB_HOST` (sin puerto, con punto en el nombre) y, si el servidor está en una red privada, el host queda permitido como destino por esa misma variable.
+
+### Mensajes de error
+
+La verificación previa y la descarga informan la causa y nunca incluyen el token ni la salida de `git`:
+
+| Causa | Qué significa |
+|---|---|
+| Certificado no confiable | La CA no está en el sistema ni en `OMEGA_CA_BUNDLE`. |
+| DNS o conexión | El nombre no resuelve, o el servidor rechaza la conexión o no responde. |
+| 401 | Credencial inválida o vencida. Solo este caso deja el alias en `EXPIRED`. |
+| 403 | Sin permiso de lectura, o límite de uso del servidor. No marca el alias como vencido. |
+| 404 | El repositorio o la rama no existe, o el token no tiene acceso. |
+| 422 | Rama inválida. |
+| 429 | Límite de uso del proveedor. Reintentá más tarde. |
+
 ### Proyectos privados
 
 1. Como administrador, verificá que GitLab esté habilitado en **Ajustes → Integraciones → Servidores Git permitidos**.
