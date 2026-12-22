@@ -970,7 +970,9 @@ function sastEnginesStatus(ev,passes){
   const passNames={ok:"completado",partial:"parcial",failed:"falló"},rows=motorRows(ev);
   return [["semgrep","Semgrep"],["opengrep","Opengrep"]].map(([key,name])=>{
     const row=rows.find(r=>r.motor===key);
-    if(row)return name+": "+(states[row.state]||(row.state==="omitted"?"sin ejecutar":row.state)).toLowerCase();
+    // Las evaluaciones antiguas incluyen el motor como `omitted` al reconstruir su catálogo actual.
+    // En ese caso conserva la evidencia omegaPasadas en lugar de ocultarla.
+    if(row && !(row.state==="omitted" && passes))return name+": "+(states[row.state]||(row.state==="omitted"?"sin ejecutar":row.state)).toLowerCase();
     if(passes)return name+": "+(passNames[passes[key]]||"sin información")+" (evidencia anterior)";
     return name+": no seleccionado";
   }).join(" · ");
