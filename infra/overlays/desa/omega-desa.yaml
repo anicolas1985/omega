@@ -210,7 +210,7 @@ spec:
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:9592527c3a80a9e3ba3cd40eede9528ce5f4ad33712308f77527c4433aa78365
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:1f0ea3b7038c65ee78b07ca398e3d856d291bae1d145896ef5ea777f5af9589d
         livenessProbe:
           httpGet:
             path: /salud
@@ -373,12 +373,12 @@ spec:
         - name: OMEGA_REGISTRY
           value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:9592527c3a80a9e3ba3cd40eede9528ce5f4ad33712308f77527c4433aa78365
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:1f0ea3b7038c65ee78b07ca398e3d856d291bae1d145896ef5ea777f5af9589d
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "1"
         - name: OMEGA_WORKER_MAX_EVALUACIONES
           value: "1"
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:9592527c3a80a9e3ba3cd40eede9528ce5f4ad33712308f77527c4433aa78365
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:1f0ea3b7038c65ee78b07ca398e3d856d291bae1d145896ef5ea777f5af9589d
         livenessProbe:
           exec:
             command:
