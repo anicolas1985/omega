@@ -42,12 +42,6 @@ jobs:
         with:
           persist-credentials: false
       # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
-      # En el push `probar` no repite la E2E (#427): la exige del PR que trajo este commit a desa.
-      - name: Exigir probar verde en el PR fusionado
-        if: github.ref == 'refs/heads/desa' && github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash ops/omega/exigir-probar-pr.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
       - name: Instalar cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
         with:
@@ -436,6 +430,12 @@ jobs:
         with:
           persist-credentials: true
           fetch-depth: 0
+      # En el push `probar` no repite la E2E (#427): la exige del PR que trajo este commit a desa.
+      - name: Exigir probar verde en el PR fusionado
+        if: github.ref == 'refs/heads/desa' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash ops/omega/exigir-probar-pr.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
       # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
       - name: Instalar cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab

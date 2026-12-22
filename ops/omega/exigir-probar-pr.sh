@@ -10,6 +10,10 @@ if [[ -z "$head" ]]; then
   exit 2
 fi
 conclusion="$(gh api "repos/$repo/commits/$head/check-runs?check_name=probar&filter=latest" --jq '.check_runs[0].conclusion // "ausente"')"
+if [[ "$conclusion" == ausente ]]; then
+  echo "::error::No se ve el check probar del PR ($head): falta en el PR o el job no tiene 'checks: read'." >&2
+  exit 2
+fi
 if [[ "$conclusion" != success ]]; then
   echo "::error::El check probar del PR ($head) terminó en '$conclusion': no se publica imagen." >&2
   exit 2
