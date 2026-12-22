@@ -49,7 +49,6 @@ class PlantillaSonarqube(unittest.TestCase):
 
     def test_quality_gate_se_evalua_con_las_variables_del_catalogo(self):
         importar.importar("sonarqube", self.comp, "sonar.banco.test", agregar_host=True)
-        almacen.guardar_variables_nodo(self.comp, {"dominio": "pagos", "activo": "api-transferencias"})
         gate = next(p for p in almacen.listar(self.comp) if "GEN-11" in p["prueba"]["nombre"])
         urls = []
 
@@ -60,7 +59,49 @@ class PlantillaSonarqube(unittest.TestCase):
         with unittest.mock.patch("omega.curls.variables.SecretosDeBoveda.obtener", return_value="squ_x"):
             r = almacen.ejecutar(self.comp, gate["id"], ejecutar_pedido=pedido, repo=self.repo)
         self.assertEqual(r["estado"], "cumplida", r)
-        self.assertIn("component=pagos.api-transferencias", urls[0])
+        self.assertIn("component=Pagos.api", urls[0])
+
+
+class VariablesDelEscaneo(unittest.TestCase):
+    def setUp(self):
+        self.temporal = tempfile.TemporaryDirectory()
+        self.original = data.ROOT
+        data.ROOT = Path(self.temporal.name) / "datos"
+        data.initialize()
+        prod = catalog.add("product", "Pagos", catalog.add("institution", "Banco")["id"])
+        self.repo = catalog.add("repository", "api", catalog.add("component", "Comp", prod["id"])["id"])["id"]
+        almacen._lenguaje_de_entrada.cache_clear()
+
+    def tearDown(self):
+        data.ROOT = self.original
+        self.temporal.cleanup()
+
+    def test_rama_commit_y_lenguaje_salen_del_ultimo_escaneo(self):
+        import io
+        import zipfile
+        blob = io.BytesIO()
+        with zipfile.ZipFile(blob, "w") as z:
+            z.writestr("a.py", "x=1")
+            z.writestr("b.py", "x=1")
+            z.writestr("c.js", "x=1")
+        entrada = data.store_input(blob.getvalue())
+        with data.connect() as con:
+            con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)", (entrada, "repo", "abc123", "main"))
+        data.create(entrada, "normal", self.repo, branch="main")
+        v = almacen.variables_catalogo(self.repo)
+        self.assertEqual((v["commit"], v["lenguaje"], v["lenguaje_sonar"], v["producto"], v["repo"]),
+                         ("abc123", "python", "py", "Pagos", "api"))
+        self.assertEqual(v["rama"], "main")
+
+    def test_sin_escaneo_la_variable_falta_con_un_mensaje_claro(self):
+        almacen.guardar_hosts_globales(["api.ejemplo.test"])
+        p = almacen.guardar(self.repo, {"version": 1, "nombre": "x", "hosts_permitidos": ["api.ejemplo.test"],
+                                        "variables": {"commit": ""}, "catalogo": ["commit"],
+                                        "pasos": [{"id": "a", "curl": "curl https://api.ejemplo.test/${commit}",
+                                                   "criterio": {"tipo": "estado", "igual": 200}}]}, "ana")
+        with self.assertRaises(EntradaInvalida) as e:
+            almacen.ejecutar(self.repo, p["id"])
+        self.assertIn("sale del escaneo", str(e.exception))
 
 
 if __name__ == "__main__":

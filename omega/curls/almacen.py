@@ -7,6 +7,7 @@ la prueba se informa «no ejecutada».
 """
 from __future__ import annotations
 
+import functools
 import json
 import re
 import secrets as _azar
@@ -167,7 +168,43 @@ def _linea(objeto: str) -> list[dict]:
 
 # Variables que OMEGA completa sola con el nombre del nodo del catálogo.
 DEL_SISTEMA = {"repo": "repository", "componente": "component", "producto": "product", "institucion": "institution"}
+# Variables que OMEGA completa con el escaneo: el de la evaluación en curso o, en una ejecución en seco, el último del repo.
+DEL_ESCANEO = ("rama", "commit", "lenguaje", "lenguaje_sonar")
+# Clave de lenguaje de SonarQube para cada lenguaje que detecta OMEGA (omega/web/deteccion.py).
+LENGUAJE_SONAR = {"python": "py", "javascript": "js", "typescript": "ts", "csharp": "cs", "golang": "go"}
 MAX_VARIABLES_NODO = 50
+
+
+@functools.lru_cache(maxsize=64)
+def _lenguaje_de_entrada(input_id: str) -> str:
+    """Lenguaje principal del código escaneado (el de más archivos); vacío si la entrada ya no está."""
+    from ..web.source import profile_archive
+    zip_ = data.ROOT / "inputs" / (input_id + ".zip")
+    if not zip_.is_file():
+        return ""
+    try:
+        lenguajes = profile_archive(zip_)[0].lenguajes
+    except Exception:  # una entrada ilegible deja la variable sin valor; la prueba informa qué falta
+        return ""
+    return lenguajes[0] if lenguajes else ""
+
+
+def variables_escaneo(repo: str, eid: str | None = None) -> dict:
+    """rama, commit y lenguaje del escaneo `eid` o, si no se da, del último escaneo del repositorio."""
+    with data.connect() as con:
+        if eid:
+            ev = con.execute("SELECT id, input_id, branch FROM evaluation_display WHERE id=?", (eid,)).fetchone()
+        else:
+            ev = con.execute("SELECT id, input_id, branch FROM evaluation_display WHERE repository_id=? "
+                             "ORDER BY created DESC LIMIT 1", (repo,)).fetchone()
+        if not ev:
+            return {}
+        rev = con.execute("SELECT revision, requested_ref FROM input_revisions WHERE input_id=?",
+                          (ev["input_id"],)).fetchone()
+    valores = {"rama": ev["branch"] or (rev["requested_ref"] if rev else ""), "commit": rev["revision"] if rev else "",
+               "lenguaje": _lenguaje_de_entrada(ev["input_id"])}
+    valores["lenguaje_sonar"] = LENGUAJE_SONAR.get(valores["lenguaje"], valores["lenguaje"])
+    return {k: v for k, v in valores.items() if v}
 
 
 def variables_nodo(objeto: str) -> dict:
@@ -183,8 +220,8 @@ def guardar_variables_nodo(objeto: str, valores) -> dict:
     if not isinstance(valores, dict) or len(valores) > MAX_VARIABLES_NODO:
         raise EntradaInvalida(f"variables: objeto de hasta {MAX_VARIABLES_NODO} variables")
     for k, v in valores.items():
-        if not variables._RE_NOMBRE.match(str(k)) or k in DEL_SISTEMA:
-            raise EntradaInvalida(f"variables.{k}: nombre [a-z][a-z0-9_] que no sea {', '.join(DEL_SISTEMA)}")
+        if not variables._RE_NOMBRE.match(str(k)) or k in DEL_SISTEMA or k in DEL_ESCANEO:
+            raise EntradaInvalida(f"variables.{k}: nombre [a-z][a-z0-9_] que no sea {', '.join((*DEL_SISTEMA, *DEL_ESCANEO))}")
         if not isinstance(v, str) or len(v.encode()) > variables.MAX_VALOR or any(ord(c) < 32 for c in v):
             raise EntradaInvalida(f"variables.{k}: texto de una línea de hasta {variables.MAX_VALOR // 1024} KiB")
     with data.connect() as con:
@@ -194,8 +231,8 @@ def guardar_variables_nodo(objeto: str, valores) -> dict:
     return variables_nodo(objeto)
 
 
-def variables_catalogo(repo: str) -> dict:
-    """Lo que vale cada variable del catálogo para un repositorio: las del sistema y las propias heredadas."""
+def variables_catalogo(repo: str, eid: str | None = None) -> dict:
+    """Lo que vale cada variable del catálogo para un repositorio: las del sistema, las del escaneo y las propias heredadas."""
     linea = _linea(repo)
     valores = {}
     with data.connect() as con:
@@ -203,14 +240,24 @@ def variables_catalogo(repo: str) -> dict:
             valores.update({f["nombre"]: f["valor"] for f in
                             con.execute("SELECT nombre, valor FROM curl_variables WHERE objeto=?", (nodo["id"],))})
     valores.update({nombre: n["name"] for nombre, tipo in DEL_SISTEMA.items() for n in linea if n["kind"] == tipo})
+    valores.update(variables_escaneo(repo, eid))
     return valores
+
+
+def secretos_disponibles() -> list[str]:
+    """Alias de la bóveda que una prueba puede usar como ${SECRETO:alias}. Solo nombres, nunca valores."""
+    from .. import boveda
+    try:
+        return [s["alias"] for s in boveda.listar("curl") if s["kind"] in variables.KINDS_CURL]
+    except Exception:  # bóveda sin clave o ilegible: la pantalla simplemente no ofrece secretos
+        return []
 
 
 def nombres_catalogo() -> list[str]:
     """Nombres disponibles para elegir en una prueba: los del sistema y los cargados en algún nodo."""
     with data.connect() as con:
         propios = [f["nombre"] for f in con.execute("SELECT DISTINCT nombre FROM curl_variables ORDER BY nombre")]
-    return list(DEL_SISTEMA) + [n for n in propios if n not in DEL_SISTEMA]
+    return list(DEL_SISTEMA) + list(DEL_ESCANEO) + [n for n in propios if n not in DEL_SISTEMA and n not in DEL_ESCANEO]
 
 
 def _validar(prueba) -> dict:
@@ -324,7 +371,7 @@ def puede_ejecutar(id_: str, ahora=None) -> bool:
     return True
 
 
-def _con_valores(prueba: dict, repo: str, valores) -> dict:
+def _con_valores(prueba: dict, repo: str, valores, eid: str | None = None) -> dict:
     """Copia de la prueba con los valores de sus variables: las del catálogo salen del repositorio (y sus ancestros),
     las fijas quedan como están y quien ejecuta puede pisar una fija. Solo variables que la prueba declara."""
     declaradas = prueba.get("variables") or {}
@@ -336,9 +383,13 @@ def _con_valores(prueba: dict, repo: str, valores) -> dict:
     # «repo» siempre fue del catálogo, aunque la prueba sea anterior a la clave «catalogo».
     del_catalogo = set(prueba.get("catalogo") or []) | ({"repo"} & set(declaradas))
     if del_catalogo:
-        catalogo = variables_catalogo(repo)
+        catalogo = variables_catalogo(repo, eid)
         faltan = sorted(n for n in del_catalogo if n not in catalogo)
         if faltan:
+            del_escaneo = [n for n in faltan if n in DEL_ESCANEO]
+            if del_escaneo:
+                raise EntradaInvalida("Falta el valor de " + ", ".join("${" + n + "}" for n in del_escaneo) + ": sale del "
+                                      "escaneo y " + catalog.one(repo)["name"] + " todavía no tiene uno que lo defina")
             raise EntradaInvalida("Falta el valor de " + ", ".join("${" + n + "}" for n in faltan) + " en el catálogo de "
                                   + catalog.one(repo)["name"] + " (Ajustes → Pruebas curl → Variables del catálogo)")
         nuevas.update({n: catalogo[n] for n in del_catalogo})
@@ -356,11 +407,12 @@ def _repositorio(objeto: str, repo: str | None) -> str:
     return repo
 
 
-def ejecutar(objeto: str, id_: str, ejecutar_pedido=None, variables_dadas=None, repo: str | None = None) -> dict:
+def ejecutar(objeto: str, id_: str, ejecutar_pedido=None, variables_dadas=None, repo: str | None = None,
+             eid: str | None = None) -> dict:
     """Ejecución en seco. Si falta en la bóveda un secreto que la prueba usa, se informa «no_ejecutada» sin abrir red.
     «resultado» es 1 si la prueba se cumplió y 0 en cualquier otro caso (incumplida, con error o sin ejecutar)."""
     actual = leer(objeto, id_)
-    actual["prueba"] = _con_valores(actual["prueba"], _repositorio(objeto, repo), variables_dadas)
+    actual["prueba"] = _con_valores(actual["prueba"], _repositorio(objeto, repo), variables_dadas, eid)
     secretos = variables.SecretosDeBoveda()
     faltan = [n for n in actual["secretos_requeridos"] if secretos.obtener(n) is None]
     if faltan:

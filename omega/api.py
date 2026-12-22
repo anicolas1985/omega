@@ -940,7 +940,7 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(p.usuario["username"], "curls.hosts.agregados", "global", ",".join(nuevos))
         else:
             hosts = almacen.hosts_globales()
-        return self.json(200, {"hosts_permitidos": hosts})
+        return self.json(200, {"hosts_permitidos": hosts, "secretos": almacen.secretos_disponibles()})
 
     def _curl_todas(self, p: Pedido):
         from .curls import almacen
