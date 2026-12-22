@@ -40,9 +40,11 @@ def generar_pki(carpeta):
     if shutil.which("openssl"):
         def ssl_(*a):
             subprocess.run(["openssl", *a], cwd=carpeta, check=True, capture_output=True)
-        (carpeta / "ext.cnf").write_text("subjectAltName=DNS:localhost,IP:127.0.0.1\n")
+        # Python 3.13 verifica en modo estricto (VERIFY_X509_STRICT): la CA necesita keyUsage y el servidor el AKI.
+        (carpeta / "ext.cnf").write_text("subjectAltName=DNS:localhost,IP:127.0.0.1\nauthorityKeyIdentifier=keyid\n")
         ssl_("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "2",
-             "-subj", "/CN=CA de prueba")
+             "-subj", "/CN=CA de prueba", "-addext", "basicConstraints=critical,CA:TRUE",
+             "-addext", "keyUsage=critical,keyCertSign,cRLSign")
         ssl_("req", "-newkey", "rsa:2048", "-nodes", "-keyout", "srv.key", "-out", "srv.csr", "-subj", "/CN=localhost")
         ssl_("x509", "-req", "-in", "srv.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", "srv.pem",
              "-days", "2", "-extfile", "ext.cnf")
@@ -67,6 +69,12 @@ def generar_pki(carpeta):
              .serial_number(x509.random_serial_number()).not_valid_before(ahora - datetime.timedelta(hours=1))
              .not_valid_after(ahora + datetime.timedelta(days=2))
              .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True))
+        if ca:
+            b = b.add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False, key_encipherment=False,
+                                              data_encipherment=False, key_agreement=False, key_cert_sign=True,
+                                              crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+        else:
+            b = b.add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(k_emisor.public_key()), critical=False)
         if not ca:
             b = b.add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"),
                                                             x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)

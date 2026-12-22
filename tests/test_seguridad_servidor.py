@@ -156,7 +156,6 @@ class Servidor(unittest.TestCase):
     def test_cabeceras_en_reply_file(self):
         archivo = Path(self.tmp.name) / "a.bin"
         archivo.write_bytes(b"x" * 10)
-        escritos = {}
 
         class Falso(api.Handler):
             def __init__(self):
@@ -195,7 +194,7 @@ class Servidor(unittest.TestCase):
 
     def test_cuerpo_largo_con_bytes_en_marcha_no_se_corta(self):
         """El timeout es por operación: 12 MiB enviados por partes durante más que el timeout siguen llegando."""
-        puerto = self.servidor_con_timeout(0.6)
+        self.servidor_con_timeout(0.6)
         destino = Path(self.tmp.name) / "subida.bin"
         destino.unlink(missing_ok=True)
         resultado = {}

@@ -4,7 +4,6 @@ import base64
 import http.cookiejar
 import ipaddress
 import json
-import sqlite3
 import tempfile
 import threading
 import time

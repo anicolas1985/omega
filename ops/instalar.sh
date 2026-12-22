@@ -67,6 +67,7 @@ PUSH_USER_OVERRIDE="${OMEGA_REGISTRY_PUSH_USER:-}"
 PUSH_PASSWORD_OVERRIDE="${OMEGA_REGISTRY_PUSH_PASSWORD:-}"
 if [[ -r "$REGISTRY_CONFIG_FILE" ]]; then
   # Configuración privada del servidor, creada por este instalador y leída por el runner local.
+  # shellcheck source=/dev/null # archivo de configuración generado en la instalación
   source "$REGISTRY_CONFIG_FILE"
 fi
 OMEGA_REGISTRY="${REGISTRY_OVERRIDE:-${OMEGA_REGISTRY:-}}"

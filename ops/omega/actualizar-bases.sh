@@ -43,6 +43,7 @@ for name in ("trivy","osv","grype"):
         raise ValueError(name)
 print(json.dumps({name:images[name] for name in ("trivy","osv","grype")}))')"
 echo "$images" > "$stage/images.json"
+# shellcheck disable=SC2054 # la coma es parte del valor de --tmpfs
 safe=(--rm --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,nodev,mode=1777 -e HOME=/tmp)
 for motor in trivy grype osv; do
   image="$(python3 -c 'import sys,json; print(json.load(sys.stdin)[sys.argv[1]])' "$motor" <<< "$images")"

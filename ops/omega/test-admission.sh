@@ -118,7 +118,7 @@ assert_denied() {
   code=$?
   set -e
   [[ "$code" -ne 0 ]] || { echo "FALLO: $label permitido" >&2; exit 2; }
-  printf '%s' "$denial" | grep -q 'omega-worker-jobs' || {
+  grep -q 'omega-worker-jobs' <<<"$denial" || {
     echo "Rechazo de $label no atribuible a la política: $denial" >&2; exit 2;
   }
   echo "  denegado: $label"

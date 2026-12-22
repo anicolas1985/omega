@@ -42,7 +42,7 @@ systemctl --user enable omega-port-forward.service
 systemctl --user restart omega-port-forward.service
 ok=no
 for _ in $(seq 1 30); do
-  if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:28082/salud | grep -q omega-core; then
+  if grep -q omega-core <<<"$(curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:28082/salud)"; then
     ok=yes;break
   fi
   sleep 2

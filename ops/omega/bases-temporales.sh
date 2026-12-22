@@ -4,6 +4,7 @@
 set -Eeuo pipefail
 imagen="$1" motor="$2" dir="$3"
 mkdir -p "$dir/$motor"
+# shellcheck disable=SC2054 # la coma es parte del valor de --tmpfs
 safe=(--rm --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,nodev,mode=1777
       -e HOME=/tmp --user "$(id -u):$(id -g)" -v "$dir/$motor:/data")
 case "$motor" in

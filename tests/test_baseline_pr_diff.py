@@ -5,7 +5,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 
 from omega import auth, catalog, data, excepciones, inteligencia, reporting

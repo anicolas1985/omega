@@ -1,0 +1,10 @@
+# Análisis estático del código propio (#442): solo pyflakes, que marca errores reales sin discutir estilo.
+extend-exclude = ["prueba", "tests/fixtures*", "motores/dast/demo"]
+[lint]
+select = ["F"]
+
+[lint.per-file-ignores]
+# reporting.py es la fachada histórica: re-exporta funciones de analisis que usan web/ y las pruebas.
+"omega/reporting.py" = ["F401"]
+# ui_curls importa ui_e2e para reutilizar su arranque del servidor.
+"tests/ui_curls.py" = ["F401"]
