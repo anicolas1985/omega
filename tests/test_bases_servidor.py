@@ -22,6 +22,9 @@ class BasesServidor(unittest.TestCase):
             self.assertEqual(mount("grype", current), [
                 "--mount", f"type=bind,src={current.resolve()}/grype,dst=/opt/omega-offline/grype,readonly"])
             self.assertEqual(mount("gitleaks", current), [])
+            (current / "trivy").mkdir()
+            self.assertEqual(mount("trivy-image", current), [
+                "--mount", f"type=bind,src={current.resolve()}/trivy,dst=/opt/trivy-cache,readonly"])
 
     def test_trivy_image_analiza_un_docker_save_de_imagen_fijada(self):
         import runpy
