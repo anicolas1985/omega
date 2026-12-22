@@ -37,6 +37,7 @@ def arbol(origen, raiz):
         "infra/overlays/corporativo/kustomization.yaml": f"- name: {origen}/omega-backend\n",
         "infra/k8s/omega-exec/job-admission.yaml": f"expression: \"'{origen}'\"\n",
         "infra/k8s/omega-exec/bases-admission.yaml": f"expression: \"'{origen}'\"\n",
+        "ops/cosign/omega-propias.yaml": f'    - glob: "{origen}/**"\n',
     }.items():
         (raiz / relativo).parent.mkdir(parents=True, exist_ok=True)
         (raiz / relativo).write_text(texto)

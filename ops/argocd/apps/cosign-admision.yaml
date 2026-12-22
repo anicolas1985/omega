@@ -1,0 +1,73 @@
+# Verificación Cosign en la admisión (especificación v1): sigstore policy-controller y la política de imágenes propias.
+# El chart sale del repositorio de Git de sigstore fijado por commit (tag policy-controller-0.10.8, app v0.13.1, imagen
+# por digest dentro del chart). Solo mira omega-exec y omega-exec-desa. Las imágenes que no son del registro de OMEGA
+# (por ejemplo checkov) entran con aviso: no-match-policy warn.
+# Si el webhook no responde, los Jobs de esos namespaces no arrancan (failurePolicy: Fail): es el control, no un error.
+# prune apagado: quitar este archivo NO desinstala nada.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cosign
+  namespace: argocd
+spec:
+  description: Verificación de firmas Cosign en la admisión (sigstore policy-controller)
+  sourceRepos:
+    - https://github.com/sigstore/helm-charts.git
+    - https://github.com/anicolas1985/omega.git
+  destinations:
+    - namespace: cosign-system
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+    - group: policy.sigstore.dev
+      kind: ClusterImagePolicy
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cosign-admision
+  namespace: argocd
+spec:
+  project: cosign
+  sources:
+    - repoURL: https://github.com/sigstore/helm-charts.git
+      targetRevision: 1f2cee5a22d03c7bdf22d745ce6568fee9d406d4
+      path: charts/policy-controller
+      helm:
+        releaseName: policy-controller
+        valuesObject:
+          webhook:
+            configData:
+              no-match-policy: warn
+            namespaceSelector:
+              matchExpressions:
+                - key: kubernetes.io/metadata.name
+                  operator: In
+                  values: ["omega-exec", "omega-exec-desa"]
+            # Un solo nodo: un PDB con minAvailable 1 y una réplica bloquearía el drenado de behemoth.
+            podDisruptionBudget:
+              enabled: false
+    - repoURL: https://github.com/anicolas1985/omega.git
+      targetRevision: main
+      path: ops/cosign
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cosign-system
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
