@@ -223,7 +223,9 @@ def scan_choices(profile, paths, enabled=None):
                 choices.append({"motor":motor,"label":engines.CONTRACTS[motor]["label"],
                                 "reason":extended.CATALOG[motor][1]})
             continue
-        if motor in ("semgrep", "dast") and not code:
+        if motor == "semgrep" and not code:
+            continue
+        if motor == "dast" and not set(profile.lenguajes) & extended.DAST_LANGUAGES:
             continue
         if motor in ("cdxgen", "trivy") and not dependency_source:
             continue
