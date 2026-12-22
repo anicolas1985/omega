@@ -40,7 +40,8 @@ ARCHIVOS_REFERENCIAS = ("omega/engines.py", "omega/engine_lock.json", "omega/ext
 # Solo los manifiestos con el registro real fijo; el placeholder de config.py, engines.py y los locks no se reescribe.
 ARCHIVOS_REESCRIBIR = (
     "infra/k8s/omega-system/deployment.yaml", "infra/overlays/corporativo/kustomization.yaml",
-    "infra/k8s/omega-exec/job-admission.yaml", "infra/k8s/omega-exec/bases-admission.yaml")
+    "infra/k8s/omega-exec/job-admission.yaml", "infra/k8s/omega-exec/bases-admission.yaml",
+    "ops/cosign/omega-propias.yaml")
 AUTENTICACION = re.compile(r"unauthorized|denied|forbidden|\b40[13]\b|authentication required|requested access", re.I)
 
 

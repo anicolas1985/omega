@@ -1,0 +1,24 @@
+# Verificación Cosign en la admisión del clúster (especificación v1). La aplica sigstore policy-controller
+# (ops/argocd/apps/cosign-admision.yaml) en omega-exec y omega-exec-desa: un pod con una imagen del registro de OMEGA
+# entra solo si la imagen tiene firma keyless hecha por un workflow de este repositorio.
+# Identidad y emisor: los mismos que el bloque "propias" de ops/omega/firmas.json (tests/test_cosign_admision.py).
+# Registro: el mismo que la variable «registry» de infra/k8s/omega-exec/job-admission.yaml.
+apiVersion: policy.sigstore.dev/v1beta1
+kind: ClusterImagePolicy
+metadata:
+  name: omega-propias
+  annotations:
+    # El CRD lo instala el chart en la ola 0.
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  images:
+    - glob: "ghcr.io/anicolas1985/omega/**"
+  authorities:
+    - keyless:
+        url: https://fulcio.sigstore.dev
+        identities:
+          - issuer: https://token.actions.githubusercontent.com
+            subjectRegExp: ^https://github\.com/anicolas1985/omega/\.github/workflows/
+      ctlog:
+        url: https://rekor.sigstore.dev
