@@ -81,6 +81,19 @@ El orden importa: al mergear, Argo CD empieza a bajar de GHCR. Todo se resuelve 
 6. **Verificación.** El job `registro` del PR queda en verde cuando existen todas las imágenes que fija el repositorio y `omega:1.5.6`. A mano: `python3 ops/omega/migrar_registro.py listar --origen ghcr.io/anicolas1985/omega | xargs -n1 docker manifest inspect >/dev/null`.
 7. **Merge a `desa`**, bases offline en el servidor ([BASES_OFFLINE.md](BASES_OFFLINE.md)) y Full Test. Después, `pass to main`.
 
+## Cambiar el registro
+
+El registro tiene un valor por entorno. Argo CD despliega los manifiestos tal cual están en Git (`main` a producción, `desa` a desarrollo), por eso el valor figura escrito en ellos. `tests/test_registro_por_entorno.py` fija dónde está y falla si un lugar queda con otro registro o si el literal aparece en un archivo nuevo.
+
+| Entorno | Dónde está el valor | Cómo se cambia |
+|---|---|---|
+| CI | variable de Actions `OMEGA_REGISTRY` (la lee `ops/omega/registro-ci.sh`) | una línea en la configuración del repositorio |
+| Producción (`main`) | `infra/k8s/omega-system/deployment.yaml` (digests y `OMEGA_REGISTRY` de Core y Worker), `infra/k8s/omega-exec/job-admission.yaml` y `bases-admission.yaml` (variable `registry`), `ops/cosign/omega-propias.yaml` (glob de la ClusterImagePolicy) | `ops/omega/migrar_registro.py reescribir` (ver abajo). El job `publicar` reescribe además los dos primeros al promover un digest |
+| Desarrollo (`desa`) | `infra/overlays/desa/omega-desa.yaml`, renderizado | `python3 ops/desa/generar-overlay-desa.py` (necesita `kubectl`/`kustomize`) |
+| Corporativo | `OMEGA_REGISTRY=` en `configMapGenerator` de `infra/overlays/corporativo/kustomization.yaml`; Core, Worker y la política salen de ahí por `replacements` | una línea |
+
+Las políticas de admisión y la ClusterImagePolicy tienen que coincidir con el registro real, si no el clúster rechaza los pods. Después de cambiar el valor hay que copiar las imágenes al registro nuevo (`ops/omega/migrar_registro.py copiar`). No se reemplazó el literal de producción y desa por `replacements` porque Argo CD los despliega sin `kustomize build` y el overlay de desa se renderiza a mano; sin kustomize no se puede verificar que el resultado siga siendo válido.
+
 ## Seguridad
 
 - **Qué viaja a GHCR**: las 17 imágenes. Las públicas las puede bajar cualquiera, con el código 1.5.6 que llevan (ver [Visibilidad](#visibilidad)).
