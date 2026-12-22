@@ -4,7 +4,7 @@
   "licencia": "Apache-2.0",
   "fuente": "https://registry.npmjs.org/swagger-ui-dist/-/swagger-ui-dist-5.36.0.tgz",
   "integridad_npm": "sha512-Lt6/Kb0gXmLdiabLhvso4VdJP9V7qJWB0zh0gzeXUV3+CMOTzMmvpJRSXN7EAjfwixwmoi9ezDbLHiexC7lA9A==",
-  "nota": "Copiados sin cambios desde el paquete verificado contra la integridad publicada por npm. Para actualizar: bajar la versión nueva, verificar su integridad, reemplazar los archivos y regenerar estos hashes.",
+  "nota": "Copiados sin cambios desde el paquete verificado contra la integridad publicada por npm. Para actualizar: python3 ops/omega/actualizar-swagger.py [versión].",
   "sha256": {
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "0d20d1adef18aee3f40dd258172155521ce702ac445cb5f7b7d60ed32dad2fb2",

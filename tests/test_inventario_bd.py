@@ -16,7 +16,7 @@ class InventarioDeLaBase(unittest.TestCase):
     def test_el_documento_versionado_coincide_con_el_generado(self):
         self.assertEqual(
             inventario_bd.ARCHIVO.read_text(encoding="utf-8"), inventario_bd.documento(self.esquema),
-            f"docs/seguridad/inventario-datos-bd.md quedó desactualizado. Regeneralo con: {inventario_bd.COMANDO}")
+            f"docs/seguridad/inventario-datos-bd.md quedó desactualizado. Regeneralo con: {inventario_bd.COMANDO} (o los tres: python3 -m omega.openapi todo)")
 
     def test_la_generacion_es_deterministica(self):
         self.assertEqual(inventario_bd.documento(self.esquema), inventario_bd.documento(inventario_bd.esquema_real()))

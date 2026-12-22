@@ -23,6 +23,20 @@ class BasesServidor(unittest.TestCase):
                 "--mount", f"type=bind,src={current.resolve()}/grype,dst=/opt/omega-offline/grype,readonly"])
             self.assertEqual(mount("gitleaks", current), [])
 
+    def test_trivy_image_analiza_un_docker_save_de_imagen_fijada(self):
+        import runpy
+        import tempfile
+        from unittest import mock
+        modulo = runpy.run_path(str(ROOT / "ops/omega/verify-engine.py"))
+        self.assertRegex(modulo["IMAGEN_PRUEBA"], r"@sha256:[a-f0-9]{64}$")
+        def docker(args, **_):
+            if args[1] == "save":
+                Path(args[3]).write_bytes(b"tar")
+        with tempfile.TemporaryDirectory() as work, mock.patch("subprocess.run", side_effect=docker) as run:
+            repo = modulo["fuente"]("trivy-image", Path(work))
+            self.assertEqual(run.call_args_list[-1].args[0][:4], ["docker", "save", "--output", str(repo / "omega-imagen.tar")])
+        self.assertEqual(modulo["fuente"]("grype", Path(work)), (ROOT / "prueba/repo-demo").resolve())
+
     def test_activacion_explicita(self):
         client = Mock()
         client.get.return_value = {"_missing": True}
