@@ -146,7 +146,7 @@ deny contains sprintf("destino %s en red bloqueada %s", [ip, cidr]) if {
 
 # Excepción: el host (nombre o IP literal exactos) o una red declarada en input.internal_hosts, y solo frente a un
 # rango RFC1918. La URL, el host parseado y las IP resueltas siguen juzgándose como antes.
-interno_declarado(cidr, ip) if {
+interno_declarado(cidr, _) if {
 	cidr in cidrs_privados_declarables
 	host in internos
 }
