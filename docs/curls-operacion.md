@@ -67,3 +67,17 @@ El gate OPA (`policies/omega_gate.rego`) no recibe `coverage` ni `status` en su 
 ## Clasificación de datos
 
 `esperado`, `obtenido` y la captura SVG pueden traer parte de la respuesta del servicio probado (500 caracteres por aserción, 16 KiB de cuerpo y cabeceras por paso, con los secretos tapados). Se clasifican como `personal` (posible) en `docs/seguridad/inventario-datos-api.md`. Los ve cualquier rol con permiso `leer` y alcance sobre la evaluación, incluido el auditor.
+
+## Plantillas (SonarQube)
+
+`omega/curls/plantillas/sonarqube.json` trae 18 pruebas, una por llamada a la API de SonarQube que usa `sonar_evidencias.sh` (token, versión, edición, proyecto, quality gate, análisis, vulnerabilidades graves y bajas, hotspots, perfiles y reglas). Se cargan desde Ajustes → Pruebas curl → **Catálogo de pruebas**: elegir la plantilla, tildar las pruebas, el nodo donde se aplican y el host real del servicio (si el host es nuevo, la pantalla pide confirmarlo y lo suma a los hosts globales). Sin pantalla, desde el Core (en desa, namespace `omega-system-desa`):
+
+```bash
+kubectl -n omega-system exec deploy/omega-core -- python3 -m omega.curls.importar \
+  --plantilla sonarqube --objeto cat-... --host sonar.banco.local --agregar-host
+```
+
+- `--agregar-host` suma el host a los permitidos globales (es la confirmación); sin él, el host tiene que estar ya cargado en Ajustes.
+- Correrlo de nuevo no duplica: saltea las pruebas que ya existen con el mismo nombre en el nodo.
+- Antes de ejecutar: cargar el token en la bóveda con el alias `sonar-token` (`kind` `header_token`, `source_match` `curl`) y, en Variables del catálogo del nodo, `dominio` y `activo` (la clave del proyecto es `dominio.activo`).
+- Diferencias con el script: solo la rama principal, solo el primer perfil de calidad, sin `-k` (la CA interna tiene que estar en el bundle del Core), la antigüedad del análisis y el umbral de 95 % de cobertura quedan como evidencia y no como criterio (la prueba 17 exige 0 reglas vigentes desactivadas).

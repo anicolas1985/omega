@@ -220,7 +220,7 @@ _t("curl_pruebas", "Pruebas HTTP ad-hoc por objeto del catálogo, con todas sus 
     "creada": O, "creada_por": P, "borrada": O},
    lee=("GET /api/curls", "GET /api/objetos/{repositorio}/curls", "GET /api/objetos/{repositorio}/curls/{prueba}"),
    escribe=("POST /api/objetos/{repositorio}/curls", "POST /api/objetos/{repositorio}/curls/{prueba}",
-            "POST /api/objetos/{repositorio}/curls/{prueba}/borrar"))
+            "POST /api/objetos/{repositorio}/curls/{prueba}/borrar", "POST /api/objetos/{repositorio}/curls-plantilla"))
 
 _t("curl_variables", "Variables de las pruebas curl por nodo del catálogo (se heredan hacia abajo).",
    "Se reemplazan enteras al guardar. No se borran al borrar el nodo.",

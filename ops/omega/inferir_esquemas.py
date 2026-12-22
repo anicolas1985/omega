@@ -411,6 +411,12 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", base_vars, ruta_vars, cuerpo={"variables": {"ip": "10.0.0.1"}})
     uno(admin, "POST", base_vars, ruta_vars, cuerpo={"variables": {"repo": "x"}})
     uno(admin, "GET", base_vars, ruta_vars)
+    uno(admin, "GET", "/api/curls/plantillas")
+    uno(admin, "POST", "/api/objetos/{repositorio}/curls-plantilla", "/api/objetos/" + prod["id"] + "/curls-plantilla",
+        cuerpo={"plantilla": "sonarqube", "host": "sonar.ejemplo.test", "nombres": ["SonarQube 01 · Token válido"],
+                "confirmar_hosts_nuevos": ["sonar.ejemplo.test"]})
+    uno(admin, "POST", "/api/objetos/{repositorio}/curls-plantilla", "/api/objetos/" + prod["id"] + "/curls-plantilla",
+        cuerpo={"plantilla": "no-existe", "host": "sonar.ejemplo.test"})
     uno(admin, "GET", base_curls + "/{prueba}", ruta_prueba)
     uno(admin, "POST", base_curls + "/{prueba}", ruta_prueba, cuerpo={"prueba": {**prueba_curl, "nombre": "Prueba demo 2"}})
     uno(admin, "POST", base_curls + "/{prueba}/ejecutar", ruta_prueba + "/ejecutar", cuerpo={})

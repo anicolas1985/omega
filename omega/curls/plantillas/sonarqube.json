@@ -1,0 +1,857 @@
+{
+ "nombre": "SonarQube (evidencia checklist v4.5)",
+ "marcador": "SONAR_HOST",
+ "pruebas": [
+  {
+   "version": 1,
+   "nombre": "SonarQube 01 · Token válido",
+   "descripcion": "GET /api/authentication/validate. Cumple si el token de la bóveda (sonar-token) es válido.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "alta",
+   "pasos": [
+    {
+     "id": "validar",
+     "curl": "curl 'https://SONAR_HOST/api/authentication/validate' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.valid",
+        "igual": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 02 · Versión del servidor",
+   "descripcion": "GET /api/server/version. Evidencia de la versión de SonarQube.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "info",
+   "pasos": [
+    {
+     "id": "version",
+     "curl": "curl 'https://SONAR_HOST/api/server/version' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "cuerpo",
+        "regex": "^[0-9]+\\."
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 03 · Edición del servidor",
+   "descripcion": "GET /api/navigation/global. Evidencia de la edición (community, developer, enterprise).",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "info",
+   "pasos": [
+    {
+     "id": "edicion",
+     "curl": "curl 'https://SONAR_HOST/api/navigation/global' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.edition",
+        "existe": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 04 · Proyecto dominio.activo existe",
+   "descripcion": "GET /api/components/show. Convención de clave dominio.nombre_activo del Catálogo.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "alta",
+   "pasos": [
+    {
+     "id": "proyecto",
+     "curl": "curl 'https://SONAR_HOST/api/components/show?component=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.component.key",
+        "igual": "${dominio}.${activo}"
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 05 · Proyecto encontrado por activo",
+   "descripcion": "GET /api/components/search. Alternativa cuando la clave no sigue la convención.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "buscar",
+     "curl": "curl 'https://SONAR_HOST/api/components/search?qualifiers=TRK&ps=100&q=${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.components",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 06 · Quality gate aprobado (GEN-11)",
+   "descripcion": "GET /api/measures/component. Cumple si alert_status es OK (parte Sonar de GEN-11; el pentest queda aparte).",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "alta",
+   "pasos": [
+    {
+     "id": "medidas",
+     "curl": "curl 'https://SONAR_HOST/api/measures/component?component=${dominio}.${activo}&metricKeys=alert_status,vulnerabilities,security_rating,security_hotspots,security_hotspots_reviewed,security_review_rating,bugs,reliability_rating,coverage,ncloc,ncloc_language_distribution' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.component.measures[?(@.metric == \"alert_status\")].value",
+        "igual": "OK"
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 07 · Hay análisis del proyecto (GEN-10)",
+   "descripcion": "GET /api/project_analyses/search. Cumple si hay al menos un análisis; la antigüedad (30 días) se mira en la evidencia.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "analisis",
+     "curl": "curl 'https://SONAR_HOST/api/project_analyses/search?project=${dominio}.${activo}&ps=5' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.analyses",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 08 · Sin vulnerabilidades graves abiertas (GEN-10)",
+   "descripcion": "GET /api/issues/search, calidad SECURITY, severidad BLOCKER/HIGH/MEDIUM, sin resolver. Cumple con total 0.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "alta",
+   "pasos": [
+    {
+     "id": "graves",
+     "curl": "curl 'https://SONAR_HOST/api/issues/search?componentKeys=${dominio}.${activo}&impactSoftwareQualities=SECURITY&impactSeverities=BLOCKER,HIGH,MEDIUM&resolved=false&ps=1' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "igual": 0
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 09 · Sin vulnerabilidades bajas abiertas (GEN-19)",
+   "descripcion": "GET /api/issues/search, calidad SECURITY, severidad LOW/INFO, sin resolver. Cumple con total 0.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "baja",
+   "pasos": [
+    {
+     "id": "bajas",
+     "curl": "curl 'https://SONAR_HOST/api/issues/search?componentKeys=${dominio}.${activo}&impactSoftwareQualities=SECURITY&impactSeverities=LOW,INFO&resolved=false&ps=1' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "igual": 0
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 10 · Sin vulnerabilidades abiertas (SonarQube sin modelo MQR)",
+   "descripcion": "GET /api/issues/search con types=VULNERABILITY, para versiones anteriores al modelo MQR. Cumple con total 0.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "vulnerabilidades",
+     "curl": "curl 'https://SONAR_HOST/api/issues/search?componentKeys=${dominio}.${activo}&types=VULNERABILITY&resolved=false&ps=1' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "igual": 0
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 11 · Hotspots revisados",
+   "descripcion": "GET /api/hotspots/search con status=TO_REVIEW. Cumple si no quedan hotspots pendientes de revisión.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "hotspots",
+     "curl": "curl 'https://SONAR_HOST/api/hotspots/search?projectKey=${dominio}.${activo}&status=TO_REVIEW&ps=1' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.paging.total",
+        "igual": 0
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 12 · Perfil de calidad asignado",
+   "descripcion": "GET /api/qualityprofiles/search. Cumple si el proyecto tiene al menos un perfil.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "perfiles",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.profiles",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 13 · Reglas de seguridad activas en el perfil",
+   "descripcion": "GET /api/rules/search READY, activas en el perfil, calidad SECURITY. Usa el primer perfil de calidad del proyecto.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.profiles",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     },
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      },
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].language",
+       "como": "lenguaje",
+       "secreto": false
+      }
+     ]
+    },
+    {
+     "id": "reglas",
+     "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&qprofile=${perfil}&activation=true&impactSoftwareQualities=SECURITY' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "mayor": 0
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 14 · Reglas de seguridad vigentes del lenguaje",
+   "descripcion": "GET /api/rules/search READY del lenguaje, calidad SECURITY. Evidencia del total contra el que se mide la cobertura. Usa el primer perfil de calidad del proyecto.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "info",
+   "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.profiles",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     },
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      },
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].language",
+       "como": "lenguaje",
+       "secreto": false
+      }
+     ]
+    },
+    {
+     "id": "reglas",
+     "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&languages=${lenguaje}&impactSoftwareQualities=SECURITY' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "existe": true
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 15 · Reglas de hotspot activas en el perfil",
+   "descripcion": "GET /api/rules/search READY, activas en el perfil, tipo SECURITY_HOTSPOT. Usa el primer perfil de calidad del proyecto.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.profiles",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     },
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      },
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].language",
+       "como": "lenguaje",
+       "secreto": false
+      }
+     ]
+    },
+    {
+     "id": "reglas",
+     "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&qprofile=${perfil}&activation=true&types=SECURITY_HOTSPOT' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "mayor": 0
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 16 · Reglas de hotspot vigentes del lenguaje",
+   "descripcion": "GET /api/rules/search READY del lenguaje, tipo SECURITY_HOTSPOT. Evidencia del total. Usa el primer perfil de calidad del proyecto.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "info",
+   "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.profiles",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     },
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      },
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].language",
+       "como": "lenguaje",
+       "secreto": false
+      }
+     ]
+    },
+    {
+     "id": "reglas",
+     "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&languages=${lenguaje}&types=SECURITY_HOTSPOT' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "existe": true
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 17 · Sin reglas de seguridad vigentes desactivadas",
+   "descripcion": "GET /api/rules/search READY del lenguaje, desactivadas en el perfil, calidad SECURITY. Cumple con total 0 (el script acepta hasta 5 % desactivadas). Usa el primer perfil de calidad del proyecto.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "media",
+   "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.profiles",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     },
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      },
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].language",
+       "como": "lenguaje",
+       "secreto": false
+      }
+     ]
+    },
+    {
+     "id": "reglas",
+     "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&qprofile=${perfil}&activation=false&languages=${lenguaje}&impactSoftwareQualities=SECURITY&f=name' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "igual": 0
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  },
+  {
+   "version": 1,
+   "nombre": "SonarQube 18 · Reglas de seguridad deprecadas",
+   "descripcion": "GET /api/rules/search DEPRECATED del lenguaje, calidad SECURITY. Evidencia: se excluyen de la cobertura. Usa el primer perfil de calidad del proyecto.",
+   "hosts_permitidos": [
+    "SONAR_HOST"
+   ],
+   "severidad": "info",
+   "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${dominio}.${activo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.profiles",
+        "longitud": {
+         "mayor": 0
+        }
+       }
+      ]
+     },
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      },
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].language",
+       "como": "lenguaje",
+       "secreto": false
+      }
+     ]
+    },
+    {
+     "id": "reglas",
+     "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=DEPRECATED&languages=${lenguaje}&impactSoftwareQualities=SECURITY' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "criterio": {
+      "tipo": "todas",
+      "de": [
+       {
+        "tipo": "estado",
+        "igual": 200
+       },
+       {
+        "tipo": "json",
+        "ruta": "$.total",
+        "existe": true
+       }
+      ]
+     }
+    }
+   ],
+   "variables": {
+    "dominio": "",
+    "activo": ""
+   },
+   "catalogo": [
+    "dominio",
+    "activo"
+   ]
+  }
+ ]
+}

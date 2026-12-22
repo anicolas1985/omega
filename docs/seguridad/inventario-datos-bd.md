@@ -372,7 +372,7 @@ Pruebas HTTP ad-hoc por objeto del catálogo, con todas sus revisiones. El curl 
 Endpoints:
 
 - Lee: `GET /api/curls`, `GET /api/objetos/{repositorio}/curls`, `GET /api/objetos/{repositorio}/curls/{prueba}`
-- Escribe: `POST /api/objetos/{repositorio}/curls`, `POST /api/objetos/{repositorio}/curls/{prueba}`, `POST /api/objetos/{repositorio}/curls/{prueba}/borrar`
+- Escribe: `POST /api/objetos/{repositorio}/curls`, `POST /api/objetos/{repositorio}/curls/{prueba}`, `POST /api/objetos/{repositorio}/curls/{prueba}/borrar`, `POST /api/objetos/{repositorio}/curls-plantilla`
 
 | Columna | Tipo | Nulo | Clave | Clasificación | Notas |
 |---|---|---|---|---|---|
