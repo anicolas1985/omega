@@ -81,6 +81,24 @@ class DescargaGit(unittest.TestCase):
         from omega.web import schedules
         self.assertIsNone(schedules.alias_de(resultado["input_id"]))
 
+    def test_403_anonimo_por_limite_de_uso_no_dice_privado(self):
+        from email.message import Message
+        from urllib.error import HTTPError
+        for restante, esperado in (("0", "limitó las consultas"), ("55", "privado o no existir")):
+            with self.subTest(restante=restante):
+                cabeceras = Message()
+                cabeceras["X-RateLimit-Remaining"] = restante
+
+                class Abre:
+                    def open(self, pedido, timeout=0):
+                        raise HTTPError(pedido.full_url, 403, "Forbidden", cabeceras, None)
+                with patch.object(git_source, "build_opener", return_value=Abre()), \
+                     patch.object(git_source, "allowed_providers", return_value=["github"]), \
+                     patch.object(git_source, "sondear", return_value=("OK", None)), \
+                     self.assertRaises(EntradaInvalida) as ctx:
+                    git_source.inspect_git({k: v for k, v in PROYECTO.items() if k != "secret_alias"})
+                self.assertIn(esperado, str(ctx.exception))
+
     def test_se_lee_por_bloques_y_no_se_deja_nada_temporal(self):
         archivo = Respuesta(zip_de(**{"app.py": "print(1)"}))
         resultado = self.importar(archivo)

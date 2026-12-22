@@ -373,8 +373,10 @@ def normalize_project(provider, project):
     return project.strip("/").removesuffix(".git")
 
 # Valor que se registra (input_sources, manifest.run.json) cuando la fuente se baja sin credencial. Los alias de la
-# bóveda son ASCII (boveda.ALIAS): nunca puede coincidir con uno real, y el gate OPA sigue exigiendo un alias informado.
+# bóveda son ASCII (boveda.ALIAS): nunca puede coincidir con uno real, y el gate OPA lo admite a propósito (policies/omega_gate.rego, regla fuente_anonima).
 ANONIMO = "anónimo"
+LIMITE_ANONIMO = ("El proveedor limitó las consultas sin credencial desde esta red (límite de uso). Esperá un rato o usá "
+                  "un secreto de la bóveda; pedilo a quien tenga el permiso `ajustes`.")
 SIN_ACCESO_ANONIMO = ("No se pudo leer el repositorio sin credencial: puede ser privado o no existir. Para un repositorio "
                       "privado hace falta un secreto de la bóveda; pedilo a quien tenga el permiso `ajustes`.")
 
@@ -494,6 +496,8 @@ def inspect_git(obj, desired=None):
             causa = str(exc.code) if str(exc.code) in MENSAJES else None
             if causa == "401":
                 _marcar_vencido(alias)
+            if not alias and exc.code == 403 and exc.headers and exc.headers.get("X-RateLimit-Remaining") == "0":
+                raise EntradaInvalida(LIMITE_ANONIMO) from None
             if not alias and exc.code in (401, 403, 404):
                 raise EntradaInvalida(_mensaje_anonimo(causa)) from None
             raise EntradaInvalida(_mensaje(causa) if causa else

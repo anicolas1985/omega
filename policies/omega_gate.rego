@@ -82,7 +82,15 @@ deny contains "fuente git* sin secretAliasUsed" if {
 alias_informado if {
 	is_string(input.secretAliasUsed)
 	input.secretAliasUsed != ""
+	not fuente_anonima
 }
+
+alias_informado if fuente_anonima
+
+# Decisión deliberada: un repositorio público puede descargarse sin credencial. El Core registra entonces el centinela
+# "anónimo" (git_source.ANONIMO) en secretAliasUsed. Los alias de la bóveda son ASCII, así que no puede ser uno real.
+# Cualquier otro valor vacío o ausente sigue rechazándose. Si se quisiera exigir alias siempre, basta quitar esta regla.
+fuente_anonima if input.secretAliasUsed == "anónimo"
 
 deny contains sprintf("secreto en claro en %s", [donde]) if {
 	some donde in ["manifest", "defectdojo"]
