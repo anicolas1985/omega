@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-119 operaciones, 1921 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+119 operaciones, 1923 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -13,7 +13,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | codigo-fuente | 161 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 1038 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 304 | Ajustes de la instalación, de integraciones y de políticas. |
+| configuracion | 306 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -489,6 +489,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
 | salida 200 | `hosts_permitidos[]` | string | configuracion | sí |
+| salida 200 | `secretos[]` | string | configuracion | sí |
 
 ### `POST /api/curls/ajustes`
 
@@ -501,6 +502,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | entrada (cuerpo) | `hosts_permitidos[]` | string | configuracion | sí |
 | entrada (cuerpo) | `confirmar_hosts_nuevos[]` | string | configuracion | sí |
 | salida 200 | `hosts_permitidos[]` | string | configuracion | sí |
+| salida 200 | `secretos[]` | string | configuracion | sí |
 
 ### `POST /api/curls/analizar`
 
