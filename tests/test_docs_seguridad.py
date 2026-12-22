@@ -54,7 +54,7 @@ class DocsSeguridad(unittest.TestCase):
         self.assertTrue(any("omega-backend" in p.get("name", "") and "Swagger" in p.get("name", "") for p in pasos))
         self.assertIn("permissions", cfg["jobs"]["probar"])
         self.assertIn("self-hosted", cfg["jobs"]["cadena"]["runs-on"])
-        for usa in re.findall(r"uses:\s*(\S+)", texto):
+        for usa in re.findall(r"\buses:\s*(\S+)", texto):
             if usa.startswith("./"):
                 self.assertTrue((RAIZ / usa / "action.yml").exists(), usa)
                 continue
