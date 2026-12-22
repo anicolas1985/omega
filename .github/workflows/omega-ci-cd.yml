@@ -425,6 +425,7 @@ jobs:
     outputs:
       digest: ${{ steps.promocion.outputs.digest }}
       promoted: ${{ steps.promocion.outputs.promoted }}
+      digest_commit: ${{ steps.promocion.outputs.digest_commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -463,6 +464,19 @@ jobs:
           if [[ "$rc" == 0 ]]; then
             image="$(bash ops/omega/validar-digest-gitops.sh imagen)"
             echo "digest=${image##*@}" >> "$GITHUB_OUTPUT"
+            # En desa, un digest ya propuesto solo cuenta como aprobado si su smoke terminó en verde (#439). Si el smoke
+            # se canceló, quedó en cola o falló, el digest no se reconstruye pero smoke-desa lo prueba de nuevo.
+            if [[ "$GITHUB_REF_NAME" == desa ]]; then
+              smoke_rc=0
+              bash ops/omega/registro-smoke.sh verde "$GITHUB_REPOSITORY" "${image##*@}" || smoke_rc=$?
+              if [[ "$smoke_rc" == 3 ]]; then
+                echo "digest_commit=$(bash ops/omega/registro-smoke.sh commit "${image##*@}")" >> "$GITHUB_OUTPUT"
+                echo "promoted=false" >> "$GITHUB_OUTPUT"
+                echo "Digest propuesto sin smoke verde: se vuelve a probar en smoke-desa." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              [[ "$smoke_rc" == 0 ]] || exit "$smoke_rc"
+            fi
             echo "promoted=true" >> "$GITHUB_OUTPUT"
             echo "Imagen inmutable aprobada en main; habilitada la etapa de despliegue." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -543,6 +557,8 @@ jobs:
           # Promocion en desa: este job corre despues de `probar` sobre este mismo commit y la rama no avanzo (se comprobo arriba).
           # El digest queda en desa (el entorno de desarrollo lo despliega primero); a main llega por PR desde desa.
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          # smoke-desa registra su resultado sobre este commit; el digest solo se aprueba si ese registro es verde.
+          echo "digest_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           {
             echo "### Imagen promovida en desa"
             printf '%s\n' "- Digest: $digest"
@@ -647,6 +663,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      statuses: write
     concurrency:
       group: omega-smoke-desa
       cancel-in-progress: false
@@ -675,3 +692,18 @@ jobs:
           OMEGA_TARGET: desa
           OMEGA_SMOKE_PROFILE: rapido
         run: bash ops/omega/smoke-cleanbreak.sh
+      # Registro del resultado (#439): `publicar` solo aprueba un digest propuesto si este estado quedó en success.
+      # Un smoke cancelado o que nunca arrancó no registra nada y el digest se prueba otra vez en la corrida siguiente.
+      - name: Registrar el resultado del smoke
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DIGEST: ${{ needs.publicar.outputs.digest }}
+          COMMIT: ${{ needs.publicar.outputs.digest_commit }}
+          RESULTADO: ${{ job.status }}
+        run: |
+          set -Eeuo pipefail
+          estado=failure
+          [[ "$RESULTADO" != success ]] || estado=success
+          bash ops/omega/registro-smoke.sh registrar "$REPO" "$COMMIT" "$DIGEST" "$estado"
