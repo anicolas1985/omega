@@ -7,7 +7,7 @@ redirecciones, porque cada salto abre su propia conexión por el mismo manejador
 
 Se rechazan direcciones privadas, loopback, link-local, reservadas y las de metadata de nube. Un despliegue
 con un servicio interno legítimo (p. ej. DefectDojo dentro del clúster) lo declara en
-OMEGA_DESTINOS_INTERNOS (nombres exactos, IP o redes CIDR); el host de OMEGA_GITLAB_HOST cuenta como
+OMEGA_DESTINOS_INTERNOS (nombres exactos, IP o redes CIDR); el host de OMEGA_GITLAB_HOST (sin puerto) cuenta como
 declarado. Las direcciones de metadata nunca se permiten.
 """
 from __future__ import annotations
@@ -87,7 +87,7 @@ def resolver_seguro(host: str, puerto: int, permitidos: tuple | None = None, esp
 
     `espera` (segundos) acota la resolución DNS; sin ella espera lo que tarde el sistema."""
     # El GitLab corporativo lo fija el operador con OMEGA_GITLAB_HOST: también es un destino declarado.
-    lista = (config.DESTINOS_INTERNOS + (config.GITLAB_HOST,)) if permitidos is None else tuple(permitidos)
+    lista = (config.DESTINOS_INTERNOS + (config.host_sin_puerto(config.GITLAB_HOST),)) if permitidos is None else tuple(permitidos)
     host = (host or "").strip("[]").lower().rstrip(".")
     if not host:
         raise DestinoProhibido("Destino sin host")

@@ -35,7 +35,7 @@ services:
       - ./ca-interna.pem:/run/omega-git-ca/ca.crt:ro
 ```
 
-Con un GitLab propio también se necesita `OMEGA_GITLAB_HOST` (sin puerto, con punto en el nombre) y, si el servidor está en una red privada, el host queda permitido como destino por esa misma variable.
+Con un GitLab propio también se necesita `OMEGA_GITLAB_HOST`: nombre (con o sin punto) o IPv4, con puerto opcional (`gitlab.interno:8443`), sin esquema ni ruta. El puerto solo se acepta en las URL de repositorio cuyo `host:puerto` coincide exactamente con ese valor; en cualquier otro servidor se sigue rechazando. Si el servidor está en una red privada, el host (sin el puerto) queda permitido como destino por esa misma variable. Con el overlay corporativo, la regla de Cilium reemplaza el nombre completo del valor: con puerto hay que ajustar a mano `matchName` y los puertos de salida.
 
 ### Mensajes de error
 
@@ -71,7 +71,7 @@ Spec v1 §2A. Estos servidores no se consultan por API. OMEGA resuelve el commit
 3. Formatos de URL:
    - Bitbucket: `https://bitbucket.org/espacio/repositorio`.
    - Azure DevOps: `https://dev.azure.com/organizacion/proyecto/_git/repositorio`. También sirve la URL que copia Azure, con `organizacion@` adelante.
-4. **Git genérico.** Definí `OMEGA_GIT_HOST` con el dominio del servidor, sin esquema, puerto ni ruta. Sumá ese dominio a la salida del Core (`core-inteligencia-egress.yaml` u overlay corporativo). Sin la variable, la opción queda deshabilitada.
+4. **Git genérico.** Definí `OMEGA_GIT_HOST` con el host del servidor (nombre o IPv4, con puerto opcional), sin esquema ni ruta. Sumá ese dominio a la salida del Core (`core-inteligencia-egress.yaml` u overlay corporativo). Sin la variable, la opción queda deshabilitada.
 
 `bitbucket.org` y `dev.azure.com` ya están en la salida permitida del Core.
 

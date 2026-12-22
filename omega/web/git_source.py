@@ -48,7 +48,14 @@ SOLO_CLON = {"bitbucket", "azure-devops-git", "git"}
 # Usuario de la autenticación Basic que acepta cada servidor con un token de acceso.
 USUARIO = {"github": "x-access-token", "bitbucket": "x-token-auth", "azure-devops-git": "pat"}
 
+def host_de(partes):
+    """host[:puerto] de una URL separada con urlsplit, en minúsculas. ValueError si el puerto es inválido."""
+    puerto = partes.port
+    return (partes.hostname or "").lower() + (":%d" % puerto if puerto is not None else "")
+
+
 def provider_for(host):
+    """Proveedor cuyo host declarado (con su puerto, si lo tiene) coincide exactamente con `host`."""
     return next((key for key, domain in PROVIDERS.items() if host == domain), None)
 
 def allowed_providers():
@@ -268,9 +275,13 @@ def _git_env(provider, token, home):
 def repositorio(url):
     """(proveedor, proyecto) de una URL https de un servidor Git permitido, o EntradaInvalida."""
     partes = urlsplit(url if isinstance(url, str) else "")
-    provider = provider_for((partes.hostname or "").lower())
+    try:
+        # El puerto solo vale si host:puerto es exactamente el host declarado por el operador.
+        provider = provider_for(host_de(partes))
+    except ValueError:
+        provider = None
     project = partes.path.strip("/").removesuffix(".git")
-    if (partes.scheme != "https" or partes.username or partes.password or partes.port or not provider
+    if (partes.scheme != "https" or partes.username or partes.password or not provider
             or provider not in allowed_providers() or not re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+", project)):
         raise EntradaInvalida("Indicá la URL https de un repositorio de un servidor Git permitido")
     return provider, project
@@ -366,8 +377,11 @@ def normalize_project(provider, project):
     if "://" in project:
         u = urlsplit(project)
         # Azure DevOps copia la URL como https://org@dev.azure.com/...: el usuario se descarta, nunca se usa.
-        if (u.scheme != "https" or (u.hostname or "") != PROVIDERS.get(provider) or u.password or u.port
-                or u.query or u.fragment):
+        try:
+            host = host_de(u)
+        except ValueError:
+            host = None
+        if (u.scheme != "https" or host != PROVIDERS.get(provider) or u.password or u.query or u.fragment):
             raise EntradaInvalida("Pegá la URL HTTPS del repositorio del proveedor elegido.")
         project = u.path
     return project.strip("/").removesuffix(".git")

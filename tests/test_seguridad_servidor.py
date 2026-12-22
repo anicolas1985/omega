@@ -85,6 +85,13 @@ class AntiSsrf(unittest.TestCase):
             with self.assertRaises(destinos.DestinoProhibido):
                 destinos.resolver_seguro("otro.empresa.example", 443)
 
+    def test_gitlab_con_puerto_es_destino_declarado_sin_puerto(self):
+        with patch.object(config, "GITLAB_HOST", "10.9.9.9:8443"), patch.object(config, "DESTINOS_INTERNOS", ()), \
+                patch.object(socket, "getaddrinfo", resuelve("10.9.9.9")):
+            self.assertEqual(destinos.resolver_seguro("10.9.9.9", 8443), ["10.9.9.9"])
+            with patch.object(socket, "getaddrinfo", resuelve("10.9.9.8")), self.assertRaises(destinos.DestinoProhibido):
+                destinos.resolver_seguro("10.9.9.8", 8443)
+
     def test_defectdojo_rechaza_ip_interna_al_guardar(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(data, "ROOT", Path(tmp)):
             data.initialize(); auth.initialize(); inteligencia.initialize(); defectdojo.initialize()
