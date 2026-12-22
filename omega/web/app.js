@@ -790,6 +790,30 @@ function confirmar(texto,boton="Confirmar",peligro=false){
     document.body.append(d);d.showModal();no.focus();
   });
 }
+// Entrada propia (reemplaza a prompt()): <dialog> modal con campo etiquetado, foco inicial, Escape cancela.
+// opciones: {titulo, etiqueta, ayuda, tipo, boton, peligro, validar(valor)->mensaje de error o ""}. Resuelve el valor o null.
+function pedir(o){
+  return new Promise(resolve=>{
+    const d=document.createElement("dialog");d.className="confirmar pedir";d.setAttribute("aria-labelledby","pedir-titulo");
+    const f=document.createElement("form");f.noValidate=true;
+    const t=node("h2",o.titulo);t.id="pedir-titulo";
+    const l=document.createElement("label");l.append(o.etiqueta);
+    const i=document.createElement("input");i.type=o.tipo||"text";i.required=true;i.autocomplete=i.type==="password"?"new-password":"off";
+    i.id="pedir-campo";l.append(i);
+    const msg=node("p","");msg.id="pedir-error";msg.className="pedir-error";msg.setAttribute("role","alert");
+    i.setAttribute("aria-describedby",o.ayuda?"pedir-ayuda pedir-error":"pedir-error");
+    const no=node("button","Cancelar"),si=node("button",o.boton||"Aceptar");no.type="button";si.type="submit";si.className=o.peligro?"danger":"primary";
+    const fila=node("div","");fila.className="row";fila.append(no,si);
+    f.append(t,l);if(o.ayuda){const a=node("p",o.ayuda);a.id="pedir-ayuda";a.className="pedir-ayuda";f.append(a);}f.append(msg,fila);d.append(f);
+    let valor=null;
+    f.onsubmit=e=>{e.preventDefault();const v=o.recortar===false?i.value:i.value.trim();const m=v?(o.validar?o.validar(v):""):"Completá el campo.";
+      if(m){msg.textContent=m;i.setAttribute("aria-invalid","true");i.focus();return;}valor=v;d.close();};
+    i.oninput=()=>{msg.textContent="";i.removeAttribute("aria-invalid");};
+    no.onclick=()=>d.close();
+    d.addEventListener("close",()=>{d.remove();resolve(valor);});
+    document.body.append(d);d.showModal();i.focus();
+  });
+}
 function avisar(texto){const o=el("run-notice");o.textContent=texto;o.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>{o.hidden=true;},8000);}
 // Al cambiar de vista: título de la pestaña y foco en el h1, para que lo anuncie un lector de pantalla.
 function anunciarVista(mover){

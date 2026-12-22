@@ -106,8 +106,12 @@ async function renderUsers() {
       actions.className = "row";
       actions.append(
         adminButton(u.active ? "Desactivar" : "Activar", () => updateUser(u.username, { active: !u.active }), "mini" + (u.active ? " danger" : "")),
-        adminButton("Restablecer contraseña", () => {
-          const password = window.prompt("Nueva contraseña para " + u.username + " (mínimo 12 caracteres):");
+        adminButton("Restablecer contraseña", async () => {
+          const password = await pedir({
+            titulo: "Restablecer contraseña", etiqueta: "Nueva contraseña para " + u.username, tipo: "password",
+            ayuda: "Mínimo 12 caracteres.", boton: "Restablecer", recortar: false,
+            validar: v => v.length < 12 ? "La contraseña necesita al menos 12 caracteres." : ""
+          });
           if (password) updateUser(u.username, { password });
         }));
       return [u.username, u.display, roleSelect, (u.active ? "Activo" : "Inactivo") + (u.locked ? " · bloqueado" : ""), actions];
@@ -373,12 +377,15 @@ function curlLlenarInsertar() {
     ...(propias.length ? [grupo("Cargadas en el catálogo", propias)] : []), nueva);
 }
 
-el("curl-insert").onchange = () => {
+el("curl-insert").onchange = async () => {
   let nombre = el("curl-insert").value;
   el("curl-insert").value = "";
   if (nombre === "*") {
-    nombre = (window.prompt("Nombre de la variable (minúsculas, números y _)") || "").trim();
-    if (!/^[a-z][a-z0-9_]{0,31}$/.test(nombre)) return;
+    nombre = await pedir({
+      titulo: "Nueva variable", etiqueta: "Nombre de la variable", ayuda: "Minúsculas, números y _. Empieza con una letra, hasta 32 caracteres.",
+      boton: "Agregar", validar: v => /^[a-z][a-z0-9_]{0,31}$/.test(v) ? "" : "Usá minúsculas, números y _, empezando con una letra (máximo 32)."
+    });
+    if (!nombre) return;
     curlOrigen[nombre] = "fijo";
   }
   if (!nombre) return;
@@ -870,7 +877,10 @@ async function renderVault() {
 async function probarSecreto(s) {
   const body = {};
   if (s.kind === "git_token") {
-    body.target = window.prompt("Repositorio para probar el token (URL https):");
+    body.target = await pedir({
+      titulo: "Probar token", etiqueta: "Repositorio para probar el token", ayuda: "URL https del repositorio.", boton: "Probar", tipo: "url",
+      validar: v => /^https:\/\/\S+$/i.test(v) ? "" : "Ingresá una URL que empiece con https://."
+    });
     if (!body.target) return;
   }
   try {
@@ -883,7 +893,10 @@ async function probarSecreto(s) {
 }
 
 async function borrarSecreto(s) {
-  const confirm = window.prompt("Para borrar «" + s.alias + "», escribí el alias:");
+  const confirm = await pedir({
+    titulo: "Borrar secreto", etiqueta: "Para borrar «" + s.alias + "», escribí el alias", boton: "Borrar secreto", peligro: true,
+    validar: v => v === s.alias ? "" : "El texto no coincide con el alias."
+  });
   if (confirm === null) return;
   try {
     await post("/api/boveda/" + s.alias + "/borrar", { confirm });

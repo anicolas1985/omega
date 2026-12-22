@@ -18,6 +18,13 @@ class SinConfirmNativoTest(unittest.TestCase):
         self.assertIn("function confirmar(", (WEB / "app.js").read_text(encoding="utf-8"))
         self.assertIn("await confirmar(", (WEB / "administracion.js").read_text(encoding="utf-8"))
 
+    def test_los_scripts_propios_no_usan_prompt_nativo(self):
+        for ruta in sorted(WEB.glob("*.js")):
+            codigo = re.sub(r"/\*.*?\*/|//[^\n]*", "", ruta.read_text(encoding="utf-8"), flags=re.S)
+            self.assertIsNone(re.search(r"\b(?:window\.)?prompt\s*\(", codigo), ruta.name)
+        self.assertIn("function pedir(", (WEB / "app.js").read_text(encoding="utf-8"))
+        self.assertIn("await pedir(", (WEB / "administracion.js").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
