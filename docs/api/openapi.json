@@ -1055,6 +1055,46 @@
         }
       }
     },
+    "/api/curls/plantillas": {
+      "get": {
+        "operationId": "get_api_curls_plantillas",
+        "summary": "Catálogo de pruebas curl listas para cargar",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_curls_plantillasSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes"
+      }
+    },
     "/api/evaluations": {
       "get": {
         "operationId": "get_api_evaluations",
@@ -2416,6 +2456,71 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Post_api_objetos_repositorio_curlsEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/objetos/{repositorio}/curls-plantilla": {
+      "post": {
+        "operationId": "post_api_objetos_repositorio_curls_plantilla",
+        "summary": "Cargar en un nodo pruebas curl del catálogo de pruebas",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_plantillaSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "repositorio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cat-[a-f0-9]{20}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_plantillaEntrada"
               }
             }
           }
@@ -7497,6 +7602,73 @@
         "additionalProperties": false,
         "required": [
           "hosts_permitidos"
+        ]
+      },
+      "Get_api_curls_plantillasSalida200": {
+        "type": "object",
+        "properties": {
+          "plantillas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "marcador": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "pruebas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nombre": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "descripcion": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "severidad": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "pasos": {
+                        "type": "integer",
+                        "x-omega-datos": "configuracion"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "nombre",
+                      "descripcion",
+                      "severidad",
+                      "pasos"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "nombre",
+                "marcador",
+                "pruebas"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plantillas"
         ]
       },
       "Get_api_evaluationsSalida200": {
@@ -17558,6 +17730,68 @@
           "creada_por",
           "prueba",
           "secretos_requeridos"
+        ]
+      },
+      "Post_api_objetos_repositorio_curls_plantillaEntrada": {
+        "type": "object",
+        "properties": {
+          "plantilla": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "host": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "nombres": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
+          },
+          "confirmar_hosts_nuevos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plantilla",
+          "host"
+        ]
+      },
+      "Post_api_objetos_repositorio_curls_plantillaSalida200": {
+        "type": "object",
+        "properties": {
+          "creadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "salteadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          },
+          "aviso": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "creadas",
+          "salteadas",
+          "ids"
         ]
       },
       "Post_api_objetos_repositorio_curls_pruebaEntrada": {
