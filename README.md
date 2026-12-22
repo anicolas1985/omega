@@ -205,7 +205,14 @@ En una ejecución manual, activá `solo_espacio` para consultar el espacio de lo
 
 ### Actualizar el servidor a mano después de un `git pull`
 
-Si el runner no está o no querés esperar al CI, en el servidor, dentro del repositorio: `git pull && bash ops/omega/actualizar-servidor.sh`. Toma la rama del checkout (`main` es prod y `desa` es desa), exige que el commit local sea el mismo que el de GitHub (Argo CD despliega desde GitHub, no desde la carpeta), fuerza a Argo a releer la rama, sincroniza las Applications de OMEGA que la siguen y espera a que el Core y el Worker terminen el rollout. No construye imágenes: el backend corre el digest que esté fijado en Git (lo promueve `publicar` en desa). Variables opcionales: `ESPERA_S` (por defecto 600) y `KUBE_CONTEXT`.
+Si el runner no está o no querés esperar al CI, en el servidor y dentro del repositorio:
+
+| Script | Entorno | Rama |
+|---|---|---|
+| `git pull && bash ops/omega/actualizar-desa.sh` | desa | `desa` |
+| `git pull && bash ops/omega/actualizar-main.sh` | prod | `main` |
+
+Cada uno despliega el último commit de esa rama en GitHub, porque Argo CD lee GitHub y no la carpeta local. Si el checkout está en esa rama, exige que tu commit sea el mismo de GitHub: si falta un `git pull` o hay commits sin subir, se frena. Después fuerza a Argo a releer la rama, sincroniza las Applications de OMEGA que la siguen y espera a que queden `Synced` y `Healthy` y a que el Core y el Worker terminen el rollout. No construye imágenes: el backend corre el digest fijado en Git (lo promueve `publicar` en desa). Variables opcionales: `ESPERA_S` (por defecto 600) y `KUBE_CONTEXT`. La lógica común está en `ops/omega/actualizar-entorno.sh`.
 
 ## Actualización de bases en el laboratorio
 

@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Actualiza lo que corre en el servidor con lo último de la rama, después de un `git pull` en este checkout.
+# Lógica común de ops/omega/actualizar-desa.sh y ops/omega/actualizar-main.sh: actualiza lo que corre en el servidor
+# con lo último de la rama (desa → entorno desa, main → prod). Uso directo: bash ops/omega/actualizar-entorno.sh desa|main
 #
-# Uso (en behemoth, dentro del repositorio):  git pull && bash ops/omega/actualizar-servidor.sh
-#
-# Argo CD despliega desde GitHub, no desde este checkout: el script exige que el HEAD local sea el mismo commit que
-# origin/<rama> (main → prod, desa → desa), fuerza a Argo a releer la rama, sincroniza las Applications de OMEGA que
-# siguen esa rama y espera a que queden Synced y Healthy en ese commit. No aplica manifiestos a mano: con selfHeal,
-# Argo los revertiría.
+# Argo CD despliega desde GitHub, no desde este checkout: el script despliega el último commit de origin/<rama>. Si
+# el checkout está en esa rama, exige que su HEAD sea ese mismo commit (sin commits sin subir ni pull pendiente).
+# Fuerza a Argo a releer la rama, sincroniza las Applications de OMEGA que la siguen y espera a que queden Synced y
+# Healthy en ese commit. No aplica manifiestos a mano: con selfHeal, Argo los revertiría.
 #   ESPERA_S=600 (tope de espera en segundos)   KUBE_CONTEXT=<contexto> (por defecto, el actual)
 set -Eeuo pipefail
 
@@ -15,17 +14,20 @@ CTX="${KUBE_CONTEXT:-$(kubectl config current-context)}"
 ESPERA_S="${ESPERA_S:-600}"
 k() { kubectl --context "$CTX" "$@"; }
 
-rama="$(git -C "$RAIZ" rev-parse --abbrev-ref HEAD)"
+rama="${1:-}"
 case "$rama" in
   main) entorno=prod; ns_core=omega-system ;;
   desa) entorno=desa; ns_core=omega-system-desa ;;
-  *) echo "Rama «$rama»: solo main (prod) o desa (desa) se despliegan. Cambiá de rama con git switch." >&2; exit 2 ;;
+  *) echo "Uso: bash ops/omega/actualizar-desa.sh  o  bash ops/omega/actualizar-main.sh" >&2; exit 2 ;;
 esac
 
 git -C "$RAIZ" fetch --quiet origin "$rama"
-local_sha="$(git -C "$RAIZ" rev-parse HEAD)"
 remoto_sha="$(git -C "$RAIZ" rev-parse "origin/$rama")"
-if [[ "$local_sha" != "$remoto_sha" ]]; then
+local_sha="$remoto_sha"
+actual="$(git -C "$RAIZ" rev-parse --abbrev-ref HEAD)"
+[[ "$actual" == "$rama" ]] || echo "Aviso: este checkout está en «$actual»; se despliega origin/$rama (${remoto_sha:0:7})."
+if [[ "$actual" == "$rama" && "$(git -C "$RAIZ" rev-parse HEAD)" != "$remoto_sha" ]]; then
+  local_sha="$(git -C "$RAIZ" rev-parse HEAD)"
   if git -C "$RAIZ" merge-base --is-ancestor "$local_sha" "$remoto_sha"; then
     echo "Este checkout está atrás de origin/$rama: corré git pull y volvé a ejecutar." >&2
   else
@@ -33,7 +35,7 @@ if [[ "$local_sha" != "$remoto_sha" ]]; then
   fi
   exit 2
 fi
-if [[ -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no)" ]]; then
+if [[ "$actual" == "$rama" && -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no)" ]]; then
   echo "Aviso: hay cambios sin commitear en este checkout; no se despliegan." >&2
 fi
 
@@ -59,7 +61,7 @@ for app in "${apps[@]}"; do
   # Si ya hay una operación en curso, Argo la termina y el selfHeal toma el commit nuevo.
   if [[ "$(k -n argocd get application "$app" -o jsonpath='{.status.operationState.phase}')" != Running ]]; then
     k -n argocd patch application "$app" --type merge \
-      -p '{"operation":{"initiatedBy":{"username":"actualizar-servidor"},"sync":{}}}' >/dev/null
+      -p '{"operation":{"initiatedBy":{"username":"actualizar-entorno"},"sync":{}}}' >/dev/null
   fi
 done
 

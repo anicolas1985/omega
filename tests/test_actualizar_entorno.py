@@ -1,4 +1,4 @@
-"""ops/omega/actualizar-servidor.sh con git real y un kubectl falso."""
+"""ops/omega/actualizar-desa.sh y actualizar-main.sh con git real y un kubectl falso."""
 import json
 import os
 import shutil
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-SCRIPT = RAIZ / "ops/omega/actualizar-servidor.sh"
+SCRIPTS = [RAIZ / f"ops/omega/actualizar-{n}.sh" for n in ("entorno", "desa", "main")]
 
 KUBECTL = r"""#!/usr/bin/env bash
 echo "$*" >> "$LOG"
@@ -37,10 +37,11 @@ class ActualizarServidor(unittest.TestCase):
         for clave, valor in (("user.email", "t@t"), ("user.name", "t")):
             git(self.repo, "config", clave, valor)
         (self.repo / "ops/omega").mkdir(parents=True)
-        shutil.copy(SCRIPT, self.repo / "ops/omega")
+        for script in SCRIPTS:
+            shutil.copy(script, self.repo / "ops/omega")
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-qm", "x")
-        git(self.repo, "push", "-q", "origin", "HEAD:desa")
+        git(self.repo, "push", "-q", "origin", "HEAD:desa", "HEAD:main")
         binario = self.tmp / "bin"
         binario.mkdir()
         (binario / "kubectl").write_text(KUBECTL)
@@ -58,8 +59,8 @@ class ActualizarServidor(unittest.TestCase):
         self.env = {**os.environ, "PATH": f"{binario}:{os.environ['PATH']}", "LOG": str(self.log),
                     "APPS": str(self.tmp / "apps.json"), "SHA": git(self.repo, "rev-parse", "HEAD"), "ESPERA_S": "5"}
 
-    def correr(self):
-        return subprocess.run(["bash", "ops/omega/actualizar-servidor.sh"], cwd=self.repo, env=self.env,
+    def correr(self, rama="desa"):
+        return subprocess.run(["bash", f"ops/omega/actualizar-{rama}.sh"], cwd=self.repo, env=self.env,
                               capture_output=True, text=True)
 
     def test_sincroniza_solo_las_apps_de_la_rama(self):
@@ -81,12 +82,28 @@ class ActualizarServidor(unittest.TestCase):
         self.assertIn("no están en origin/desa", r.stderr)
         self.assertFalse(self.log.exists() and "patch" in self.log.read_text())
 
-    def test_otra_rama_no_despliega(self):
-        git(self.repo, "switch", "-qc", "tema")
-        r = self.correr()
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("solo main (prod) o desa", r.stderr)
+    def test_main_sincroniza_las_apps_de_prod(self):
+        r = self.correr("main")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        log = self.log.read_text()
+        self.assertIn("patch application omega-system", log)
+        self.assertNotIn("patch application omega-desa", log)
+        self.assertIn("-n omega-system rollout status deployment/omega-core", log)
 
+    def test_desde_otra_rama_despliega_lo_de_github_con_aviso(self):
+        git(self.repo, "switch", "-qc", "tema")
+        (self.repo / "nuevo").write_text("x")
+        git(self.repo, "add", "nuevo")
+        git(self.repo, "commit", "-qm", "local")
+        r = self.correr()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("se despliega origin/desa", r.stdout)
+
+    def test_sin_rama_muestra_el_uso(self):
+        r = subprocess.run(["bash", "ops/omega/actualizar-entorno.sh"], cwd=self.repo, env=self.env,
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("actualizar-desa.sh", r.stderr)
 
 if __name__ == "__main__":
     unittest.main()
