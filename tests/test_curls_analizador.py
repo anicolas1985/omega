@@ -216,3 +216,25 @@ class RechazosTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarcadoresTest(unittest.TestCase):
+    def test_alias_de_la_boveda_se_acepta_en_cualquier_posicion(self):
+        for alias in ("alias-guion", "alias.punto", "9token", "a_b"):
+            p = analizar(f"curl -H 'X: ${{SECRETO:{alias}}}' https://h.test/${{SECRETO:{alias}}}")["pedidos"][0]
+            self.assertEqual(p["cabeceras"], [["X", "${SECRETO:%s}" % alias]])
+            self.assertIn("${SECRETO:%s}" % alias, p["url"])
+
+    def test_marcador_mal_formado_se_rechaza_tambien_entre_comillas(self):
+        for malo in ("${SECRETO:Mayus}", "${SECRETO:}", "${SECRETO:a b}", "${a-b}", "${A}", "${}", "${SECRETO:sin-cierre",
+                     "${SECRETO:x}${SECRETO:y"):
+            for comando in (f"curl -H 'X: {malo}' https://h.test/", f"curl -d '{malo}' https://h.test/",
+                            f'curl -H "X: {malo}" https://h.test/', f"curl https://h.test/{malo}"):
+                with self.assertRaises(ErrorCurl, msg=comando):
+                    analizar(comando)
+
+    def test_el_mensaje_dice_cual_es_el_marcador_malo(self):
+        with self.assertRaises(ErrorCurl) as e:
+            analizar("curl -H 'X: ${SECRETO:Mayus}' https://h.test/")
+        self.assertIn("Marcador no válido: ${SECRETO:Mayus}", str(e.exception))
+        self.assertEqual(e.exception.columna, 13)

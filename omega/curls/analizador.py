@@ -13,6 +13,7 @@ from collections import namedtuple
 from urllib.parse import quote, unquote_plus, urlsplit
 
 from . import limites as L
+from . import marcadores
 
 Token = namedtuple("Token", "texto linea columna")
 
@@ -26,7 +27,7 @@ CLAVES_SECRETAS = frozenset({"password", "passwd", "clave", "contrasena", "contr
                              "authorization"})
 BOUNDARY = "----OmegaCurlBoundary0001"
 
-_RE_DOLAR = re.compile(r"\$\{(SECRETO:[a-z][a-z0-9_]{0,31}|[a-z][a-z0-9_]{0,31})\}")
+_RE_DOLAR = marcadores.RE_MARCA
 _RE_PORCENTAJE = re.compile(r"%[A-Za-z_][A-Za-z0-9_]{2,}%")
 _RE_ESQUEMA = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://")
 _RE_ESQUEMA_SIN_BARRAS = re.compile(r"^(file|gopher|dict|ldap|ldaps|ftp|ftps|sftp|scp|smb|smbs|telnet|tftp|mqtt|"
@@ -781,6 +782,17 @@ def _validar_tamanos(a: _Armado, token: Token, cabeceras, cuerpo):
         a.error(f"El cuerpo supera el máximo de {L.MAX_CUERPO_ENVIADO // 1024} KiB.", token)
 
 
+def _revisar_marcadores(texto: str, comando: int):
+    """Todo `${` del texto (también entre comillas) tiene que ser un marcador válido: si no, viajaría literal."""
+    for m in re.finditer(r"\$\{", texto):
+        if not _RE_DOLAR.match(texto, m.start()):
+            malo = marcadores.invalidos(texto[m.start():])[0]
+            linea = texto.count("\n", 0, m.start()) + 1
+            columna = m.start() - (texto.rfind("\n", 0, m.start()) + 1) + 1
+            raise ErrorCurl(marcadores.MENSAJE.format(malo=malo), opcion="${...}", comando=comando, linea=linea,
+                            columna=columna)
+
+
 def analizar(entrada, *, permitir_tls_inseguro: bool = False) -> dict:
     """Analiza un texto (o una lista de textos) con comandos curl.
 
@@ -794,6 +806,7 @@ def analizar(entrada, *, permitir_tls_inseguro: bool = False) -> dict:
     for texto in textos:
         texto = texto.replace("\r\n", "\n").replace("\ufeff", "")
         comandos += _Lector(texto, len(comandos)).leer()
+        _revisar_marcadores(texto, len(comandos))
     if not comandos:
         raise ErrorCurl("No se encontró ningún comando curl.")
     if len(comandos) > L.MAX_COMANDOS:

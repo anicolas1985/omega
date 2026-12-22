@@ -121,6 +121,14 @@ class EjecucionTest(ClienteBase):
         e = self.codigo("curl -d 'a=${x}' http://127.0.0.1:PUERTO/eco")
         self.assertEqual(e.codigo, "pedido_invalido")
 
+    def test_marcador_con_alias_de_boveda_sin_resolver_falla_sin_enviar(self):
+        for alias in ("alias-guion", "alias.punto"):
+            pedido = self.pedido("curl http://127.0.0.1:PUERTO/eco")
+            pedido["cabeceras"] = [["X-Clave", "${SECRETO:%s}" % alias]]
+            with self.assertRaises(ErrorCliente) as e:
+                ejecutar(pedido, self.permitidos, sustituir=lambda t: t)
+            self.assertEqual(e.exception.codigo, "pedido_invalido")
+
     def test_una_variable_no_puede_cambiar_el_host(self):
         pedido = self.pedido("curl http://127.0.0.1:PUERTO/${ruta}")
         pedido["url"] = "http://${h}:%d/x" % self.puerto
