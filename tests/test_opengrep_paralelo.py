@@ -1,4 +1,4 @@
-"""Opengrep como motor propio: contrato, deshabilitado sin digest y en paralelo con Semgrep."""
+"""Opengrep como motor propio y en paralelo con Semgrep."""
 import json
 import re
 import tempfile
@@ -10,7 +10,7 @@ from unittest import mock
 from omega import analisis, config, data, engines, extended, worker
 
 RAIZ = Path(__file__).resolve().parent.parent
-DIGEST = config.REGISTRY + "/omega-v2-opengrep@sha256:" + "e" * 64  # Digest falso de prueba; el real lo fija el PR 3.
+DIGEST = config.REGISTRY + "/omega-v2-opengrep@sha256:" + "e" * 64  # Digest falso para aislar el contrato.
 COMANDO = ["opengrep", "scan", "--config", "/reglas/omega-flujos.yml", "--enable-interfile", "--jobs", "2",
            "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]
 
@@ -38,13 +38,13 @@ class ContratoOpengrep(unittest.TestCase):
         self.assertEqual(extended.check_languages("opengrep", "opengrep"),
                          {"python", "javascript", "typescript", "java", "csharp"})
 
-    def test_deshabilitado_sin_digest_y_el_manifiesto_sigue_valido(self):
-        self.assertNotIn("opengrep", extended.images())  # Sin entrada en extended_lock.json.
-        self.assertNotIn("opengrep", engines.enabled_names())
-        self.assertNotIn("opengrep", engines.enabled_images())
-        self.assertEqual(engines.coverage_plan()["Flujo de datos"], [m for m in ["bearer"] if m in engines.enabled_names()])
+    def test_digest_fijado_habilita_opengrep_en_el_manifiesto(self):
+        self.assertIn("opengrep", extended.images())
+        self.assertIn("opengrep", engines.enabled_names())
+        self.assertIn("opengrep", engines.enabled_images())
+        self.assertIn("opengrep", engines.coverage_plan()["Flujo de datos"])
         manifiesto = engines.release_manifest()
-        self.assertNotIn("opengrep", manifiesto["engines"])
+        self.assertIn("opengrep", manifiesto["engines"])
         self.assertIn("opengrep", engines.CONTRACTS)
 
     def test_con_digest_de_prueba_entra_en_manifiesto_y_cobertura(self):
