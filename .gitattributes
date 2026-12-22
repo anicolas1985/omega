@@ -1,5 +1,6 @@
 # Archivos generados por `python3 -m omega.openapi todo`: GitHub los colapsa en los diffs de los PR.
-# Si chocan al unir desa, no se resuelven a mano: se regeneran con ese comando.
+# Los PR no los modifican (ops/omega/sin-generados-en-pr.sh): `publicar` los regenera y los publica en desa
+# (ops/omega/regenerar-generados.sh). Para verlos al día en tu rama: python3 -m omega.openapi todo, sin commitearlos.
 docs/api/openapi.json linguist-generated=true
 docs/seguridad/inventario-datos-api.md linguist-generated=true
 docs/seguridad/inventario-datos-bd.md linguist-generated=true

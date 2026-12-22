@@ -1,24 +1,21 @@
-"""Lo versionado (docs/api/openapi.json e inventario de datos) tiene que coincidir con lo que genera el código."""
+"""El inventario de datos y la especificación salen del código. Los archivos versionados los regenera `publicar` (#444)."""
+import json
 import pathlib
 import unittest
 
 from omega import esquemas_api, openapi
 
 
-def _versionado(ruta: pathlib.Path) -> str:
-    return ruta.read_text(encoding="utf-8")
-
-
 class DerivaDelInventario(unittest.TestCase):
-    def test_la_especificacion_versionada_coincide_con_la_generada(self):
-        self.assertEqual(
-            _versionado(openapi.ARCHIVO_ESPECIFICACION), openapi.serializar(openapi.especificacion()),
-            f"docs/api/openapi.json quedó desactualizado. Regeneralo con: {openapi.COMANDO_ESPECIFICACION} (o los tres: python3 -m omega.openapi todo)")
+    def test_la_especificacion_generada_es_json_valido_y_estable(self):
+        texto = openapi.serializar(openapi.especificacion())
+        self.assertEqual(json.loads(texto)["openapi"], openapi.especificacion()["openapi"])
+        self.assertEqual(texto, openapi.serializar(openapi.especificacion()))
 
-    def test_el_inventario_versionado_coincide_con_el_generado(self):
-        self.assertEqual(
-            _versionado(openapi.ARCHIVO_INVENTARIO), openapi.inventario(),
-            f"docs/seguridad/inventario-datos-api.md quedó desactualizado. Regeneralo con: {openapi.COMANDO_INVENTARIO} (o los tres: python3 -m omega.openapi todo)")
+    def test_los_archivos_versionados_no_son_fuente_de_la_api(self):
+        # El Core arma /api/openapi.json en memoria: borrar el archivo versionado no cambia lo que sirve.
+        origen = (pathlib.Path(openapi.__file__).parent / "api.py").read_text(encoding="utf-8")
+        self.assertNotIn("ARCHIVO_ESPECIFICACION", origen)
 
     def test_la_generacion_es_deterministica(self):
         self.assertEqual(openapi.inventario(), openapi.inventario())
