@@ -79,5 +79,6 @@ kubectl -n omega-system exec deploy/omega-core -- python3 -m omega.curls.importa
 
 - `--agregar-host` suma el host a los permitidos globales (es la confirmación); sin él, el host tiene que estar ya cargado en Ajustes.
 - Correrlo de nuevo no duplica: saltea las pruebas que ya existen con el mismo nombre en el nodo.
-- Antes de ejecutar: cargar el token en la bóveda con el alias `sonar-token` (`kind` `header_token`, `source_match` `curl`) y, en Variables del catálogo del nodo, `dominio` y `activo` (la clave del proyecto es `dominio.activo`).
-- Diferencias con el script: solo la rama principal, solo el primer perfil de calidad, sin `-k` (la CA interna tiene que estar en el bundle del Core), la antigüedad del análisis y el umbral de 95 % de cobertura quedan como evidencia y no como criterio (la prueba 17 exige 0 reglas vigentes desactivadas).
+- Cada prueba es una sola llamada a la API y se edita con «Editar» en la lista (curl, descripción, severidad, hosts y condiciones).
+- Antes de ejecutar: cargar el token en la bóveda con el alias `sonar-token` (`kind` `header_token`, `source_match` `curl`) y, en Variables del catálogo del nodo, `dominio` y `activo` (la clave del proyecto es `dominio.activo`) y, para las pruebas de reglas (13 a 18), `perfil` y `lenguaje` con la clave y el lenguaje que devuelve la prueba 12.
+- Diferencias con el script: solo la rama principal, un perfil de calidad por nodo (el de `${perfil}`), sin `-k` (la CA interna tiene que estar en el bundle del Core), la antigüedad del análisis y el umbral de 95 % de cobertura quedan como evidencia y no como criterio (la prueba 17 exige 0 reglas vigentes desactivadas).

@@ -404,15 +404,23 @@ def run(base, host, ids, env):
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
         cajas = page.locator("#curl-pl-lista input[data-curl-pl]")
         assert cajas.count() == 18, cajas.count()
-        for i in range(2, 18):
+        for i in range(3, 18):
             cajas.nth(i).uncheck()
         page.locator("#curl-pl-host").fill("sonar.ejemplo.test")
         antes = len(dialogos)
         page.locator("#curl-pl-cargar").click()
-        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 2")
+        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 3")
         assert "sonar.ejemplo.test" in dialogos[antes], dialogos[antes:]
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
         expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
+        # Cada prueba de la plantilla es una llamada y se edita en el formulario, sin perder la descripción.
+        edicion = "SonarQube 03 · Edición del servidor"
+        fila_de(page, edicion).get_by_role("button", name="Editar").click()
+        expect(page.locator("#curl-desc")).to_have_value(re.compile("navigation/global"))
+        expect(page.locator("#curl-conditions select").last).to_have_value("json_existe")
+        page.locator("#curl-name").fill(edicion + " (ajustada)")
+        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+        expect(page.locator("#curl-list")).to_contain_text(edicion + " (ajustada)")
         shot(page, "curls-06-catalogo-de-pruebas")
         page.goto("about:blank")  # salir de /v3#ajustes: ir a /v3 desde ahí no dispara una carga nueva
         logout_url = base + "/v3"
