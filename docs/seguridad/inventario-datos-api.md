@@ -2564,7 +2564,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | entrada (cuerpo) | `provider` | string | configuracion | sí |
 | entrada (cuerpo) | `project` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `branch` | string | codigo-fuente | no |
-| entrada (cuerpo) | `secret_alias` | string | configuracion | sí |
+| entrada (cuerpo) | `secret_alias` | string | configuracion | no |
 | entrada (cuerpo) | `history` | boolean | configuracion | no |
 | salida 201 | `coverage_gaps[][]` | string | operativo | sí |
 | salida 201 | `checks[].id` | string | operativo | sí |

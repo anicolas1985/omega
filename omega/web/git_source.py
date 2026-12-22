@@ -372,14 +372,37 @@ def normalize_project(provider, project):
         project = u.path
     return project.strip("/").removesuffix(".git")
 
-def credencial_git(provider, project, alias):
-    """Alias obligatorio de la bóveda del mismo entorno, verificado con ls-remote ANTES de clonar (§4).
+# Valor que se registra (input_sources, manifest.run.json) cuando la fuente se baja sin credencial. Los alias de la
+# bóveda son ASCII (boveda.ALIAS): nunca puede coincidir con uno real, y el gate OPA lo admite a propósito (policies/omega_gate.rego, regla fuente_anonima).
+ANONIMO = "anónimo"
+LIMITE_ANONIMO = ("El proveedor limitó las consultas sin credencial desde esta red (límite de uso). Esperá un rato o usá "
+                  "un secreto de la bóveda; pedilo a quien tenga el permiso `ajustes`.")
+SIN_ACCESO_ANONIMO = ("No se pudo leer el repositorio sin credencial: puede ser privado o no existir. Para un repositorio "
+                      "privado hace falta un secreto de la bóveda; pedilo a quien tenga el permiso `ajustes`.")
 
-    Falla con EntradaInvalida (precondición, no es una violación del gate OPA) si falta el alias, no existe,
-    no es compatible con git*, está vencido o la verificación previa no da OK. Devuelve (alias, token)."""
+
+def _mensaje_anonimo(causa):
+    """Mensaje de un fallo sin credencial: si pudo ser por falta de acceso, dice que hace falta un secreto."""
+    if causa in ("certificado", "dns", "conexion", "rama", "422"):
+        return MENSAJES[causa]
+    return SIN_ACCESO_ANONIMO + (" " + MENSAJES[causa] if causa in MENSAJES else "")
+
+
+def credencial_git(provider, project, alias):
+    """Alias opcional de la bóveda del mismo entorno, verificado con ls-remote ANTES de clonar (§4).
+
+    Sin alias la fuente se baja de forma anónima (repositorios públicos): se verifica igual con ls-remote sin
+    credencial y devuelve (None, None). Con alias falla con EntradaInvalida (precondición, no es una violación del
+    gate OPA) si no existe, no es compatible con git*, está vencido o la verificación previa no da OK.
+    Devuelve (alias, token)."""
     from .. import boveda
-    if not isinstance(alias, str) or not alias:
-        raise EntradaInvalida("Precondición git*: elegí un secreto de la bóveda para esta fuente.")
+    if alias is not None and not isinstance(alias, str):
+        raise EntradaInvalida("Precondición git*: el alias del secreto debe ser texto.")
+    if not alias:
+        resultado, causa = sondear("https://" + PROVIDERS[provider] + "/" + project, None)
+        if resultado != "OK":
+            raise EntradaInvalida("Precondición git*: " + _mensaje_anonimo(causa) + " No se clonó nada.")
+        return None, None
     try:
         token, meta = boveda.valor(alias, provider)
     except KeyError:
@@ -402,6 +425,8 @@ def credencial_git(provider, project, alias):
 def _marcar_vencido(alias):
     """Un 401 de la API deja el alias en EXPIRED, igual que la verificación previa."""
     from .. import boveda
+    if not alias:
+        return
     try:
         boveda.marcar(alias, "EXPIRED")
     except (KeyError, OSError):
@@ -471,6 +496,10 @@ def inspect_git(obj, desired=None):
             causa = str(exc.code) if str(exc.code) in MENSAJES else None
             if causa == "401":
                 _marcar_vencido(alias)
+            if not alias and exc.code == 403 and exc.headers and exc.headers.get("X-RateLimit-Remaining") == "0":
+                raise EntradaInvalida(LIMITE_ANONIMO) from None
+            if not alias and exc.code in (401, 403, 404):
+                raise EntradaInvalida(_mensaje_anonimo(causa)) from None
             raise EntradaInvalida(_mensaje(causa) if causa else
                                   f"El proveedor respondió HTTP {exc.code}. Revisá repositorio, rama y token de lectura.") from None
         except (URLError, TimeoutError, OSError) as exc:
@@ -491,6 +520,6 @@ def _registrar(result, provider, project, revision, branch, alias, history):
     repository = "https://"+PROVIDERS[provider]+"/"+project
     with data.connect() as con:
         con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",(result["input_id"],repository,revision,branch))
-        # manifest.run.json (§4): solo el alias y el tipo de fuente, nunca la credencial.
-        con.execute("INSERT OR REPLACE INTO input_sources VALUES(?,?,?)", (result["input_id"], provider, alias))
-    return {**result,"repository":repository,"commit":revision,"history":history,"source_type":provider,"secretAliasUsed":alias}
+        # manifest.run.json (§4): solo el alias («anónimo» sin credencial) y el tipo de fuente, nunca la credencial.
+        con.execute("INSERT OR REPLACE INTO input_sources VALUES(?,?,?)", (result["input_id"], provider, alias or ANONIMO))
+    return {**result,"repository":repository,"commit":revision,"history":history,"source_type":provider,"secretAliasUsed":alias or ANONIMO}

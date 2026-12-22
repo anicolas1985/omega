@@ -1,4 +1,4 @@
-"""Fuente git* (especificación v1, §4): alias obligatorio de la bóveda y verificación ANTES de clonar."""
+"""Fuente git* (especificación v1, §4): alias opcional de la bóveda y verificación ANTES de clonar."""
 import unittest
 from unittest.mock import patch
 
@@ -20,9 +20,25 @@ class PrecondicionGit(unittest.TestCase):
     def inspeccionar(self, **extra):
         return git_source.inspect_git({"provider": "github", "project": "org/repo", **extra})
 
-    def test_sin_alias_aborta_antes_de_tocar_la_red(self):
-        with self.assertRaisesRegex(EntradaInvalida, "Precondición git\\*"):
+    def test_sin_alias_y_repo_privado_pide_un_secreto(self):
+        for causa in (None, "401", "404"):
+            with self.subTest(causa=causa), patch.object(git_source, "sondear", return_value=("FAIL", causa)) as ls, \
+                    self.assertRaisesRegex(EntradaInvalida, "hace falta un secreto.*permiso `ajustes`.*No se clonó nada"):
+                self.inspeccionar()
+            ls.assert_called_once_with("https://github.com/org/repo", None)
+
+    def test_sin_alias_y_fallo_de_red_no_pide_secreto(self):
+        with patch.object(git_source, "sondear", return_value=("FAIL", "conexion")), \
+                self.assertRaises(EntradaInvalida) as ctx:
             self.inspeccionar()
+        self.assertNotIn("secreto", str(ctx.exception))
+
+    def test_sin_alias_repo_publico_es_anonimo(self):
+        with patch.object(git_source, "sondear", return_value=("OK", None)) as ls, \
+                patch.object(boveda, "valor", side_effect=AssertionError("no debía leer la bóveda")):
+            self.assertEqual(git_source.credencial_git("github", "org/repo", ""), (None, None))
+            self.assertEqual(git_source.credencial_git("github", "org/repo", None), (None, None))
+        ls.assert_called_with("https://github.com/org/repo", None)
 
     def test_token_en_claro_se_rechaza(self):
         with self.assertRaisesRegex(EntradaInvalida, "bóveda"):

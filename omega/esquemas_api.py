@@ -594,9 +594,9 @@ def _evaluaciones() -> dict:
                 "provider": cadena("configuracion", enum=["git", "github", "gitlab", "bitbucket", "azure-devops-git"]),
                 "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
                 "branch": cadena("codigo-fuente", maxLength=160),
-                "secret_alias": cadena("configuracion", description="Alias git* de la bóveda del entorno (§4); obligatorio."),
+                "secret_alias": cadena("configuracion", description="Alias git* de la bóveda del entorno (§4); opcional: sin alias la fuente se baja de forma anónima (repositorios públicos) y se registra como «anónimo»."),
                 "history": booleano("configuracion", description="Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."),
-            }, requeridas=("provider", "project", "secret_alias"))),
+            }, requeridas=("provider", "project"))),
             "salida": {"201": _plan_de_analisis(
                 input_id=cadena("operativo"),
                 repository=cadena("codigo-fuente"),

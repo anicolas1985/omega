@@ -174,6 +174,16 @@ class GateAliasGitTest(unittest.TestCase):
                 self.assertEqual(gate.evaluar(base), ["fuente git* sin secretAliasUsed"])
                 self.assertEqual(gate.evaluar({**base, "secretAliasUsed": "git-corp-ro"}), [])
 
+    def test_fuente_anonima_se_permite_a_proposito(self):
+        for tipo in self.TIPOS:
+            with self.subTest(tipo=tipo):
+                base = {"kind": "run", "sourceType": tipo, "findings": [], "secretAliasUsed": "anónimo"}
+                self.assertEqual(gate.evaluar(base), [])
+        for invalido in ("", None):
+            with self.subTest(valor=invalido):
+                self.assertEqual(gate.evaluar({"kind": "run", "sourceType": "github", "findings": [], "secretAliasUsed": invalido}),
+                                 ["fuente git* sin secretAliasUsed"])
+
     def test_la_lista_de_la_politica_coincide_con_git_source(self):
         import re
         from omega.web import git_source

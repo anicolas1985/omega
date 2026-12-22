@@ -166,7 +166,7 @@ async function refresh(){
     row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
     const titulo=link(e.repository||e.source_name||e.id,"#live/"+e.id);titulo.title="Identificador: "+e.id;
     info.append(titulo,node("small",[e.product,e.component,e.branch?"Rama "+e.branch:"",localTime(e.created)].filter(Boolean).join(" · ")),
-      node("small",[origenLabel(e.source_type),e.secret_alias?"Con credencial de la bóveda ("+e.secret_alias+")":""].filter(Boolean).join(" · ")));
+      node("small",[origenLabel(e.source_type),e.secret_alias==="anónimo"?"Anónimo (sin credencial)":e.secret_alias?"Con credencial de la bóveda ("+e.secret_alias+")":""].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
     actions.append(action("Copiar id",async()=>{await navigator.clipboard.writeText(e.id);avisar("Identificador copiado.");}));
     if(["succeeded","partial"].includes(e.state)){
@@ -501,18 +501,19 @@ function changeOrigin(){
   el("file").accept=provider==="openapi-spec"?".yaml,.yml,.json":".zip,.tar.gz,.tgz";
   el("archive-label").textContent=provider==="openapi-spec"?"Especificación OpenAPI (YAML o JSON) · hasta 10 MiB":"Archivo ZIP o tar.gz · hasta 600 MiB";
   el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("secret-alias-help").hidden=archive||!provider;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;el("secret-alias").required=Boolean(provider)&&!archive;
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("secret-alias-help").hidden=archive||!provider;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
   if(provider&&!archive)loadSecretAliases(provider);
 };
-// §2A: selector obligatorio de alias git* del entorno, con su último test (OK / UNVERIFIED / FAIL). Nunca valores.
+// §2A: selector opcional de alias git* del entorno, con su último test (OK / UNVERIFIED / FAIL). Nunca valores.
 async function loadSecretAliases(provider){
   const select=el("secret-alias");
+  const anonimo=new Option("Sin credencial (solo repositorios públicos)","");
   select.replaceChildren(new Option("Consultando la bóveda…",""));
   try{
     const r=await api("/api/boveda?source_type="+encodeURIComponent(provider));
-    select.replaceChildren(new Option(r.secretos.length?"Elegí un secreto":"No hay secretos git* en "+r.env,""),
-      ...r.secretos.map(s=>new Option(s.alias+" · "+s.last_test,s.alias)));
-  }catch(e){select.replaceChildren(new Option("No se pudo consultar la bóveda: "+e.message,""));}
+    select.replaceChildren(anonimo,
+      ...r.secretos.map(s=>new Option(s.alias+" · "+(s.last_test==="FAIL"?"FAIL (falló la última prueba)":s.last_test),s.alias)));
+  }catch(e){const aviso=new Option("No se pudo consultar la bóveda: "+e.message,"");aviso.disabled=true;select.replaceChildren(anonimo,aviso);}
 }
 for(const box of origins)box.onchange=changeOrigin;
 for(const id of ["project","branch","secret-alias"])el(id).addEventListener("input",resetPlan);
@@ -1337,7 +1338,7 @@ function wizardSummary(){
   el("ws-rama").textContent=el("branch").value.trim()||"Por omisión";
   const archivo=el("file").files[0]?.name||"";
   el("ws-source").textContent=!origen?"—":origen==="archivo"?(/\.(tgz|tar\.gz)$/i.test(archivo)?ORIGENES.tar:ORIGENES.zip):ORIGENES[origen]||origen;
-  el("ws-alias").textContent=origen&&!esArchivo(origen)&&alias?.value?alias.value:"—";
+  el("ws-alias").textContent=origen&&!esArchivo(origen)?(alias?.value||"Anónimo (sin credencial)"):"—";
   el("ws-perfil").textContent=el("scan-profile").selectedOptions[0]?.textContent||"—";
   el("ws-cuando").textContent={now:"Ahora",cron:"Programada (cron)","pr-gate":"Compuerta de PR"}[cuando];
 }
