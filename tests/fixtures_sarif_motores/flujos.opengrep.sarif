@@ -1,0 +1,420 @@
+{
+ "runs": [
+  {
+   "results": [
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v0/ControladorV0.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 18,
+         "startColumn": 27,
+         "startLine": 18
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-csharp-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v1/RepositorioV1.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 13,
+         "startColumn": 27,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-csharp-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v2/RepositorioV2.cs"
+        },
+        "region": {
+         "endColumn": 80,
+         "endLine": 13,
+         "startColumn": 27,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-csharp-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "csharp/caso_v3/RepositorioV3.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 13,
+         "startColumn": 27,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-csharp-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_v0/ControladorV0.java"
+        },
+        "region": {
+         "endColumn": 106,
+         "endLine": 17,
+         "startColumn": 51,
+         "startLine": 17
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-java-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_v1/RepositorioV1.java"
+        },
+        "region": {
+         "endColumn": 106,
+         "endLine": 12,
+         "startColumn": 51,
+         "startLine": 12
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-java-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_v2/RepositorioV2.java"
+        },
+        "region": {
+         "endColumn": 54,
+         "endLine": 13,
+         "startColumn": 51,
+         "startLine": 13
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-java-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "java/caso_v3/RepositorioV3.java"
+        },
+        "region": {
+         "endColumn": 106,
+         "endLine": 12,
+         "startColumn": 51,
+         "startLine": 12
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-java-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "js/caso_v0/controlador.js"
+        },
+        "region": {
+         "endColumn": 76,
+         "endLine": 9,
+         "startColumn": 21,
+         "startLine": 9
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-js-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "js/caso_v1/repositorio.js"
+        },
+        "region": {
+         "endColumn": 74,
+         "endLine": 4,
+         "startColumn": 19,
+         "startLine": 4
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-js-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "js/caso_v2/repositorio.js"
+        },
+        "region": {
+         "endColumn": 73,
+         "endLine": 4,
+         "startColumn": 19,
+         "startLine": 4
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-js-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "js/caso_v3/repositorio.js"
+        },
+        "region": {
+         "endColumn": 74,
+         "endLine": 4,
+         "startColumn": 19,
+         "startLine": 4
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-js-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "python/caso_v0/controlador.py"
+        },
+        "region": {
+         "endColumn": 72,
+         "endLine": 14,
+         "startColumn": 17,
+         "startLine": 14
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-python-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "python/caso_v1/repositorio.py"
+        },
+        "region": {
+         "endColumn": 72,
+         "endLine": 8,
+         "startColumn": 17,
+         "startLine": 8
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-python-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "python/caso_v2/repositorio.py"
+        },
+        "region": {
+         "endColumn": 71,
+         "endLine": 8,
+         "startColumn": 17,
+         "startLine": 8
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-python-sqli"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "python/caso_v3/repositorio.py"
+        },
+        "region": {
+         "endColumn": 69,
+         "endLine": 8,
+         "startColumn": 17,
+         "startLine": 8
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Parametro HTTP llega a una consulta SQL sin parametrizar"
+     },
+     "ruleId": "motores.opengrep.omega-flujo-python-sqli"
+    }
+   ],
+   "tool": {
+    "driver": {
+     "name": "Opengrep",
+     "rules": [
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.opengrep.omega-flujo-csharp-sqli",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.opengrep.omega-flujo-java-sqli",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.opengrep.omega-flujo-js-sqli",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.opengrep.omega-flujo-python-sqli",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "version": "2.1.0"
+}

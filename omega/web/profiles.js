@@ -8,8 +8,8 @@ function checkbox(checked){
 }
 function blockingChoice(value,inherited){
   const select=document.createElement("select");
-  select.append(new Option("Heredado · "+(inherited?"bloqueante":"informativo"),""),
-    new Option("Override · bloqueante","yes"),new Option("Override · informativo","no"));
+  select.append(new Option("Según el perfil · "+(inherited?"bloquea":"solo informa"),""),
+    new Option("Siempre bloquea","yes"),new Option("Solo informa","no"));
   select.value=value==null?"":value?"yes":"no";return select;
 }
 function overrideValue(select){return select.value===""?null:select.value==="yes";}

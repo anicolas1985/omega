@@ -45,11 +45,30 @@ def hosts_globales() -> list[str]:
     return json.loads(fila["value"]) if fila else []
 
 
-def guardar_hosts_globales(hosts) -> list[str]:
+def _limpiar_hosts(hosts, campo: str = "hosts_permitidos") -> list[str]:
     if not isinstance(hosts, list) or len(hosts) > MAX_HOSTS_GLOBALES or \
             not all(isinstance(h, str) and _RE_HOST.match(h.strip()) for h in hosts):
-        raise EntradaInvalida(f"hosts_permitidos: lista de hasta {MAX_HOSTS_GLOBALES} nombres de host (con puerto opcional)")
-    limpios = sorted({h.strip().lower() for h in hosts})
+        raise EntradaInvalida(f"{campo}: lista de hasta {MAX_HOSTS_GLOBALES} nombres de host (con puerto opcional)")
+    return sorted({h.strip().lower() for h in hosts})
+
+
+def hosts_nuevos(hosts) -> list[str]:
+    """Los hosts de la lista que todavía no están entre los globales (ya normalizados)."""
+    return sorted(set(_limpiar_hosts(hosts)) - set(hosts_globales()))
+
+
+def exigir_confirmacion_hosts(hosts, confirmados) -> list[str]:
+    """Control compensatorio (sección 9.3): agregar un host global abre la red de todas las pruebas, así que
+    quien lo hace tiene que repetir explícitamente los hosts nuevos. Devuelve los hosts nuevos ya confirmados."""
+    nuevos = hosts_nuevos(hosts)
+    if nuevos and _limpiar_hosts(confirmados if confirmados is not None else [], "confirmar_hosts_nuevos") != nuevos:
+        raise EntradaInvalida("Hay hosts globales nuevos: confirmalos en confirmar_hosts_nuevos para guardarlos: "
+                              + ", ".join(nuevos))
+    return nuevos
+
+
+def guardar_hosts_globales(hosts) -> list[str]:
+    limpios = _limpiar_hosts(hosts)
     with data.connect() as con:
         con.execute("INSERT INTO storage_settings(key,value) VALUES(?,?) "
                     "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (CLAVE_HOSTS, json.dumps(limpios)))
@@ -216,6 +235,11 @@ def _fila(f) -> dict:
     return {"id": f["id"], "objeto": f["objeto"], "revision": f["revision"], "creada": f["creada"],
             "creada_por": f["creada_por"], "prueba": prueba,
             "secretos_requeridos": sorted(variables.secretos_requeridos(prueba))}
+
+
+AVISO_RED = ("Primera prueba curl guardada. Para que se ejecute en las evaluaciones, plataforma tiene que habilitar la red: "
+             "el Worker debe llegar al Core (TCP 8080) y el Core debe llegar a los hosts declarados (DNS y puerto 80 o 443). "
+             "Sin eso las evaluaciones del objeto salen parciales, con la prueba en error. Detalle en docs/curls-evaluacion-red.md.")
 
 
 def listar_todas() -> list[dict]:

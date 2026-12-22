@@ -20,6 +20,11 @@ on:
       - 'ops/omega/verify-engine.py'
       - '.github/workflows/omega-engine-contracts.yml'
   workflow_dispatch:
+    inputs:
+      validar_pr:
+        description: Validar contratos de una rama de PR sin ejecutar la matriz publicada
+        type: boolean
+        default: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -40,7 +45,7 @@ jobs:
       - id: inventory
         run: echo "engines=$(python3 ops/omega/verify-engine.py --matrix)" >> "$GITHUB_OUTPUT"
   contract:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'workflow_dispatch' && !inputs.validar_pr) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: inventory
     # Grype y OSV bajan su base en el job (verify-engine.py la monta desde /var/lib/omega/bases/current).
     runs-on: ubuntu-24.04
@@ -105,16 +110,17 @@ jobs:
         if: always()
         run: docker logout ghcr.io || true
   contract-pr:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.validar_pr)
     needs: inventory
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Validar contratos sin acceder al registro
         run: |
           set -Eeuo pipefail
@@ -124,3 +130,13 @@ jobs:
             echo "Los contratos y el inventario están validados."
             echo "La ejecución de imágenes se realiza en el runner del servidor cuando el cambio aprobado llega a main."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Compilar y probar motores oficiales sin red ni publicar
+        if: github.event_name == 'pull_request'
+        run: |
+          set -Eeuo pipefail
+          # HEAD es el merge sintético del PR; su primer padre es la base.
+          if git diff --quiet HEAD^1 HEAD -- motores/adicionales/Dockerfile.secretos motores/adicionales/run.py motores/adicionales/publicar.py omega/config.py omega/extended.py tests/test_motores_secretos.py .github/workflows/omega-engine-contracts.yml; then
+            echo "Sin cambios en los motores de secretos"
+            exit 0
+          fi
+          python3 -m motores.adicionales.publicar --verify-only --snapshots "$RUNNER_TEMP/snapshots" --fixture prueba/repo-demo gitleaks trufflehog

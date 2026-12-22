@@ -8,6 +8,7 @@ tokens y reduce la entropía de los secretos cortos.
 from __future__ import annotations
 
 import base64
+import html
 import json
 import re
 from urllib.parse import quote, unquote_plus, urlsplit, urlunsplit
@@ -28,6 +29,9 @@ CLAVES_SENSIBLES = frozenset({"password", "passwd", "clave", "contrasena", "cont
                               "authorization"})
 _PARTES_CLAVE = ("password", "passwd", "secret", "token", "apikey", "api_key", "contrasena", "contraseña")
 CABECERAS_CON_URL = frozenset({"location", "content-location", "referer", "refresh"})
+
+MIN_PARCIAL_B64 = 6
+_RE_PORCENTAJE = re.compile(r"%[0-9A-F]{2}")
 
 _SENTINELA = "\ue000"
 _RE_PREFIJO = re.compile(r"[^\n*\ue000]{4}\*{8}")
@@ -60,14 +64,43 @@ def tapar_linea_total(linea: str) -> str:
     return _RE_PREFIJO.sub(_SENTINELA, linea).replace(_SENTINELA, TAPADO)
 
 
+def _base64_incrustado(crudo: bytes) -> set[str]:
+    """Tramos del base64 que no cambian cuando el secreto va dentro de un texto mayor (`usuario:secreto`).
+
+    Según el desplazamiento (0, 1 o 2 bytes antes) los primeros caracteres mezclan bits ajenos; el último también si
+    el largo no es múltiplo de 3. El resto es idéntico, con o sin relleno y en la variante URL-safe."""
+    tramos = set()
+    for desplazamiento in range(3):
+        relleno = b"\0" * desplazamiento
+        crudo_total = relleno + crudo
+        inicio = -(-desplazamiento * 8 // 6)
+        for codificar in (base64.b64encode, base64.urlsafe_b64encode):
+            texto = codificar(crudo_total).decode().rstrip("=")
+            if len(crudo_total) % 3:
+                texto = texto[:-1]
+            tramos.add(texto[inicio:])
+    return {t for t in tramos if len(t) >= MIN_PARCIAL_B64}
+
+
 def _variantes(valor: str) -> set[str]:
-    """El valor y las formas en que suele aparecer escrito: en porcentaje, escapado en JSON o en base64."""
-    variantes = {valor, quote(valor, safe=""), quote(valor), json.dumps(valor)[1:-1],
-                 json.dumps(valor, ensure_ascii=False)[1:-1]}
+    """El valor y las formas en que suele aparecer escrito: en porcentaje (hexadecimales en mayúscula y en minúscula), escapado en JSON o con `html.escape`, en base64 (exacto o dentro de un texto mayor), en hexadecimal o como entidades HTML (decimales y hexadecimales)."""
+    porcentaje = {quote(valor, safe=""), quote(valor)}
+    porcentaje |= {_RE_PORCENTAJE.sub(lambda m: m.group().lower(), p) for p in porcentaje}
+    escapado = html.escape(valor)
+    variantes = {valor, json.dumps(valor)[1:-1], json.dumps(valor, ensure_ascii=False)[1:-1], escapado,
+                 html.escape(valor, quote=False), escapado.replace("&#x27;", "&#39;"),
+                 escapado.replace("&#x27;", "&apos;")} | porcentaje
     crudo = valor.encode("utf-8")
     variantes.add(base64.b64encode(crudo).decode())
     variantes.add(base64.b64encode(crudo).decode().rstrip("="))
+    variantes.add(base64.urlsafe_b64encode(crudo).decode())
     variantes.add(base64.urlsafe_b64encode(crudo).decode().rstrip("="))
+    variantes |= _base64_incrustado(crudo)
+    hexa = crudo.hex()
+    variantes |= {hexa, hexa.upper()}
+    variantes.add("".join(f"&#{ord(c)};" for c in valor))
+    variantes.add("".join(f"&#x{ord(c):x};" for c in valor))
+    variantes.add("".join(f"&#x{ord(c):X};" for c in valor))
     return {v for v in variantes if len(v) >= MIN_SECRETO}
 
 
@@ -89,6 +122,14 @@ class Enmascarador:
             self._variantes |= nuevas
             self._orden = sorted(self._variantes, key=lambda x: (-len(x), x))
         return True
+
+    def registrar_credencial(self, credencial) -> bool:
+        """Anota `usuario:clave` de una autenticación Basic: la credencial armada y la clave (su base64 viaja en la cabecera Authorization)."""
+        if not isinstance(credencial, str):
+            return False
+        _, _, clave = credencial.partition(":")
+        self.registrar(clave)
+        return self.registrar(credencial)
 
     @property
     def cantidad(self) -> int:
@@ -163,11 +204,34 @@ class Enmascarador:
             return [self._json(x, nivel + 1) for x in nodo]
         return self.texto(nodo) if isinstance(nodo, str) else nodo
 
+    def _truncar_tapando(self, texto: str, limite: int) -> str:
+        """Tapa los valores conocidos sobre un tramo más largo que el límite y recién después recorta: un secreto que cruza el borde no deja su prefijo."""
+        margen = max((len(v) for v in self._orden), default=0)
+        tramo = texto[:limite + margen]
+        tramo = self.valores_conocidos(tramo)
+        if len(texto) > limite + margen:
+            tramo = self._sin_prefijo_final(tramo)
+        return tramo[:limite]
+
+    def _sin_prefijo_final(self, texto: str) -> str:
+        """Quita del final el prefijo (de 4 o más caracteres) de un valor conocido que quedó cortado por el tramo."""
+        corte = len(texto)
+        for v in self._orden:
+            ventana = max(len(texto) - len(v) + 1, 0)
+            pos = texto.find(v[:4], ventana)
+            while pos != -1:
+                if v.startswith(texto[pos:]):
+                    corte = min(corte, pos)
+                    break
+                pos = texto.find(v[:4], pos + 1)
+        return texto[:corte]
+
     def cuerpo(self, datos, limite: int = MAX_CUERPO_EVIDENCIA) -> tuple[str, bool]:
-        """Devuelve (texto tapado, truncado). JSON y formularios se tapan por clave; el resto, línea por línea."""
+        """Devuelve (texto tapado, truncado). JSON y formularios se tapan por clave; el resto, primero valores conocidos sobre el texto completo y después línea por línea."""
         texto = datos.decode("utf-8", "replace") if isinstance(datos, (bytes, bytearray)) else str(datos or "")
         truncado = len(texto) > limite
-        texto = texto[:limite]
+        if truncado:
+            texto = self._truncar_tapando(texto, limite)
         recortado = texto.strip()
         if recortado[:1] in ("{", "[") and not truncado:
             try:
@@ -180,6 +244,9 @@ class Enmascarador:
                 clave, _, valor = p.partition("=")
                 partes.append(f"{clave}={TAPADO}" if clave_sensible(unquote_plus(clave)) else f"{clave}={self.texto(valor)}")
             return "&".join(partes), truncado
+        # Primero los valores conocidos sobre el texto completo: un secreto con saltos de línea no se puede tapar
+        # línea por línea porque ninguna línea lo contiene entero.
+        texto = self.valores_conocidos(texto)
         lineas = [tapar_linea_total(self.texto(linea)) for linea in texto.split("\n")]
         return "\n".join(lineas), truncado
 

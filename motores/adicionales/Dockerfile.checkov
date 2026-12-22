@@ -1,0 +1,12 @@
+ARG TOOLS_IMAGE
+ARG SCANNER_IMAGE
+FROM ${TOOLS_IMAGE} AS adapter
+FROM ${SCANNER_IMAGE}
+USER 0
+RUN echo checkov > /opt/omega-engine && command -v prlimit
+COPY --from=adapter /opt/secops/app/escaner /opt/secops/app/escaner
+COPY --chmod=0555 run.py /opt/omega-scan
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+WORKDIR /tmp
+USER 10001:10001
+ENTRYPOINT ["/opt/omega-scan"]

@@ -441,6 +441,8 @@ def _analisis_normalizado() -> dict:
         "created": cadena("operativo", format="date-time"),
         "state": cadena("operativo", enum=ESTADOS),
         "artefactos_completos": booleano("operativo"),
+        "curls_no_ejecutadas": entero("operativo", description="Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 "
+                                                               "la cobertura es incompleta y el riesgo no las refleja."),
         "dast_motor": anulable(libre("hallazgo")),
         "status": cadena("operativo", enum=["completa", "parcial"]),
         "context": anulable(libre("operativo"), description="Linaje del repositorio en el catálogo; null sin repositorio."),
@@ -464,6 +466,8 @@ def _analisis_normalizado() -> dict:
         "previous_evaluation": booleano("operativo"),
         "source_type": cadena("operativo", description="github, gitlab o zip (§4)."),
         "secret_alias_used": anulable(cadena("configuracion", description="Alias de la bóveda; nunca el valor.")),
+        "commit": anulable(cadena("codigo-fuente", description="Commit resuelto de la fuente Git; nulo si la fuente es un archivo.")),
+        "source_sha256": anulable(cadena("codigo-fuente", description="SHA-256 del insumo guardado; nulo si no se registró.")),
         "tools": lista(objeto({
             "motor": cadena("operativo"),
             "label": cadena("operativo"),
@@ -590,9 +594,9 @@ def _evaluaciones() -> dict:
                 "provider": cadena("configuracion", enum=["git", "github", "gitlab", "bitbucket", "azure-devops-git"]),
                 "project": cadena("codigo-fuente", description="«grupo/repositorio» o la URL HTTPS del proveedor."),
                 "branch": cadena("codigo-fuente", maxLength=160),
-                "secret_alias": cadena("configuracion", description="Alias git* de la bóveda del entorno (§4); obligatorio."),
+                "secret_alias": cadena("configuracion", description="Alias git* de la bóveda del entorno (§4); opcional: sin alias la fuente se baja de forma anónima (repositorios públicos) y se registra como «anónimo»."),
                 "history": booleano("configuracion", description="Clonar con historial completo (incluye .git) para buscar secretos en commits anteriores."),
-            }, requeridas=("provider", "project", "secret_alias"))),
+            }, requeridas=("provider", "project"))),
             "salida": {"201": _plan_de_analisis(
                 input_id=cadena("operativo"),
                 repository=cadena("codigo-fuente"),
@@ -644,6 +648,7 @@ def _avisos_ajustes() -> dict:
     return objeto({
         "webhook_configurado": booleano("configuracion"),
         "webhook_host": cadena("configuracion", description="Solo el host: la URL completa nunca se devuelve."),
+        "en_boveda": booleano("configuracion", description="La URL está cifrada en la bóveda y no en la base."),
         "updated": anulable(cadena("operativo", format="date-time")),
         "updated_by": anulable(cadena("personal")),
     })
@@ -682,7 +687,7 @@ def _informe() -> dict:
             "motores_con_evidencia": entero("operativo"),
             "motores_no_evaluados": lista(cadena("operativo")),
             "mensaje": cadena("operativo"),
-            "veredicto": cadena("hallazgo", enum=["No apto", "Apto con condiciones", "Apto en lo evaluado"]),
+            "veredicto": cadena("hallazgo", enum=["No apto", "Apto con condiciones", "Apto en lo evaluado", "Evaluación incompleta"]),
             "decision": cadena("hallazgo"),
             "riesgo": cadena("hallazgo"),
             "motivo_riesgo": cadena("hallazgo"),
@@ -699,7 +704,15 @@ def _informe() -> dict:
             "marcada": entero("codigo-fuente"),
             "archivo": cadena("codigo-fuente"),
         }), description="Solo en el informe técnico. Clave «archivo:línea»."),
+        "curls": lista(_resultado_evaluacion(paso_resultado=True),
+                       description="Solo en el informe técnico y si hay pruebas curl. Sin la captura SVG: se baja de "
+                                   "/api/evaluations/{id}/curls/{prueba}/captura.svg."),
         "openapi_document": libre("codigo-fuente", description="Contrato OpenAPI conservado al crear la evaluación."),
+        "alcance_datos": objeto({
+            "operaciones": entero("operativo"),
+            "con_datos": entero("operativo"),
+            "con_diferencias": entero("operativo"),
+        }, description="Solo en el informe técnico con contrato conservado; cobertura documental, no validación dinámica."),
         "source_inventory": objeto({
             "fields": lista(libre("codigo-fuente")),
             "parts": lista(objeto({
@@ -735,7 +748,7 @@ def _informe() -> dict:
                        "treatment", "due_days")), description="Solo en el informe de remediación."),
     })
     # El informe ejecutivo y el de remediación no traen «findings» (el de remediación resume en «actions»).
-    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "actions", "findings"}
+    opcionales = {"summary", "fragmentos", "source_inventory", "openapi_document", "alcance_datos", "actions", "findings", "curls"}
     requeridas = tuple(nombre for nombre in propiedades if nombre not in opcionales)
     return objeto(propiedades, requeridas=requeridas)
 
@@ -805,7 +818,7 @@ def _paneles() -> dict:
         ("POST", "/api/settings/avisos"): {
             "entrada": entrada(objeto({"webhook": cadena(
                 "credencial", maxLength=2048, description="URL HTTPS del webhook (suele llevar un token); vacía para quitarlo.")})),
-            "salida": {"200": _avisos_ajustes()},
+            "salida": {"200": _avisos_ajustes(), "503": ERROR},
         },
         ("POST", "/api/evaluations/{evaluacion}/reports/{informe}/drafts"): {
             "entrada": entrada(), "salida": {"201": _version_informe(), "409": ERROR},
@@ -1415,8 +1428,9 @@ def _ajustes() -> dict:
             }, requeridas=("url",))),
             "salida": {"200": objeto({
                 "input": objeto({
-                    "kind": cadena("operativo", enum=["probe"]), "url": cadena("configuracion"),
+                    "kind": cadena("operativo", enum=["probe"]), "url": cadena("configuracion"), "host": cadena("configuracion"),
                     "resolved_ips": lista(cadena("configuracion")), "allowlist": lista(cadena("configuracion")),
+                    "internal_hosts": lista(cadena("configuracion")),
                     "timeout_s": numero("configuracion"),
                     "headers": lista(objeto({"name": cadena("configuracion"), "redacted": booleano("operativo")})),
                 }),
@@ -1559,12 +1573,37 @@ def _diagnostico() -> dict:
                 "409": ERROR,
             },
         },
+        ("POST", "/internal/curls/{evaluacion}"): {
+            "entrada": entrada(),
+            "salida": {"200": objeto({"pruebas": entero("operativo"), "cumplen": entero("operativo"),
+                                      "no_cumplen": entero("operativo"), "errores": entero("operativo")}),
+                       "409": ERROR},
+        },
         ("POST", "/internal/result/{evaluacion}/{motor}"): {
             # El cuerpo es el JSON crudo del motor, sin forma fija: se publica como binario (openapi.CUERPOS_BINARIOS).
             "entrada": entrada(),
             "salida": {"200": objeto({"sha256": cadena("operativo", pattern="^[a-f0-9]{64}$")})},
         },
     }
+
+
+_PERSONAL_SERVICIO = ("Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos "
+                      "tapados) y, por lo tanto, datos personales de ese servicio.")
+
+
+def _resultado_evaluacion(paso_resultado: bool = False) -> dict:
+    """Fila de `curl_resultados` tal como la devuelve la API: todo ya tapado, sin el SVG ni valores `credencial`."""
+    campos = {"prueba_id": cadena("operativo"), "paso": cadena("operativo"), "revision": entero("operativo"),
+              "objeto": cadena("operativo"), "nombre": cadena("configuracion"),
+              "veredicto": cadena("operativo", enum=["cumple", "no_cumple", "error"]),
+              "motivo": cadena("hallazgo"), "asercion": cadena("hallazgo"),
+              "esperado": cadena("personal", description=_PERSONAL_SERVICIO),
+              "obtenido": cadena("personal", description=_PERSONAL_SERVICIO), "inicio": cadena("operativo"), "duracion_ms": entero("operativo"),
+              "captura_hash": cadena("operativo"),
+              "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "informativa"])}
+    if paso_resultado:
+        campos["pasos"] = lista(_resultado_evaluacion())
+    return objeto(campos)
 
 
 def _curls() -> dict:
@@ -1622,6 +1661,8 @@ def _curls() -> dict:
         "captura_hash": cadena("operativo"),
     })
     ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
+    ajustes_entrada = objeto({"hosts_permitidos": lista(cadena("configuracion")),
+                              "confirmar_hosts_nuevos": lista(cadena("configuracion"))})
     variables_nodo = objeto({"variables": mapa(cadena("configuracion"), description="Nombre a valor; se heredan hacia abajo.")})
     ok = objeto({"ok": booleano("operativo")})
     base = "/api/objetos/{repositorio}/curls"
@@ -1632,9 +1673,12 @@ def _curls() -> dict:
             "salida": {"200": analisis},
         },
         ("GET", "/api/curls/ajustes"): {"entrada": entrada(), "salida": {"200": ajustes}},
-        ("POST", "/api/curls/ajustes"): {"entrada": entrada(ajustes), "salida": {"200": ajustes}},
+        ("POST", "/api/curls/ajustes"): {"entrada": entrada(ajustes_entrada), "salida": {"200": ajustes}},
         ("GET", base): {"entrada": entrada(), "salida": {"200": objeto({"pruebas": lista(guardada)})}},
-        ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})), "salida": {"201": guardada}},
+        ("POST", base): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
+                         "salida": {"201": objeto({**guardada["properties"], "aviso": cadena(
+                             "operativo", description="Solo con la primera prueba de la instalación: qué red necesita.")},
+                             requeridas=tuple(guardada["properties"]))}},
         ("GET", base + "/{prueba}"): {"entrada": entrada(), "salida": {"200": guardada}},
         ("POST", base + "/{prueba}"): {"entrada": entrada(objeto({"prueba": prueba("credencial")})),
                                        "salida": {"200": guardada}},
@@ -1643,6 +1687,8 @@ def _curls() -> dict:
             "variables": mapa(cadena("configuracion")),
             "repositorio": cadena("operativo", description="Repositorio contra el que corre si la prueba es de un nodo superior.")})),
             "salida": {"200": resultado}},
+        ("GET", "/api/evaluations/{evaluacion}/curls"): {"entrada": entrada(), "salida": {"200": objeto({
+            "resultados": lista(_resultado_evaluacion(paso_resultado=True))})}},
         ("GET", "/api/curls"): {"entrada": entrada(), "salida": {"200": objeto({
             "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion"))})}},
         ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},
@@ -1705,6 +1751,11 @@ ESQUEMAS = _tabla()
 EXENTAS: dict[tuple[str, str], str] = {
     ("GET", "/internal/input/{evaluacion}"): "Entrega el ZIP de la fuente (application/zip) al Job; no hay cuerpo JSON "
                                              "que describir. Los errores usan el esquema genérico.",
+    ("GET", "/api/evaluations/{evaluacion}/curls/{prueba}/captura.svg"):
+        "Entrega la captura de la prueba como image/svg+xml (ya tapada, solo etiquetas de la lista blanca, con CSP de "
+        "archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico. Clasificación: "
+        "personal (posible): el SVG lleva hasta 16 KiB de cuerpo y cabeceras de la respuesta del servicio probado por paso "
+        "(con los secretos tapados), que pueden incluir datos personales de ese servicio.",
     ("GET", "/api/oidc/login"): "Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.",
     ("GET", "/api/oidc/callback"): "Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; "
                                    "no devuelve JSON.",

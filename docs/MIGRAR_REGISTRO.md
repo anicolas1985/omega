@@ -37,7 +37,7 @@ Runner propio omega (nodo del laboratorio): cadena, desplegar, smoke-desa, full-
 
 | Workflow o job | Motivo |
 |---|---|
-| Cadena, desplegar, smoke-desa | Hablan con el clúster y el Docker del laboratorio. |
+| Cadena, desplegar, smoke-desa | Hablan con el clúster y el Docker del laboratorio. Si ningún runner `omega` toma `smoke-desa` en 30 min, el job `smoke-desa-vigia` (hosted) falla con el motivo y cancela la corrida para no trabar la cola de desa. |
 | `omega-full-test`, `omega-carga`, `omega-resiliencia`, `omega-respaldo` | Ejercitan el entorno de desa o sus datos. |
 | `omega-bases` | Prueba con las bases persistentes de Trivy (DB y Java DB) del nodo. |
 
@@ -107,7 +107,7 @@ Para volver al registro interno:
      --destino omega-registry.home.arpa:5000/omega --aplicar
    ```
 
-   `reescribir` solo toca `deployment.yaml` del backend, la kustomization corporativa y las políticas `job-admission.yaml` y `bases-admission.yaml`. No toca el placeholder de `omega/config.py`, `omega/engines.py` ni los locks.
+   `reescribir` solo toca `deployment.yaml` del backend, la kustomization corporativa y las políticas `job-admission.yaml`, `bases-admission.yaml` y la política Cosign `ops/cosign/omega-propias.yaml`. No toca el placeholder de `omega/config.py`, `omega/engines.py` ni los locks.
 2. O bien `git revert` del commit de manifiestos y política.
 3. Recreá `omega-registry` con las credenciales del registro interno (paso 5, con el host y usuario viejos).
 4. Los workflows alojados no resuelven el registro interno: mientras dure el rollback, la CI que depende de él solo corre en el runner `omega`, que tiene que estar en línea.

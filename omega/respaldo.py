@@ -71,7 +71,8 @@ def verificar(folder: Path) -> dict:
     integridad = con.execute("PRAGMA integrity_check").fetchone()[0]
     tablas = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     conteos = {t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
-               for t in ("evaluations", "artifacts", "users", "report_versions", "audit_log", "catalog_nodes")
+               for t in ("evaluations", "artifacts", "users", "report_versions", "audit_log", "catalog_nodes",
+                "curl_pruebas", "curl_resultados")
                if t in tablas}
     informes_alterados = []
     if "report_versions" in tablas:

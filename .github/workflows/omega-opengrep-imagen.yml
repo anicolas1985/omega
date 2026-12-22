@@ -1,0 +1,77 @@
+name: "omega · imagen: opengrep"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, desa]
+    paths:
+      - 'motores/opengrep/**'
+      - 'tests/fixtures_flujos/**'
+      - '.github/workflows/omega-opengrep-imagen.yml'
+# El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
+permissions:
+  contents: read
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/desa' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
+      - name: Instalar cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: v2.5.3
+      - name: Autenticar el registro OCI (GHCR)
+        uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Espejo de Docker Hub
+        uses: ./.github/actions/espejo-docker-hub
+      - name: Construir, probar y publicar
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
+          tag="$OMEGA_REGISTRY/omega-v2-opengrep:${GITHUB_SHA::12}"
+          # Opengrep: firma Cosign y SHA-256 del Dockerfile deben coincidir antes de construir. Cosign se fija por hash.
+          ogv="$(sed -n 's/^ARG OPENGREP_VERSION=//p' motores/opengrep/Dockerfile)"
+          ogsha="$(sed -n 's/^ARG OPENGREP_SHA256=//p' motores/opengrep/Dockerfile)"
+          base="https://github.com/opengrep/opengrep/releases/download/v${ogv}"
+          mkdir -p "$RUNNER_TEMP/og"
+          curl -fsSL -o "$RUNNER_TEMP/og/cosign" https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+          echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  $RUNNER_TEMP/og/cosign" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/og/cosign"
+          for f in opengrep_linux_x86 opengrep_linux_x86.sig opengrep_linux_x86.cert; do curl -fsSL -o "$RUNNER_TEMP/og/$f" "$base/$f"; done
+          "$RUNNER_TEMP/og/cosign" verify-blob --certificate "$RUNNER_TEMP/og/opengrep_linux_x86.cert" --signature "$RUNNER_TEMP/og/opengrep_linux_x86.sig" \
+            --certificate-identity-regexp '^https://github.com/opengrep/opengrep/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$RUNNER_TEMP/og/opengrep_linux_x86"
+          echo "${ogsha}  $RUNNER_TEMP/og/opengrep_linux_x86" | sha256sum -c -
+          docker build -f motores/opengrep/Dockerfile -t "$tag" .
+          # El comando real del contrato (omega/engines.py) debe encontrar los flujos entre archivos y salir con 0.
+          for lenguaje in java csharp js python; do
+            rm -f "$RUNNER_TEMP/flujos.sarif"
+            docker run --rm --network none -u "$(id -u):$(id -g)" -v "$PWD/tests/fixtures_flujos/$lenguaje:/repo:ro" -v "$RUNNER_TEMP:/salida" "$tag" \
+              scan --config /reglas/omega-flujos.yml --enable-interfile --jobs 2 --sarif --output /salida/flujos.sarif --quiet /repo
+            python3 - "$RUNNER_TEMP/flujos.sarif" "$lenguaje" <<'PY'
+          import json, sys
+          doc = json.load(open(sys.argv[1]))
+          assert doc["version"] == "2.1.0", doc["version"]
+          ids = {r["ruleId"].split(".")[-1] for r in doc["runs"][0]["results"]}
+          esperado = {"java": "omega-flujo-java-sqli", "csharp": "omega-flujo-csharp-sqli",
+                      "js": "omega-flujo-js-sqli", "python": "omega-flujo-python-sqli"}[sys.argv[2]]
+          assert esperado in ids, (sys.argv[2], ids)
+          PY
+          done
+          docker push "$tag"
+          digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
+          bash ops/omega/firmar-imagen.sh "$digest"
+          echo "Imagen publicada: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"

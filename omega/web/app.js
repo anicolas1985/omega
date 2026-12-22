@@ -164,9 +164,11 @@ async function refresh(){
     const row=node("article",""),info=node("div",""),badge=node("span",states[e.state]||e.state),actions=node("div","");
     row.className="evaluation-card";badge.className="run-badge";badge.dataset.state=e.state;actions.className="evaluation-actions";
     row.dataset.search=[e.id,e.repository,e.source_name,e.branch,e.product,e.component].filter(Boolean).join(" ").toLocaleLowerCase("es");
-    info.append(link(e.repository||e.source_name||e.id,"#live/"+e.id),node("small",[e.product,e.component,e.branch,localTime(e.created)].filter(Boolean).join(" · ")),
-      node("small",[e.id,"source_type: "+e.source_type,e.secret_alias?"secretAliasUsed: "+e.secret_alias:""].filter(Boolean).join(" · ")));
+    const titulo=link(e.repository||e.source_name||e.id,"#live/"+e.id);titulo.title="Identificador: "+e.id;
+    info.append(titulo,node("small",[e.product,e.component,e.branch?"Rama "+e.branch:"",localTime(e.created)].filter(Boolean).join(" · ")),
+      node("small",[origenLabel(e.source_type),e.secret_alias==="anónimo"?"Anónimo (sin credencial)":e.secret_alias?"Con credencial de la bóveda ("+e.secret_alias+")":""].filter(Boolean).join(" · ")));
     row.append(info,badge,actions);
+    actions.append(action("Copiar id",async()=>{await navigator.clipboard.writeText(e.id);avisar("Identificador copiado.");}));
     if(["succeeded","partial"].includes(e.state)){
       actions.append(link("Informe técnico",report(e.id)));
       const gate=action("OPA Gate",async()=>{
@@ -221,6 +223,8 @@ const origenGit=p=>({github:["GitHub","https://github.com/organizacion/repositor
   bitbucket:["Bitbucket","https://bitbucket.org/espacio/repositorio"],
   "azure-devops-git":["Azure DevOps","https://dev.azure.com/organizacion/proyecto/_git/repositorio"],
   git:["el servidor Git","https://"+(gitHosts.git||"git.empresa.example")+"/grupo/repositorio"]})[p]||["Git",""];
+const ORIGENES={zip:"ZIP",tar:"tar.gz",archivo:"Archivo",github:"GitHub",gitlab:"GitLab",bitbucket:"Bitbucket","azure-devops-git":"Azure DevOps",git:"Servidor Git","openapi-spec":"Especificación OpenAPI"};
+const origenLabel=t=>"Origen: "+(ORIGENES[t]||t);
 let canScan=false,canConfigure=false,canApprove=false,canDraft=false,settingsReady=false;
 function setProviders({providers:allowed,hosts}){
   if(hosts){
@@ -414,6 +418,14 @@ async function loadCriticalNotice(){
   box.hidden=false;
 }
 settingsForm("dojo-settings",()=>post("/api/settings/defectdojo",{url:el("dojo-url").value.trim(),product_type:el("dojo-product-type").value.trim(),mode:el("dojo-mode").value}));
+async function opcional(fn){try{return await fn();}catch(err){console.warn("Recurso opcional no disponible:",err.message);return null;}}
+// Inicio y Evaluaciones del lector: sin listados, con el motivo a la vista en lugar de un error.
+function inicioSoloEnlaces(){
+  const aviso="Tu perfil de lector abre las evaluaciones de tus productos desde un enlace directo. Pedile el enlace a quien la lanzó.";
+  el("todo").replaceChildren(node("li",aviso));
+  for(const id of ["hallazgos-title","scope-bar","scope","metrics","priority-panel","dash-panels","history-filters"])el(id).hidden=true;
+  el("history-count").textContent=aviso;
+}
 async function start(user){
   if(user.must_change_password){
     // Hasta cambiar la contraseña inicial el Core rechaza todo lo demás.
@@ -430,14 +442,21 @@ async function start(user){
   el("settings-nav").hidden=canConfigure;el("modo-admin").hidden=!canConfigure;el("consola").hidden=false;
   el("identity").textContent=user.display||user.username;el("identity").dataset.user=user.username;el("global-search").hidden=false;el("sidebar").hidden=false;el("new-cta").hidden=!canScan;
   showView();
-  loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);
-  setProviders(await api("/api/v3/git-providers"));
+  // El lector solo abre evaluaciones e informes de su alcance por enlace directo: el Core le deniega listados y vistas agregadas.
+  const soloEnlaces=user.role==="lector";
+  el("rutas-entorno").hidden=!canConfigure;
+  if(!soloEnlaces){loadCriticalNotice();clearInterval(loadCriticalNotice.t);loadCriticalNotice.t=setInterval(loadCriticalNotice,60000);}
+  // Lo opcional no corta el arranque: los proveedores Git solo hacen falta para crear evaluaciones o configurarlos.
+  if(canScan||canConfigure)await opcional(async()=>setProviders(await api("/api/v3/git-providers")));
   for(const form of el("ajustes").querySelectorAll("form[id$=-settings],#service-status"))form.closest("form,.tarjeta").hidden=!canConfigure;
   renderAccount(user);
-  await loadAdministration(user.permissions);
+  // El catálogo va primero: la administración (pruebas curl) lo usa para ofrecer repositorios.
+  if(!soloEnlaces)await loadCatalog();
+  await opcional(()=>loadAdministration(user.permissions));
   filterSettings();
-  await loadCatalog();
-  await refresh();showView();
+  if(soloEnlaces)inicioSoloEnlaces();
+  else await refresh();
+  showView();
 
 }
 
@@ -482,18 +501,19 @@ function changeOrigin(){
   el("file").accept=provider==="openapi-spec"?".yaml,.yml,.json":".zip,.tar.gz,.tgz";
   el("archive-label").textContent=provider==="openapi-spec"?"Especificación OpenAPI (YAML o JSON) · hasta 10 MiB":"Archivo ZIP o tar.gz · hasta 600 MiB";
   el("archive-field").hidden=!archive;el("archive-info").hidden=!archive;el("file-error").textContent="";el("file").required=archive;
-  el("git-project").hidden=archive;el("git-token").hidden=archive;el("secret-alias-help").hidden=archive||!provider;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;el("secret-alias").required=Boolean(provider)&&!archive;
+  el("git-project").hidden=archive;el("git-token").hidden=archive;el("secret-alias-help").hidden=archive||!provider;el("git-history").hidden=archive;el("git-limit").hidden=archive||!provider;el("project").required=Boolean(provider)&&!archive;
   if(provider&&!archive)loadSecretAliases(provider);
 };
-// §2A: selector obligatorio de alias git* del entorno, con su último test (OK / UNVERIFIED / FAIL). Nunca valores.
+// §2A: selector opcional de alias git* del entorno, con su último test (OK / UNVERIFIED / FAIL). Nunca valores.
 async function loadSecretAliases(provider){
   const select=el("secret-alias");
+  const anonimo=new Option("Sin credencial (solo repositorios públicos)","");
   select.replaceChildren(new Option("Consultando la bóveda…",""));
   try{
     const r=await api("/api/boveda?source_type="+encodeURIComponent(provider));
-    select.replaceChildren(new Option(r.secretos.length?"Elegí un secreto":"No hay secretos git* en "+r.env,""),
-      ...r.secretos.map(s=>new Option(s.alias+" · "+s.last_test,s.alias)));
-  }catch(e){select.replaceChildren(new Option("No se pudo consultar la bóveda: "+e.message,""));}
+    select.replaceChildren(anonimo,
+      ...r.secretos.map(s=>new Option(s.alias+" · "+(s.last_test==="FAIL"?"FAIL (falló la última prueba)":s.last_test),s.alias)));
+  }catch(e){const aviso=new Option("No se pudo consultar la bóveda: "+e.message,"");aviso.disabled=true;select.replaceChildren(anonimo,aviso);}
 }
 for(const box of origins)box.onchange=changeOrigin;
 for(const id of ["project","branch","secret-alias"])el(id).addEventListener("input",resetPlan);
@@ -629,7 +649,7 @@ const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Reco
 const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
 const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos","trivy-image":"Trivy · imagen",semgrep:"Semgrep",dast:"DAST · validación experimental",
   // Mismas etiquetas que omega/extended.py CATALOG.
-  grype:"Grype",osv:"OSV-Scanner",bearer:"Bearer y Dataflow",presidio:"Microsoft Presidio",scorecard:"OpenSSF Scorecard",zizmor:"zizmor",guarddog:"GuardDog",nuget:"Paquetes NuGet sospechosos (experimental)",gitleaks:"Gitleaks",trufflehog:"TruffleHog"};
+  opengrep:"Flujo de datos entre archivos · Opengrep",grype:"Grype",osv:"OSV-Scanner",bearer:"Bearer y Dataflow",presidio:"Microsoft Presidio",scorecard:"OpenSSF Scorecard",zizmor:"zizmor",guarddog:"GuardDog",nuget:"Paquetes NuGet sospechosos (experimental)",gitleaks:"Gitleaks",trufflehog:"TruffleHog"};
 const FAILED_STATES=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
 const closedFailureLogs=new Set();
 const SVG_NS="http://www.w3.org/2000/svg";
@@ -770,6 +790,30 @@ function confirmar(texto,boton="Confirmar",peligro=false){
     document.body.append(d);d.showModal();no.focus();
   });
 }
+// Entrada propia (reemplaza a prompt()): <dialog> modal con campo etiquetado, foco inicial, Escape cancela.
+// opciones: {titulo, etiqueta, ayuda, tipo, boton, peligro, validar(valor)->mensaje de error o ""}. Resuelve el valor o null.
+function pedir(o){
+  return new Promise(resolve=>{
+    const d=document.createElement("dialog");d.className="confirmar pedir";d.setAttribute("aria-labelledby","pedir-titulo");
+    const f=document.createElement("form");f.noValidate=true;
+    const t=node("h2",o.titulo);t.id="pedir-titulo";
+    const l=document.createElement("label");l.append(o.etiqueta);
+    const i=document.createElement("input");i.type=o.tipo||"text";i.required=true;i.autocomplete=i.type==="password"?"new-password":"off";
+    i.id="pedir-campo";l.append(i);
+    const msg=node("p","");msg.id="pedir-error";msg.className="pedir-error";msg.setAttribute("role","alert");
+    i.setAttribute("aria-describedby",o.ayuda?"pedir-ayuda pedir-error":"pedir-error");
+    const no=node("button","Cancelar"),si=node("button",o.boton||"Aceptar");no.type="button";si.type="submit";si.className=o.peligro?"danger":"primary";
+    const fila=node("div","");fila.className="row";fila.append(no,si);
+    f.append(t,l);if(o.ayuda){const a=node("p",o.ayuda);a.id="pedir-ayuda";a.className="pedir-ayuda";f.append(a);}f.append(msg,fila);d.append(f);
+    let valor=null;
+    f.onsubmit=e=>{e.preventDefault();const v=o.recortar===false?i.value:i.value.trim();const m=v?(o.validar?o.validar(v):""):"Completá el campo.";
+      if(m){msg.textContent=m;i.setAttribute("aria-invalid","true");i.focus();return;}valor=v;d.close();};
+    i.oninput=()=>{msg.textContent="";i.removeAttribute("aria-invalid");};
+    no.onclick=()=>d.close();
+    d.addEventListener("close",()=>{d.remove();resolve(valor);});
+    document.body.append(d);d.showModal();i.focus();
+  });
+}
 function avisar(texto){const o=el("run-notice");o.textContent=texto;o.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>{o.hidden=true;},8000);}
 // Al cambiar de vista: título de la pestaña y foco en el h1, para que lo anuncie un lector de pantalla.
 function anunciarVista(mover){
@@ -794,6 +838,7 @@ for(const b of el("run-tabs").querySelectorAll("button"))b.onclick=()=>{
 };
 function motorCause(task){
   const detail=task.detail||"",timing=task.execution_details?.pod_seconds;
+  if(detail.includes("scheduler:"))return "";
   if(detail.includes("Unschedulable"))return "Kubernetes no encontró un nodo disponible. Revisá la capacidad y los requisitos del pod.";
   if(detail.includes("ImagePull"))return "No se pudo descargar la imagen. Revisá su disponibilidad y el acceso al registro.";
   if(detail.includes("OOMKilled"))return "El contenedor agotó la memoria. Revisá el límite antes de reintentar.";
@@ -841,6 +886,11 @@ function drawProgress(e,rows){
   const ahora=(e.tasks||[]).filter(t=>t.state==="running").map(t=>(motorNames[t.motor]||t.motor)+" · "+(etapas[t.stage]||t.stage));
   const partes=[rows.filter(r=>r.received).length+" de "+rows.length+" herramientas con resultado",fallidas&&fallidas+(fallidas===1?" falló":" fallaron"),sin&&sin+" sin ejecutar"].filter(Boolean).join(" · ");
   box.replaceChildren(node("strong",partes),bar,node("span",ACTIVE.includes(e.state)?"En curso hace "+elapsed(e):"Duración total "+elapsed(e)));
+  const infrastructure = [...new Set((e.tasks||[]).filter(t=>FAILED_STATES.includes(t.state) && (t.detail||"").includes("scheduler:")).map(t=>t.detail.split(" · ")[0]))];
+  if(infrastructure.length){
+    const notice=node("p","Infraestructura: "+infrastructure.join(" · "));
+    notice.className="aviso";box.append(notice);
+  }
   if(ACTIVE.includes(e.state)){
     box.append(node("span",ahora.length?"Ahora: "+ahora.join(" · "):"Esperando un lugar para ejecutar…"));
     const tiempo=estimate(e,rows);if(tiempo)box.append(node("span",tiempo));
@@ -898,7 +948,7 @@ async function drawOutcome(e){
   const s=r.summary||{};
   if(currentRun!==e.id||!s.veredicto)return;
   const chip=node("span",s.veredicto);chip.className="run-badge";
-  chip.dataset.state=s.veredicto==="No apto"?"failed":s.veredicto.startsWith("Apto con")?"partial":"succeeded";
+  chip.dataset.state=s.veredicto==="No apto"?"failed":s.veredicto==="Apto en lo evaluado"?"succeeded":"partial";
   const head=node("div","");head.className="card-head";head.append(node("h2","Resultado"),chip);
   const sev=Object.entries(s.severidades||{});
   const conteo=node("p",sev.length?sev.map(([k,n])=>n+" "+(SEV_NOMBRE[k]||k).toLowerCase()).join(" · "):"Sin hallazgos en lo evaluado.");
@@ -914,6 +964,19 @@ async function drawOutcome(e){
   }
   out.append(action("Ver todos los hallazgos",()=>el("run-tabs").querySelector('[data-tab="hallazgos"]').click()));
 }
+// Estado de los dos motores SAST, cada uno por su propia ejecución. `passes` es evidencia histórica: el SARIF unido de la
+// imagen anterior de Semgrep traía el estado de sus dos pasadas en `omegaPasadas`, y Opengrep no corría como motor.
+function sastEnginesStatus(ev,passes){
+  const passNames={ok:"completado",partial:"parcial",failed:"falló"},rows=motorRows(ev);
+  return [["semgrep","Semgrep"],["opengrep","Opengrep"]].map(([key,name])=>{
+    const row=rows.find(r=>r.motor===key);
+    // Las evaluaciones antiguas incluyen el motor como `omitted` al reconstruir su catálogo actual.
+    // En ese caso conserva la evidencia omegaPasadas en lugar de ocultarla.
+    if(row && !(row.state==="omitted" && passes))return name+": "+(states[row.state]||(row.state==="omitted"?"sin ejecutar":row.state)).toLowerCase();
+    if(passes)return name+": "+(passNames[passes[key]]||"sin información")+" (evidencia anterior)";
+    return name+": no seleccionado";
+  }).join(" · ");
+}
 async function drawRawEvidence(e,out){
   try{
     const ev=await api("/api/evaluations/"+encodeURIComponent(e.id));
@@ -922,19 +985,18 @@ async function drawRawEvidence(e,out){
     for(const art of ev.artifacts||[]){
       const a=link(art.motor+" · Artefacto JSON original · SHA-256 "+art.sha256,"/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/"+art.motor);
       a.download=e.id+"-"+art.motor+".json";a.className="artifact-link";box.append(a);
-      if(art.motor==="semgrep"){
-        const status=node("p","Consultando ejecución de Semgrep y OpenGrep…");
-        status.setAttribute("role","status");box.append(status);
-        try{
-          const sarif=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/semgrep");
-          const passes=sarif.runs?.[0]?.properties?.omegaPasadas;
-          const names={ok:"completado",partial:"parcial",failed:"falló"};
-          status.textContent=passes
-            ? ["semgrep","opengrep"].map(key=>(key==="semgrep"?"Semgrep":"OpenGrep")+": "+(names[passes[key]]||"sin información")).join(" · ")
-            : "Semgrep: sin información de ejecución · OpenGrep: sin información de ejecución. La evidencia no registra el estado de cada pasada.";
-        }catch(err){status.textContent="No se pudo consultar el estado de Semgrep y OpenGrep: "+err.message;}
-      }
     }
+    const status=node("p","Consultando ejecución de Semgrep y Opengrep…");
+    status.setAttribute("role","status");status.className="sast-engines";box.append(status);
+    let passes=null,failed=false;
+    if((ev.artifacts||[]).some(a=>a.motor==="semgrep")){
+      // Evidencia histórica: el SARIF unido de la imagen anterior de Semgrep trae el estado de sus dos pasadas.
+      try{
+        const sarif=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/semgrep");
+        passes=sarif.runs?.[0]?.properties?.omegaPasadas||null;
+      }catch(err){status.textContent="No se pudo consultar el estado de Semgrep y Opengrep: "+err.message;failed=true;}
+    }
+    if(!failed)status.textContent=sastEnginesStatus(ev,passes);
     out.append(box);
   }catch(err){out.append(node("p",err.message));}
 }
@@ -1049,7 +1111,7 @@ function loadRunRoute(){
   const watch=++watching,route=location.hash;
   clearTimeout(timer);
   const changed=id!==currentRun;
-  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-outcome","run-summary","run-reports","run-progress"])el(k).replaceChildren();}
+  if(changed){currentRun=id;for(const k of ["run-actions","run-results","progress","run-outcome","run-summary","run-reports","run-progress","run-curls"])el(k).replaceChildren();}
   selectRunTab(path[0]==="#evidencia"?"hallazgos":path[2]==="informes"?"informes":changed?"resumen":runTab);
   let reportsDrawn=false, evidenceDrawn=false;
   async function poll(){
@@ -1068,7 +1130,7 @@ function loadRunRoute(){
       if(!active){
         if(id===followedRun)followedRun="";
         drawActions(e,id);
-        if(!reportsDrawn){reportsDrawn=true;drawOutcome(e).catch(()=>{});await drawReports(e);}
+        if(!reportsDrawn){reportsDrawn=true;drawOutcome(e).catch(()=>{});drawCurls(id).catch(()=>{});await drawReports(e);}
         return;
       }
       drawActions(e,id);drawPartialReport(e);
@@ -1299,10 +1361,10 @@ function wizardSummary(){
   el("run").hidden=cuando!=="now";el("plan-schedule").hidden=cuando!=="cron";el("pr-gate-help").hidden=cuando!=="pr-gate";
   const origen=document.querySelector("input[name=origen]:checked")?.value;
   const alias=el("secret-alias").selectedOptions[0];
-  el("ws-rama").textContent=el("branch").value.trim()||"Rama por omisión";
+  el("ws-rama").textContent=el("branch").value.trim()||"Por omisión";
   const archivo=el("file").files[0]?.name||"";
-  el("ws-source").textContent=!origen?"—":origen==="archivo"?(/\.(tgz|tar\.gz)$/i.test(archivo)?"tar":"zip"):origen;
-  el("ws-alias").textContent=origen&&!esArchivo(origen)&&alias?.value?alias.value:"—";
+  el("ws-source").textContent=!origen?"—":origen==="archivo"?(/\.(tgz|tar\.gz)$/i.test(archivo)?ORIGENES.tar:ORIGENES.zip):ORIGENES[origen]||origen;
+  el("ws-alias").textContent=origen&&!esArchivo(origen)?(alias?.value||"Anónimo (sin credencial)"):"—";
   el("ws-perfil").textContent=el("scan-profile").selectedOptions[0]?.textContent||"—";
   el("ws-cuando").textContent={now:"Ahora",cron:"Programada (cron)","pr-gate":"Compuerta de PR"}[cuando];
 }
@@ -1338,6 +1400,77 @@ function table(headers,rows){
   for(const h of headers){const th=node("th",h);th.scope="col";head.append(th);}
   for(const values of rows){const row=body.insertRow();for(const v of values){const td=row.insertCell();td.append(v instanceof Node?v:document.createTextNode(String(v??"—")));}}
   return t;
+}
+// Pruebas HTTP ad-hoc de la evaluación (omega/curls/evaluacion.py). La captura SVG se baja como texto y se vuelve a
+// armar nodo por nodo con una lista blanca, igual que la que aplica el servidor (omega/curls/captura.py). Nunca se usa
+// innerHTML ni se inserta el SVG recibido: la CSP de la aplicación (default-src 'none', sin img-src ni unsafe-inline)
+// bloquea <img> y estilos en línea, y un SVG en línea hecho con createElementNS no carga recursos ni ejecuta scripts.
+const SVG_ATRIBUTOS={svg:["width","height","viewBox","font-family","font-size","role"],title:[],rect:["x","y","width","height","fill"],line:["x1","y1","x2","y2","stroke","stroke-width"],text:["x","y","fill"]};
+const SVG_VALOR={color:/^#[0-9a-f]{6}$/,numero:/^\d{1,6}$/,caja:/^0 0 \d{1,6} \d{1,6}$/,fuente:/^monospace$/,rol:/^img$/};
+function valorSvgValido(atributo,valor){
+  if(atributo==="fill"||atributo==="stroke")return SVG_VALOR.color.test(valor);
+  if(atributo==="viewBox")return SVG_VALOR.caja.test(valor);
+  if(atributo==="font-family")return SVG_VALOR.fuente.test(valor);
+  if(atributo==="role")return SVG_VALOR.rol.test(valor);
+  return SVG_VALOR.numero.test(valor);
+}
+function svgSeguro(texto){
+  if(typeof texto!=="string"||texto.length>2000000||texto.includes("<!")||texto.includes("<?"))return null;
+  const doc=new DOMParser().parseFromString(texto,"image/svg+xml");
+  const raiz=doc.documentElement;
+  if(doc.querySelector("parsererror")||raiz.localName!=="svg"||raiz.namespaceURI!==SVG_NS)return null;
+  function copiar(origen){
+    const permitidos=SVG_ATRIBUTOS[origen.localName];
+    if(!permitidos||origen.namespaceURI!==SVG_NS)throw Error("elemento no permitido");
+    const copia=document.createElementNS(SVG_NS,origen.localName);
+    for(const a of origen.attributes){
+      if(a.name==="xmlns"||a.name==="xml:space")continue;
+      if(!permitidos.includes(a.name)||!valorSvgValido(a.name,a.value))throw Error("atributo no permitido");
+    }
+    for(const nombre of permitidos)if(origen.hasAttribute(nombre))copia.setAttribute(nombre,origen.getAttribute(nombre));
+    if(origen.localName==="text")copia.setAttribute("xml:space","preserve");
+    for(const hijo of origen.childNodes){
+      if(hijo.nodeType===Node.TEXT_NODE&&["text","title"].includes(origen.localName))copia.append(document.createTextNode(hijo.nodeValue));
+      else if(hijo.nodeType===Node.ELEMENT_NODE&&!["text","title"].includes(origen.localName))copia.append(copiar(hijo));
+      else if(hijo.nodeType===Node.TEXT_NODE&&!hijo.nodeValue.trim())continue;
+      else throw Error("contenido no permitido");
+    }
+    return copia;
+  }
+  try{return copiar(raiz);}catch{return null;}
+}
+const VEREDICTO_CURL={cumple:["Cumple","succeeded"],no_cumple:["No cumple","failed"],error:["Error: no se pudo ejecutar","partial"]};
+function veredictoChip(v){const [texto,state]=VEREDICTO_CURL[v]||["Error","partial"];const chip=node("span",texto);chip.className="run-badge";chip.dataset.state=state;return chip;}
+async function drawCurls(id){
+  const {resultados}=await api("/api/evaluations/"+encodeURIComponent(id)+"/curls"),out=el("run-curls");
+  out.replaceChildren();out.className="";
+  if(!resultados.length)return;
+  out.className="tarjeta stack";
+  out.append(node("h2","Pruebas HTTP ad-hoc"),node("p","Pruebas HTTP que definió el equipo para este repositorio. Los secretos, cookies y tokens salen tapados."));
+  for(const r of resultados){
+    const card=document.createElement("details");card.className="curl-resultado";card.open=r.veredicto!=="cumple";
+    const summary=document.createElement("summary");summary.append(node("strong",r.nombre)," ",veredictoChip(r.veredicto));card.append(summary);
+    const pasos=r.pasos.length?r.pasos:[{paso:"—",veredicto:r.veredicto,asercion:"",motivo:r.motivo,esperado:"",obtenido:""}];
+    card.append(table(["Paso","Criterio","Esperado","Obtenido","Veredicto"],pasos.map(p=>[p.paso,p.asercion||p.motivo||"Todas las aserciones se cumplen",p.esperado||"—",p.obtenido||"—",veredictoChip(p.veredicto)])));
+    if(r.captura_hash){
+      const boton=document.createElement("button");boton.type="button";boton.textContent="Ver captura de la evidencia";
+      const zona=document.createElement("div");zona.className="curl-captura";
+      const aviso=node("output","");aviso.setAttribute("role","status");
+      boton.onclick=async()=>{
+        boton.disabled=true;aviso.textContent="Cargando captura…";
+        try{
+          const respuesta=await fetch("/api/evaluations/"+encodeURIComponent(id)+"/curls/"+encodeURIComponent(r.prueba_id)+"/captura.svg",{cache:"no-store"});
+          if(!respuesta.ok)throw Error("No se pudo traer la captura (HTTP "+respuesta.status+").");
+          const svg=svgSeguro(await respuesta.text());
+          if(!svg)throw Error("La captura no pasó la verificación y no se muestra.");
+          zona.replaceChildren(svg);aviso.textContent="";boton.hidden=true;
+        }catch(err){aviso.textContent=err.message;boton.disabled=false;}
+      };
+      const bajar=link("Descargar SVG","/api/evaluations/"+encodeURIComponent(id)+"/curls/"+encodeURIComponent(r.prueba_id)+"/captura.svg");bajar.download="";
+      card.append(node("p",""),boton," ",bajar,aviso,zona);
+    }
+    out.append(card);
+  }
 }
 let trendPoints=[],trendCoords=[];
 // Métricas de remediación del alcance (omega/plazos.py): resolución, plazos y abiertos por período.
@@ -1619,7 +1752,7 @@ Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).cat
 // Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
 fetch("/api/version").then(r=>r.json()).then(v=>{
   const ruta=v.entorno==="desa"?"/desa/omega":"/omega";
-  document.getElementById("git-branch").textContent="Rama Git: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
+  document.getElementById("git-branch").textContent="Entorno: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
   for(const a of document.querySelectorAll(".rutas a"))if(a.getAttribute("href")===ruta)a.setAttribute("aria-current","page");
   const el=document.getElementById("release");
   if(el&&/^[0-9a-f]{7,40}$/i.test(v.release||"")){el.textContent="versión "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}

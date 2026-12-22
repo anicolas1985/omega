@@ -52,6 +52,17 @@ def resultado_fijo():
                 "advertencias": []}}]}
 
 
+class EntidadesDeControlTest(unittest.TestCase):
+    def test_entidades_numericas_de_control_no_llegan_al_texto(self):
+        svg = K.generar(resultado_fijo(), nombre="Demo")
+        self.assertTrue(K.es_confiable(svg))
+        for entidad in ("&#13;", "&#9;"):  # html.unescape las vuelve \r y \t
+            alterado = svg.replace("Resultado:", "Resultado" + entidad, 1)
+            self.assertNotEqual(alterado, svg)
+            self.assertFalse(K.es_confiable(alterado))
+            self.assertEqual(K.texto(alterado), ["(la captura no se puede mostrar como texto: no pasó la verificación)"])
+
+
 class EscapeTest(unittest.TestCase):
     def test_escapa_marcado_y_comillas(self):
         self.assertEqual(K.escapar('<a href="x">&\'</a>'), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;")

@@ -99,6 +99,13 @@ class BovedaTest(unittest.TestCase):
         self.assertIsNone(secretos.obtener("git-corp-ro"))
         self.assertIsNone(secretos.obtener("no-existe"))
 
+    def test_curl_rechaza_kind_incompatible_aunque_el_source_match_sea_comodin(self):
+        self.definir(source_match="*")
+        boveda.definir("admin", {"alias": "generico", "kind": "generic", "value": "valor-generico"})
+        secretos = variables.SecretosDeBoveda()
+        self.assertIsNone(secretos.obtener("git-corp-ro"))
+        self.assertEqual(secretos.obtener("generico"), "valor-generico")
+
 
 class SinBovedaTest(unittest.TestCase):
     def test_sin_pvc_es_error_tecnico(self):

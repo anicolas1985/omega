@@ -1,10 +1,12 @@
 """Worker independiente: Core no recibe permisos Kubernetes."""
 from __future__ import annotations
 
+import http.client
 import re
 import signal
 import threading
 import time
+import urllib.parse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from . import config, data
@@ -184,6 +186,92 @@ def run_dag(kube: Kubernetes, evaluation: dict, runner=None) -> dict[str, str]:
     return results
 
 
+CONEXION_CORE_S = 10     # conectar con el Core: si la red lo bloquea, no esperar el límite del kernel (~2 min)
+REINTENTOS_CONEXION = 1  # solo ante errores al conectar; nunca después de enviar el pedido (duplicaría la ejecución)
+PAUSA_REINTENTO_S = 2
+SONDEO_S = 1.0           # cada cuánto se mira STOP y el estado de la evaluación mientras el Core ejecuta
+
+
+def _cancelada(eid: str) -> bool:
+    return STOP.is_set() or data.state(eid) == "cancelling"
+
+
+def _pedir_al_core(url: str, token: str, espera_s: float, actual: dict) -> int:
+    """POST al Core con timeout de conexión propio y otro de lectura. Devuelve el código HTTP."""
+    partes = urllib.parse.urlsplit(url)
+    if partes.scheme not in ("http", "https") or not partes.hostname:
+        raise ValueError("Dirección del Core no válida")
+    clase = http.client.HTTPSConnection if partes.scheme == "https" else http.client.HTTPConnection
+    conn = clase(partes.hostname, partes.port, timeout=CONEXION_CORE_S)
+    actual["conn"] = conn
+    for intento in range(REINTENTOS_CONEXION + 1):
+        try:
+            conn.connect()
+            break
+        except OSError:
+            conn.close()
+            if intento == REINTENTOS_CONEXION or STOP.wait(PAUSA_REINTENTO_S):
+                raise
+    try:
+        conn.sock.settimeout(espera_s)
+        conn.request("POST", partes.path, body=b"", headers={"Authorization": "Bearer " + token})
+        resp = conn.getresponse()
+        resp.read(4096)
+        return resp.status
+    finally:
+        conn.close()
+
+
+def pedir_curls(evaluation: dict) -> None:
+    """Pide al Core las pruebas curl de la evaluación. Solo el Core lee la bóveda y sale a los hosts declarados;
+    el Worker no ve secretos. Sin pruebas aplicables no se abre ninguna conexión. Una falla queda como error.
+
+    La espera se corta en segundos si la evaluación se cancela o el Worker se apaga: el pedido corre en un hilo y
+    este lo vigila. Un error nunca aprueba el criterio: sin respuesta del Core las pruebas quedan en error."""
+    from .curls import evaluacion
+    eid = evaluation["id"]
+    try:
+        if not evaluacion.hay_pruebas(eid):
+            return
+        url = evaluation["core_url"].rstrip("/") + "/internal/curls/" + eid
+        resultado: dict = {}
+        actual: dict = {}
+
+        def pedir():
+            try:
+                resultado["estado"] = _pedir_al_core(url, evaluation["token"], evaluacion.ESPERA_MAX_S, actual)
+            except Exception as exc:  # se informa en el hilo que vigila
+                resultado["error"] = exc
+
+        hilo = threading.Thread(target=pedir, name="pedido-curls", daemon=True)
+        hilo.start()
+        while hilo.is_alive():
+            hilo.join(SONDEO_S)
+            if hilo.is_alive() and _cancelada(eid):
+                print("OMEGA Worker: se deja de esperar al Core por cancelación o apagado", flush=True)
+                try:
+                    actual["conn"].close()
+                except Exception:
+                    pass
+                return
+        if "error" in resultado:
+            raise resultado["error"]
+        if resultado["estado"] == 409:  # ya corre (otro pedido) o la evaluación dejó de correr: no se toca lo que haya
+            print("OMEGA Worker: el Core no ejecutó las pruebas curl (409)", flush=True)
+        elif resultado["estado"] >= 400:
+            raise RuntimeError("HTTP " + str(resultado["estado"]))
+    except Exception as exc:
+        _fallo_curls(evaluacion, eid, exc)
+
+
+def _fallo_curls(evaluacion, eid: str, exc: Exception) -> None:
+    print("OMEGA Worker: pruebas curl sin ejecutar:", type(exc).__name__, flush=True)
+    try:
+        evaluacion.registrar_fallo(eid, "No se pudo pedir la ejecución al Core (" + type(exc).__name__ + ")")
+    except Exception:
+        print("OMEGA Worker: no se pudo registrar el fallo de las pruebas curl", flush=True)
+
+
 def evaluate(evaluation: dict) -> None:
     eid = evaluation["id"]
     kube = ejecutor()
@@ -202,6 +290,8 @@ def evaluate(evaluation: dict) -> None:
         kube.create(SECRET, secret_spec(eid, evaluation["token"]))
         created = True
         results.update(run_dag(kube, evaluation))
+        if data.state(eid) == "running" and not STOP.is_set():
+            pedir_curls(evaluation)
         failed_cleanup = any(status == "cleanup_failed" for status in results.values())
         if data.state(eid) == "cancelling" or STOP.is_set():
             if failed_cleanup:

@@ -1,0 +1,428 @@
+"""E2E de interfaz en Chrome para las pruebas curl: pantalla de administración, ejecución, captura SVG e informe.
+
+Uso: python3 tests/ui_curls.py [directorio-de-capturas]
+Levanta un Core real en un puerto local con datos temporales y un servicio HTTP de prueba (con respuestas hostiles) en
+otro hilo. El Core sale al servicio como destino interno de prueba (OMEGA_DESTINOS_INTERNOS) y, como el gate OPA rechaza
+http en loopback, solo ese gate se reemplaza en el proceso del Core; todo lo demás es el camino de producción.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import xml.etree.ElementTree as ET
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from playwright.sync_api import expect, sync_playwright
+
+import ui_e2e
+from curls_servidor import Manejador, TOKEN
+from ui_e2e import ADMIN, ADMIN_NUEVA, ROOT, free_port, login, logout, shot
+
+LECTOR = ("lector.a", "clave-lector-e2e-0001")
+# Valores que el servicio de prueba devuelve (/filtra) y que no pueden aparecer en ningún lado de la interfaz.
+SECRETOS = (TOKEN, "hunter2-hunter2", "otra-clave-larga", "ak-0123456789", "valor-cookie-xyz", "apikey-ABCDEFGH")
+HOSTIL = ('<script>window.__xss=1</script><img src=x onerror="window.__xss=1"></svg><script>window.__xss=1</script>'
+          '<a href="javascript:window.__xss=1">x</a><foreignObject><body onload="window.__xss=1"/></foreignObject>'
+          '&lt;&amp;&#x3c;&#60; \x01\x1b[31m \u202e fin')
+# Tope agregado de capturas por informe dentro del Core de esta prueba (en producción son 4 MB): permite ver el aviso
+# «Capturas omitidas» sin generar megabytes de SVG. Una evaluación con pocas capturas entra; la de CAPTURAS, no.
+TOPE_SVG = 20_000
+CAPTURAS = 8
+
+
+class ServicioPrueba(Manejador):
+    """El servicio de curls_servidor.py más /hostil: cuerpo y cabecera con marcado que no debe ejecutarse nunca."""
+
+    def _atender(self):
+        if self.path.split("?")[0] != "/hostil":
+            return super()._atender()
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        return self._responder(200, HOSTIL.encode("utf-8"), [("Content-Type", "text/html; charset=utf-8"),
+                                                              ("X-Evil", "<script>window.__xss=1</script>")])
+
+    do_GET = do_POST = do_PUT = do_HEAD = do_DELETE = _atender
+
+
+def entorno(datadir: Path, secret: Path, **extra) -> dict:
+    return dict(os.environ, OMEGA_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret), PYTHONPATH=str(ROOT),
+                OMEGA_DESTINOS_INTERNOS="127.0.0.1", **extra)
+
+
+def correr_codigo(codigo: str, env: dict) -> dict:
+    salida = subprocess.check_output([sys.executable, "-c", codigo], env=env, text=True, cwd=ROOT)
+    return json.loads(salida.strip().splitlines()[-1])
+
+
+CATALOGO = """
+import json, sys
+from omega import data, auth, avisos, catalog, informes_guardados, alcance
+data.initialize(); auth.initialize(); informes_guardados.initialize(); avisos.initialize(); alcance.initialize()
+inst = catalog.add("institution", "Institución E2E")
+ids = {}
+for clave, producto, repo in (("a", "Pagos", "pagos-api"), ("b", "Cobros", "cobros-api")):
+    prod = catalog.add("product", producto, inst["id"])
+    comp = catalog.add("component", "Servicio " + producto, prod["id"])
+    ids["producto_" + clave] = prod["id"]
+    ids["repo_" + clave] = catalog.add("repository", repo, comp["id"])["id"]
+    if clave == "a":
+        ids["repo_c"] = catalog.add("repository", "capturas-api", comp["id"])["id"]
+auth.create_user("e2e", %(usuario)r, %(usuario)r.title(), "lector", %(clave)r)
+alcance.asignar("e2e", %(usuario)r, [ids["producto_a"]])
+print(json.dumps(ids))
+"""
+
+# Evaluaciones sembradas por el camino real: pruebas guardadas con el almacén y ejecutadas con evaluacion.ejecutar_evaluacion.
+SEMBRAR = """
+import json
+from omega import data, gate
+from omega.curls import almacen, evaluacion
+gate.evaluar = lambda entrada: []
+ids = json.loads(%(ids)r)
+almacen.guardar_hosts_globales(almacen.hosts_globales() + ["127.0.0.1:1"])
+for n in range(%(capturas)d):
+    almacen.guardar(ids["repo_c"], {"version": 1, "nombre": "Captura %%d" %% (n + 1), "hosts_permitidos": [%(host)r],
+                                    "severidad": "info", "pasos": [{"id": "uno", "curl": "curl -sS http://%(host)s/json",
+                                    "criterio": {"tipo": "estado", "igual": 200}}]}, "e2e")
+almacen.guardar(ids["repo_b"], {"version": 1, "nombre": "Sin red", "hosts_permitidos": ["127.0.0.1:1"], "severidad": "media",
+                                "pasos": [{"id": "uno", "curl": "curl -sS http://127.0.0.1:1/x",
+                                           "criterio": {"tipo": "estado", "igual": 200}}]}, "e2e")
+evaluaciones = {}
+for clave, nombre in (("a", "pagos-api"), ("b", "cobros-api"), ("c", "capturas-api")):
+    repo = ids["repo_" + clave]
+    eid = data.create("demo", "normal", repository_id=repo, source_name=nombre, branch="main", checks=["sast"])
+    data.set_state(eid, "running")
+    evaluaciones[clave] = {"id": eid, "resumen": evaluacion.ejecutar_evaluacion(eid)}
+    data.set_state(eid, "succeeded", "sast: succeeded")
+print(json.dumps(evaluaciones))
+"""
+
+ARRANQUE_CORE = """
+import sys
+sys.path.insert(0, %(raiz)r)
+from omega import gate
+gate.evaluar = lambda entrada: []
+from omega.curls import evaluacion
+evaluacion.MAX_SVG_INFORME = %(tope)d
+from omega import api
+api.main()
+"""
+
+
+def main():
+    servicio = ThreadingHTTPServer(("127.0.0.1", 0), ServicioPrueba)
+    servicio.daemon_threads = True
+    servicio.estado = {}
+    threading.Thread(target=servicio.serve_forever, daemon=True).start()
+    host = "127.0.0.1:%d" % servicio.server_address[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        secret = tmp / "admin-password"
+        secret.write_text(ADMIN)
+        env = entorno(tmp / "datos", secret)
+        ids = correr_codigo(CATALOGO % {"usuario": LECTOR[0], "clave": LECTOR[1]}, env)
+        port = free_port()
+        core = subprocess.Popen([sys.executable, "-c", ARRANQUE_CORE % {"raiz": str(ROOT), "tope": TOPE_SVG}],
+                                env=dict(env, OMEGA_INTELIGENCIA_FONDO="0", OMEGA_PORT=str(port)), cwd=ROOT,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        base = f"http://127.0.0.1:{port}"
+        try:
+            for _ in range(50):
+                try:
+                    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(base + "/salud", timeout=1)
+                    break
+                except OSError:
+                    time.sleep(0.2)
+            run(base, host, ids, env)
+        finally:
+            core.terminate()
+            core.wait(10)
+            servicio.shutdown()
+    print("UI curls: administración, ejecución, captura SVG hostil, informe HTML y alcance del lector verificados")
+
+
+def instrumentar(page, errores, violaciones):
+    """Registra errores de consola, excepciones de la página y violaciones de CSP (evento y mensaje del navegador)."""
+    page.on("pageerror", lambda e: errores.append("pageerror: " + str(e)))
+    page.on("console", lambda m: errores.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
+    page.on("console", lambda m: violaciones.append(m.text) if "Content Security Policy" in m.text else None)
+
+
+INICIO_CSP = """
+window.__csp = [];
+document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
+"""
+
+
+def violaciones_csp(page, violaciones):
+    return violaciones + page.evaluate("window.__csp || []")
+
+
+def abrir_avanzadas(page):
+    page.locator("#curl-form details").first.evaluate("d => { d.open = true; }")  # idempotente: el estado sobrevive al cierre
+
+
+def crear_prueba(page, nombre, repo, curl, condiciones, severidad="media"):
+    """Carga una prueba desde el formulario. condiciones: [(tipo, nombre o ruta, valor)]."""
+    page.locator("#curl-new").click()
+    expect(page.locator("#curl-form")).to_be_visible()
+    page.locator("#curl-name").fill(nombre)
+    page.locator("#curl-repo").select_option(repo)
+    page.locator("#curl-text").fill(curl)
+    abrir_avanzadas(page)
+    page.locator("#curl-severity").select_option(severidad)
+    for tipo, campo, valor in condiciones:
+        page.locator("#curl-add-condition").click()
+        fila = page.locator("#curl-conditions [data-curl-fila]").last
+        fila.get_by_label("Tipo de condición").select_option(tipo)
+        if campo:
+            fila.get_by_label("Nombre o ruta").fill(campo)
+        if valor:
+            fila.get_by_label("Valor", exact=True).fill(valor)
+    page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+    expect(page.locator("#curl-form")).to_be_hidden()
+    expect(page.locator("#curl-run-result")).to_contain_text("Prueba «" + nombre + "» guardada.")
+
+
+def fila_de(page, nombre):
+    return page.locator("#curl-list tr").filter(has=page.get_by_role("cell", name=nombre, exact=True))
+
+
+def ejecutar_desde_pantalla(page, nombre):
+    fila_de(page, nombre).get_by_role("button", name="Ejecutar").click()
+    expect(page.locator("#curl-run-result")).to_contain_text("«" + nombre + "»: resultado")
+    return page.locator("#curl-run-result").inner_text()
+
+
+def sin_sensibles(texto):
+    for secreto in SECRETOS:
+        assert secreto not in texto, "Se ve un valor sensible en la interfaz: " + secreto
+
+
+def verificar_svg(svg, texto_hostil=False):
+    """El SVG renderizado no tiene etiquetas activas ni atributos de eventos o enlaces, y se ve (tamaño mayor que cero)."""
+    info = svg.evaluate("""s => ({
+        peligrosos: s.querySelectorAll('script,foreignObject,iframe,object,embed,style,image,a,use,animate,set').length,
+        atributos: [s, ...s.querySelectorAll('*')].flatMap(n => [...n.attributes].map(a => a.name))
+                   .filter(a => /^on/i.test(a) || a === 'href' || a === 'xlink:href' || a === 'style'),
+        espacio: s.namespaceURI, texto: s.textContent, ancho: s.getBoundingClientRect().width,
+        alto: s.getBoundingClientRect().height})""")
+    assert info["peligrosos"] == 0 and not info["atributos"], info
+    assert info["espacio"] == "http://www.w3.org/2000/svg" and info["ancho"] > 0 and info["alto"] > 0, info
+    if texto_hostil:
+        # El marcado hostil se ve como texto: no se interpretó ni se perdió el pedido y la respuesta.
+        assert "window.__xss=1" in info["texto"] and "http://127.0.0.1" in info["texto"] and "Content-Type" in info["texto"], info["texto"][:400]
+    sin_sensibles(info["texto"])
+    return info
+
+
+def run(base, host, ids, env):
+    errores, violaciones, dialogos = [], [], []
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN", "/usr/bin/google-chrome"), headless=True,
+                                    args=["--no-proxy-server"])
+        contexto = browser.new_context(viewport={"width": 1400, "height": 950})
+        contexto.add_init_script(INICIO_CSP)
+        page = contexto.new_page()
+        instrumentar(page, errores, violaciones)
+
+        # La confirmación es el <dialog> propio de OMEGA: se anota su texto y se acepta.
+        def dialogo(d):
+            dialogos.append(d.locator("p").inner_text())
+            d.locator("button.primary, button.danger").click()
+        page.add_locator_handler(page.locator("dialog.confirmar"), dialogo)
+        login(page, base, "admin", ADMIN, new_password=ADMIN_NUEVA)
+        page.goto(base + "/v3#ajustes")
+        page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
+        expect(page.locator("#curl-list")).to_contain_text("Todavía no hay pruebas curl")
+
+        # Hosts globales: la pantalla pide confirmar los nuevos y la API no acepta agregarlos sin confirmación.
+        sin_confirmar = page.request.post(base + "/api/curls/ajustes", headers={"X-OMEGA-CSRF": "1"},
+                                          data={"hosts_permitidos": [host]})
+        assert sin_confirmar.status == 400, sin_confirmar.status
+        page.locator("#curl-hosts-form").locator("xpath=ancestor::details[1]").locator("summary").first.click()
+        page.locator("#curl-hosts").fill(host)
+        page.locator("#curl-hosts-form button").click()
+        expect(page.locator("#curl-hosts-result")).to_have_text("Guardado. Hosts permitidos: 1")
+        assert host in dialogos[-1] and "todas las pruebas curl" in dialogos[-1], dialogos
+        assert json.loads(page.request.get(base + "/api/curls/ajustes").body())["hosts_permitidos"] == [host]
+
+        # Un curl con opciones o sintaxis prohibidas se rechaza al analizarlo y dice por qué.
+        page.locator("#curl-new").click()
+        abrir_avanzadas(page)
+        analisis = page.locator("#curl-analysis")
+        for curl, motivo in ((f"curl -o /tmp/x http://{host}/json", "La opción --output no se admite"),
+                             (f"curl http://{host}/$(id)", "$(...)` no se admite"),
+                             (f"curl http://{host}/`id`", "``...`` no se admite")):
+            page.locator("#curl-text").fill(curl)
+            page.locator("#curl-analyze").click()
+            expect(analisis).to_contain_text("No se puede usar este curl: ")
+            expect(analisis).to_contain_text(motivo)
+        # Un curl válido: se muestra cómo lo interpretó OMEGA y la credencial queda tapada como marcador ${SECRETO:...}.
+        page.locator("#curl-text").fill(f"curl -sS -X GET -H 'Authorization: Bearer {TOKEN}' http://{host}/perfil")
+        page.locator("#curl-analyze").click()
+        expect(analisis).to_contain_text(f"Pedido: GET http://{host}/perfil")
+        expect(analisis).to_contain_text("Se reemplazaron las credenciales por marcas ${SECRETO:")
+        expect(analisis).to_contain_text("cabecera Authorization")
+        texto = page.locator("#curl-text").input_value()
+        assert "${SECRETO:" in texto and TOKEN not in texto and TOKEN not in analisis.inner_text(), texto
+        shot(page, "curls-01-analisis")
+        page.locator("#curl-cancel").click()
+
+        # Primera prueba de la instalación: avisa que hace falta abrir la red. Sin el secreto cargado, ejecutarla da error.
+        crear_prueba(page, "Perfil con token", ids["repo_b"], f"curl -sS -H 'Authorization: Bearer {TOKEN}' http://{host}/perfil",
+                     [("estado_igual", "", "200")])
+        expect(page.locator("#curl-run-result")).to_contain_text("Primera prueba curl guardada")
+        expect(page.locator("#curl-run-result")).to_contain_text("habilitar la red")
+        expect(page.locator("#curl-list")).to_contain_text("Perfil con token")
+        fila_de(page, "Perfil con token").get_by_role("button", name="Ejecutar").click()
+        expect(page.locator("#curl-run-result")).to_contain_text("resultado 0 (mal)")
+        expect(page.locator("#curl-run-result")).to_contain_text("no ejecutada")
+        sin_sensibles(page.locator("#curl-list").inner_text() + page.locator("#curl-run").inner_text())
+        # Las siguientes ya no repiten el aviso.
+        crear_prueba(page, "Cumple", ids["repo_a"], f"curl -sS http://{host}/json",
+                     [("estado_igual", "", "200"), ("cabecera_presente", "X-Powered-By", ""), ("json_igual", "$.data.n", "5")],
+                     severidad="alta")
+        expect(page.locator("#curl-run-result")).not_to_contain_text("Primera prueba")
+        crear_prueba(page, "No cumple", ids["repo_a"], f"curl -sS http://{host}/json",
+                     [("estado_igual", "", "500")], severidad="critica")
+        crear_prueba(page, "Filtra", ids["repo_a"], f"curl -sS http://{host}/filtra",
+                     [("json_igual", "$.password", "nada"), ("cabecera_contiene", "X-Api-Key", "no-esta")])
+        crear_prueba(page, "Hostil", ids["repo_a"], f"curl -sS -X POST -d x=1 http://{host}/hostil",
+                     [("estado_igual", "", "200"), ("cuerpo_contiene", "", "NO-ESTA")], severidad="baja")
+
+        # Ejecutar desde la pantalla: cumple (1), no cumple (0) con esperado y obtenido, y lo sensible tapado.
+        assert "resultado 1 (bien)" in ejecutar_desde_pantalla(page, "Cumple")
+        expect(fila_de(page, "Cumple")).to_contain_text("1 (bien)")
+        assert "resultado 0 (mal)" in ejecutar_desde_pantalla(page, "No cumple")
+        expect(page.locator("#curl-run")).to_contain_text("esperado:")
+        expect(page.locator("#curl-run")).to_contain_text("obtenido:")
+        expect(page.locator("#curl-run")).to_contain_text("No cumple · ")
+        assert "resultado 0 (mal)" in ejecutar_desde_pantalla(page, "Filtra")
+        expect(page.locator("#curl-run")).to_contain_text("obtenido:")
+        sin_sensibles(page.locator("#curl-run").inner_text() + page.locator("#curl-list").inner_text())
+        assert "resultado 0 (mal)" in ejecutar_desde_pantalla(page, "Hostil")
+        expect(page.locator("#curl-run")).to_contain_text("obtenido:")
+        assert page.evaluate("window.__xss") is None and not page.locator("#curl-run script, #curl-run img").count()
+        shot(page, "curls-02-ejecucion")
+        assert not violaciones_csp(page, violaciones), violaciones_csp(page, violaciones)
+
+        # Evaluaciones sembradas por el camino real (el Core ejecuta las pruebas contra el servicio de prueba).
+        evaluaciones = correr_codigo(SEMBRAR % {"ids": json.dumps(ids), "host": host, "capturas": CAPTURAS}, env)
+        ev = {k: v["id"] for k, v in evaluaciones.items()}
+        assert evaluaciones["a"]["resumen"] == {"pruebas": 4, "cumplen": 1, "no_cumplen": 3, "errores": 0}, evaluaciones["a"]
+        assert evaluaciones["b"]["resumen"]["errores"] == 2, evaluaciones["b"]
+        assert evaluaciones["c"]["resumen"]["cumplen"] == CAPTURAS, evaluaciones["c"]
+
+        # Pestaña Ejecución: la captura se arma nodo por nodo y se muestra sin ejecutar nada del cuerpo hostil.
+        page.goto(base + "/v3#live/" + ev["a"])
+        page.locator("#run-tabs").get_by_role("tab", name="Ejecución").click()
+        curls = page.locator("#run-curls")
+        expect(curls).to_contain_text("Pruebas HTTP ad-hoc")
+        for nombre, veredicto in (("Cumple", "Cumple"), ("No cumple", "No cumple"), ("Hostil", "No cumple")):
+            expect(curls.locator("details.curl-resultado", has_text=nombre).first.locator("summary .run-badge")).to_have_text(veredicto)
+        tarjeta = curls.locator("details.curl-resultado").filter(has=page.locator("summary strong", has_text=re.compile("^Hostil$")))
+        expect(tarjeta).to_contain_text("Esperado")
+        tarjeta.get_by_role("button", name="Ver captura de la evidencia").click()
+        svg = tarjeta.locator(".curl-captura svg")
+        expect(svg).to_be_visible()
+        verificar_svg(svg, texto_hostil=True)
+        shot(page, "curls-03-captura-ejecucion")
+        cumple = curls.locator("details.curl-resultado").filter(has=page.locator("summary strong", has_text=re.compile("^Cumple$")))
+        cumple.locator("summary").click()
+        cumple.get_by_role("button", name="Ver captura de la evidencia").click()
+        verificar_svg(cumple.locator(".curl-captura svg"))
+        sin_sensibles(curls.inner_text())
+        assert page.evaluate("window.__xss") is None
+        assert not violaciones_csp(page, violaciones), violaciones_csp(page, violaciones)
+
+        # Informe HTML completo: tabla, criterio, veredicto y la captura como SVG en línea.
+        informe = base + "/api/evaluations/" + ev["a"] + "/reports/tecnico?format=v3"
+        page.goto(informe)
+        seccion = page.locator("body")
+        expect(seccion).to_contain_text("Pruebas HTTP ad-hoc")
+        tabla = page.locator("table", has=page.locator("th", has_text="Veredicto")).filter(has_text="Hostil")
+        expect(tabla.locator("tr", has_text="Cumple").first).to_contain_text("Todas las aserciones se cumplen")
+        expect(tabla.locator("tr", has_text="No cumple").first).to_contain_text("esperado:")
+        expect(tabla.locator("tr", has_text="Hostil")).to_contain_text("NO-ESTA")
+        expect(page.locator("body")).not_to_contain_text("Capturas omitidas")
+        page.locator("details.anexo-informe, details.tarjeta").filter(has=page.locator(":scope > summary", has_text=re.compile("^Pruebas HTTP ad-hoc$"))).first.evaluate("d => { d.open = true; }")
+        resumen_captura = page.locator("summary", has_text="Captura de «Hostil»")
+        resumen_captura.click()
+        detalle = resumen_captura.locator("xpath=..")
+        informe_svg = detalle.locator("svg")
+        expect(informe_svg).to_be_visible()
+        verificar_svg(informe_svg, texto_hostil=True)
+        assert page.locator("details.tarjeta svg script, details.tarjeta svg foreignObject").count() == 0
+        assert page.evaluate("window.__xss") is None
+        html, texto = page.content(), page.inner_text("body")
+        sin_sensibles(html + texto)
+        assert "<script>window.__xss" not in html
+        shot(page, "curls-04-informe")
+        assert not violaciones_csp(page, violaciones), violaciones_csp(page, violaciones)
+
+        # La ruta de la captura: SVG válido, con las cabeceras de seguridad, y es el mismo que ve el informe.
+        prueba_hostil = [r for r in json.loads(page.request.get(base + "/api/evaluations/" + ev["a"] + "/curls").body())["resultados"]
+                         if r["nombre"] == "Hostil"][0]["prueba_id"]
+        ruta = page.request.get(base + "/api/evaluations/%s/curls/%s/captura.svg" % (ev["a"], prueba_hostil))
+        assert ruta.status == 200, ruta.status
+        cab = ruta.headers
+        assert cab["content-type"].startswith("image/svg+xml") and cab["x-content-type-options"] == "nosniff", cab
+        assert "sandbox" in cab["content-security-policy"] and "attachment" in cab["content-disposition"], cab
+        assert ET.fromstring(ruta.body()).tag == "{http://www.w3.org/2000/svg}svg"
+        assert page.evaluate("t => !new DOMParser().parseFromString(t, 'image/svg+xml').querySelector('parsererror')", ruta.text())
+        sin_sensibles(ruta.text())
+        raiz = ET.fromstring(ruta.body())
+        assert {e.tag.rpartition("}")[2] for e in raiz.iter()} <= {"svg", "title", "rect", "line", "text"}
+        assert not [a for e in raiz.iter() for a in e.attrib if a.lower().startswith("on") or "href" in a.lower()]
+        assert page.request.get(base + "/api/evaluations/%s/curls/cu-%s/captura.svg" % (ev["a"], "0" * 20)).status == 404
+
+        # Tope de capturas: las que no entran se avisan y siguen disponibles por la API.
+        page.goto(base + "/api/evaluations/" + ev["c"] + "/reports/tecnico?format=v3")
+        expect(page.locator("body")).to_contain_text("Capturas omitidas:")
+        omitidas = int(re.search(r"Capturas omitidas:\s*(\d+) de " + str(CAPTURAS), page.locator("body").text_content())[1])
+        assert 0 < omitidas < CAPTURAS, omitidas
+        assert page.locator("summary", has_text="Captura de «").count() == CAPTURAS - omitidas, omitidas
+        # Pruebas que no pudieron ejecutarse: el informe lo dice y no las cuenta como cumplidas.
+        page.goto(base + "/api/evaluations/" + ev["b"] + "/reports/tecnico?format=v3")
+        expect(page.locator("body")).to_contain_text("Pruebas HTTP sin ejecutar")
+        expect(page.locator(".tarjeta.compacta", has_text="Pruebas HTTP sin ejecutar").locator(".metrica-valor")).to_have_text("2")
+        expect(page.locator("body")).to_contain_text("Error: no se pudo ejecutar")
+        shot(page, "curls-05-informe-sin-ejecutar")
+        logout_url = base + "/v3"
+        page.goto(logout_url)
+        logout(page)
+
+        # Lector acotado al producto A: ve las pruebas y capturas de su alcance y nada de las del producto B.
+        login(page, base, *LECTOR)
+        r = page.request.get(base + "/api/evaluations/" + ev["a"] + "/curls")
+        assert r.status == 200 and len(json.loads(r.body())["resultados"]) == 4
+        assert page.request.get(base + "/api/evaluations/%s/curls/%s/captura.svg" % (ev["a"], prueba_hostil)).status == 200
+        assert page.request.get(informe).status == 200
+        prueba_b = json.loads(page.request.get(base + "/api/evaluations/" + ev["a"] + "/curls").body())["resultados"][0]["prueba_id"]
+        for ruta_b in ("/api/evaluations/%s/curls" % ev["b"], "/api/evaluations/%s/curls/%s/captura.svg" % (ev["b"], prueba_b),
+                       "/api/evaluations/%s/reports/tecnico?format=v3" % ev["b"], "/api/evaluations/%s/reports/tecnico" % ev["b"]):
+            assert page.request.get(base + ruta_b).status == 403, ruta_b
+        page.goto(base + "/v3#live/" + ev["a"])
+        page.locator("#run-tabs").get_by_role("tab", name="Ejecución").click()
+        expect(page.locator("#run-curls")).to_contain_text("Pruebas HTTP ad-hoc")
+        page.goto(base + "/v3#live/" + ev["b"])
+        page.reload()
+        expect(page.locator("#run-curls")).to_be_empty()
+        assert "Sin red" not in page.locator("body").inner_text() and "Perfil con token" not in page.locator("body").inner_text()
+        assert page.request.get(base + "/api/curls").status == 403  # las pruebas y su configuración no son del lector
+        shot(page, "curls-06-lector")
+        assert not errores, errores
+        assert not violaciones_csp(page, violaciones), violaciones_csp(page, violaciones)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

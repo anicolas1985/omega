@@ -8,7 +8,12 @@ import yaml
 RAIZ = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((RAIZ / ".github" / "workflows").glob("*.yml"))
 ACCION = RAIZ / ".github" / "actions" / "omega-registry-auth" / "action.yml"
-PUSH = re.compile(r"docker (?:buildx imagetools create|push)\b|publicar\.py")
+PUSH = re.compile(
+    r"docker (?:buildx imagetools create|push)\b"
+    r"|^\s*python3\s+(?:motores/adicionales/publicar\.py|-m motores\.adicionales\.publicar)\b"
+    r"(?![^\n]*--verify-only)",
+    re.MULTILINE,
+)
 AUTH = "./.github/actions/omega-registry-auth"
 
 
@@ -60,6 +65,13 @@ class AutenticacionConGithubToken(unittest.TestCase):
 
 
 class PermisosMinimos(unittest.TestCase):
+    def test_detecta_publicacion_y_no_referencias_o_verificacion(self):
+        self.assertIsNotNone(PUSH.search('python3 motores/adicionales/publicar.py --base "$base"'))
+        self.assertIsNotNone(PUSH.search("python3 -m motores.adicionales.publicar --base image"))
+        self.assertIsNone(PUSH.search("python3 -m motores.adicionales.publicar --verify-only"))
+        self.assertIsNone(PUSH.search("git diff --quiet HEAD^1 HEAD -- motores/adicionales/publicar.py"))
+        self.assertIsNone(PUSH.search("# publicar.py publica una imagen"))
+
     def test_jobs_que_publican_tienen_packages_write(self):
         for nombre, cfg, job_id, job in trabajos():
             if any(PUSH.search(p.get("run", "")) for p in job.get("steps", [])):
@@ -114,6 +126,36 @@ class FirmaCosign(unittest.TestCase):
 
 
 class Runners(unittest.TestCase):
+    def test_push_no_repite_pruebas_costosas_de_la_pr(self):
+        cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))
+        pasos = {
+            paso.get("name"): paso
+            for paso in cfg["jobs"]["probar"]["steps"]
+            if paso.get("name")
+        }
+        costosas = (
+            "Espejo de Docker Hub",
+            "Construcción local del Core",
+            "Inventario del Core de OMEGA",
+            "Ejecutar capacidades de Checkov sobre la fuente de prueba aislada",
+            "HTTP smoke sin Kubernetes",
+            "E2E de interfaz en Chrome (sesión, informes y administración)",
+        )
+        for nombre in costosas:
+            self.assertEqual(pasos[nombre].get("if"), "github.event_name != 'push'", nombre)
+        self.assertEqual(
+            pasos["Capturas de la E2E de interfaz"].get("if"),
+            "${{ github.event_name != 'push' && always() }}",
+        )
+
+    def test_vigia_de_smoke_desa_corre_en_hosted_con_la_misma_guarda(self):
+        jobs = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))["jobs"]
+        vigia, smoke = jobs["smoke-desa-vigia"], jobs["smoke-desa"]
+        self.assertEqual(vigia["runs-on"], "ubuntu-24.04")  # si corriera en el runner omega, no vigilaría nada
+        self.assertEqual((vigia["if"], vigia["needs"]), (smoke["if"], smoke["needs"]))
+        self.assertEqual(vigia["permissions"], {"actions": "write"})
+        self.assertIn('select(.name == "smoke-desa")', vigia["steps"][0]["run"])
+
     def runs_on(self, archivo, job):
         cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / archivo).read_text(encoding="utf-8"))
         return cfg["jobs"][job]["runs-on"]

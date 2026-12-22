@@ -2,6 +2,17 @@
 
 Fecha de la medición: 2026-12-16. Es una evaluación: no se cambió nada de lo desplegado (`motores/semgrep/Dockerfile`, `motores/semgrep/reglas.yml` y `omega/engines.py` quedan como estaban).
 
+## Actualización: reparto entre motores
+
+Estado: la doble pasada de este documento es historia. El PR 1 agrega el motor `opengrep` propio, deshabilitado hasta fijar su digest, y el PR 2 quita la segunda pasada de la imagen de Semgrep; la secuencia está en [opengrep-integracion.md](opengrep-integracion.md). Medición del reparto (Semgrep 1.184.0 y Opengrep 2.2.0, 8 CPU, una corrida por celda, `tests/fixtures_flujos`, `tests/fixtures_csharp`, Juice Shop, WebGoat, WebGoat.NET y OWASP BenchmarkJava):
+
+- **Reglas por motor.** `reglas.yml` completo (más `reglas-ruidosas.yml`) corre en Semgrep. Opengrep con `reglas.yml` no encuentra nada que Semgrep no tenga y no parsea 6 reglas (patrones `async function (req, ...)` e `if (...)`, no decoradores), con lo que pierde 4 `omega-negocio-js-idor` en Juice Shop y 1 `omega-java-xxe-sin-deshabilitar` en BenchmarkJava. `reglas-flujos.yml` corre en Opengrep con `--enable-interfile`: 12 de 12 flujos entre archivos en los fixtures, 5 en WebGoat, 1 en Juice Shop, y Semgrep ninguno.
+- **Sin pérdidas.** La unión de Semgrep (`reglas.yml`) y Opengrep (`reglas-flujos.yml` con interfile) iguala hallazgo por hallazgo (regla, archivo, línea) a la doble pasada en los 6 objetivos. Los 2 resultados de más de la doble pasada en WebGoat.NET y 1 en `fixtures_csharp` son el mismo hallazgo con distinta columna.
+- **Tiempo de pared.** En paralelo, entre 22 % (Juice Shop) y 46 % (WebGoat) menos que la doble pasada, y +0 a +5 s sobre Semgrep solo.
+- **CPU.** Con valores por defecto, en paralelo Semgrep perdió 6 hallazgos de `omega-angular-innerhtml-directo` en `ace.js` de WebGoat por el `--timeout` de 5 s (2 de 2 corridas). Con `--jobs 4` en cada motor no se perdió ninguno (4 de 4). El contrato de Opengrep fija `--jobs 2` (límite de CPU del Job); queda abierto medirlo en un clúster real antes de habilitar ambos.
+- **Los 4 hallazgos de Juice Shop** que `--enable-interfile` pierde (`omega-flujo-js-sqli` en `data/static/codefixes`) tampoco los daba la doble pasada: no es una regresión del reparto.
+- Semgrep ignora por defecto las carpetas `tests/`. Opengrep con `--enable-interfile` también devolvió 0 resultados sobre `tests/fixtures_flujos/java` en el árbol del repositorio (sin interfile da 1). Las muestras se copian fuera de esa carpeta; en el contrato la fuente siempre se monta en `/repo`, así que no afecta a la ejecución.
+
 ## Recomendación
 
 **Sí, seguir con Opengrep, pero como motor adicional y en dos pasadas, no como reemplazo directo ni con cross-file como única pasada.**

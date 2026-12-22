@@ -51,8 +51,8 @@ form, fieldset { min-width: 0; }
 #omega .stack{gap:16px}.scopebar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.scopebar label{font-size:12px;color:var(--muted)}.scopebar button{margin-left:auto}
 #omega .tarjeta,#omega .panel{background:linear-gradient(115deg,#141d2c,#101825);border:1px solid var(--stroke);border-radius:16px;color:var(--fg);box-shadow:0 8px 24px #0005;padding:19px;min-width:0}
 #omega .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-#omega .metrics .tarjeta{position:relative;padding:16px 12px 16px 52px;border-top:2px solid var(--metric,#718ffc)}
-.metrics .tarjeta:before{content:"◇";color:var(--metric);position:absolute;left:15px;top:18px;font:bold 23px system-ui}.metrics .tarjeta:nth-child(1){--metric:#ff687c}.metrics .tarjeta:nth-child(2){--metric:#ffae59}.metrics .tarjeta:nth-child(3){--metric:#64b7ff}.metrics .tarjeta:nth-child(4){--metric:#50d59e}
+#omega .metrics .tarjeta{position:relative;padding:16px;border-top:2px solid var(--metric,var(--stroke))}
+.metrics .tarjeta:nth-child(1){--metric:#ff687c}.metrics .tarjeta:nth-child(2){--metric:#ffae59}.metrics .tarjeta:nth-child(3){--metric:#64b7ff}.metrics .tarjeta:nth-child(4){--metric:#50d59e}
 .metrics .tarjeta span{color:#d9e2f3;font-size:13px}#omega .metrics h2{font-size:clamp(23px,2vw,33px);margin:5px 0 0}
 .helper{font-size:12px}.dash-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-items:stretch}.trend{grid-column:span 5}.coverage{grid-column:span 3}.alerts{grid-column:span 4}.recent{grid-column:span 7}.context{grid-column:span 5}
 .card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}.card-head a,.card-head select{font-size:12px}.card-head a{text-decoration:none;white-space:nowrap}
@@ -64,7 +64,7 @@ form, fieldset { min-width: 0; }
 #omega table{border-collapse:collapse;width:100%;font-size:13px;color:#dbe6f6}#omega td,#omega th{border-bottom:1px solid var(--stroke);padding:8px;text-align:left;overflow-wrap:anywhere}#omega th{background:#1b2739;color:#becbe0}.panel{overflow:auto}
 #omega details{border-color:var(--stroke)}#omega .origenes label:has(:checked){background:#30315c;color:white}#omega .origenes label{border-color:#465475}
 #login{width:min(100%,430px);margin:8vh auto}#error:empty{display:none}#omega #error{color:#ff98a6}
-@media(max-width:1100px){.trend{grid-column:span 7}.coverage{grid-column:span 5}.alerts,.context{grid-column:span 5}.recent{grid-column:span 7}.context{grid-column:span 12}.omega-bar{gap:16px}.metrics .tarjeta span{font-size:12px}#omega .metrics .tarjeta{padding-left:34px}.metrics .tarjeta:before{left:9px;font-size:16px}}
+@media(max-width:1100px){.trend{grid-column:span 7}.coverage{grid-column:span 5}.alerts,.context{grid-column:span 5}.recent{grid-column:span 7}.context{grid-column:span 12}.omega-bar{gap:16px}.metrics .tarjeta span{font-size:12px}#omega .metrics .tarjeta{padding:14px}}
 @media(max-width:780px){#omega .app{display:block}.omega-bar{flex-wrap:wrap;gap:10px;padding:10px 14px}#omega .omega-brand{min-width:0}.workspaces{display:none}#global-search{width:auto;flex:1;min-width:150px}#identity{display:none}#omega .lateral{border-right:0;border-bottom:1px solid var(--stroke);padding:6px 10px}#omega .lateral nav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}#omega .lateral .nav{flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;font-size:12px;text-align:center;min-width:0}.lateral hr{display:none}#omega .metrics{grid-template-columns:repeat(2,1fr)}.dash-grid>*{grid-column:1/-1}.scopebar button{margin-left:0}.scopebar select{max-width:250px}#omega main{padding:15px}}
 #omega .panel table{min-width:0}.card-head select{width:auto;min-width:80px;flex-shrink:0}
 #omega .trend .card-head h2{flex:1}.scopebar select{max-width:min(420px,80vw)}
@@ -81,7 +81,7 @@ form, fieldset { min-width: 0; }
 .step:not(:last-child):after{content:"";position:absolute;left:100%;top:50%;width:22px;height:2px;background:linear-gradient(90deg,#3d5578,#64b7ff);transform:translateY(-50%);box-shadow:0 0 6px #64b7ff66}
 .step:not(:last-child):before{content:"";position:absolute;left:calc(100% + 18px);top:50%;width:6px;height:6px;border-radius:50%;background:#64b7ff;transform:translateY(-50%)}
 .step small{color:var(--muted);font-size:12px}
-.step.running{border-color:#64b7ff;background:linear-gradient(160deg,#112642,#0d1b30);box-shadow:0 0 18px #64b7ff33,inset 0 0 12px #64b7ff1a;animation:pcb-pulse 1.8s ease-in-out infinite}
+.step.running{border-color:#64b7ff;background:var(--surface);box-shadow:none}
 .step.running:not(:last-child):after{background:linear-gradient(90deg,#64b7ff,#9989ff);box-shadow:0 0 10px #64b7ff}
 .step.succeeded{border-color:#3b9e78;box-shadow:0 0 12px #3b9e7826}
 .step.succeeded:not(:last-child):after{background:linear-gradient(90deg,#3b9e78,#50d59e);box-shadow:0 0 6px #50d59e55}
@@ -341,7 +341,7 @@ form, fieldset { min-width: 0; }
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .skip{position:absolute;left:8px;top:-60px;z-index:1000;padding:8px 14px;border-radius:8px;background:var(--brand);color:#fff;text-decoration:none}
 .skip:focus{top:8px}
-dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem;line-height:1.5}dialog.confirmar .row{justify-content:flex-end}
+dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem;line-height:1.5;white-space:pre-line}dialog.confirmar .row{justify-content:flex-end}
 #omega button.danger{background:var(--red);border-color:var(--red-dark);color:#fff}
 #omega button.danger:hover{background:var(--red-dark)}
 
@@ -424,3 +424,52 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 .wizard-summary dd{margin:0;overflow-wrap:anywhere}
 @media(min-width:1100px){#nuevo{display:grid;grid-template-columns:minmax(0,1fr) 17rem;column-gap:20px;align-items:start}#nuevo>*{grid-column:1}#nuevo>.wizard-summary{grid-column:2;grid-row:1/span 6;position:sticky;top:16px}}
 @media(max-width:780px){.consola{order:3;width:100%;flex-wrap:wrap;margin-left:0}}
+
+/* Inicio y Pipeline: superficies planas y señales de estado discretas. */
+#omega :is(#resumen, #pipeline) :is(.panel, .tarjeta) {
+  background: var(--surface);
+  border-color: var(--stroke);
+  border-radius: 12px;
+  box-shadow: none;
+}
+#omega #resumen .metrics .tarjeta {
+  border-top: 2px solid var(--metric, var(--stroke));
+  text-align: left;
+}
+#omega #resumen .metrics h2 {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+#omega #resumen .todo-list li {
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  border-radius: 0;
+  padding: 12px 0;
+}
+#omega .workflow {
+  background: var(--bg);
+  box-shadow: none;
+}
+#omega .workflow-lane, #omega .step {
+  background: var(--surface);
+  border-color: var(--stroke);
+  box-shadow: none;
+}
+#omega .step.running {
+  border-color: var(--sev-info);
+  box-shadow: none;
+  animation: none;
+}
+#omega .step:not(:last-child):after {
+  background: var(--stroke);
+  box-shadow: none;
+}
+#omega .step.succeeded { border-color: var(--sev-ok); }
+#omega .step:is(.failed, .timed_out, .cleanup_failed) { border-color: var(--sev-critica); }
+.curl-captura{overflow:auto;max-width:100%}.curl-captura svg{display:block;max-width:none}.curl-resultado{margin:.6rem 0}
+/* WCAG 2.2, criterio 2.5.8: enlaces, casillas y botones de Inicio, Evaluaciones y Hallazgos miden al menos 24 x 24 px. */
+#omega input[type=checkbox],#omega input[type=radio]{width:24px;height:24px}
+#omega :is(.rutas,.card-head,.priority-alert,.hero,#recent,#alerts,#findings,#history,#search-findings,#all-findings,.history-filters) a{display:inline-flex;align-items:center;min-height:24px}
+#omega .rutas a{padding-inline:2px}
+#omega :is(#findings,#all-findings,#search-findings,#history) summary{min-height:24px;box-sizing:border-box;padding-block:2px}
+dialog.pedir h2{margin:0 0 1rem;font-size:1.1rem}dialog.pedir label{margin-bottom:.5rem}dialog.pedir .pedir-ayuda{margin:0 0 .5rem;color:var(--muted);font-size:.85rem}dialog.pedir .pedir-error{margin:0 0 .75rem;min-height:1.2em;color:#ff9aa5}:root:not([data-theme="dark"]) dialog.pedir .pedir-error{color:#a3162a}

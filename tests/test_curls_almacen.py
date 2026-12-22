@@ -42,6 +42,16 @@ class Almacen(unittest.TestCase):
         self.assertTrue(filas and all("valor-secreto-123" not in f for f in filas))
         self.assertEqual(creada["secretos_requeridos"], ["cabecera_authorization"])
 
+    def test_marcador_mal_formado_se_rechaza_al_guardar_y_al_cambiar(self):
+        malo = prueba("curl https://api.ejemplo.test/x -H 'X-Clave: ${SECRETO:Mal Escrito}'")
+        with self.assertRaises(EntradaInvalida) as e:
+            almacen.guardar(self.repo, malo, "ana")
+        self.assertIn("Marcador no válido: ${SECRETO:Mal Escrito}", str(e.exception))
+        creada = almacen.guardar(self.repo, prueba("curl https://api.ejemplo.test/x -H 'X-Clave: ${SECRETO:alias-guion}'"), "ana")
+        self.assertEqual(creada["secretos_requeridos"], ["alias-guion"])
+        with self.assertRaises(EntradaInvalida):
+            almacen.guardar(self.repo, malo, "ana", creada["id"])
+
     def test_cuerpo_multipart_con_secreto_en_claro_se_rechaza(self):
         curl = "curl https://api.ejemplo.test/x -F 'token=valor-secreto-123'"
         with self.assertRaises(EntradaInvalida):
@@ -226,6 +236,15 @@ class Almacen(unittest.TestCase):
                 self.assertEqual(segundo["secretos_a_cargar"], [])
                 self.assertEqual(segundo["pedidos"][0]["url"], primero["pedidos"][0]["url"])
                 self.assertEqual(segundo["pedidos"][0]["cabeceras"], primero["pedidos"][0]["cabeceras"])
+
+    def test_hosts_nuevos_exigen_confirmacion_explicita(self):
+        almacen.guardar_hosts_globales(["a.test"])
+        for confirmados in (None, [], ["otro.test"], ["b.test", "c.test"]):
+            with self.subTest(confirmados=confirmados), self.assertRaises(EntradaInvalida):
+                almacen.exigir_confirmacion_hosts(["a.test", "b.test"], confirmados)
+        self.assertEqual(almacen.exigir_confirmacion_hosts(["a.test", "B.test"], ["b.test"]), ["b.test"])
+        self.assertEqual(almacen.exigir_confirmacion_hosts(["a.test"], None), [])  # sin hosts nuevos no hace falta
+        self.assertEqual(almacen.exigir_confirmacion_hosts([], None), [])
 
     def test_hosts_globales_se_normalizan_y_validan(self):
         self.assertEqual(almacen.guardar_hosts_globales(["B.test", "a.test:8443", "b.test"]), ["a.test:8443", "b.test"])

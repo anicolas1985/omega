@@ -89,15 +89,21 @@ class MotoresSecretos(unittest.TestCase):
                   'if [ "$modo" = git ]; then echo \'[{"RuleID":"aws","File":"viejo.py","StartLine":2,'
                   '"Commit":"' + commit + '","Secret":"CANARIO"}]\' > "$2"; '
                   'else echo \'[{"RuleID":"aws","File":"a.py","StartLine":3}]\' > "$2"; fi\nexit 1\n')
-        with tempfile.TemporaryDirectory() as repo:
-            (Path(repo) / "proyecto-main" / ".git").mkdir(parents=True)
+        with tempfile.TemporaryDirectory() as repo, tempfile.TemporaryDirectory() as salida:
+            git = Path(repo) / "proyecto-main" / ".git"
+            (git / "objects").mkdir(parents=True)
+            (git / "refs").mkdir()
+            (git / "config").write_text("[core]\n\tfsmonitor = hostil\n")
             original, runner.REPO = runner.REPO, Path(repo)
+            original_salida, runner.SALIDA = runner.SALIDA, Path(salida)
             try:
                 resultado, args = self._correr("gitleaks", script)
             finally:
-                runner.REPO = original
+                runner.REPO, runner.SALIDA = original, original_salida
+            self.assertEqual(list(Path(salida).iterdir()), [])
         self.assertEqual(resultado["history"], "completo")
         self.assertIn("--log-opts=--all", args)
+        self.assertNotIn(str(git.parent), args)
         self.assertEqual([(f["path"], f.get("commit")) for f in resultado["findings"]],
                          [("a.py", None), ("proyecto-main/viejo.py", commit)])
         self.assertNotIn("CANARIO", json.dumps(resultado))
@@ -118,12 +124,24 @@ class MotoresSecretos(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._correr("gitleaks", script)
 
-    def test_publicacion_fija_versiones_y_digests_de_los_archivos(self):
-        workflow = (RAIZ / ".github/workflows/omega-motores-adicionales.yml").read_text()
-        self.assertRegex(workflow, r"gitleaks_8\.30\.1_linux_x64\.tar\.gz")
-        self.assertRegex(workflow, r"551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb")
-        self.assertRegex(workflow, r"trufflehog_3\.100\.1_linux_amd64\.tar\.gz")
-        self.assertRegex(workflow, r"b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69")
+    def test_publicacion_fija_imagenes_oficiales_por_digest(self):
+        from motores.adicionales.publicar import OFFICIAL
+        for name, repo in (("gitleaks", "ghcr.io/gitleaks/gitleaks"),
+                           ("trufflehog", "ghcr.io/trufflesecurity/trufflehog")):
+            self.assertRegex(OFFICIAL[name], r"^" + repo + r"@sha256:[a-f0-9]{64}$")
+        dockerfile = (RAIZ / "motores/adicionales/Dockerfile.secretos").read_text()
+        self.assertIn("FROM ${SCANNER_IMAGE} AS scanner", dockerfile)
+        self.assertIn("COPY --from=scanner", dockerfile)
+
+    def test_motores_ligeros_fijan_imagenes_oficiales(self):
+        from motores.adicionales.publicar import OFFICIAL, SCANNER_BINARIES
+        for name in ("grype", "osv", "zizmor", "checkov"):
+            self.assertRegex(OFFICIAL[name], r"@sha256:[a-f0-9]{64}$")
+        dockerfile = (RAIZ / "motores/adicionales/Dockerfile.scanner").read_text()
+        self.assertEqual(set(SCANNER_BINARIES), {"grype", "osv", "zizmor"})
+        self.assertIn("COPY --from=scanner", dockerfile)
+        self.assertIn("COPY --from=adapter /opt/secops/app/escaner", dockerfile)
+        self.assertIn("COPY --from=adapter /opt/secops/app/tareas/bases_osv.py", dockerfile)
 
     def test_admision_permite_ambos_motores_en_sus_recetas_fijas(self):
         policy = (RAIZ / "infra/k8s/omega-exec/job-admission.yaml").read_text()

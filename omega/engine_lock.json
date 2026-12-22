@@ -8,8 +8,8 @@
   },
   "note": "El workflow independiente de bases incorpora Trivy solo tras publicar imagen offline con DB verificada.",
   "dast": {
-    "image": "omega-registry.invalid/omega/omega-v2-dast@sha256:2c6ec931ebf9f505b1dd1427d0126b81d7ff5623ef4c62ded7f7d08dcbce3bcd",
-    "source_commit": "fdad7b4",
-    "publish_run": "50635396495"
+    "image": "omega-registry.invalid/omega/omega-v2-dast@sha256:90e2d78b8bbed9c54f16fc51a9a858317e064088723fe86140a70bb6b8c5ae70",
+    "source_commit": "38bfb7f9678313f52d5a4212830d167a1b287420",
+    "publish_run": "50799605391"
   }
 }

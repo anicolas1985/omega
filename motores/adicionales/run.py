@@ -7,6 +7,7 @@ from pathlib import Path
 from pathlib import PurePosixPath
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -88,6 +89,99 @@ def raiz_git(repo):
     return None
 
 
+class CopiaGitInvalida(RuntimeError):
+    """El .git recibido no se pudo copiar con seguridad: es un error técnico, nunca «sin secretos»."""
+
+
+# La copia vive en /salida (volumen de trabajo): el /tmp del Job es un tmpfs de 512 MiB y un .git de hasta 600 MiB
+# comprimidos no entraría. Se borra siempre al terminar y el Core solo lee el JSON del motor.
+SALIDA = Path("/salida")
+MAX_ARCHIVOS_GIT = 20_000
+MAX_BYTES_GIT = 1024 * 1024 * 1024
+_OBJETO_SUELTO = re.compile(r"[0-9a-f]{38}")
+_ARCHIVO_PACK = re.compile(r"pack-[0-9a-f]{40,64}\.(pack|idx|rev|bitmap|mtimes)")
+
+
+def _copiar_archivo(origen, destino, cuenta):
+    """Copia un archivo regular sin seguir enlaces y descuenta del tope de archivos y de bytes."""
+    try:
+        fd = os.open(origen, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise CopiaGitInvalida("El .git trae un enlace o un archivo ilegible: " + origen.name) from None
+    with os.fdopen(fd, "rb") as entrada:
+        info = os.fstat(entrada.fileno())
+        cuenta[0] += 1
+        cuenta[1] += info.st_size
+        if not stat.S_ISREG(info.st_mode):
+            raise CopiaGitInvalida("El .git trae un archivo que no es regular: " + origen.name)
+        if cuenta[0] > MAX_ARCHIVOS_GIT or cuenta[1] > MAX_BYTES_GIT:
+            raise CopiaGitInvalida("El .git supera el máximo de archivos o de tamaño que se escanea")
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        with destino.open("xb") as salida:
+            shutil.copyfileobj(entrada, salida)
+
+
+def _entradas(carpeta):
+    """Entradas de una carpeta sin seguir enlaces: cualquier enlace o archivo especial invalida la copia."""
+    with os.scandir(carpeta) as it:
+        entradas = sorted(it, key=lambda e: e.name)
+    for entrada in entradas:
+        if entrada.is_symlink() or not (entrada.is_dir(follow_symlinks=False) or entrada.is_file(follow_symlinks=False)):
+            raise CopiaGitInvalida("El .git trae un enlace o un archivo especial: " + entrada.name)
+    return entradas
+
+
+def copiar_git_limpio(origen, destino):
+    """Arma en destino/.git un repositorio nuevo con solo objects, refs, packed-refs y shallow del .git recibido.
+
+    No se copia config, info/attributes, hooks, info/grafts, alternates, commit-graph ni nada más: git ejecuta
+    comandos de esos archivos (textconv, filtros, fsmonitor) y el .git de un ZIP es entrada no confiable. El HEAD es
+    propio. Los objetos sueltos y los packs se aceptan por nombre exacto; lo demás de objects/ no se copia."""
+    origen, git = Path(origen), Path(destino) / ".git"
+    cuenta = [0, 0]
+    if origen.is_symlink() or not (origen / "objects").is_dir() or not (origen / "refs").is_dir():
+        raise CopiaGitInvalida("El .git no tiene objects y refs")
+    (git / "objects").mkdir(parents=True)
+    (git / "refs").mkdir()
+    (git / "HEAD").write_text("ref: refs/heads/omega\n")
+    for carpeta in _entradas(origen / "objects"):
+        ruta = Path(carpeta.path)
+        if not carpeta.is_dir(follow_symlinks=False):
+            continue
+        if carpeta.name == "pack":
+            for archivo in _entradas(ruta):
+                if archivo.is_file(follow_symlinks=False) and _ARCHIVO_PACK.fullmatch(archivo.name):
+                    _copiar_archivo(Path(archivo.path), git / "objects" / "pack" / archivo.name, cuenta)
+        elif re.fullmatch(r"[0-9a-f]{2}", carpeta.name):
+            for archivo in _entradas(ruta):
+                if archivo.is_file(follow_symlinks=False) and _OBJETO_SUELTO.fullmatch(archivo.name):
+                    _copiar_archivo(Path(archivo.path), git / "objects" / carpeta.name / archivo.name, cuenta)
+    pendientes = [origen / "refs"]
+    while pendientes:
+        carpeta = pendientes.pop()
+        for entrada in _entradas(carpeta):
+            ruta = Path(entrada.path)
+            if entrada.is_dir(follow_symlinks=False):
+                pendientes.append(ruta)
+            else:
+                relativa = ruta.relative_to(origen)
+                if ".." in relativa.parts:
+                    raise CopiaGitInvalida("Referencia con ruta no permitida")
+                _copiar_archivo(ruta, git / relativa, cuenta)
+    for nombre in ("packed-refs", "shallow"):
+        if (origen / nombre).is_symlink():
+            raise CopiaGitInvalida("El .git trae un enlace: " + nombre)
+        if (origen / nombre).exists():
+            _copiar_archivo(origen / nombre, git / nombre, cuenta)
+
+
+def _entorno_git(temporary):
+    """Entorno de gitleaks (que ejecuta git): sin variables GIT_* heredadas ni configuración global o de sistema."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(HOME=str(temporary), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+    return env
+
+
 def historial_gitleaks(binary, config, temporary):
     """Recorre todos los commits con «gitleaks git». Devuelve (hallazgos, estado del historial)."""
     root = raiz_git(REPO)
@@ -96,14 +190,18 @@ def historial_gitleaks(binary, config, temporary):
     if shutil.which("git") is None:
         return [], "sin_binario_git"
     raw_path = Path(temporary) / "gitleaks-git-raw.json"
-    # El repositorio es de solo lectura y de otro dueño para git: safe.directory evita el rechazo.
-    env = dict(os.environ, HOME=str(temporary), GIT_CONFIG_COUNT="1",
-               GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*")
-    command = [str(binary), "git", "--no-banner", "--redact=100", "--config", str(config),
-               "--gitleaks-ignore-path", str(temporary), "--ignore-gitleaks-allow",
-               "--log-opts=--all", "--report-format", "json", "--report-path", str(raw_path), str(root)]
-    completed = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, check=False, env=env)
+    # Nunca se ejecuta git sobre el .git recibido: se escanea una copia limpia, sin safe.directory=* (que apagaría
+    # la defensa de git contra repositorios ajenos) y con el entorno depurado.
+    copia = tempfile.mkdtemp(prefix=".git-limpio-", dir=SALIDA)
+    try:
+        copiar_git_limpio(root / ".git", copia)
+        command = [str(binary), "git", "--no-banner", "--redact=100", "--config", str(config),
+                   "--gitleaks-ignore-path", str(temporary), "--ignore-gitleaks-allow",
+                   "--log-opts=--all", "--report-format", "json", "--report-path", str(raw_path), copia]
+        completed = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, check=False, env=_entorno_git(temporary))
+    finally:
+        shutil.rmtree(copia, ignore_errors=True)
     if completed.returncode not in {0, 1} or not raw_path.is_file():
         raise RuntimeError("Falló el escaneo del historial de Git con gitleaks")
     prefix = PurePosixPath(*root.relative_to(REPO).parts)

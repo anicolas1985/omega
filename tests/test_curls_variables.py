@@ -1,4 +1,5 @@
 """Variables, secretos, extracciones y ejecutor de pruebas de varios pasos."""
+import base64
 import copy
 import itertools
 import json
@@ -22,14 +23,14 @@ class ContextoTest(unittest.TestCase):
         self.assertEqual(ctx.sustituir("x ${a} y ${b}"), "x ${b} y valor")
 
     def test_variable_indefinida_y_secreto_sin_cargar_fallan_claro(self):
-        ctx = V.Contexto({}, V.SecretosEnMemoria({"x": "1234"}))
+        ctx = V.Contexto({}, V.SecretosEnMemoria({"xx": "1234"}))
         with self.assertRaises(V.ErrorVariable) as e:
             ctx.sustituir("${nada}")
         self.assertIn("«nada» no está definida", str(e.exception))
         with self.assertRaises(V.ErrorVariable) as e:
             ctx.sustituir("${SECRETO:otro}")
-        self.assertIn("«otro» no está cargado", str(e.exception))
-        self.assertEqual(ctx.sustituir("${SECRETO:x}"), "1234")
+        self.assertIn("«otro» no existe en la bóveda", str(e.exception))
+        self.assertEqual(ctx.sustituir("${SECRETO:xx}"), "1234")
 
     def test_el_secreto_sustituido_queda_registrado_para_tapar(self):
         ctx = V.Contexto({}, V.SecretosEnMemoria({"clave": "Clave-Larga-1234"}))
@@ -53,6 +54,19 @@ class ContextoTest(unittest.TestCase):
     def test_sustituir_si_puede_deja_las_marcas(self):
         ctx = V.Contexto({"a": "1"})
         self.assertEqual(ctx.sustituir_si_puede("${a} ${b} ${SECRETO:c}"), "1 ${b} ${SECRETO:c}")
+
+    def test_alias_de_la_boveda_con_guion_y_punto_se_resuelven(self):
+        from omega import boveda
+        from omega.curls import marcadores
+        self.assertEqual(marcadores.ALIAS_SECRETO, boveda.ALIAS.pattern)
+        ctx = V.Contexto({}, V.SecretosEnMemoria({"api-key.prod": "valor-1234", "0token": "otro-5678"}))
+        self.assertEqual(ctx.sustituir("a=${SECRETO:api-key.prod}&b=${SECRETO:0token}"), "a=valor-1234&b=otro-5678")
+        self.assertEqual(V.secretos_usados("${SECRETO:api-key.prod} ${x}"), {"api-key.prod"})
+        self.assertEqual(V.usadas("${SECRETO:api-key.prod} ${x}"), {"x"})
+
+    def test_una_variable_comun_no_acepta_guion(self):
+        ctx = V.Contexto({"a": "1"})
+        self.assertEqual(ctx.sustituir_si_puede("${a-b}"), "${a-b}")
 
 
 class ExtraccionTest(unittest.TestCase):
@@ -134,6 +148,18 @@ class EjecutorTest(ServidorBase):
     def correr(self, prueba, secretos=None, **kw):
         return V.ejecutar_prueba(prueba, secretos={"login_clave": CLAVE} if secretos is None else secretos, **kw)
 
+    def test_la_credencial_basic_devuelta_por_el_servidor_sale_tapada(self):
+        prueba = {"version": 1, "nombre": "Basic", "hosts_permitidos": [self.host],
+                  "pasos": [{"id": "uno", "curl": "curl -sS -u ana:${SECRETO:login_clave} http://%s/basic" % self.host,
+                             "criterio": {"tipo": "estado", "igual": 200}}]}
+        r = self.correr(prueba)
+        derivada = base64.b64encode(f"ana:{CLAVE}".encode()).decode()
+        self.assertEqual(r["pasos"][0]["estado"], "cumplida")
+        crudo = json.dumps(r, ensure_ascii=False)
+        self.assertNotIn(derivada, crudo)
+        self.assertNotIn(derivada.rstrip("="), crudo)
+        self.assertNotIn(CLAVE, crudo)
+
     def test_ciclo_login_token_endpoint_logout(self):
         r = self.correr(prueba_ciclo(self.host))
         self.assertEqual([(p["id"], p["estado"]) for p in r["pasos"]],
@@ -163,8 +189,39 @@ class EjecutorTest(ServidorBase):
     def test_secreto_sin_cargar_falla_claro_y_sin_enviar(self):
         r = self.correr(prueba_ciclo(self.host), secretos={})
         self.assertEqual(r["estado"], "error")
-        self.assertIn("«login_clave» no está cargado", r["pasos"][0]["motivo"])
+        self.assertIn("«login_clave» no existe en la bóveda", r["pasos"][0]["motivo"])
         self.assertEqual(self.servidor.estado.get("peticiones", []), [])
+
+    def test_alias_con_guion_inexistente_es_error_y_no_manda_el_marcador(self):
+        prueba = {"version": 1, "nombre": "Alias", "hosts_permitidos": [self.host],
+                  "pasos": [{"id": "uno", "curl": "curl -sS -H 'X-Clave: ${SECRETO:alias-guion}' http://%s/eco" % self.host,
+                             "criterio": {"tipo": "estado", "igual": 200}}]}
+        r = self.correr(prueba, secretos={})
+        self.assertEqual(r["estado"], "error", r)
+        self.assertIn("«alias-guion» no existe en la bóveda", r["pasos"][0]["motivo"])
+        self.assertEqual(self.servidor.estado.get("peticiones", []), [])
+
+    def test_alias_con_guion_y_punto_existente_se_envia_resuelto(self):
+        for alias in ("alias-guion", "alias.punto"):
+            prueba = {"version": 1, "nombre": "Alias", "hosts_permitidos": [self.host],
+                      "pasos": [{"id": "uno", "curl": "curl -sS -H 'X-Clave: ${SECRETO:%s}' http://%s/eco" % (alias, self.host),
+                                 "criterio": {"tipo": "cuerpo", "contiene": "valor-real-9876"}}]}
+            r = self.correr(prueba, secretos={alias: "valor-real-9876"})
+            self.assertEqual(r["estado"], "cumplida", r)  # el servidor recibió el valor y no el marcador
+            self.assertNotIn("valor-real-9876", json.dumps(r))
+
+    def test_marcador_mal_formado_se_rechaza_al_validar(self):
+        base = {"version": 1, "nombre": "Mal", "hosts_permitidos": ["h.test"],
+                "pasos": [{"id": "uno", "curl": "curl -H 'X: ${SECRETO:Mal Escrito}' https://h.test/"}]}
+        errores = V.validar_prueba(base)
+        self.assertTrue(any("Marcador no válido" in e and "${SECRETO:Mal Escrito}" in e for e in errores), errores)
+        base["pasos"][0]["curl"] = "curl -H 'X: ${a-b}' https://h.test/"
+        self.assertTrue(any("Marcador no válido" in e for e in V.validar_prueba(base)))
+        base["pasos"][0]["curl"] = "curl -H 'X: ${SECRETO:sin-cierre' https://h.test/"
+        self.assertTrue(any("Marcador no válido" in e for e in V.validar_prueba(base)))
+        base["pasos"][0]["curl"] = "curl https://h.test/"
+        base["pasos"][0]["criterio"] = {"tipo": "cuerpo", "contiene": "${SECRETO:Mal}"}
+        self.assertTrue(any("criterio" in e and "Marcador no válido" in e for e in V.validar_prueba(base)))
 
     def test_login_con_clave_mala_omite_los_dependientes(self):
         prueba = prueba_ciclo(self.host)

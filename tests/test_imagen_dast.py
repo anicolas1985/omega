@@ -17,12 +17,16 @@ class ImagenDast(unittest.TestCase):
         self.assertNotIn("latest", base)
 
     def test_copia_solo_fuentes_que_existen(self):
-        for origen in re.findall(r"^COPY (\S+) ", self.texto, re.MULTILINE):
+        for origen in re.findall(r"^COPY (?!-)(\S+) ", self.texto, re.MULTILINE):
             self.assertTrue((RAIZ / origen).is_file(), origen)
 
     def test_el_entrypoint_es_el_runner_y_copia_el_arnes(self):
         self.assertIn('ENTRYPOINT ["python3", "/opt/omega-dast/correr.py"]', self.texto)
         self.assertIn("COPY motores/dast/correr.py /opt/omega-dast/correr.py", self.texto)
+
+    def test_sdk_dotnet_fijado_y_copiado(self):
+        self.assertRegex(self.texto, r"FROM mcr\.microsoft\.com/dotnet/sdk:[^\s]+@sha256:[a-f0-9]{64} AS sdk")
+        self.assertIn("COPY --from=sdk /usr/share/dotnet /opt/dotnet", self.texto)
 
     def test_corre_sin_root(self):
         self.assertIn("USER 10001:10001", self.texto)

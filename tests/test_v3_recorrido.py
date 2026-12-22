@@ -79,14 +79,23 @@ class Recorrido(unittest.TestCase):
         blob = archive({"src/app.py":'token = "'+secret+'"\n', "package.json":"{}", "tls.crt":"test"})
         f = dict(engine="trivy-fs",rule="aws-access-key",message="AWS key "+secret,capability="Secretos",
                  severity="alta",priority="P1",path="src/app.py",line=1,remediation="Rotar la clave.")
-        item = dict(findings=[f],source_inventory={"endpoints":[],"crypto_files":["tls.crt"]},tools=[],engines=["trivy-fs"],
+        otro = dict(f, path="src/otro.py", line=2)
+        fallo = dict(f, engine="dotnet", rule="control-no-ejecutado", capability="Control no ejecutado",
+                     path="", line=None, message="Pasada cancelada sin evidencia")
+        item = dict(findings=[f, otro, fallo],source_inventory={"endpoints":[],"crypto_files":["tls.crt"]},tools=[],engines=["trivy-fs"],
                     source_name="pagos<&>",context={},id="ev-demo",status="parcial",limitations=[],created="2026")
         with patch.object(report.data,"open_input",side_effect=lambda _eid: zipfile.ZipFile(io.BytesIO(blob))):
             html = report.render(item).decode()
         self.assertEqual(re.findall(r'<section class="seccion" id="([^"]+)"', html),
-                         ["resumen","primeros","hallazgos","diagramas","datos-sensibles","cripto","practicas","contrato","herramientas","fuentes"])
+                         ["resumen","primeros","cobertura","contrato","hallazgos"])
         for text in ("Rotar la clave.","src/app.py:1","pagos&lt;&amp;&gt;","tls.crt","Lockfiles"):
             self.assertIn(text, html)
+        self.assertEqual(html.count("Rotar la clave."), 1)
+        self.assertEqual(html.count('class="fila-hz"'), 1)
+        self.assertIn("src/otro.py:2", html)
+        self.assertIn("No concluyente para el pase", html)
+        self.assertIn("Pasada cancelada sin evidencia", html.split('id="cobertura"', 1)[1].split('id="contrato"', 1)[0])
+        self.assertIn('<meta name="omega-informe" content="6">', html)
         self.assertNotIn(secret,html)
         self.assertNotIn("juice-shop",html)
         self.assertIsNone(re.search(r'(?:src|href)="(?:https?:)?//',html))

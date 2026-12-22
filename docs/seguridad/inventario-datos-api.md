@@ -2,18 +2,18 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-114 operaciones, 1795 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+117 operaciones, 1906 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
 | Clasificación | Campos | Significado |
 |---|---|---|
 | credencial | 23 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 62 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
-| codigo-fuente | 155 | Código, rutas de archivos o contenido de los repositorios analizados. |
-| hallazgo | 296 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 964 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 282 | Ajustes de la instalación, de integraciones y de políticas. |
+| personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| codigo-fuente | 161 | Código, rutas de archivos o contenido de los repositorios analizados. |
+| hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
+| operativo | 1034 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 293 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -23,9 +23,11 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 - `GET /api/avisos`: salida
 - `GET /api/curls`: salida
 - `GET /api/evaluations/{evaluacion}`: salida
+- `GET /api/evaluations/{evaluacion}/curls`: salida
 - `GET /api/evaluations/{evaluacion}/dast`: salida
 - `GET /api/evaluations/{evaluacion}/defectdojo`: salida
 - `GET /api/evaluations/{evaluacion}/report-versions`: salida
+- `GET /api/evaluations/{evaluacion}/reports/{informe}`: salida
 - `GET /api/objetos/{repositorio}/curls`: salida
 - `GET /api/objetos/{repositorio}/curls/{prueba}`: salida
 - `GET /api/reports`: salida
@@ -77,6 +79,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 
 Rutas de la API sin cuerpo JSON que describir, con el motivo:
 
+- `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg`: Entrega la captura de la prueba como image/svg+xml (ya tapada, solo etiquetas de la lista blanca, con CSP de archivo y nosniff); no hay cuerpo JSON que describir. Los errores usan el esquema genérico. Clasificación: personal (posible): el SVG lleva hasta 16 KiB de cuerpo y cabeceras de la respuesta del servicio probado por paso (con los secretos tapados), que pueden incluir datos personales de ese servicio.
 - `GET /api/oidc/callback`: Regreso desde Entra ID: redirige (302) a la interfaz o muestra una página HTML de error; no devuelve JSON.
 - `GET /api/oidc/login`: Redirige (302) a Entra ID, o muestra una página HTML de error; no devuelve JSON.
 - `GET /internal/input/{evaluacion}`: Entrega el ZIP de la fuente (application/zip) al Job; no hay cuerpo JSON que describir. Los errores usan el esquema genérico.
@@ -101,9 +104,9 @@ Particularidades que el esquema modela como campos opcionales o nulables, sin ca
 - `GET /api/v3/variants`: `options` es una lista heterogénea `[parámetro, valores]` (string y array).
 - `GET /api/v3/controls`: `recipes[motor].details` expone la especificación del Job (imagen, uid/gid, cuenta de servicio, namespace, montajes): datos de configuración de la instalación para cualquier rol con permiso «leer».
 
-## Siguiente paso (no hecho)
+## Datos guardados en la base
 
-Inventariar las tablas y columnas de SQLite (`omega/data.py`) con el mismo criterio de clasificación, para cruzar qué datos se guardan con los que circulan por la API.
+Lo que se guarda en SQLite, tabla por tabla y con la misma clasificación, está en [inventario-datos-bd.md](inventario-datos-bd.md) (se regenera con `python3 -m omega.inventario_bd`).
 
 ## Detalle por endpoint
 
@@ -496,6 +499,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
 | entrada (cuerpo) | `hosts_permitidos[]` | string | configuracion | sí |
+| entrada (cuerpo) | `confirmar_hosts_nuevos[]` | string | configuracion | sí |
 | salida 200 | `hosts_permitidos[]` | string | configuracion | sí |
 
 ### `POST /api/curls/analizar`
@@ -627,6 +631,51 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 |---|---|---|---|---|
 | salida 200 | `requested` | boolean | operativo | sí |
 | salida 200 | `state` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/curls`
+
+Resultados de las pruebas curl de una evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `resultados[].prueba_id` | string | operativo | sí |
+| salida 200 | `resultados[].paso` | string | operativo | sí |
+| salida 200 | `resultados[].revision` | integer | operativo | sí |
+| salida 200 | `resultados[].objeto` | string | operativo | sí |
+| salida 200 | `resultados[].nombre` | string | configuracion | sí |
+| salida 200 | `resultados[].veredicto` | string | operativo | sí |
+| salida 200 | `resultados[].motivo` | string | hallazgo | sí |
+| salida 200 | `resultados[].asercion` | string | hallazgo | sí |
+| salida 200 | `resultados[].esperado` | string | personal | sí |
+| salida 200 | `resultados[].obtenido` | string | personal | sí |
+| salida 200 | `resultados[].inicio` | string | operativo | sí |
+| salida 200 | `resultados[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `resultados[].captura_hash` | string | operativo | sí |
+| salida 200 | `resultados[].severidad` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].prueba_id` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].paso` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].revision` | integer | operativo | sí |
+| salida 200 | `resultados[].pasos[].objeto` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].nombre` | string | configuracion | sí |
+| salida 200 | `resultados[].pasos[].veredicto` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].motivo` | string | hallazgo | sí |
+| salida 200 | `resultados[].pasos[].asercion` | string | hallazgo | sí |
+| salida 200 | `resultados[].pasos[].esperado` | string | personal | sí |
+| salida 200 | `resultados[].pasos[].obtenido` | string | personal | sí |
+| salida 200 | `resultados[].pasos[].inicio` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `resultados[].pasos[].captura_hash` | string | operativo | sí |
+| salida 200 | `resultados[].pasos[].severidad` | string | operativo | sí |
+
+### `GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg`
+
+Captura SVG de una prueba curl de la evaluación.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+Sin campos de entrada ni de salida declarados.
 
 ### `GET /api/evaluations/{evaluacion}/dast`
 
@@ -814,6 +863,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `created` | string | operativo | sí |
 | salida 200 | `state` | string | operativo | sí |
 | salida 200 | `artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `curls_no_ejecutadas` | integer | operativo | sí |
 | salida 200 | `dast_motor` | object? | hallazgo | sí |
 | salida 200 | `status` | string | operativo | sí |
 | salida 200 | `context` | object? | operativo | sí |
@@ -866,6 +916,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
 | salida 200 | `source_type` | string | operativo | sí |
 | salida 200 | `secret_alias_used` | string? | configuracion | sí |
+| salida 200 | `commit` | string? | codigo-fuente | sí |
+| salida 200 | `source_sha256` | string? | codigo-fuente | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -946,6 +998,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `created` | string | operativo | sí |
 | salida 200 | `state` | string | operativo | sí |
 | salida 200 | `artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `curls_no_ejecutadas` | integer | operativo | sí |
 | salida 200 | `dast_motor` | object? | hallazgo | sí |
 | salida 200 | `status` | string | operativo | sí |
 | salida 200 | `context` | object? | operativo | sí |
@@ -998,6 +1051,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `previous_evaluation` | boolean | operativo | sí |
 | salida 200 | `source_type` | string | operativo | sí |
 | salida 200 | `secret_alias_used` | string? | configuracion | sí |
+| salida 200 | `commit` | string? | codigo-fuente | sí |
+| salida 200 | `source_sha256` | string? | codigo-fuente | sí |
 | salida 200 | `tools[].motor` | string | operativo | sí |
 | salida 200 | `tools[].label` | string | operativo | sí |
 | salida 200 | `tools[].capabilities[]` | string | operativo | sí |
@@ -1055,7 +1110,38 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `fragmentos.*.archivo` | string | codigo-fuente | sí |
+| salida 200 | `curls[].prueba_id` | string | operativo | sí |
+| salida 200 | `curls[].paso` | string | operativo | sí |
+| salida 200 | `curls[].revision` | integer | operativo | sí |
+| salida 200 | `curls[].objeto` | string | operativo | sí |
+| salida 200 | `curls[].nombre` | string | configuracion | sí |
+| salida 200 | `curls[].veredicto` | string | operativo | sí |
+| salida 200 | `curls[].motivo` | string | hallazgo | sí |
+| salida 200 | `curls[].asercion` | string | hallazgo | sí |
+| salida 200 | `curls[].esperado` | string | personal | sí |
+| salida 200 | `curls[].obtenido` | string | personal | sí |
+| salida 200 | `curls[].inicio` | string | operativo | sí |
+| salida 200 | `curls[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `curls[].captura_hash` | string | operativo | sí |
+| salida 200 | `curls[].severidad` | string | operativo | sí |
+| salida 200 | `curls[].pasos[].prueba_id` | string | operativo | sí |
+| salida 200 | `curls[].pasos[].paso` | string | operativo | sí |
+| salida 200 | `curls[].pasos[].revision` | integer | operativo | sí |
+| salida 200 | `curls[].pasos[].objeto` | string | operativo | sí |
+| salida 200 | `curls[].pasos[].nombre` | string | configuracion | sí |
+| salida 200 | `curls[].pasos[].veredicto` | string | operativo | sí |
+| salida 200 | `curls[].pasos[].motivo` | string | hallazgo | sí |
+| salida 200 | `curls[].pasos[].asercion` | string | hallazgo | sí |
+| salida 200 | `curls[].pasos[].esperado` | string | personal | sí |
+| salida 200 | `curls[].pasos[].obtenido` | string | personal | sí |
+| salida 200 | `curls[].pasos[].inicio` | string | operativo | sí |
+| salida 200 | `curls[].pasos[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `curls[].pasos[].captura_hash` | string | operativo | sí |
+| salida 200 | `curls[].pasos[].severidad` | string | operativo | sí |
 | salida 200 | `openapi_document` | object | codigo-fuente | no |
+| salida 200 | `alcance_datos.operaciones` | integer | operativo | sí |
+| salida 200 | `alcance_datos.con_datos` | integer | operativo | sí |
+| salida 200 | `alcance_datos.con_diferencias` | integer | operativo | sí |
 | salida 200 | `source_inventory.fields[]` | object | codigo-fuente | no |
 | salida 200 | `source_inventory.parts[].id` | string | operativo | sí |
 | salida 200 | `source_inventory.parts[].carpeta` | string | codigo-fuente | sí |
@@ -1201,6 +1287,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | salida 201 | `prueba.pasos[].continuar_si_falla` | string | configuracion | no |
 | salida 201 | `prueba.pasos[].limpieza` | boolean | configuracion | no |
 | salida 201 | `secretos_requeridos[]` | string | operativo | sí |
+| salida 201 | `aviso` | string | operativo | no |
 
 ### `GET /api/objetos/{repositorio}/curls-variables`
 
@@ -1374,8 +1461,10 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | entrada (cuerpo) | `timeout_s` | number | configuracion | no |
 | salida 200 | `input.kind` | string | operativo | sí |
 | salida 200 | `input.url` | string | configuracion | sí |
+| salida 200 | `input.host` | string | configuracion | sí |
 | salida 200 | `input.resolved_ips[]` | string | configuracion | sí |
 | salida 200 | `input.allowlist[]` | string | configuracion | sí |
+| salida 200 | `input.internal_hosts[]` | string | configuracion | sí |
 | salida 200 | `input.timeout_s` | number | configuracion | sí |
 | salida 200 | `input.headers[].name` | string | configuracion | sí |
 | salida 200 | `input.headers[].redacted` | boolean | operativo | sí |
@@ -1454,6 +1543,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.created` | string | operativo | sí |
 | salida 200 | `content.state` | string | operativo | sí |
 | salida 200 | `content.artefactos_completos` | boolean | operativo | sí |
+| salida 200 | `content.curls_no_ejecutadas` | integer | operativo | sí |
 | salida 200 | `content.dast_motor` | object? | hallazgo | sí |
 | salida 200 | `content.status` | string | operativo | sí |
 | salida 200 | `content.context` | object? | operativo | sí |
@@ -1506,6 +1596,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.previous_evaluation` | boolean | operativo | sí |
 | salida 200 | `content.source_type` | string | operativo | sí |
 | salida 200 | `content.secret_alias_used` | string? | configuracion | sí |
+| salida 200 | `content.commit` | string? | codigo-fuente | sí |
+| salida 200 | `content.source_sha256` | string? | codigo-fuente | sí |
 | salida 200 | `content.tools[].motor` | string | operativo | sí |
 | salida 200 | `content.tools[].label` | string | operativo | sí |
 | salida 200 | `content.tools[].capabilities[]` | string | operativo | sí |
@@ -1563,7 +1655,38 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.fragmentos.*.lineas[][]` | cualquiera | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.marcada` | integer | codigo-fuente | sí |
 | salida 200 | `content.fragmentos.*.archivo` | string | codigo-fuente | sí |
+| salida 200 | `content.curls[].prueba_id` | string | operativo | sí |
+| salida 200 | `content.curls[].paso` | string | operativo | sí |
+| salida 200 | `content.curls[].revision` | integer | operativo | sí |
+| salida 200 | `content.curls[].objeto` | string | operativo | sí |
+| salida 200 | `content.curls[].nombre` | string | configuracion | sí |
+| salida 200 | `content.curls[].veredicto` | string | operativo | sí |
+| salida 200 | `content.curls[].motivo` | string | hallazgo | sí |
+| salida 200 | `content.curls[].asercion` | string | hallazgo | sí |
+| salida 200 | `content.curls[].esperado` | string | personal | sí |
+| salida 200 | `content.curls[].obtenido` | string | personal | sí |
+| salida 200 | `content.curls[].inicio` | string | operativo | sí |
+| salida 200 | `content.curls[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `content.curls[].captura_hash` | string | operativo | sí |
+| salida 200 | `content.curls[].severidad` | string | operativo | sí |
+| salida 200 | `content.curls[].pasos[].prueba_id` | string | operativo | sí |
+| salida 200 | `content.curls[].pasos[].paso` | string | operativo | sí |
+| salida 200 | `content.curls[].pasos[].revision` | integer | operativo | sí |
+| salida 200 | `content.curls[].pasos[].objeto` | string | operativo | sí |
+| salida 200 | `content.curls[].pasos[].nombre` | string | configuracion | sí |
+| salida 200 | `content.curls[].pasos[].veredicto` | string | operativo | sí |
+| salida 200 | `content.curls[].pasos[].motivo` | string | hallazgo | sí |
+| salida 200 | `content.curls[].pasos[].asercion` | string | hallazgo | sí |
+| salida 200 | `content.curls[].pasos[].esperado` | string | personal | sí |
+| salida 200 | `content.curls[].pasos[].obtenido` | string | personal | sí |
+| salida 200 | `content.curls[].pasos[].inicio` | string | operativo | sí |
+| salida 200 | `content.curls[].pasos[].duracion_ms` | integer | operativo | sí |
+| salida 200 | `content.curls[].pasos[].captura_hash` | string | operativo | sí |
+| salida 200 | `content.curls[].pasos[].severidad` | string | operativo | sí |
 | salida 200 | `content.openapi_document` | object | codigo-fuente | no |
+| salida 200 | `content.alcance_datos.operaciones` | integer | operativo | sí |
+| salida 200 | `content.alcance_datos.con_datos` | integer | operativo | sí |
+| salida 200 | `content.alcance_datos.con_diferencias` | integer | operativo | sí |
 | salida 200 | `content.source_inventory.fields[]` | object | codigo-fuente | no |
 | salida 200 | `content.source_inventory.parts[].id` | string | operativo | sí |
 | salida 200 | `content.source_inventory.parts[].carpeta` | string | codigo-fuente | sí |
@@ -1791,6 +1914,7 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 |---|---|---|---|---|
 | salida 200 | `webhook_configurado` | boolean | configuracion | sí |
 | salida 200 | `webhook_host` | string | configuracion | sí |
+| salida 200 | `en_boveda` | boolean | configuracion | sí |
 | salida 200 | `updated` | string? | operativo | sí |
 | salida 200 | `updated_by` | string? | personal | sí |
 
@@ -1805,8 +1929,10 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | entrada (cuerpo) | `webhook` | string | credencial | sí |
 | salida 200 | `webhook_configurado` | boolean | configuracion | sí |
 | salida 200 | `webhook_host` | string | configuracion | sí |
+| salida 200 | `en_boveda` | boolean | configuracion | sí |
 | salida 200 | `updated` | string? | operativo | sí |
 | salida 200 | `updated_by` | string? | personal | sí |
+| salida 503 | `error` | string | operativo | sí |
 
 ### `GET /api/settings/bases`
 
@@ -2439,7 +2565,7 @@ Acceso: Sesión con el permiso «evaluar» (roles: analista, revisor, admin). Ex
 | entrada (cuerpo) | `provider` | string | configuracion | sí |
 | entrada (cuerpo) | `project` | string | codigo-fuente | sí |
 | entrada (cuerpo) | `branch` | string | codigo-fuente | no |
-| entrada (cuerpo) | `secret_alias` | string | configuracion | sí |
+| entrada (cuerpo) | `secret_alias` | string | configuracion | no |
 | entrada (cuerpo) | `history` | boolean | configuracion | no |
 | salida 201 | `coverage_gaps[][]` | string | operativo | sí |
 | salida 201 | `checks[].id` | string | operativo | sí |
@@ -2894,6 +3020,20 @@ Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.
 | Dirección | Campo | Tipo | Clasificación | Obligatorio |
 |---|---|---|---|---|
 | salida 200 | `(cuerpo)` | object | hallazgo | sí |
+| salida 409 | `error` | string | operativo | sí |
+
+### `POST /internal/curls/{evaluacion}`
+
+Ejecutar las pruebas curl de la evaluación (pedido del Worker).
+
+Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| salida 200 | `pruebas` | integer | operativo | sí |
+| salida 200 | `cumplen` | integer | operativo | sí |
+| salida 200 | `no_cumplen` | integer | operativo | sí |
+| salida 200 | `errores` | integer | operativo | sí |
 | salida 409 | `error` | string | operativo | sí |
 
 ### `GET /internal/input/{evaluacion}`

@@ -1,0 +1,40 @@
+# Pruebas curl en la evaluación: el Worker le pide la ejecución al Core (POST /internal/curls/{eid}).
+# Solo ese flujo: ingreso al Core desde el Worker y egreso del Worker hacia el Core, ambos en el puerto 8080.
+# No abren egress general ni otro puerto. La salida del Core hacia los hosts declarados va aparte (docs/curls-evaluacion-red.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-worker-to-core
+  namespace: omega-system
+spec:
+  podSelector:
+    matchLabels:
+      app: omega-core
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: omega-worker
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: omega-worker-to-core
+  namespace: omega-system
+spec:
+  podSelector:
+    matchLabels:
+      app: omega-worker
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: omega-core
+      ports:
+        - protocol: TCP
+          port: 8080

@@ -52,7 +52,8 @@ class ServidoresQueSeClonan(ConDatos):
     def test_azure_devops_sin_historia_clona_superficial_y_registra_el_alias(self):
         llamadas = []
         with mock.patch.object(git_source, "credencial_git", return_value=("ado-ro", "tok")) as cred, \
-                mock.patch.object(git_source.subprocess, "run", self.falso_git(llamadas)):
+                mock.patch.object(git_source.subprocess, "run", self.falso_git(llamadas)), \
+                mock.patch.object(git_source, "_ejecutar_git", self.falso_git(llamadas)):
             r = git_source.inspect_git({"provider": "azure-devops-git", "secret_alias": "ado-ro", "branch": "main",
                                         "project": "https://org@dev.azure.com/org/proyecto/_git/repo"})
         cred.assert_called_once_with("azure-devops-git", "org/proyecto/_git/repo", "ado-ro")
@@ -84,7 +85,8 @@ class ServidoresQueSeClonan(ConDatos):
 
     def test_sin_historia_el_zip_no_lleva_git(self):
         llamadas = []
-        with mock.patch.object(git_source.subprocess, "run", self.falso_git(llamadas)):
+        with mock.patch.object(git_source.subprocess, "run", self.falso_git(llamadas)), \
+                mock.patch.object(git_source, "_ejecutar_git", self.falso_git(llamadas)):
             destino = self.tmp / "e.zip"
             git_source._clonar("bitbucket", "esp/repo", "main", REVISION, "tok", destino, historia=False)
             with zipfile.ZipFile(destino) as z:

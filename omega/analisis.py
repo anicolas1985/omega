@@ -26,6 +26,15 @@ def _capacidad_semgrep(rule: str) -> str:
     return "SAST"
 
 
+def _motores_del_resultado(item: dict, motor: str, passes: object) -> list:
+    """Motores que vieron un resultado SARIF. Un motor solo: el suyo. El SARIF unido de la imagen anterior de Semgrep
+    (con `omegaPasadas`) atribuye cada resultado con `omegaEngines`; si falta, queda sin atribucion."""
+    atribuidos = [n for n in (item.get("properties") or {}).get("omegaEngines", []) if n in ("semgrep", "opengrep")]
+    if atribuidos:
+        return atribuidos
+    return ["semgrep/opengrep (sin atribución)"] if isinstance(passes, dict) else [motor]
+
+
 def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -> dict | None:
     evaluation = data.get(eid)
     if not evaluation:
@@ -67,12 +76,12 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                 (str(f.get("path") or "") + "#" + str(f.get("operation") or ""))[:300], None,
                                 str(f.get("message") or "")[:300])
         validated.add(motor)
-        if motor == "semgrep":
+        if motor in ("semgrep", "opengrep"):
+            # El estado de cada motor es el de su ejecucion. Solo la evidencia historica de la imagen anterior de
+            # Semgrep (SARIF unido de dos pasadas) trae `omegaPasadas`; mientras exista se sigue leyendo.
             first_run = (artifact.get("runs") or [{}])[0]
             passes = first_run.get("properties", {}).get("omegaPasadas") if isinstance(first_run, dict) else None
-            if not isinstance(passes, dict):
-                issues.append("Semgrep/OpenGrep: evidencia sin estado de cada pasada")
-            else:
+            if motor == "semgrep" and isinstance(passes, dict):
                 for name in ("semgrep", "opengrep"):
                     if passes.get(name) != "ok":
                         issues.append(name + ": pasada " + str(passes.get(name, "sin evidencia")))
@@ -115,7 +124,10 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                     level = str(item.get("level") or rules_level.get(item.get("ruleId")) or "warning").lower()[:30]
                     msg = item.get("message")
                     message = str(msg.get("text", "") if isinstance(msg, dict) else (msg or ""))[:500]
-                    identity = "\x00".join((motor, rule, path, str(line or "")))
+                    columna = region.get("startColumn") if isinstance(region, dict) else None
+                    columna = columna if isinstance(columna, int) and columna > 0 else 0
+                    # La columna distingue dos sumideros de la misma regla en una línea; el repetido exacto se descarta.
+                    identity = "\x00".join((motor, rule, path, str(line or ""), str(columna)))
                     fid = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
                     if fid in seen:
                         continue
@@ -125,8 +137,9 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                "severity": SEVERITIES.get(level, "indeterminada"),
                                "priority": "pendiente_contexto",
                                "path": path, "line": line, "message": message,
-                               "motores": [n for n in item.get("properties", {}).get("omegaEngines", [])
-                                           if n in ("semgrep", "opengrep")] or ["semgrep/opengrep (sin atribución)"]}
+                               "motores": _motores_del_resultado(item, motor, passes)}
+                    if columna:
+                        finding["_columna"] = columna  # Solo para ordenar; `_identidad_estable` lo quita.
                     if item.get("ruleId") in rules_low:
                         finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
                     if rule in rules_cwe:
@@ -245,12 +258,15 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                 str(component.get("version") or "")[:100],
                                 str(component.get("type") or "")[:40]))
     _controles_fallidos(evaluation, validated, findings)
+    curls_sin_aprobar = _hallazgos_curls(eid, findings, seen, issues)
     _identidad_estable(findings)
     findings = unir_sca(findings)
     findings = unir_secretos(findings)
     findings = unir_sast(findings)
     # Excepciones aprobadas (con vencimiento) quitan el hallazgo del riesgo; siguen listados, marcados.
     activos = excepciones.aplicar(findings, evaluation.get("repository_id"))
+    for f in findings:
+        f.pop("_id_anterior", None)
     intel = prioritize(findings) if enrich else {"kev": None, "epss": None, "enabled": False}
     previous = previous_ids(evaluation, baseline_branch=baseline_branch) if enrich else None
     for f in findings:
@@ -275,7 +291,9 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
         coverage[capability] = {"motores": motors, "estado": estado}
     context = catalog.lineage(evaluation["repository_id"]) if evaluation.get("repository_id") else None
     artefactos_completos = not missing and evaluation["state"] == "succeeded" and not issues
-    status = "completa" if artefactos_completos and dast is None else "parcial"
+    if curls_sin_aprobar is not None:
+        coverage["Pruebas HTTP ad-hoc"] = {"motores": ["curls"], "estado": "sin_evidencia" if curls_sin_aprobar else "cubierta"}
+    status = "completa" if artefactos_completos and dast is None and not curls_sin_aprobar else "parcial"
     if dast is not None:
         c = dast["cobertura"]
         coverage["DAST"] = {"motores": ["dast"], "estado": "experimental" if c["con_veredicto"] else "sin_evidencia"}
@@ -285,6 +303,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                       f"{detalle} No acredita cobertura de toda la aplicación.")
     return {"id": eid, "created": evaluation["created"], "state": evaluation["state"],
             "artefactos_completos": artefactos_completos,
+            "curls_no_ejecutadas": curls_sin_aprobar or 0,
             "dast_motor": dast, "status": status, "context": context, "branch": evaluation.get("branch"),
             "source_name": evaluation.get("source_name"), "engines": sorted(validated),
             "not_evaluated": missing, "artifacts": evaluation["artifacts"], "coverage": coverage,
@@ -293,7 +312,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             "priority_counts": {p: sum(f["priority"] == p for f in activos) for p in PRIORITIES},
             "risk_level": risk_level(activos), "risk_reason": risk_reason(activos),
             "intelligence": intel, "previous_evaluation": previous is not None,
-            **origen(evaluation.get("input_id")),
+            **origen(evaluation.get("input_id")), **huella_de_fuente(evaluation.get("input_id")),
             "tools": tool_versions(evaluation),
             "new_findings": sum(f["nuevo"] for f in findings), "plazos": seguimiento, "metricas": metricas,
             "findings_count": len(findings), "components_count": len(components),
@@ -329,6 +348,14 @@ def origen(input_id: str | None) -> dict:
         row = con.execute("SELECT source_type, secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
     # shortcut: las cargas de archivo no registran fila y figuran como zip (tar.gz incluido); distinguirlas si hace falta.
     return {"source_type": row[0] if row else "zip", "secret_alias_used": row[1] if row else None}
+
+
+def huella_de_fuente(input_id: str | None) -> dict:
+    """Commit resuelto (solo fuentes Git) y SHA-256 del insumo guardado, para la trazabilidad del informe."""
+    with data.connect() as con:
+        commit = con.execute("SELECT revision FROM input_revisions WHERE input_id=?", (input_id,)).fetchone()
+        huella = con.execute("SELECT sha256 FROM inputs WHERE id=?", (input_id,)).fetchone()
+    return {"commit": commit[0] if commit else None, "source_sha256": huella[0] if huella else None}
 
 
 def tool_versions(evaluation: dict) -> list[dict]:
@@ -413,30 +440,31 @@ def previous_ids(evaluation: dict, baseline_branch: str | None = None) -> set | 
     if not repo:
         return None
     branch = (baseline_branch or "").strip()
+    propia = (evaluation.get("branch") or "").strip()
     with data.connect() as con:
-        if branch:
-            if branch != (evaluation.get("branch") or ""):
-                row = con.execute(
-                    "SELECT e.id FROM evaluations e "
-                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
-                    "JOIN run_labels l ON l.evaluation_id=e.id "
-                    "WHERE c.repository_id=? AND l.branch=? AND e.id!=? AND e.created<=? "
-                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
-                    (repo, branch, evaluation["id"], evaluation["created"]),
-                ).fetchone()
-            else:
-                row = con.execute(
-                    "SELECT e.id FROM evaluations e "
-                    "JOIN evaluation_context c ON c.evaluation_id=e.id "
-                    "JOIN run_labels l ON l.evaluation_id=e.id "
-                    "WHERE c.repository_id=? AND l.branch=? AND e.created<? "
-                    "AND e.state IN ('succeeded','partial') ORDER BY e.created DESC LIMIT 1",
-                    (repo, branch, evaluation["created"]),
-                ).fetchone()
+        if branch and branch != propia:
+            row = con.execute(
+                "SELECT e.id FROM evaluations e "
+                "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                "JOIN run_labels l ON l.evaluation_id=e.id "
+                "WHERE c.repository_id=? AND l.branch=? AND e.id!=? AND e.created<=? "
+                "AND e.state='succeeded' ORDER BY e.created DESC LIMIT 1",
+                (repo, branch, evaluation["id"], evaluation["created"]),
+            ).fetchone()
+        elif branch or propia:
+            # Misma rama (o sin rama base): la anterior de esa rama, nunca la de otra rama del repositorio.
+            row = con.execute(
+                "SELECT e.id FROM evaluations e "
+                "JOIN evaluation_context c ON c.evaluation_id=e.id "
+                "JOIN run_labels l ON l.evaluation_id=e.id "
+                "WHERE c.repository_id=? AND l.branch=? AND e.created<? "
+                "AND e.state='succeeded' ORDER BY e.created DESC LIMIT 1",
+                (repo, branch or propia, evaluation["created"]),
+            ).fetchone()
         else:
             row = con.execute(
                 "SELECT e.id FROM evaluations e JOIN evaluation_context c ON c.evaluation_id=e.id "
-                "WHERE c.repository_id=? AND e.created<? AND e.state IN ('succeeded','partial') "
+                "WHERE c.repository_id=? AND e.created<? AND e.state='succeeded' "
                 "ORDER BY e.created DESC LIMIT 1",
                 (repo, evaluation["created"]),
             ).fetchone()
@@ -478,7 +506,7 @@ def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> Non
 
 CWE_RE = re.compile(r"CWE-\d{1,5}", re.IGNORECASE)
 SCA_MOTORES = frozenset({"trivy", "trivy-fs", "osv", "grype"})
-SAST_MOTORES = frozenset({"semgrep", "bearer"})
+SAST_MOTORES = frozenset({"semgrep", "opengrep", "bearer"})
 
 
 def _normalizar_ruta(path: object) -> str:
@@ -502,10 +530,24 @@ def _extraer_cwe(*fuentes: object) -> str:
     return ""
 
 
-def _combinar_grupo(miembros: list[dict], prefijo: str, clave: tuple[str, ...]) -> dict:
-    miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), str(m.get("engine") or "")))
+def _hash_clave(prefijo: str, clave: tuple[str, ...]) -> str:
+    return hashlib.sha256("\x00".join([prefijo, *clave]).encode("utf-8")).hexdigest()[:24]
+
+
+def _combinar_grupo(miembros: list[dict], prefijo: str | None, clave: tuple[str, ...]) -> dict:
+    """Une un grupo en una fila. El miembro representativo es el más grave; el desempate es por motor,
+    regla e id, así que no depende del orden de entrada.
+
+    Con `prefijo` el id sale de la clave del grupo (SCA: depende solo de la dependencia). Sin `prefijo`
+    la fila conserva el id estable del representativo (ya calculado por `_identidad_estable`, que no
+    depende de la línea): un grupo de un solo miembro queda con exactamente su id, y el de un grupo con
+    varios no cambia mientras el representativo sea el mismo.
+    """
+    miembros.sort(key=lambda m: (SEV_ORDER.get(m.get("severity"), 9), str(m.get("engine") or ""),
+                                 str(m.get("rule") or ""), str(m.get("id") or "")))
     fila = dict(miembros[0])
-    fila["id"] = hashlib.sha256("\x00".join([prefijo, *clave]).encode("utf-8")).hexdigest()[:24]
+    if prefijo is not None:
+        fila["id"] = _hash_clave(prefijo, clave)
     motores = sorted({str(m["engine"]) for m in miembros if m.get("engine")})
     if motores:
         fila["engine"] = motores[0]
@@ -543,8 +585,36 @@ def unir_sca(findings: list) -> list:
     return resto + unidos
 
 
+def _repartir_por_ocurrencia(grupos: dict[tuple, list], propio, orden) -> dict[tuple, list]:
+    """Divide cada grupo por número de ocurrencia (desde 0) dentro de lo que tiene en común `propio(f)`.
+
+    Dos motores que ven lo mismo comparten ordinal y se unen; lo que un mismo motor ve más de una vez en
+    la ubicación queda con ordinales distintos y no se une. `orden(f)` fija el orden de las ocurrencias y
+    no debe depender de la línea.
+    """
+    salida: dict[tuple, list] = {}
+    for clave, miembros in grupos.items():
+        vistos: dict[tuple, int] = {}
+        for f in sorted(miembros, key=orden):
+            k = propio(f)
+            salida.setdefault((*clave, str(vistos.get(k, 0))), []).append(f)
+            vistos[k] = vistos.get(k, 0) + 1
+    return salida
+
+
+def _regla_sin_motor(f: dict) -> str:
+    """Regla en minúsculas y sin el prefijo «motor/» que le pone el adaptador, para ordenar secretos."""
+    return str(f.get("rule") or "").split("/", 1)[-1].lower()
+
+
 def unir_secretos(findings: list) -> list:
-    """Una fila por secreto en la misma ubicación (ruta, línea y commit) entre motores distintos."""
+    """Una fila por secreto en la misma ubicación (ruta, línea y commit) entre motores distintos.
+
+    Los motores no entregan el valor ni una huella (se pide `--redact`), así que dos secretos de la misma
+    línea y commit se distinguen por su ocurrencia dentro de cada motor, ordenada por regla. Nunca se usa
+    ni se guarda el valor del secreto. Limitación: dos secretos de la misma regla en la misma línea
+    siguen siendo un solo hallazgo, porque el motor entrega una sola fila.
+    """
     grupos: dict[tuple, list] = {}
     resto = []
     for f in findings:
@@ -555,7 +625,14 @@ def unir_secretos(findings: list) -> list:
             grupos.setdefault(clave, []).append(f)
         else:
             resto.append(f)
-    unidos = [_combinar_grupo(miembros, "secreto", clave) for clave, miembros in grupos.items()]
+    subgrupos = _repartir_por_ocurrencia(
+        grupos, lambda f: (f.get("engine"),), lambda f: (_regla_sin_motor(f), str(f.get("id") or "")))
+    unidos = []
+    for clave, miembros in subgrupos.items():
+        fila = _combinar_grupo(miembros, None, clave)
+        if clave[3] == "0":  # El formato anterior unía todo en una fila: solo la primera hereda su id.
+            fila["_id_anterior"] = _hash_clave("secreto", clave[:3])
+        unidos.append(fila)
     return resto + unidos
 
 
@@ -575,13 +652,38 @@ def unir_sast(findings: list) -> list:
         else:
             resto.append(f)
     unidos = []
-    for clave, miembros in grupos.items():
-        fila = _combinar_grupo(miembros, "sast", clave)
+    subgrupos = _repartir_por_ocurrencia(
+        grupos, lambda f: (f.get("engine"), f.get("rule")), lambda f: str(f.get("id") or ""))
+    for clave, miembros in subgrupos.items():
+        fila = _combinar_grupo(miembros, None, clave)
+        if clave[3] == "0":  # El formato anterior unía todo en una fila: solo la primera hereda su id.
+            fila["_id_anterior"] = _hash_clave("sast", clave[:3])
         fila["cwe"] = clave[2]
         if any(m.get("capability") == "Flujo de datos" for m in miembros):
             fila["capability"] = "Flujo de datos"
         unidos.append(fila)
     return resto + unidos
+
+
+def _hallazgos_curls(eid: str, findings: list, seen: set, issues: list) -> int | None:
+    """Pruebas curl de la evaluación como hallazgos (regla `curl-prueba`). La identidad sale de prueba, paso y
+    aserción, no de lo que respondió el servidor. Devuelve cuántas pruebas dieron error (no se pudieron ejecutar y
+    por eso la evaluación queda parcial), o None si no hubo pruebas."""
+    from .curls import evaluacion
+    resultados = evaluacion.resultados(eid)
+    if not resultados:
+        return None
+    for h in evaluacion.hallazgos(eid):
+        antes = len(findings)
+        add_finding(findings, seen, "curls", evaluacion.CAPACIDAD, evaluacion.REGLA, "UNKNOWN", h["path"], None,
+                    h["mensaje"][:400], captura_hash=h["captura_hash"])
+        if len(findings) > antes:
+            findings[-1]["severity"] = h["severidad"]
+    errores = sum(r["veredicto"] == "error" for r in resultados)
+    if errores:
+        issues.append(f"Pruebas HTTP ad-hoc: {errores} pruebas HTTP no pudieron ejecutarse; la cobertura queda incompleta "
+                      "y no cuentan como cumplidas (el nivel de riesgo no las incluye)")
+    return errores
 
 
 def _identidad_estable(findings: list) -> None:
@@ -591,7 +693,8 @@ def _identidad_estable(findings: list) -> None:
     se distinguen por el orden en que aparecen, de arriba hacia abajo.
     """
     ocurrencia: dict[tuple, int] = {}
-    for f in sorted(findings, key=lambda x: (x.get("line") or 0, x["id"])):
+    for f in sorted(findings, key=lambda x: (x.get("line") or 0, x.get("_columna") or 0, x["id"])):
+        f.pop("_columna", None)
         if f.get("rule") == "control-no-ejecutado":
             continue
         base = (f.get("engine"), f.get("capability"), f.get("rule"), f.get("path"),

@@ -1,11 +1,12 @@
-# Reglas taint de flujo entre archivos (controlador, servicio, repositorio). Solo las usa la pasada interfile de
-# Opengrep (motores/semgrep/omega_semgrep.py). Fuente: parametro HTTP; sumidero: consulta SQL armada por concatenacion.
+# Reglas taint de flujo entre archivos (controlador, servicio, repositorio). Solo las usa el motor Opengrep
+# (motores/opengrep, con --enable-interfile). Fuente: parametro HTTP; sumidero: consulta SQL armada por concatenacion.
 # Semgrep las ignoraria entre archivos, por eso no estan en reglas.yml. Ver docs/seguridad/opengrep-integracion.md.
 rules:
   - id: omega-flujo-java-sqli
     languages: [java]
     severity: ERROR
     message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    metadata: {category: security, cwe: "CWE-89"}
     mode: taint
     options: {taint_intrafile: true, taint_interfile: true}
     pattern-sources:
@@ -24,6 +25,7 @@ rules:
     languages: [csharp]
     severity: ERROR
     message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    metadata: {category: security, cwe: "CWE-89"}
     mode: taint
     options: {taint_intrafile: true, taint_interfile: true}
     pattern-sources:
@@ -42,6 +44,7 @@ rules:
     languages: [javascript, typescript]
     severity: ERROR
     message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    metadata: {category: security, cwe: "CWE-89"}
     mode: taint
     options: {taint_intrafile: true, taint_interfile: true}
     pattern-sources:
@@ -57,6 +60,7 @@ rules:
     languages: [python]
     severity: ERROR
     message: Parametro HTTP llega a una consulta SQL sin parametrizar
+    metadata: {category: security, cwe: "CWE-89"}
     mode: taint
     options: {taint_intrafile: true, taint_interfile: true}
     pattern-sources:

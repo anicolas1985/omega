@@ -6,13 +6,16 @@ Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué está
 | --- | --- |
 | [asvs-l2.md](asvs-l2.md) | OWASP ASVS 5.0, nivel 2, por capítulo, con estado y evidencia |
 | [asvs-l2-brechas.md](asvs-l2-brechas.md) y [asvs-l2-requisitos.csv](asvs-l2-requisitos.csv) | Relevamiento requisito por requisito de ASVS 5.0 L1/L2 y brechas abiertas |
+| [totp-cifrado.md](totp-cifrado.md) | Cifrado del secreto TOTP con age: formato, modos de falla, recuperación, respaldo y rotación |
+| [inventario-datos-api.md](inventario-datos-api.md) | Datos que entran y salen de cada endpoint de la API, con su clasificación |
+| [inventario-datos-bd.md](inventario-datos-bd.md) | Tablas y columnas de la base SQLite con su clasificación, retención, respaldo y protección en reposo, y hallazgos de datos sensibles en claro. Se regenera con `python3 -m omega.inventario_bd` |
 | [criptografia-omega.md](criptografia-omega.md) | Inventario criptográfico de OMEGA: algoritmos, claves y certificados |
 | [owasp-top-10-2025.md](owasp-top-10-2025.md) | OWASP Top 10:2025, A01 a A10 |
 | [nist-csf-2.0.md](nist-csf-2.0.md) | Perfil NIST CSF 2.0 (GV, ID, PR, DE, RS, RC), separando lo que cubre OMEGA de lo organizacional |
 | [alertas-siem.md](alertas-siem.md) | Eventos de seguridad en JSON y reglas de alerta sugeridas |
 | [reglas-logica-negocio.md](reglas-logica-negocio.md) | Reglas heurísticas de Semgrep para lógica de negocio (Spring, ASP.NET Core, Express y NestJS) |
 | [perfil-organizacion.md](perfil-organizacion.md) | Perfil `reglas_org.yml` con envoltorios, fuentes y sanitizadores propios, y modo de taint ruidoso |
-| [opengrep-integracion.md](opengrep-integracion.md) | Opengrep en la imagen de Semgrep: envoltorio de dos pasadas, flujos entre archivos y secuencia de merge |
+| [opengrep-integracion.md](opengrep-integracion.md) | Opengrep como motor propio en paralelo con Semgrep, flujos entre archivos y secuencia de merge |
 
 La política de reporte de vulnerabilidades está en [SECURITY.md](../../SECURITY.md).
 
@@ -31,7 +34,7 @@ Para los componentes de terceros de OMEGA (imágenes de motores, imagen base, Sw
 
 ## Pendientes consolidados
 
-- **P1.** El secreto TOTP se guarda en claro en SQLite, porque se necesita para verificar el código. Evaluar cifrado con una clave externa (KMS o Secret).
+- **P1 (cerrado con límite).** El secreto TOTP se guarda cifrado con `age` y la identidad de la bóveda ([totp-cifrado.md](totp-cifrado.md)). Sigue en claro donde no se monta la identidad (Docker local); el Core avisa al arrancar. Falta una política de gestión de claves con su ciclo de vida (V11.1.1).
 - **P2.** El escaneo de la imagen y de Swagger UI en CI informa y publica el reporte, pero no bloquea el merge por severidad. Definir el umbral con el equipo.
 - **P3.** `docker/compose.yaml` no filtra el egreso del Core por destino (solo hay validación anti-SSRF en la aplicación). En Kubernetes lo cubren las políticas de red.
 - **P4.** No hay envío automático de los eventos a un SIEM. OMEGA los emite por stdout y el recolector del clúster debe reenviarlos. Las reglas de [alertas-siem.md](alertas-siem.md) son sugerencias sin desplegar.

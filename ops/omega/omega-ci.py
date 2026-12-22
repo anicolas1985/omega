@@ -64,13 +64,19 @@ def opa_deny(entrada):
                        input=json.dumps(entrada), capture_output=True, text=True, timeout=30, check=False)
     if r.returncode != 0:
         raise OSError("OPA no pudo evaluar la política: " + r.stderr.strip()[-300:])
-    resultado = json.loads(r.stdout).get("result") or [{"expressions": [{"value": []}]}]
-    return sorted(resultado[0]["expressions"][0]["value"])
+    # Sin `result` la política no se cargó (OPA devuelve `{}` con código 0): error técnico, nunca aprobado.
+    try:
+        return sorted(json.loads(r.stdout)["result"][0]["expressions"][0]["value"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise OSError("OPA no devolvió resultado: la política no está cargada o la salida no es válida") from None
 
 
 def gate(report, threshold, only_new=False, eid="ev-local"):
     if report["state"] != "succeeded" or report["status"] != "completa":
         return ERROR_TECNICO
+    if not threshold:
+        print("Aviso: sin --fail-on no se bloquea por severidad; el paso solo informa los hallazgos.",
+              file=sys.stderr, flush=True)
     entrada = manifest(report, eid, threshold, only_new)
     Path(os.environ.get("RUNNER_TEMP", "."), "manifest.run.json").write_text(json.dumps(entrada, indent=2))
     motivos = opa_deny(entrada)
@@ -144,6 +150,11 @@ def main():
     args = parser.parse_args()
     if args.timeout < 1:
         parser.error("--timeout debe ser positivo")
+    if args.only_new and not (args.baseline_branch or "").strip():
+        # Sin rama base la comparación cae en la última evaluación del repositorio, que al reintentar un PR es la suya.
+        print("Error técnico de OMEGA: --only-new exige --baseline-branch (la rama contra la que se comparan los hallazgos nuevos)",
+              file=sys.stderr)
+        return ERROR_TECNICO
     try:
         client = Client(os.environ["OMEGA_URL"])
         client.call("/api/session", {"username": os.environ["OMEGA_USER"], "password": os.environ["OMEGA_PASSWORD"]})

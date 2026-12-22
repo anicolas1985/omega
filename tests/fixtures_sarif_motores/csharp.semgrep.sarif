@@ -1,0 +1,1954 @@
+{
+ "runs": [
+  {
+   "results": [
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 51,
+         "endLine": 18,
+         "startColumn": 9,
+         "startLine": 18
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Credencial escrita en el c\u00f3digo: moverla a un gestor de secretos o a variables de entorno."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-credencial-escrita"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 92,
+         "endLine": 19,
+         "startColumn": 35,
+         "startLine": 19
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Cadena de conexi\u00f3n con la contrase\u00f1a escrita en el c\u00f3digo: usar un gestor de secretos o autenticaci\u00f3n integrada."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cadena-conexion-con-clave"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 74,
+         "endLine": 23,
+         "startColumn": 21,
+         "startLine": 23
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 74,
+         "endLine": 24,
+         "startColumn": 21,
+         "startLine": 24
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 61,
+         "endLine": 25,
+         "startColumn": 13,
+         "startLine": 25
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 41,
+         "endLine": 26,
+         "startColumn": 13,
+         "startLine": 26
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dapper con consulta armada por concatenaci\u00f3n o interpolaci\u00f3n: pasar los valores como par\u00e1metros."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-dapper-armado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 73,
+         "endLine": 27,
+         "startColumn": 13,
+         "startLine": 27
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 79,
+         "endLine": 28,
+         "startColumn": 13,
+         "startLine": 28
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Consulta SQL armada con concatenaci\u00f3n o interpolaci\u00f3n: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-sql-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 36,
+         "endLine": 33,
+         "startColumn": 13,
+         "startLine": 33
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Ejecuci\u00f3n de procesos del sistema: confirmar que ni el programa ni los argumentos provienen de entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ejecucion-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 54,
+         "endLine": 34,
+         "startColumn": 24,
+         "startLine": 34
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Ejecuci\u00f3n de procesos del sistema: confirmar que ni el programa ni los argumentos provienen de entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ejecucion-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 42,
+         "endLine": 39,
+         "startColumn": 21,
+         "startLine": 39
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Deserializaci\u00f3n insegura: BinaryFormatter, NetDataContractSerializer, LosFormatter, ObjectStateFormatter o SoapFormatter pueden ejecutar c\u00f3digo con datos no confiables."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-deserializacion-insegura"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 52,
+         "endLine": 40,
+         "startColumn": 21,
+         "startLine": 40
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Deserializaci\u00f3n insegura: BinaryFormatter, NetDataContractSerializer, LosFormatter, ObjectStateFormatter o SoapFormatter pueden ejecutar c\u00f3digo con datos no confiables."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-deserializacion-insegura"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 39,
+         "endLine": 41,
+         "startColumn": 21,
+         "startLine": 41
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Deserializaci\u00f3n insegura: BinaryFormatter, NetDataContractSerializer, LosFormatter, ObjectStateFormatter o SoapFormatter pueden ejecutar c\u00f3digo con datos no confiables."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-deserializacion-insegura"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 71,
+         "endLine": 42,
+         "startColumn": 21,
+         "startLine": 42
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Deserializaci\u00f3n insegura: BinaryFormatter, NetDataContractSerializer, LosFormatter, ObjectStateFormatter o SoapFormatter pueden ejecutar c\u00f3digo con datos no confiables."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-deserializacion-insegura"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 90,
+         "endLine": 43,
+         "startColumn": 50,
+         "startLine": 43
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "TypeNameHandling distinto de None en Json.NET permite instanciar tipos arbitrarios al deserializar: usar None o un SerializationBinder con lista cerrada."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-typenamehandling"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 54,
+         "endLine": 44,
+         "startColumn": 13,
+         "startLine": 44
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "TypeNameHandling distinto de None en Json.NET permite instanciar tipos arbitrarios al deserializar: usar None o un SerializationBinder con lista cerrada."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-typenamehandling"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 51,
+         "endLine": 49,
+         "startColumn": 13,
+         "startLine": 49
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Procesamiento de XML con entidades externas o DTD habilitados (XXE): dejar XmlResolver en null y DtdProcessing.Prohibit."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-xxe"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 82,
+         "endLine": 50,
+         "startColumn": 47,
+         "startLine": 50
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Procesamiento de XML con entidades externas o DTD habilitados (XXE): dejar XmlResolver en null y DtdProcessing.Prohibit."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-xxe"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 34,
+         "endLine": 55,
+         "startColumn": 22,
+         "startLine": 55
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Algoritmo de hash d\u00e9bil (MD5 o SHA-1): usar SHA-256 o superior, y PBKDF2/Argon2/bcrypt para contrase\u00f1as."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-hash-debil"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 35,
+         "endLine": 56,
+         "startColumn": 22,
+         "startLine": 56
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Algoritmo de hash d\u00e9bil (MD5 o SHA-1): usar SHA-256 o superior, y PBKDF2/Argon2/bcrypt para contrase\u00f1as."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-hash-debil"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 53,
+         "endLine": 57,
+         "startColumn": 22,
+         "startLine": 57
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Algoritmo de hash d\u00e9bil (MD5 o SHA-1): usar SHA-256 o superior, y PBKDF2/Argon2/bcrypt para contrase\u00f1as."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-hash-debil"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 34,
+         "endLine": 58,
+         "startColumn": 22,
+         "startLine": 58
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Algoritmo de cifrado d\u00e9bil (DES, TripleDES o RC2): usar AES-GCM o AES con clave de 256 bits."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cifrado-debil"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 58,
+         "endLine": 59,
+         "startColumn": 22,
+         "startLine": 59
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Algoritmo de cifrado d\u00e9bil (DES, TripleDES o RC2): usar AES-GCM o AES con clave de 256 bits."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cifrado-debil"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 34,
+         "endLine": 60,
+         "startColumn": 22,
+         "startLine": 60
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Algoritmo de cifrado d\u00e9bil (DES, TripleDES o RC2): usar AES-GCM o AES con clave de 256 bits."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cifrado-debil"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 38,
+         "endLine": 62,
+         "startColumn": 24,
+         "startLine": 62
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Modo de cifrado ECB: no oculta patrones del texto plano. Usar AES-GCM o CBC con IV aleatorio y autenticaci\u00f3n."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-modo-ecb"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 33,
+         "endLine": 67,
+         "startColumn": 21,
+         "startLine": 67
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "System.Random no es criptogr\u00e1ficamente seguro: para tokens, claves o contrase\u00f1as usar RandomNumberGenerator."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-aleatorio-no-seguro"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 57,
+         "endLine": 73,
+         "startColumn": 21,
+         "startLine": 73
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Ruta de archivo armada con concatenaci\u00f3n o interpolaci\u00f3n: validar con Path.GetFileName o comprobar que la ruta final quede dentro del directorio base (path traversal)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ruta-concatenada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 57,
+         "endLine": 74,
+         "startColumn": 21,
+         "startLine": 74
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Ruta de archivo armada con concatenaci\u00f3n o interpolaci\u00f3n: validar con Path.GetFileName o comprobar que la ruta final quede dentro del directorio base (path traversal)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ruta-concatenada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 88,
+         "endLine": 81,
+         "startColumn": 13,
+         "startLine": 81
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Validaci\u00f3n del certificado TLS desactivada: el callback acepta cualquier certificado y habilita ataques de intermediario."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-tls-validacion-desactivada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 101,
+         "endLine": 82,
+         "startColumn": 13,
+         "startLine": 82
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Validaci\u00f3n del certificado TLS desactivada: el callback acepta cualquier certificado y habilita ataques de intermediario."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-tls-validacion-desactivada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 96,
+         "endLine": 83,
+         "startColumn": 13,
+         "startLine": 83
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Validaci\u00f3n del certificado TLS desactivada: el callback acepta cualquier certificado y habilita ataques de intermediario."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-tls-validacion-desactivada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 154,
+         "endLine": 84,
+         "startColumn": 92,
+         "startLine": 84
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Validaci\u00f3n del certificado TLS desactivada: el callback acepta cualquier certificado y habilita ataques de intermediario."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-tls-validacion-desactivada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 78,
+         "endLine": 85,
+         "startColumn": 52,
+         "startLine": 85
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Protocolo SSL/TLS obsoleto (SSL3, TLS 1.0 o 1.1): dejar que el sistema elija o exigir TLS 1.2 o superior."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-protocolo-tls-obsoleto"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 56,
+         "endLine": 90,
+         "startColumn": 42,
+         "startLine": 90
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Cookie sin el atributo Secure: viaja por HTTP sin cifrar. Usar Secure = true o CookieSecurePolicy.Always."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cookie-sin-secure"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 58,
+         "endLine": 91,
+         "startColumn": 42,
+         "startLine": 91
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Cookie sin HttpOnly: un script de la p\u00e1gina puede leerla. Usar HttpOnly = true."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cookie-sin-httponly"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 67,
+         "endLine": 92,
+         "startColumn": 13,
+         "startLine": 92
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Cookie sin el atributo Secure: viaja por HTTP sin cifrar. Usar Secure = true o CookieSecurePolicy.Always."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cookie-sin-secure"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 75,
+         "endLine": 97,
+         "startColumn": 53,
+         "startLine": 97
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Validaci\u00f3n de JWT deshabilitada (emisor, audiencia, vigencia o firma): un token falsificado o vencido ser\u00eda aceptado."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-jwt-validacion-deshabilitada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 101,
+         "endLine": 97,
+         "startColumn": 77,
+         "startLine": 97
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Validaci\u00f3n de JWT deshabilitada (emisor, audiencia, vigencia o firma): un token falsificado o vencido ser\u00eda aceptado."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-jwt-validacion-deshabilitada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 39,
+         "endLine": 98,
+         "startColumn": 13,
+         "startLine": 98
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Validaci\u00f3n de JWT deshabilitada (emisor, audiencia, vigencia o firma): un token falsificado o vencido ser\u00eda aceptado."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-jwt-validacion-deshabilitada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 49,
+         "endLine": 99,
+         "startColumn": 13,
+         "startLine": 99
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "RequireHttpsMetadata en false: los metadatos de autenticaci\u00f3n se descargan sin TLS. Dejarlo en true fuera de desarrollo local."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-https-metadata-deshabilitado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 67,
+         "endLine": 104,
+         "startColumn": 13,
+         "startLine": 104
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Pol\u00edtica CORS que acepta cualquier origen junto con AllowCredentials: cualquier sitio puede hacer pedidos autenticados. Listar los or\u00edgenes permitidos."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cors-abierto-con-credenciales"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 63,
+         "endLine": 105,
+         "startColumn": 13,
+         "startLine": 105
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Pol\u00edtica CORS que acepta cualquier origen junto con AllowCredentials: cualquier sitio puede hacer pedidos autenticados. Listar los or\u00edgenes permitidos."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-cors-abierto-con-credenciales"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 44,
+         "endLine": 110,
+         "startColumn": 13,
+         "startLine": 110
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "UseDeveloperExceptionPage fuera de un chequeo de entorno de desarrollo expone trazas y configuraci\u00f3n."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-pagina-errores-desarrollo"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 45,
+         "endLine": 111,
+         "startColumn": 13,
+         "startLine": 111
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Filtro LDAP armado con concatenaci\u00f3n o interpolaci\u00f3n: escapar los valores (inyecci\u00f3n LDAP)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ldap-concatenado"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 40,
+         "endLine": 112,
+         "startColumn": 24,
+         "startLine": 112
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Html.Raw o HtmlString con contenido variable evita la codificaci\u00f3n de Razor (XSS): codificar el valor o sanitizarlo."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-html-raw"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 10,
+         "endLine": 122,
+         "startColumn": 10,
+         "startLine": 118
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Acci\u00f3n [HttpPost] de un controlador MVC sin [ValidateAntiForgeryToken] (CSRF). No aplica a [ApiController] ni a clases con [AutoValidateAntiforgeryToken]."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-csrf-sin-antiforgery"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 37,
+         "endLine": 126,
+         "startColumn": 20,
+         "startLine": 126
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una redirecci\u00f3n: validar con Url.IsLocalUrl o usar LocalRedirect."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-redireccion"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 37,
+         "endLine": 126,
+         "startColumn": 20,
+         "startLine": 126
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Redirect con un destino variable y sin Url.IsLocalUrl: usar LocalRedirect o validar el destino (open redirect)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-redireccion-abierta"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Demo.cs"
+        },
+        "region": {
+         "endColumn": 10,
+         "endLine": 133,
+         "startColumn": 10,
+         "startLine": 129
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "[ValidateInput(false)] deshabilita la validaci\u00f3n de entrada de ASP.NET MVC: expone a XSS."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-validacion-entrada-deshabilitada"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 57,
+         "endLine": 21,
+         "startColumn": 23,
+         "startLine": 21
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una consulta SQL sin parametrizar: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-sql"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 56,
+         "endLine": 28,
+         "startColumn": 24,
+         "startLine": 28
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una consulta SQL sin parametrizar: usar par\u00e1metros (SqlParameter, FromSqlInterpolated, Dapper con objeto de par\u00e1metros)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-sql"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 36,
+         "endLine": 35,
+         "startColumn": 13,
+         "startLine": 35
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Ejecuci\u00f3n de procesos del sistema: confirmar que ni el programa ni los argumentos provienen de entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ejecucion-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 36,
+         "endLine": 35,
+         "startColumn": 13,
+         "startLine": 35
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a la ejecuci\u00f3n de un proceso del sistema: validar contra una lista cerrada y no armar comandos con entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 43,
+         "endLine": 41,
+         "startColumn": 13,
+         "startLine": 41
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Ejecuci\u00f3n de procesos del sistema: confirmar que ni el programa ni los argumentos provienen de entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ejecucion-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 43,
+         "endLine": 41,
+         "startColumn": 13,
+         "startLine": 41
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a la ejecuci\u00f3n de un proceso del sistema: validar contra una lista cerrada y no armar comandos con entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 57,
+         "endLine": 42,
+         "startColumn": 25,
+         "startLine": 42
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una ruta de archivo: usar Path.GetFileName o validar que la ruta resuelta quede dentro del directorio base."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-archivos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 86,
+         "endLine": 48,
+         "startColumn": 25,
+         "startLine": 48
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una ruta de archivo: usar Path.GetFileName o validar que la ruta resuelta quede dentro del directorio base."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-archivos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 54,
+         "endLine": 49,
+         "startColumn": 20,
+         "startLine": 49
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una ruta de archivo: usar Path.GetFileName o validar que la ruta resuelta quede dentro del directorio base."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-archivos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 37,
+         "endLine": 54,
+         "startColumn": 20,
+         "startLine": 54
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una redirecci\u00f3n: validar con Url.IsLocalUrl o usar LocalRedirect."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-redireccion"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 37,
+         "endLine": 54,
+         "startColumn": 20,
+         "startLine": 54
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Redirect con un destino variable y sin Url.IsLocalUrl: usar LocalRedirect o validar el destino (open redirect)."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-redireccion-abierta"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 59,
+         "endLine": 59,
+         "startColumn": 13,
+         "startLine": 59
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una respuesta HTML sin codificar: usar HtmlEncoder, WebUtility.HtmlEncode o Razor sin Html.Raw."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-xss"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 48,
+         "endLine": 60,
+         "startColumn": 20,
+         "startLine": 60
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una respuesta HTML sin codificar: usar HtmlEncoder, WebUtility.HtmlEncode o Razor sin Html.Raw."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-xss"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 60,
+         "endLine": 65,
+         "startColumn": 35,
+         "startLine": 65
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud define la URL de una petici\u00f3n saliente (SSRF): validar contra una lista de destinos permitidos."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-ssrf"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 57,
+         "endLine": 71,
+         "startColumn": 13,
+         "startLine": 71
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a un registro sin neutralizar saltos de l\u00ednea (inyecci\u00f3n en logs): usar plantillas de mensaje y limpiar \\r y \\n."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-log"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 83,
+         "endLine": 80,
+         "startColumn": 60,
+         "startLine": 80
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Ejecuci\u00f3n de procesos del sistema: confirmar que ni el programa ni los argumentos provienen de entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-ejecucion-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 83,
+         "endLine": 80,
+         "startColumn": 60,
+         "startLine": 80
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a la ejecuci\u00f3n de un proceso del sistema: validar contra una lista cerrada y no armar comandos con entrada externa."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-comandos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Flujo.cs"
+        },
+        "region": {
+         "endColumn": 117,
+         "endLine": 81,
+         "startColumn": 79,
+         "startLine": 81
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Dato de la solicitud llega a una ruta de archivo: usar Path.GetFileName o validar que la ruta resuelta quede dentro del directorio base."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-flujo-archivos"
+    },
+    {
+     "level": "warning",
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Vista.cshtml"
+        },
+        "region": {
+         "endColumn": 17,
+         "endLine": 3,
+         "startColumn": 6,
+         "startLine": 3
+        }
+       }
+      }
+     ],
+     "message": {
+      "text": "Html.Raw en una vista Razor evita la codificaci\u00f3n (XSS): confirmar que el valor es de confianza o codificarlo."
+     },
+     "ruleId": "motores.semgrep.omega-csharp-razor-html-raw"
+    }
+   ],
+   "tool": {
+    "driver": {
+     "name": "Semgrep",
+     "rules": [
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-aleatorio-no-seguro",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-338",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-cadena-conexion-con-clave",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-798",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-cifrado-debil",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-327",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-cookie-sin-httponly",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-1004",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-cookie-sin-secure",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-614",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-cors-abierto-con-credenciales",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-942",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-credencial-escrita",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-798",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-csrf-sin-antiforgery",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-352",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-deserializacion-insegura",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-502",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-ejecucion-comandos",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-78",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-archivos",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-22",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-comandos",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-78",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-log",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-117",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-redireccion",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-601",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-sql",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-ssrf",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-918",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-flujo-xss",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-79",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-hash-debil",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-328",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-html-raw",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-79",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-https-metadata-deshabilitado",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-319",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-jwt-validacion-deshabilitada",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-345",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-ldap-concatenado",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-90",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-modo-ecb",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-327",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-pagina-errores-desarrollo",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-209",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-protocolo-tls-obsoleto",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-327",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-razor-html-raw",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-79",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-redireccion-abierta",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-601",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-ruta-concatenada",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-22",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-sql-concatenado",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-sql-dapper-armado",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-89",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-tls-validacion-desactivada",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-295",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-typenamehandling",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-502",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "id": "motores.semgrep.omega-csharp-validacion-entrada-deshabilitada",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-79",
+         "security"
+        ]
+       }
+      },
+      {
+       "defaultConfiguration": {
+        "level": "error"
+       },
+       "id": "motores.semgrep.omega-csharp-xxe",
+       "properties": {
+        "precision": "very-high",
+        "tags": [
+         "CWE-611",
+         "security"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "version": "2.1.0"
+}

@@ -6,6 +6,8 @@
 #                   Compose no filtra egreso por destino: el Core lo restringe por software (anti-SSRF,
 #                   omega/destinos.py). Para un filtro de red usá reglas del host sobre la red omega_frontal.
 #   control         Worker ↔ proxy del socket de Docker. Interna: sin salida.
+#   worker-core     Worker ↔ Core (http://core:8080, pruebas curl de la evaluación). Interna: sin salida y
+#                   sin el proxy del socket de Docker, que sigue solo en `control`.
 #   transferencia   Core ↔ etapas prepare/collect de los motores. Interna: sin salida.
 #   Los motores (etapa scan) corren con --network none.
 name: omega
@@ -42,6 +44,9 @@ services:
       OMEGA_COOKIE_SECURE: ${OMEGA_COOKIE_SEGURA:-0}
       OMEGA_PUBLIC_HOST: ${OMEGA_HOST_PUBLICO:-}
       OMEGA_GITLAB_HOST: ${OMEGA_GITLAB_HOST:-gitlab.com}
+      # GitLab o Git con CA propia: ruta del PEM dentro del contenedor (montalo con un volumen de solo lectura).
+      # Ver docs/INTEGRACIONES_CONFIGURABLES.md.
+      # OMEGA_CA_BUNDLE: /run/omega-git-ca/ca.crt
       # Destinos internos permitidos (DefectDojo en la LAN, por ejemplo). Vacío: solo direcciones públicas.
       OMEGA_DESTINOS_INTERNOS: ${OMEGA_DESTINOS_INTERNOS:-}
       # Detrás de un proxy inverso: IP o redes de los proxies cuyo X-Forwarded-For se acepta. Sin esto todos los
@@ -58,7 +63,7 @@ services:
     ports:
       # Por defecto solo desde esta máquina. Para la red local usá HTTPS delante (ver README).
       - "${OMEGA_ESCUCHA:-127.0.0.1}:${OMEGA_PUERTO:-8080}:8080"
-    networks: [frontal, transferencia]
+    networks: [frontal, transferencia, worker-core]
     mem_limit: ${OMEGA_CORE_MEMORIA:-2g}
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/salud',timeout=3)"]
@@ -89,7 +94,7 @@ services:
       - omega-exec:/exec
     tmpfs:
       - /tmp:size=64m,mode=1777
-    networks: [control]
+    networks: [control, worker-core]
     mem_limit: 512m
     # Al detenerse espera hasta 70 s a que terminen las evaluaciones en curso.
     stop_grace_period: 90s
@@ -132,6 +137,8 @@ services:
 networks:
   frontal: {}
   control:
+    internal: true
+  worker-core:
     internal: true
   transferencia:
     name: omega-transferencia

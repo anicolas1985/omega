@@ -7,7 +7,8 @@ from urllib.parse import urlsplit
 
 from .. import auth, data, engines
 from ..control_commands import configured_command, settings
-from .git_source import inspect_git, provider_for
+from .git_source import host_de, inspect_git, provider_for
+from .git_source import ANONIMO, inspect_git, provider_for
 from . import variants
 from ..errores import EntradaInvalida
 
@@ -63,7 +64,10 @@ def latest(input_id):
     if not info:
         raise EntradaInvalida("Esta fuente solo permite repetir la misma copia.")
     url = urlsplit(info["repository"])
-    provider = provider_for(url.hostname)
+    try:
+        provider = provider_for(host_de(url))
+    except ValueError:
+        provider = None
     if not provider:
         raise EntradaInvalida("El servidor de la programación ya no está configurado.")
     return inspect_git(dict(provider=provider, project=info["repository"], branch=info["requested_ref"],
@@ -73,7 +77,8 @@ def latest(input_id):
 def alias_de(input_id):
     with data.connect() as con:
         row = con.execute("SELECT secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
-    return row[0] if row else None
+    # Una fuente anónima no tiene alias que reutilizar ni que proteger del borrado.
+    return row[0] if row and row[0] != ANONIMO else None
 
 
 def save(obj, user):

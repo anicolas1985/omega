@@ -14,9 +14,10 @@ import socket
 import time
 from urllib.parse import urlsplit
 
-from .. import gate
+from .. import config, gate
 from . import cliente, criterios
 from . import limites as L
+from . import marcadores
 from .analizador import ErrorCurl, analizar
 from .enmascarado import Enmascarador
 
@@ -30,7 +31,7 @@ MAX_TOTAL_VARIABLES = 64 * L.KIB
 SEVERIDADES = ("critica", "alta", "media", "baja", "info")
 POLITICAS = ("omitir", "continuar", "abortar")
 
-_RE_MARCA = re.compile(r"\$\{(SECRETO:)?([a-z][a-z0-9_]{0,31})\}")
+_RE_MARCA = marcadores.RE_MARCA
 _RE_NOMBRE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _RE_ID = _RE_NOMBRE
 _CLAVES_PRUEBA = {"version", "nombre", "descripcion", "hosts_permitidos", "permitir_tls_inseguro", "variables", "catalogo",
@@ -79,8 +80,11 @@ class SecretosEnMemoria(AlmacenSecretos):
         return self._valores.get(nombre)
 
 
+KINDS_CURL = ("header_token", "api_key", "basic_auth", "generic")
+
+
 class SecretosDeBoveda(AlmacenSecretos):
-    """${SECRETO:alias} desde omega-secrets.enc (bóveda del entorno, §3). Solo alias de uso curl o general."""
+    """${SECRETO:alias} desde omega-secrets.enc (bóveda del entorno, §3). Solo alias de uso curl o general y de kind header_token, api_key, basic_auth o generic."""
 
     def obtener(self, nombre: str) -> str | None:
         from .. import boveda
@@ -88,7 +92,9 @@ class SecretosDeBoveda(AlmacenSecretos):
             valor, meta = boveda.valor(nombre)
         except (KeyError, ValueError, boveda.SinBoveda):
             return None  # sin bóveda o sin el alias, la prueba queda «no ejecutada» sin abrir red
-        return valor if meta["source_match"] in ("curl", "*") else None
+        if meta["source_match"] not in ("curl", "*") or meta["kind"] not in KINDS_CURL:
+            return None  # un git_token o ssh_key de la bóveda no se puede usar en un curl: se trata como faltante
+        return valor
 
 
 class SinSecretos(AlmacenSecretos):
@@ -126,11 +132,11 @@ class Contexto:
     def sustituir(self, texto: str) -> str:
         """Reemplaza ${nombre} y ${SECRETO:nombre} en una sola pasada. Si falta alguno, falla sin devolver nada."""
         def reemplazo(m):
-            nombre = m.group(2)
-            if m.group(1):
+            nombre = m.group("secreto") or m.group("variable")
+            if m.group("secreto"):
                 valor = self.almacen.obtener(nombre)
                 if valor is None:
-                    raise ErrorVariable(f"El secreto «{nombre}» no está cargado")
+                    raise ErrorVariable(f"Secreto no disponible: «{nombre}» no existe en la bóveda o no se puede usar en curls")
                 if len(valor.encode("utf-8")) > MAX_VALOR:
                     raise ErrorVariable(f"El secreto «{nombre}» supera los {MAX_VALOR // L.KIB} KiB")
                 self.enmascarador.registrar(valor)
@@ -153,11 +159,11 @@ class Contexto:
 
 def usadas(texto: str) -> set[str]:
     """Nombres de las variables comunes (no secretos) que usa un texto."""
-    return {m.group(2) for m in _RE_MARCA.finditer(texto) if not m.group(1)}
+    return {m.group("variable") for m in _RE_MARCA.finditer(texto) if m.group("variable")}
 
 
 def secretos_usados(texto: str) -> set[str]:
-    return {m.group(2) for m in _RE_MARCA.finditer(texto) if m.group(1)}
+    return {m.group("secreto") for m in _RE_MARCA.finditer(texto) if m.group("secreto")}
 
 
 def _textos(valor, omitir=("regex", "ruta", "patron")):
@@ -362,6 +368,9 @@ def _validar_paso(paso, ruta, ids, definidas, tls, hosts) -> list[str]:
     if criterio is not None:
         errores += criterios.validar(criterio, f"{ruta}.criterio")
     textos = [curl] + list(_textos(criterio)) if criterio is not None else [curl]
+    for t in textos[1:]:
+        for malo in marcadores.invalidos(t) if isinstance(t, str) else []:
+            errores.append(f"{ruta}.criterio: " + marcadores.MENSAJE.format(malo=malo))
     for nombre in sorted(set().union(*(usadas(t) for t in textos))):
         if nombre not in definidas:
             errores.append(f"{ruta}: la variable «{nombre}» no está definida (ni en variables ni en un paso anterior)")
@@ -383,9 +392,13 @@ def secretos_requeridos(prueba: dict) -> set[str]:
 def _pedido_enviado(pedido: dict, ctx: Contexto) -> dict:
     s = ctx.sustituir_si_puede
     cabeceras = [(n, s(str(v))) for n, v in pedido.get("cabeceras") or []]
+    for n, v in cabeceras:
+        if n.lower() in ("authorization", "proxy-authorization") and " " in v.strip():
+            ctx.enmascarador.registrar(v.strip().partition(" ")[2].strip())
     auth = pedido.get("auth_basica")
     if auth and not any(n.lower() == "authorization" for n, _ in cabeceras):
         credencial = s(f"{auth.get('usuario', '')}:{auth.get('clave', '')}")
+        ctx.enmascarador.registrar_credencial(credencial)
         cabeceras.append(("Authorization", "Basic " + base64.b64encode(credencial.encode()).decode()))
     cuerpo = pedido.get("cuerpo")
     return {"metodo": pedido.get("metodo", "GET"), "url": s(pedido.get("url", "")), "cabeceras": cabeceras,
@@ -397,9 +410,14 @@ def _peor(estados) -> str:
     return max(ejecutados, key=_ORDEN.get) if ejecutados else "no_ejecutada"
 
 
+def _sin_puerto(h: str) -> str:
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
 def entrada_gate(pedido: dict, hosts_permitidos) -> dict:
     """Entrada de policies/omega_gate.rego para un paso (kind "probe"), antes de sustituir secretos."""
     partes = urlsplit(pedido.get("url") or "")
+    host = (partes.hostname or "").lower().rstrip(".")  # el mismo host que usa cliente._partes
     try:
         ips = sorted({ai[4][0] for ai in socket.getaddrinfo(partes.hostname or "", partes.port or 443,
                                                            type=socket.SOCK_STREAM)})
@@ -409,8 +427,9 @@ def entrada_gate(pedido: dict, hosts_permitidos) -> dict:
     if pedido.get("auth_basica"):
         a = pedido["auth_basica"]
         cabeceras.append({"name": "Authorization", "redacted": "${" in f"{a.get('usuario', '')}{a.get('clave', '')}"})
-    return {"kind": "probe", "url": pedido.get("url") or "", "resolved_ips": ips,
-            "allowlist": [h.rsplit(":", 1)[0] if h.count(":") == 1 else h for h in hosts_permitidos],
+    return {"kind": "probe", "url": pedido.get("url") or "", "host": host, "resolved_ips": ips,
+            "allowlist": [_sin_puerto(h) for h in hosts_permitidos],
+            "internal_hosts": [_sin_puerto(h) for h in (*config.DESTINOS_INTERNOS, config.GITLAB_HOST) if h],
             "timeout_s": pedido.get("tiempo_maximo_s") or L.PASO_DEFECTO_S, "headers": cabeceras}
 
 

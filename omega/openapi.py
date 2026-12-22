@@ -10,7 +10,7 @@ Solo incluye la API (`/api/`, `/internal/` y `/salud`), no los archivos de la in
 Como programa (`python3 -m omega.openapi`) genera lo que se versiona:
     especificacion  escribe docs/api/openapi.json
     inventario      escribe docs/seguridad/inventario-datos-api.md (qué datos entran y salen de cada endpoint)
-Sin argumentos imprime la especificación. tests/test_inventario_datos_api.py falla si lo versionado se desvía.
+Sin argumentos imprime la especificación. El inventario de la base SQLite sale de omega/inventario_bd.py. tests/test_inventario_datos_api.py falla si lo versionado se desvía.
 """
 from __future__ import annotations
 
@@ -469,9 +469,9 @@ def inventario(spec: dict | None = None) -> str:
     salida += ["", "## Inconsistencias conocidas", "",
                "Particularidades que el esquema modela como campos opcionales o nulables, sin cambiar los handlers:", ""]
     salida += [f"- {texto}" for texto in INCONSISTENCIAS]
-    salida += ["", "## Siguiente paso (no hecho)", "",
-               "Inventariar las tablas y columnas de SQLite (`omega/data.py`) con el mismo criterio de clasificación, "
-               "para cruzar qué datos se guardan con los que circulan por la API.",
+    salida += ["", "## Datos guardados en la base", "",
+               "Lo que se guarda en SQLite, tabla por tabla y con la misma clasificación, está en "
+               "[inventario-datos-bd.md](inventario-datos-bd.md) (se regenera con `python3 -m omega.inventario_bd`).",
                "", "## Detalle por endpoint", ""]
     salida.append("\n\n".join(secciones))
     return "\n".join(salida) + "\n"

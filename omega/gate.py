@@ -28,8 +28,16 @@ def evaluar(entrada: dict) -> list[str]:
         raise ErrorGate("No se pudo ejecutar OPA: " + type(exc).__name__) from None
     if r.returncode != 0:
         raise ErrorGate("OPA no pudo evaluar la política: " + (r.stderr.strip().splitlines() or ["sin detalle"])[-1][:300])
-    resultado = json.loads(r.stdout).get("result") or [{"expressions": [{"value": []}]}]
-    return sorted(resultado[0]["expressions"][0]["value"])
+    return _motivos(r.stdout)
+
+
+def _motivos(salida: str) -> list[str]:
+    """Lee la salida de `opa eval`. Sin `result` la política no se cargó (OPA devuelve `{}` con código 0): error técnico."""
+    try:
+        valor = json.loads(salida)["result"][0]["expressions"][0]["value"]
+        return sorted(valor)
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise ErrorGate("OPA no devolvió resultado: la política no está cargada o la salida no es válida") from None
 
 
 def manifiesto(report: dict, eid: str, umbral: str, only_new: bool = False) -> dict:

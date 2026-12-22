@@ -30,7 +30,7 @@ def free_port():
         return s.getsockname()[1]
 
 
-def prepare(datadir: Path, secret: Path) -> str:
+def prepare(datadir: Path, secret: Path) -> list:
     code = f"""
 import json, sys
 sys.path.insert(0, {str(ROOT)!r})
@@ -58,10 +58,15 @@ data.store_result(critica, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results
   "Misconfigurations": [{{"AVDID": "AVD-AWS-0080", "Title": "RDS sin cifrar", "Message": "storage_encrypted false",
   "Severity": "CRITICAL", "Status": "FAIL", "CauseMetadata": {{"StartLine": 2, "Resource": "aws_db_instance.cobros"}}}}]}}]}}).encode())
 data.set_state(critica, "succeeded", "trivy-fs: succeeded")
-print(eid)
+# Evidencia historica: SARIF unido de la imagen anterior de Semgrep, con el estado de sus dos pasadas.
+historica = data.create("demo", "alta", source_name="legado-api", branch="main")
+data.store_result(historica, "semgrep", json.dumps({{"version": "2.1.0", "runs": [{{"results": [],
+  "properties": {{"omegaPasadas": {{"semgrep": "ok", "opengrep": "partial"}}}}}}]}}).encode())
+data.set_state(historica, "succeeded", "semgrep: succeeded")
+print(eid, historica)
 """
     env = dict(os.environ, OMEGA_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
-    return subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip().splitlines()[-1]
+    return subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip().splitlines()[-1].split()
 
 
 def main():
@@ -69,7 +74,7 @@ def main():
         tmp = Path(tmp)
         secret = tmp / "admin-password"
         secret.write_text(ADMIN)
-        eid = prepare(tmp / "datos", secret)
+        eid, historica = prepare(tmp / "datos", secret)
         port = free_port()
         env = dict(os.environ, OMEGA_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret), OMEGA_INTELIGENCIA_FONDO="0",
                    PYTHONPATH=str(ROOT), OMEGA_PORT=str(port))
@@ -83,7 +88,7 @@ def main():
                     break
                 except OSError:
                     time.sleep(0.2)
-            run(base, eid, tmp / "datos")
+            run(base, eid, tmp / "datos", historica)
         finally:
             server.terminate()
             server.wait(10)
@@ -97,7 +102,10 @@ def shot(page, name):
 
 
 def login(page, base, user, password, new_password=None):
-    page.goto(base + "/v3")
+    # La interfaz puede mantener recursos de fondo abiertos mientras ya tiene el DOM listo.
+    # Esperar `load` aquí vuelve flaky el reingreso de ui_curls; las aserciones siguientes
+    # comprueban igualmente que la pantalla y la sesión estén operativas.
+    page.goto(base + "/v3", wait_until="domcontentloaded")
     expect(page.locator("#login")).to_be_visible()
     page.fill("#login [name=username]", user)
     page.fill("#login [name=password]", password)
@@ -120,7 +128,7 @@ def logout(page):
     expect(page.locator("#login")).to_be_visible()
 
 
-def run(base, eid, datadir):
+def run(base, eid, datadir, historica):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN","/usr/bin/google-chrome"), headless=True,
                                     args=["--no-proxy-server"])
@@ -160,7 +168,8 @@ def run(base, eid, datadir):
         page.goto(base + "/v3#live/" + eid)
         expect(page.locator("#live")).to_contain_text("pagos-api")
         # Resumen: primero el resultado (veredicto del informe ejecutivo); el detalle por herramienta, plegado.
-        expect(page.locator("#run-outcome")).to_contain_text("Apto con condiciones")
+        expect(page.locator("#run-outcome")).to_contain_text("Evaluación incompleta")
+        expect(page.locator("#run-outcome .run-badge")).to_have_attribute("data-state", "partial")
         expect(page.locator("#run-outcome")).to_contain_text("2 altas")
         expect(page.get_by_role("button",name="Reintentar cdxgen",exact=True)).to_be_hidden()
         page.locator("#run-summary details.engine-detail > summary").click()
@@ -187,6 +196,16 @@ def run(base, eid, datadir):
         page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
         expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de las herramientas")
         expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
+        # Dos motores, cada uno con el estado de su ejecución (esta evaluación no selecciona Opengrep).
+        expect(page.locator("#run-reports .sast-engines")).to_have_text("Semgrep: finalizada · Opengrep: sin ejecutar")
+        assert "pasada" not in page.locator("#run-reports").inner_text()
+        # Evidencia historica con omegaPasadas: se sigue leyendo y se rotula como anterior.
+        page.goto(base + "/v3#live/" + historica)
+        page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
+        expect(page.locator("#run-reports .sast-engines")).to_have_text(
+            "Semgrep: finalizada · Opengrep: parcial (evidencia anterior)")
+        page.goto(base + "/v3#live/" + eid)
+        page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
         # Aprobación con cuatro ojos: el analista congela una versión y la envía; no puede decidirla.
         page.locator("#run-reports").get_by_role("button", name="Crear versión para aprobar").click()
         aprobacion = page.locator("#run-reports table", has_text="Evaluación Técnica v1")
@@ -334,7 +353,7 @@ def run(base, eid, datadir):
         page.keyboard.press("Escape")
         shot(page, "00a-portada-inicial")
         # Consola v1: rama Git del entorno y modos exclusivos; quien administra entra por «Administración».
-        expect(page.locator("#git-branch")).to_have_text("Rama Git: prod · /omega")
+        expect(page.locator("#git-branch")).to_have_text("Entorno: prod · /omega")
         expect(page.locator('#sidebar a[href="#ajustes"]')).to_be_hidden()
         page.get_by_role("button", name="Administración", exact=True).click()
         expect(page.locator("#sidebar")).to_be_hidden()
@@ -404,7 +423,7 @@ def run(base, eid, datadir):
         page.reload()
         expect(page.locator("#service-status")).to_contain_text("semgrep")
         expect(page.locator("#allow-gitlab")).not_to_be_checked()
-        page.get_by_role("button", name="Usabilidad", exact=True).click()
+        page.get_by_role("button", name="Trabajo", exact=True).click()
         page.locator('#sidebar a[href="#historial"]').click()
         page.locator("#history-query").fill("sin-coincidencias-e2e")
         expect(page.locator("#history-count")).to_contain_text("Sin coincidencias")
@@ -433,7 +452,7 @@ def run(base, eid, datadir):
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "La portada desborda en móvil"
         shot(page,"00b-portada-movil")
         page.set_viewport_size({"width":1400,"height":950})
-        page.get_by_role("button", name="Usabilidad", exact=True).click()
+        page.get_by_role("button", name="Trabajo", exact=True).click()
         page.locator('#sidebar a[href="#historial"]').click()
         page.locator("#new-history").click()
         expect(page.locator("#source-fields")).to_be_hidden()
@@ -478,7 +497,7 @@ def run(base, eid, datadir):
             box.set_checked(box.get_attribute("value") == "sast")
         page.locator('select[data-variant="sast"]').select_option("yes")
         page.get_by_role("button", name="Continuar a confirmar").click()
-        expect(page.locator("#ws-source")).to_have_text("zip")
+        expect(page.locator("#ws-source")).to_have_text("ZIP")
         page.get_by_role("radio", name="Compuerta de PR").check()
         expect(page.locator("#pr-gate-help")).to_be_visible()
         expect(page.get_by_role("button", name="Ejecutar ahora")).to_be_hidden()
@@ -616,7 +635,10 @@ def run(base, eid, datadir):
             tab.goto(saved.as_uri())
             tab.fill("#f-texto","infra/main.tf")
             expect(tab.locator("#cuantos")).to_have_text("1 de 2")
-            expect(tab.locator("section.seccion")).to_have_count(10)
+            expect(tab.locator("section.seccion")).to_have_count(5)
+            expect(tab.locator("#resumen .decision-informe")).to_contain_text("No concluyente para el pase")
+            tab.locator('#herramientas > summary').click()
+            expect(tab.locator("#herramientas")).to_contain_text("Semgrep")
             offline.close()
         # Probar el formulario contra el adaptador SSH y el Core, con una sesión vacía.
         import importlib.util, socketserver, threading

@@ -37,6 +37,8 @@ PRIORITIES = {"critica": 4, "alta": 3, "normal": 2, "baja": 1}
 MAX_ZIP = 600 * 1024 * 1024
 MAX_UNZIPPED = 2 * 1024 * 1024 * 1024
 MAX_ARCHIVOS_ZIP = 10000
+# Tope del total de entradas (directorios incluidos): evita que un ZIP con millones de directorios vacíos consuma memoria.
+MAX_ENTRADAS_ZIP = MAX_ARCHIVOS_ZIP * 10
 def _dias_retencion() -> int:
     """OMEGA_RETENCION_FUENTES_DIAS, entre 1 y 365. Un valor inválido deja el default de 7 días."""
     texto = os.getenv("OMEGA_RETENCION_FUENTES_DIAS", "").strip()
@@ -142,6 +144,8 @@ def initialize() -> None:
         """)
         from .curls import almacen as _curls
         _curls.initialize(con)
+        from .curls import evaluacion as _curls_evaluacion
+        _curls_evaluacion.initialize(con)
         from . import bases as _bases
         _bases.initialize(con)
         migraciones.aplicar(con)
@@ -159,8 +163,13 @@ def validate_zip(source) -> None:
     try:
         with _zip_file(source) as z:
             members = z.infolist()
-            if not members or len(members) > MAX_ARCHIVOS_ZIP:
-                raise EntradaInvalida("ZIP vacío o con demasiados archivos")
+            if len(members) > MAX_ENTRADAS_ZIP:
+                raise EntradaInvalida(f"El ZIP tiene {len(members)} entradas; el máximo es {MAX_ENTRADAS_ZIP}")
+            archivos = sum(1 for m in members if not m.is_dir())
+            if not archivos:
+                raise EntradaInvalida("El ZIP está vacío")
+            if archivos > MAX_ARCHIVOS_ZIP:
+                raise EntradaInvalida(f"El ZIP tiene {archivos} archivos; el máximo es {MAX_ARCHIVOS_ZIP}")
             total, names = 0, set()
             for member in members:
                 name = member.filename.replace("\\", "/")
@@ -614,7 +623,8 @@ def delete_evaluation(eid: str, actor: str) -> bool | None:
                 raise EntradaInvalida("Esta evaluación tiene versiones de informe archivadas e inmutables.")
             for table in ("evaluation_contracts", "validaciones_dinamicas", "dast_historial",
                           "artifacts", "engine_tasks", "evaluation_context", "run_commands",
-                          "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled"):
+                          "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled",
+                          "curl_resultados"):
                 con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
             con.execute("DELETE FROM run_retries WHERE parent_id=? OR parent_id LIKE ? OR child_id=?",
                         (eid, eid + ":%", eid))
@@ -724,7 +734,7 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor == "cdxgen" and (obj.get("bomFormat") != "CycloneDX"
                                or not isinstance(obj.get("components"), list)):
         raise EntradaInvalida("SBOM no válido")
-    if motor == "semgrep" and (obj.get("version") != "2.1.0"
+    if motor in ("semgrep", "opengrep") and (obj.get("version") != "2.1.0"
                                 or not isinstance(obj.get("runs"), list)):
         raise EntradaInvalida("SARIF no válido")
     if motor == "dast":
@@ -736,7 +746,7 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
                                            or not isinstance(obj.get("Results") or [], list)):
         raise EntradaInvalida("Resultado Trivy no válido")
     from . import extended
-    if motor in extended.CATALOG:
+    if motor in extended.CATALOG and motor != "opengrep":  # Opengrep entrega SARIF, no el formato adicional.
         if obj.get("engine") != motor or obj.get("schema") != 1 or not isinstance(obj.get("findings"),list):
             raise EntradaInvalida("Resultado de motor adicional inválido")
         if any(not isinstance(f,dict) or not all(isinstance(f.get(k),str) for k in ("rule","message","path","severity"))

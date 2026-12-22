@@ -13,6 +13,8 @@ import urllib.parse
 # Patrones de lectura de parámetros HTTP por framework: (patrón, origen). El origen decide cómo se envía
 # el payload: "query" (GET, en la URL), "cuerpo" (POST, formulario) o "ruta" (parámetro de ruta, sin plan).
 PATRONES_PARAMETRO = [
+    (re.compile(r'\bRequest\.Query\[\s*"([^"]+)"\s*\]'), "query"),
+    (re.compile(r'\bRequest\.Form\[\s*"([^"]+)"\s*\]'), "cuerpo"),
     # El lookahead descarta el acceso anidado (req.query.user.name, req.query.user[name]): el valor que llega
     # es un objeto, no un string, y probar solo `user` no reproduce esa entrada.
     (re.compile(r"req\.query\.([A-Za-z_]\w*)(?![\w.\[])"), "query"),        # Express / Koa
@@ -75,6 +77,12 @@ def comprobacion(hallazgo: dict, linea: str, ruta: str | None, contrato: dict | 
     else:
         return {"hallazgo": id_hallazgo, "sin_plan": "regla no soportada en la fase 1"}
     parametros = parametros_de_linea(linea)
+    contrato = contrato or {}
+    numero = hallazgo.get("line")
+    if isinstance(numero, int) and contrato.get("inicio", float("inf")) <= numero <= contrato.get("fin", -1):
+        for variable, nombre, origen in contrato.get("parametros", []):
+            if re.search(r"\b" + re.escape(variable) + r"\b", linea) and (nombre, origen) not in parametros:
+                parametros.append((nombre, origen))
     if not parametros:
         return {"hallazgo": id_hallazgo, "sin_plan": "no se identificó el parámetro de entrada"}
     if len(parametros) > 1:

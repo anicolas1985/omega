@@ -29,6 +29,8 @@ def missing(profile, paths, desired):
     enabled = set(engines.enabled_names())
     groups = {}
     for key in desired:
+        if key == "image" and not any(path.rsplit("/", 1)[-1].lower() == "omega-imagen.tar" for path in paths):
+            continue  # Sin una imagen exportada, el control no aplica.
         if key in INFO:
             groups.setdefault(INFO[key][0], set()).add(key)
     gaps = []
@@ -44,7 +46,9 @@ def missing(profile, paths, desired):
                     gaps.append((group, language))
         elif not any((k == "data-rules" and "semgrep" in enabled) or
                      engines.CHECKS[k][1] in candidates for k in checks):
-            gaps.append((group, ", ".join(sorted(set(profile.tecnologias + profile.lenguajes))) or "Fuente sin tecnología identificada"))
+            technology = ("Imagen OCI/Docker (omega-imagen.tar)" if group == "Imagen" else
+                          ", ".join(sorted(set(profile.tecnologias + profile.lenguajes))) or "Fuente sin tecnología identificada")
+            gaps.append((group, technology))
     return gaps
 
 

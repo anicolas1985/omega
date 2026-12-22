@@ -197,14 +197,14 @@ spec:
         - name: OMEGA_PREFIJO
           value: /desa/omega
         - name: OMEGA_PROMOCION_ALIAS
-          value: github-promocion
+          value: promocion_github
         - name: OMEGA_REGISTRY
           value: ghcr.io/anicolas1985/omega
         - name: OMEGA_BOOTSTRAP_ADMIN_FILE
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:0255edd773e887d8d8ae88e74209be8b7a495712f52f2b04a6687758a5df28e6
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:3c4fd5a9d850a52288f6a41e7622ea2b5fa4888b2fc80fdfea25fc34e967c94b
         livenessProbe:
           httpGet:
             path: /salud
@@ -252,6 +252,9 @@ spec:
         - mountPath: /run/omega-dojo-ca
           name: dojo-ca
           readOnly: true
+        - mountPath: /run/omega-git-ca
+          name: git-ca
+          readOnly: true
         - mountPath: /datos
           name: datos
         - mountPath: /datos/inputs
@@ -294,6 +297,10 @@ spec:
           name: omega-dojo-ca
           optional: true
         name: dojo-ca
+      - configMap:
+          name: omega-git-ca
+          optional: true
+        name: git-ca
       - name: datos
         persistentVolumeClaim:
           claimName: omega-v2-state
@@ -360,10 +367,10 @@ spec:
         - name: OMEGA_REGISTRY
           value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:0255edd773e887d8d8ae88e74209be8b7a495712f52f2b04a6687758a5df28e6
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:3c4fd5a9d850a52288f6a41e7622ea2b5fa4888b2fc80fdfea25fc34e967c94b
         - name: OMEGA_WORKER_MAX_MOTORES
           value: "3"
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:0255edd773e887d8d8ae88e74209be8b7a495712f52f2b04a6687758a5df28e6
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:3c4fd5a9d850a52288f6a41e7622ea2b5fa4888b2fc80fdfea25fc34e967c94b
         livenessProbe:
           exec:
             command:
@@ -619,6 +626,26 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: allow-worker-to-core
+  namespace: omega-system-desa
+spec:
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: omega-worker
+    ports:
+    - port: 8080
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      app: omega-core
+  policyTypes:
+  - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: default-deny
   namespace: omega-system-desa
 spec:
@@ -646,6 +673,26 @@ spec:
       app: omega-core
   policyTypes:
   - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: omega-worker-to-core
+  namespace: omega-system-desa
+spec:
+  egress:
+  - ports:
+    - port: 8080
+      protocol: TCP
+    to:
+    - podSelector:
+        matchLabels:
+          app: omega-core
+  podSelector:
+    matchLabels:
+      app: omega-worker
+  policyTypes:
+  - Egress
 ---
 apiVersion: v1
 kind: ResourceQuota
@@ -884,7 +931,7 @@ spec:
   - expression: |-
       variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
 
-        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
+        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
         c.securityContext.allowPrivilegeEscalation == false &&
         c.securityContext.readOnlyRootFilesystem == true &&
         c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -898,7 +945,7 @@ spec:
       (variables.role == 'scanner' &&
 
        variables.pod.containers.all(c,
-         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
+         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
       (variables.role == 'dependencias' &&
 
        variables.pod.containers.all(c,
@@ -917,13 +964,14 @@ spec:
 
         c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
         c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet', 'dast'])
+        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'opengrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet', 'dast'])
     message: La transferencia solo ejecuta omega.transfer para su propia evaluación.
   - expression: |-
       variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
 
         ((c.image.startsWith(variables.imgPrefix + 'cdxgen@') && c.command[0] == 'cdxgen') ||
          (c.image.startsWith(variables.imgPrefix + 'semgrep@') && c.command[0] == 'semgrep') ||
+         (c.image.startsWith(variables.imgPrefix + 'opengrep@') && c.command[0] == 'opengrep') ||
          (c.image.startsWith(variables.imgPrefix + 'trivy-offline@') && c.command[0] == 'trivy') ||
          ((c.image == variables.nativeCheckov || c.image.startsWith(variables.imgPrefix + 'checkov@')) &&
           ((c.command.size() == 15 && c.command == variables.checkovCmd + [c.command[14]] &&
@@ -948,6 +996,7 @@ spec:
         (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName in [
           'omega-' + variables.suffix + '-cdxgen',
           'omega-' + variables.suffix + '-semgrep',
+          'omega-' + variables.suffix + '-opengrep',
           'omega-' + variables.suffix + '-trivy',
           'omega-' + variables.suffix + '-trivy-fs',
           'omega-' + variables.suffix + '-trivy-image',

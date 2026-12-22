@@ -1284,6 +1284,7 @@
                 "zizmor",
                 "guarddog",
                 "nuget",
+                "opengrep",
                 "gitleaks",
                 "trufflehog",
                 "spectral",
@@ -1344,6 +1345,116 @@
             "schema": {
               "type": "string",
               "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/evaluations/{evaluacion}/curls": {
+      "get": {
+        "operationId": "get_api_evaluations_evaluacion_curls",
+        "summary": "Resultados de las pruebas curl de una evaluación",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Evaluaciones e informes"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_evaluations_evaluacion_curlsSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/evaluations/{evaluacion}/curls/{prueba}/captura.svg": {
+      "get": {
+        "operationId": "get_api_evaluations_evaluacion_curls_prueba_captura_svg",
+        "summary": "Captura SVG de una prueba curl de la evaluación",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Evaluaciones e informes"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Respuesta correcta."
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          },
+          {
+            "name": "prueba",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cu-[a-f0-9]{20}$"
             }
           }
         ]
@@ -3685,6 +3796,16 @@
           },
           "500": {
             "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_api_settings_avisosSalida503"
+                }
+              }
+            }
           }
         },
         "x-omega-acceso": "ajustes",
@@ -4904,6 +5025,7 @@
                 "grype",
                 "guarddog",
                 "nuget",
+                "opengrep",
                 "osv",
                 "presidio",
                 "scorecard",
@@ -6196,6 +6318,67 @@
         ]
       }
     },
+    "/internal/curls/{evaluacion}": {
+      "post": {
+        "operationId": "post_internal_curls_evaluacion",
+        "summary": "Ejecutar las pruebas curl de la evaluación (pedido del Worker)",
+        "description": "Acceso: Interna: solo los Jobs de OMEGA, con la credencial de la evaluación.",
+        "tags": [
+          "Interno (Jobs de OMEGA)"
+        ],
+        "security": [
+          {
+            "interno": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_internal_curls_evaluacionSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post_internal_curls_evaluacionSalida409"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "interno",
+        "parameters": [
+          {
+            "name": "evaluacion",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ev-[a-f0-9]{20}$"
+            }
+          }
+        ]
+      }
+    },
     "/internal/input/{evaluacion}": {
       "get": {
         "operationId": "get_internal_input_evaluacion",
@@ -6310,6 +6493,7 @@
                 "zizmor",
                 "guarddog",
                 "nuget",
+                "opengrep",
                 "gitleaks",
                 "trufflehog",
                 "spectral",
@@ -7711,6 +7895,206 @@
         "additionalProperties": true,
         "description": "Evidencia cruda del motor (SARIF, SBOM u otro JSON propio)."
       },
+      "Get_api_evaluations_evaluacion_curlsSalida200": {
+        "type": "object",
+        "properties": {
+          "resultados": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "prueba_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "paso": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "revision": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "objeto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "veredicto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "cumple",
+                    "no_cumple",
+                    "error"
+                  ]
+                },
+                "motivo": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "asercion": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "esperado": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                },
+                "obtenido": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                },
+                "inicio": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "duracion_ms": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "captura_hash": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "severidad": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "critica",
+                    "alta",
+                    "media",
+                    "baja",
+                    "informativa"
+                  ]
+                },
+                "pasos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "prueba_id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "paso": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "x-omega-datos": "operativo"
+                      },
+                      "objeto": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "nombre": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "veredicto": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "cumple",
+                          "no_cumple",
+                          "error"
+                        ]
+                      },
+                      "motivo": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "asercion": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "esperado": {
+                        "type": "string",
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                      },
+                      "obtenido": {
+                        "type": "string",
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                      },
+                      "inicio": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "duracion_ms": {
+                        "type": "integer",
+                        "x-omega-datos": "operativo"
+                      },
+                      "captura_hash": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "severidad": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "critica",
+                          "alta",
+                          "media",
+                          "baja",
+                          "informativa"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "prueba_id",
+                      "paso",
+                      "revision",
+                      "objeto",
+                      "nombre",
+                      "veredicto",
+                      "motivo",
+                      "asercion",
+                      "esperado",
+                      "obtenido",
+                      "inicio",
+                      "duracion_ms",
+                      "captura_hash",
+                      "severidad"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "prueba_id",
+                "paso",
+                "revision",
+                "objeto",
+                "nombre",
+                "veredicto",
+                "motivo",
+                "asercion",
+                "esperado",
+                "obtenido",
+                "inicio",
+                "duracion_ms",
+                "captura_hash",
+                "severidad",
+                "pasos"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "resultados"
+        ]
+      },
       "Get_api_evaluations_evaluacion_dastSalida200": {
         "type": "object",
         "properties": {
@@ -8362,6 +8746,11 @@
             "type": "boolean",
             "x-omega-datos": "operativo"
           },
+          "curls_no_ejecutadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
+          },
           "dast_motor": {
             "type": "object",
             "x-omega-datos": "hallazgo",
@@ -8705,6 +9094,18 @@
             "description": "Alias de la bóveda; nunca el valor.",
             "nullable": true
           },
+          "commit": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "Commit resuelto de la fuente Git; nulo si la fuente es un archivo.",
+            "nullable": true
+          },
+          "source_sha256": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "SHA-256 del insumo guardado; nulo si no se registró.",
+            "nullable": true
+          },
           "tools": {
             "type": "array",
             "items": {
@@ -8899,6 +9300,7 @@
           "created",
           "state",
           "artefactos_completos",
+          "curls_no_ejecutadas",
           "dast_motor",
           "status",
           "context",
@@ -8916,6 +9318,8 @@
           "previous_evaluation",
           "source_type",
           "secret_alias_used",
+          "commit",
+          "source_sha256",
           "tools",
           "new_findings",
           "plazos",
@@ -9141,6 +9545,11 @@
             "type": "boolean",
             "x-omega-datos": "operativo"
           },
+          "curls_no_ejecutadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
+          },
           "dast_motor": {
             "type": "object",
             "x-omega-datos": "hallazgo",
@@ -9482,6 +9891,18 @@
             "type": "string",
             "x-omega-datos": "configuracion",
             "description": "Alias de la bóveda; nunca el valor.",
+            "nullable": true
+          },
+          "commit": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "Commit resuelto de la fuente Git; nulo si la fuente es un archivo.",
+            "nullable": true
+          },
+          "source_sha256": {
+            "type": "string",
+            "x-omega-datos": "codigo-fuente",
+            "description": "SHA-256 del insumo guardado; nulo si no se registró.",
             "nullable": true
           },
           "tools": {
@@ -9721,7 +10142,8 @@
                 "enum": [
                   "No apto",
                   "Apto con condiciones",
-                  "Apto en lo evaluado"
+                  "Apto en lo evaluado",
+                  "Evaluación incompleta"
                 ]
               },
               "decision": {
@@ -9945,11 +10367,227 @@
             },
             "description": "Solo en el informe técnico. Clave «archivo:línea»."
           },
+          "curls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "prueba_id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "paso": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "revision": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "objeto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "veredicto": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "cumple",
+                    "no_cumple",
+                    "error"
+                  ]
+                },
+                "motivo": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "asercion": {
+                  "type": "string",
+                  "x-omega-datos": "hallazgo"
+                },
+                "esperado": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                },
+                "obtenido": {
+                  "type": "string",
+                  "x-omega-datos": "personal",
+                  "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                },
+                "inicio": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "duracion_ms": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "captura_hash": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "severidad": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "critica",
+                    "alta",
+                    "media",
+                    "baja",
+                    "informativa"
+                  ]
+                },
+                "pasos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "prueba_id": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "paso": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "x-omega-datos": "operativo"
+                      },
+                      "objeto": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "nombre": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "veredicto": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "cumple",
+                          "no_cumple",
+                          "error"
+                        ]
+                      },
+                      "motivo": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "asercion": {
+                        "type": "string",
+                        "x-omega-datos": "hallazgo"
+                      },
+                      "esperado": {
+                        "type": "string",
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                      },
+                      "obtenido": {
+                        "type": "string",
+                        "x-omega-datos": "personal",
+                        "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                      },
+                      "inicio": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "duracion_ms": {
+                        "type": "integer",
+                        "x-omega-datos": "operativo"
+                      },
+                      "captura_hash": {
+                        "type": "string",
+                        "x-omega-datos": "operativo"
+                      },
+                      "severidad": {
+                        "type": "string",
+                        "x-omega-datos": "operativo",
+                        "enum": [
+                          "critica",
+                          "alta",
+                          "media",
+                          "baja",
+                          "informativa"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "prueba_id",
+                      "paso",
+                      "revision",
+                      "objeto",
+                      "nombre",
+                      "veredicto",
+                      "motivo",
+                      "asercion",
+                      "esperado",
+                      "obtenido",
+                      "inicio",
+                      "duracion_ms",
+                      "captura_hash",
+                      "severidad"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "prueba_id",
+                "paso",
+                "revision",
+                "objeto",
+                "nombre",
+                "veredicto",
+                "motivo",
+                "asercion",
+                "esperado",
+                "obtenido",
+                "inicio",
+                "duracion_ms",
+                "captura_hash",
+                "severidad",
+                "pasos"
+              ]
+            },
+            "description": "Solo en el informe técnico y si hay pruebas curl. Sin la captura SVG: se baja de /api/evaluations/{id}/curls/{prueba}/captura.svg."
+          },
           "openapi_document": {
             "type": "object",
             "x-omega-datos": "codigo-fuente",
             "additionalProperties": true,
             "description": "Contrato OpenAPI conservado al crear la evaluación."
+          },
+          "alcance_datos": {
+            "type": "object",
+            "properties": {
+              "operaciones": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "con_datos": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "con_diferencias": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Solo en el informe técnico con contrato conservado; cobertura documental, no validación dinámica.",
+            "required": [
+              "operaciones",
+              "con_datos",
+              "con_diferencias"
+            ]
           },
           "source_inventory": {
             "type": "object",
@@ -10148,6 +10786,7 @@
           "created",
           "state",
           "artefactos_completos",
+          "curls_no_ejecutadas",
           "dast_motor",
           "status",
           "context",
@@ -10164,6 +10803,8 @@
           "previous_evaluation",
           "source_type",
           "secret_alias_used",
+          "commit",
+          "source_sha256",
           "tools",
           "new_findings",
           "plazos",
@@ -10930,6 +11571,11 @@
                 "type": "boolean",
                 "x-omega-datos": "operativo"
               },
+              "curls_no_ejecutadas": {
+                "type": "integer",
+                "x-omega-datos": "operativo",
+                "description": "Pruebas HTTP ad-hoc que no pudieron ejecutarse; con más de 0 la cobertura es incompleta y el riesgo no las refleja."
+              },
               "dast_motor": {
                 "type": "object",
                 "x-omega-datos": "hallazgo",
@@ -11273,6 +11919,18 @@
                 "description": "Alias de la bóveda; nunca el valor.",
                 "nullable": true
               },
+              "commit": {
+                "type": "string",
+                "x-omega-datos": "codigo-fuente",
+                "description": "Commit resuelto de la fuente Git; nulo si la fuente es un archivo.",
+                "nullable": true
+              },
+              "source_sha256": {
+                "type": "string",
+                "x-omega-datos": "codigo-fuente",
+                "description": "SHA-256 del insumo guardado; nulo si no se registró.",
+                "nullable": true
+              },
               "tools": {
                 "type": "array",
                 "items": {
@@ -11510,7 +12168,8 @@
                     "enum": [
                       "No apto",
                       "Apto con condiciones",
-                      "Apto en lo evaluado"
+                      "Apto en lo evaluado",
+                      "Evaluación incompleta"
                     ]
                   },
                   "decision": {
@@ -11734,11 +12393,227 @@
                 },
                 "description": "Solo en el informe técnico. Clave «archivo:línea»."
               },
+              "curls": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "prueba_id": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "paso": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "x-omega-datos": "operativo"
+                    },
+                    "objeto": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "nombre": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion"
+                    },
+                    "veredicto": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "cumple",
+                        "no_cumple",
+                        "error"
+                      ]
+                    },
+                    "motivo": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "asercion": {
+                      "type": "string",
+                      "x-omega-datos": "hallazgo"
+                    },
+                    "esperado": {
+                      "type": "string",
+                      "x-omega-datos": "personal",
+                      "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                    },
+                    "obtenido": {
+                      "type": "string",
+                      "x-omega-datos": "personal",
+                      "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                    },
+                    "inicio": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "duracion_ms": {
+                      "type": "integer",
+                      "x-omega-datos": "operativo"
+                    },
+                    "captura_hash": {
+                      "type": "string",
+                      "x-omega-datos": "operativo"
+                    },
+                    "severidad": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "critica",
+                        "alta",
+                        "media",
+                        "baja",
+                        "informativa"
+                      ]
+                    },
+                    "pasos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "prueba_id": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "paso": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "x-omega-datos": "operativo"
+                          },
+                          "objeto": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion"
+                          },
+                          "veredicto": {
+                            "type": "string",
+                            "x-omega-datos": "operativo",
+                            "enum": [
+                              "cumple",
+                              "no_cumple",
+                              "error"
+                            ]
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "x-omega-datos": "hallazgo"
+                          },
+                          "asercion": {
+                            "type": "string",
+                            "x-omega-datos": "hallazgo"
+                          },
+                          "esperado": {
+                            "type": "string",
+                            "x-omega-datos": "personal",
+                            "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                          },
+                          "obtenido": {
+                            "type": "string",
+                            "x-omega-datos": "personal",
+                            "description": "Puede traer parte de lo que respondió el servicio probado (hasta 500 caracteres, ya con los secretos tapados) y, por lo tanto, datos personales de ese servicio."
+                          },
+                          "inicio": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "duracion_ms": {
+                            "type": "integer",
+                            "x-omega-datos": "operativo"
+                          },
+                          "captura_hash": {
+                            "type": "string",
+                            "x-omega-datos": "operativo"
+                          },
+                          "severidad": {
+                            "type": "string",
+                            "x-omega-datos": "operativo",
+                            "enum": [
+                              "critica",
+                              "alta",
+                              "media",
+                              "baja",
+                              "informativa"
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "prueba_id",
+                          "paso",
+                          "revision",
+                          "objeto",
+                          "nombre",
+                          "veredicto",
+                          "motivo",
+                          "asercion",
+                          "esperado",
+                          "obtenido",
+                          "inicio",
+                          "duracion_ms",
+                          "captura_hash",
+                          "severidad"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "prueba_id",
+                    "paso",
+                    "revision",
+                    "objeto",
+                    "nombre",
+                    "veredicto",
+                    "motivo",
+                    "asercion",
+                    "esperado",
+                    "obtenido",
+                    "inicio",
+                    "duracion_ms",
+                    "captura_hash",
+                    "severidad",
+                    "pasos"
+                  ]
+                },
+                "description": "Solo en el informe técnico y si hay pruebas curl. Sin la captura SVG: se baja de /api/evaluations/{id}/curls/{prueba}/captura.svg."
+              },
               "openapi_document": {
                 "type": "object",
                 "x-omega-datos": "codigo-fuente",
                 "additionalProperties": true,
                 "description": "Contrato OpenAPI conservado al crear la evaluación."
+              },
+              "alcance_datos": {
+                "type": "object",
+                "properties": {
+                  "operaciones": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "con_datos": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  },
+                  "con_diferencias": {
+                    "type": "integer",
+                    "x-omega-datos": "operativo"
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Solo en el informe técnico con contrato conservado; cobertura documental, no validación dinámica.",
+                "required": [
+                  "operaciones",
+                  "con_datos",
+                  "con_diferencias"
+                ]
               },
               "source_inventory": {
                 "type": "object",
@@ -11937,6 +12812,7 @@
               "created",
               "state",
               "artefactos_completos",
+              "curls_no_ejecutadas",
               "dast_motor",
               "status",
               "context",
@@ -11953,6 +12829,8 @@
               "previous_evaluation",
               "source_type",
               "secret_alias_used",
+              "commit",
+              "source_sha256",
               "tools",
               "new_findings",
               "plazos",
@@ -12121,6 +12999,11 @@
             "x-omega-datos": "configuracion",
             "description": "Solo el host: la URL completa nunca se devuelve."
           },
+          "en_boveda": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion",
+            "description": "La URL está cifrada en la bóveda y no en la base."
+          },
           "updated": {
             "type": "string",
             "x-omega-datos": "operativo",
@@ -12137,6 +13020,7 @@
         "required": [
           "webhook_configurado",
           "webhook_host",
+          "en_boveda",
           "updated",
           "updated_by"
         ]
@@ -15715,11 +16599,19 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "confirmar_hosts_nuevos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
           }
         },
         "additionalProperties": false,
         "required": [
-          "hosts_permitidos"
+          "hosts_permitidos",
+          "confirmar_hosts_nuevos"
         ]
       },
       "Post_api_curls_ajustesSalida200": {
@@ -16650,6 +17542,11 @@
               "x-omega-datos": "operativo"
             },
             "description": "Secretos ${SECRETO:...} que usa la prueba."
+          },
+          "aviso": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Solo con la primera prueba de la instalación: qué red necesita."
           }
         },
         "additionalProperties": false,
@@ -17169,6 +18066,10 @@
                 "type": "string",
                 "x-omega-datos": "configuracion"
               },
+              "host": {
+                "type": "string",
+                "x-omega-datos": "configuracion"
+              },
               "resolved_ips": {
                 "type": "array",
                 "items": {
@@ -17177,6 +18078,13 @@
                 }
               },
               "allowlist": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                }
+              },
+              "internal_hosts": {
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -17213,8 +18121,10 @@
             "required": [
               "kind",
               "url",
+              "host",
               "resolved_ips",
               "allowlist",
+              "internal_hosts",
               "timeout_s",
               "headers"
             ]
@@ -17819,6 +18729,11 @@
             "x-omega-datos": "configuracion",
             "description": "Solo el host: la URL completa nunca se devuelve."
           },
+          "en_boveda": {
+            "type": "boolean",
+            "x-omega-datos": "configuracion",
+            "description": "La URL está cifrada en la bóveda y no en la base."
+          },
           "updated": {
             "type": "string",
             "x-omega-datos": "operativo",
@@ -17835,8 +18750,22 @@
         "required": [
           "webhook_configurado",
           "webhook_host",
+          "en_boveda",
           "updated",
           "updated_by"
+        ]
+      },
+      "Post_api_settings_avisosSalida503": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_settings_bases_actualizarEntrada": {
@@ -19676,7 +20605,7 @@
           "secret_alias": {
             "type": "string",
             "x-omega-datos": "configuracion",
-            "description": "Alias git* de la bóveda del entorno (§4); obligatorio."
+            "description": "Alias git* de la bóveda del entorno (§4); opcional: sin alias la fuente se baja de forma anónima (repositorios públicos) y se registra como «anónimo»."
           },
           "history": {
             "type": "boolean",
@@ -19687,8 +20616,7 @@
         "additionalProperties": false,
         "required": [
           "provider",
-          "project",
-          "secret_alias"
+          "project"
         ]
       },
       "Post_api_v3_inspect_gitSalida201": {
@@ -20744,6 +21672,47 @@
         "additionalProperties": false,
         "required": [
           "id"
+        ]
+      },
+      "Post_internal_curls_evaluacionSalida200": {
+        "type": "object",
+        "properties": {
+          "pruebas": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "cumplen": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "no_cumplen": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "errores": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "pruebas",
+          "cumplen",
+          "no_cumplen",
+          "errores"
+        ]
+      },
+      "Post_internal_curls_evaluacionSalida409": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_internal_result_evaluacion_motorSalida200": {

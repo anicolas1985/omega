@@ -12,6 +12,9 @@ CATALOG = {
     "scorecard": ("OpenSSF Scorecard", "Prácticas"), "zizmor": ("zizmor", "Prácticas"),
     "guarddog": ("GuardDog", "Paquetes sospechosos"),
     "nuget": ("Paquetes NuGet sospechosos (experimental)", "Paquetes sospechosos"),
+    # Flujos de datos entre archivos (taint interfile). Motor propio, separado de Semgrep y en paralelo con él;
+    # su salida es SARIF y su comando lo fija omega/engines.py.
+    "opengrep": ("Flujo de datos entre archivos · Opengrep", "Flujo de datos"),
     "gitleaks": ("Gitleaks", "Secretos"), "trufflehog": ("TruffleHog", "Secretos"),
     # openapi (especificación v1, §7): sin especificación en el repositorio queda «skipped» y la evaluación sigue.
     "spectral": ("Spectral (OpenAPI)", "OpenAPI"),
@@ -35,6 +38,8 @@ def images():
 
 LANGUAGES = {
     "semgrep": {"python", "javascript", "typescript", "java", "csharp"},
+    # Los lenguajes de omega-flujos.yml (motores/opengrep/reglas-flujos.yml).
+    "opengrep": {"python", "javascript", "typescript", "java", "csharp"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
     "nuget": {"csharp"},
     "dotnet": {"csharp"},

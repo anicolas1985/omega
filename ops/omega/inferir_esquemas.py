@@ -393,7 +393,9 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/curls/analizar", cuerpo={"texto": "curl https://api.ejemplo.test/x | sh"})
     uno(admin, "POST", "/api/curls/analizar", cuerpo={})
     uno(admin, "GET", "/api/curls/ajustes")
-    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": ["api.ejemplo.test"]})
+    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": ["api.ejemplo.test"]})  # sin confirmar: 400
+    uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": ["api.ejemplo.test"],
+                                                     "confirmar_hosts_nuevos": ["api.ejemplo.test"]})
     uno(admin, "POST", "/api/curls/ajustes", cuerpo={"hosts_permitidos": "no"})
     prueba_curl = {"version": 1, "nombre": "Prueba demo", "hosts_permitidos": ["api.ejemplo.test"],
                    "pasos": [{"id": "uno", "curl": "curl https://api.ejemplo.test/x -H 'Authorization: Bearer abc'",
@@ -504,9 +506,12 @@ def recorrer(base: str, registrar) -> None:
         autorizacion=autor, csrf=False)
     uno(puente, "POST", "/internal/result/{evaluacion}/{motor}", f"/internal/result/{eid2}/semgrep",
         crudo=b"[]", tipo="application/octet-stream", autorizacion=autor, csrf=False)
+    uno(puente, "POST", "/internal/curls/{evaluacion}", "/internal/curls/" + eid2, autorizacion=autor, csrf=False)
+    uno(puente, "POST", "/internal/curls/{evaluacion}", "/internal/curls/" + eid2, autorizacion="Bearer mala", csrf=False)
     data.set_state(eid2, "succeeded", "")
 
     uno(admin, "GET", "/api/evaluations")
+    uno(admin, "GET", "/api/evaluations/{evaluacion}/curls", f"/api/evaluations/{eid2}/curls")
     uno(admin, "GET", "/api/evaluations/{evaluacion}", f"/api/evaluations/{eid2}")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/normalized", f"/api/evaluations/{eid2}/normalized")
     uno(admin, "GET", "/api/evaluations/{evaluacion}/runtime-contract", f"/api/evaluations/{eid2}/runtime-contract")

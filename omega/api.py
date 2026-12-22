@@ -33,6 +33,9 @@ PATH_ART = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/artifacts/" + MOTOR 
 PATH_INTERNAL_ART = re.compile(r"^/internal/artifact/(ev-[a-f0-9]{20})/(cdxgen|semgrep)$")
 PATH_INPUT = re.compile(r"^/internal/input/(ev-[a-f0-9]{20})$")
 PATH_RESULT = re.compile(r"^/internal/result/(ev-[a-f0-9]{20})/" + MOTOR + "$")
+PATH_EVAL_CURL_CAPTURA = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/captura\.svg$")
+PATH_INTERNAL_CURLS = re.compile(r"^/internal/curls/(ev-[a-f0-9]{20})$")
+PATH_EVAL_CURLS = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/curls$")
 PATH_GATE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/gate$")
 PATH_OPA = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/opa$")
 PATH_NORMALIZED = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/normalized$")
@@ -470,6 +473,39 @@ class Handler(BaseHTTPRequestHandler):
         sha = data.store_result(p.m[1], p.m[2], payload)
         return self.json(200, {"sha256": sha})
 
+    def _interna_curls(self, p: Pedido):
+        """El Worker pide ejecutar las pruebas curl de la evaluación. Solo corre en el Core: la bóveda no sale de acá."""
+        from .curls import evaluacion
+        eid = p.m[1]
+        if data.state(eid) != "running":
+            return self.fail(409, "La evaluación no está en ejecución")
+        try:
+            resumen = evaluacion.ejecutar_evaluacion(eid)
+        except RuntimeError as exc:
+            return self.fail(409, str(exc))
+        if resumen["pruebas"]:
+            auth.audit("worker", "curls.evaluacion", eid, " ".join(f"{k}={v}" for k, v in resumen.items()))
+        return self.json(200, resumen)
+
+    def _evaluacion_curls(self, p: Pedido):
+        from .curls import evaluacion
+        if not data.get(p.m[1]):
+            return self.fail(404, "Evaluación no encontrada")
+        return self.json(200, {"resultados": evaluacion.resultados(p.m[1])})
+
+    def _evaluacion_curl_captura(self, p: Pedido):
+        """Captura SVG de una prueba. Sale ya tapada y verificada contra la lista blanca de etiquetas; con CSP_ARCHIVO
+        (sandbox, sin scripts) y nosniff, aun abierta directo en el navegador no ejecuta nada."""
+        from .curls import evaluacion
+        if not data.get(p.m[1]):
+            return self.fail(404, "Evaluación no encontrada")
+        svg = evaluacion.captura_de(p.m[1], p.m[2])
+        if svg is None:
+            return self.fail(404, "La prueba no tiene captura en esta evaluación")
+        return self.reply(200, svg.encode("utf-8"), "image/svg+xml; charset=utf-8",
+                          {"Content-Security-Policy": CSP_ARCHIVO,
+                           "Content-Disposition": f'attachment; filename="curl-{p.m[2]}.svg"'})
+
     # ---------------------------------------------------------------- sesión y SSO
 
     def _sesion_actual(self, p: Pedido):
@@ -892,8 +928,12 @@ class Handler(BaseHTTPRequestHandler):
     def _curl_ajustes(self, p: Pedido):
         from .curls import almacen
         if self.command == "POST":
-            hosts = almacen.guardar_hosts_globales(self.json_body(16 * 1024).get("hosts_permitidos"))
+            obj = self.json_body(16 * 1024)
+            nuevos = almacen.exigir_confirmacion_hosts(obj.get("hosts_permitidos"), obj.get("confirmar_hosts_nuevos"))
+            hosts = almacen.guardar_hosts_globales(obj.get("hosts_permitidos"))
             auth.audit(p.usuario["username"], "curls.hosts", "global", ",".join(hosts))
+            if nuevos:
+                auth.audit(p.usuario["username"], "curls.hosts.agregados", "global", ",".join(nuevos))
         else:
             hosts = almacen.hosts_globales()
         return self.json(200, {"hosts_permitidos": hosts})
@@ -923,9 +963,11 @@ class Handler(BaseHTTPRequestHandler):
             if prueba is None:
                 if self.command == "GET":
                     return self.json(200, {"pruebas": almacen.listar(objeto)})
+                primera = not almacen.listar_todas()
                 creada = almacen.guardar(objeto, self.json_body(300 * 1024).get("prueba"), usuario)
                 auth.audit(usuario, "curls.alta", creada["id"], objeto)
-                return self.json(201, creada)
+                # Aviso de red solo con la primera prueba de la instalación: sin la red habilitada todas las evaluaciones salen parciales.
+                return self.json(201, {**creada, "aviso": almacen.AVISO_RED} if primera else creada)
             if accion == "borrar":
                 almacen.borrar(objeto, prueba, usuario)
                 auth.audit(usuario, "curls.baja", prueba, objeto)
@@ -1208,7 +1250,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, avisos.configuracion())
 
     def _avisos_ajustes_guardar(self, p: Pedido):
-        return self.json(200, avisos.guardar(p.usuario["username"], self.json_body(4096)))
+        try:
+            return self.json(200, avisos.guardar(p.usuario["username"], self.json_body(4096)))
+        except boveda.SinBoveda:
+            return self.fail(503, "La bóveda no está disponible: el webhook ya está en la bóveda y no se baja a texto claro")
 
     def _versiones_listar(self, p: Pedido):
         try:
@@ -1295,6 +1340,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_INPUT, INTERNO, H._interna_entrada, "Fuente a analizar (ZIP) para el Job de la evaluación"),
     Ruta("GET", PATH_INTERNAL_ART, INTERNO, H._interna_artefacto, "SBOM o SARIF de la evaluación, para los motores que dependen de ellos"),
     Ruta("POST", PATH_RESULT, INTERNO, H._interna_resultado, "Resultado de un motor"),
+    Ruta("POST", PATH_INTERNAL_CURLS, INTERNO, H._interna_curls, "Ejecutar las pruebas curl de la evaluación (pedido del Worker)"),
     # Sesión y SSO.
     Ruta("GET", "/api/session", PUBLICO, H._sesion_actual, "Usuario de la sesión actual"),
     Ruta("POST", "/api/session", PUBLICO, H._sesion_ingresar, "Iniciar sesión con usuario y contraseña locales"),
@@ -1401,6 +1447,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", PATH_CANCEL, "evaluar", H._evaluacion_cancelar, "Cancelar una evaluación"),
     Ruta("POST", PATH_EVAL_DELETE, "ajustes", H._evaluacion_borrar, "Eliminar una evaluación finalizada"),
     Ruta("GET", PATH_RUNTIME, "leer", H._contrato_ejecucion, "Contrato de ejecución y procedencia de la evaluación"),
+    Ruta("GET", PATH_EVAL_CURLS, "leer", H._evaluacion_curls, "Resultados de las pruebas curl de una evaluación"),
+    Ruta("GET", PATH_EVAL_CURL_CAPTURA, "leer", H._evaluacion_curl_captura, "Captura SVG de una prueba curl de la evaluación"),
     Ruta("GET", PATH_NORMALIZED, "leer", H._normalizado, "Hallazgos normalizados y priorizados"),
     Ruta("GET", PATH_REPORT, "leer", H._informe, "Informe de la evaluación en HTML, PDF o JSON", ("format", "download")),
     Ruta("GET", "/api/avisos", "leer", H._avisos_listar, "Avisos de hallazgos críticos sin marcar como vistos"),
@@ -1436,11 +1484,13 @@ def main() -> None:
     config.arrancar("core")
     data.initialize()
     auth.initialize()
+    auth.revisar_cifrado_totp()
     informes_guardados.initialize()
     alcance.initialize()
     inteligencia.initialize()
     defectdojo.initialize()
     avisos.initialize()
+    avisos.revisar_arranque()
     oidc.initialize()
     import threading
     stop = threading.Event()
