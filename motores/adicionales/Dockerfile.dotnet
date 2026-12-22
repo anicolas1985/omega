@@ -1,7 +1,7 @@
 # Variante de Dockerfile para el motor dotnet: la misma imagen de motores adicionales con el SDK de .NET 9
 # copiado desde la imagen oficial fijada por digest (la base 1.5.6 no lo trae).
 ARG TOOLS_IMAGE
-FROM mcr.microsoft.com/dotnet/sdk:9.0.321@sha256:1dfdb27e9c2c345cb598925ccf6b13719ecfebea8467bd4745c23a3c108cdf84 AS sdk
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 AS sdk
 FROM ${TOOLS_IMAGE}
 USER 0
 ARG ENGINE
