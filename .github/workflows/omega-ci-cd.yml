@@ -452,7 +452,19 @@ jobs:
           IMAGE="$OMEGA_REGISTRY/omega-backend:candidate-$GITHUB_SHA"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
             --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
-          docker push "$IMAGE"
+          # GHCR puede responder `unknown blob` durante una subida concurrente de capas.
+          # Reintentar el mismo digest no cambia la imagen y evita fallos transitorios de publicación.
+          push_rc=0
+          for intento in 1 2 3; do
+            if docker push "$IMAGE"; then
+              push_rc=0
+              break
+            else
+              push_rc=$?
+            fi
+            [[ "$intento" == 3 ]] || sleep $((intento * 5))
+          done
+          (( push_rc == 0 )) || exit "$push_rc"
           digest="$(docker buildx imagetools inspect "$IMAGE" | awk '$1=="Digest:" {print $2;exit}')"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || exit 2
           bash ops/omega/firmar-imagen.sh "$OMEGA_REGISTRY/omega-backend@$digest"
