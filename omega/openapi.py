@@ -301,7 +301,8 @@ def especificacion() -> dict:
                 "de dato que maneja (`x-omega-datos`); los errores responden siempre `{\"error\": \"mensaje\"}`, y un error interno incluye una referencia que también "
                 "queda en el log."),
         },
-        "servers": [{"url": "/", "description": "El mismo Core que sirve esta especificación."}],
+        # Detrás de /omega o /desa/omega (OMEGA_PREFIJO) la base es la ruta del entorno: «/» en el host compartido es otro Core.
+        "servers": [{"url": config.PREFIJO + "/", "description": "El mismo Core que sirve esta especificación."}],
         "tags": [{"name": nombre} for nombre in etiquetas],
         "paths": dict(sorted(caminos.items())),
         "components": {
