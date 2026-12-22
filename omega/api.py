@@ -217,8 +217,11 @@ class Handler(BaseHTTPRequestHandler):
             self._user = auth.resolve(self.session_token())
         return self._user
 
-    def require(self, permission: str) -> dict | None:
-        """Devuelve el usuario si tiene el permiso; si no, responde 401/403."""
+    def require(self, permission: str, camino: str) -> dict | None:
+        """Devuelve el usuario si tiene el permiso; si no, responde 401/403.
+
+        `camino` es la ruta ya sin el prefijo de OMEGA_PREFIJO, la misma con la que se eligió el handler: el alcance
+        del lector se juzga sobre ella y no sobre `self.path`, que todavía lleva el prefijo."""
         user = self.current_user()
         if user is None:
             self.denegar(HTTPStatus.UNAUTHORIZED, "Sesión requerida", "sin_sesion")
@@ -230,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
         if permission not in user["permissions"]:
             self.denegar(HTTPStatus.FORBIDDEN, "Tu rol no permite esta acción", "rol_sin_permiso", user.get("username"))
             return None
-        if not alcance.permite(user, self.path):
+        if not alcance.permite(user, camino):
             self.denegar(HTTPStatus.FORBIDDEN, "Tu alcance de productos y colecciones no incluye este recurso",
                          "fuera_de_alcance", user.get("username"))
             return None
@@ -389,7 +392,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if ruta is None:
             # En GET, quien no tiene sesión recibe 401 y no puede distinguir qué rutas existen.
-            if metodo == "GET" and not self.require("leer"):
+            if metodo == "GET" and not self.require("leer", partes.path):
                 return
             return self.fail(404, "Ruta inexistente")
         usuario = alcance_ci = None
@@ -403,10 +406,10 @@ class Handler(BaseHTTPRequestHandler):
                 alcance_ci = pipeline.token_scope(cabecera)
                 if not alcance_ci:
                     return self.denegar(401, "Token de CI inválido", "token_ci_invalido")
-            elif not (usuario := self.require("leer")):
+            elif not (usuario := self.require("leer", partes.path)):
                 return
         elif ruta.acceso != PUBLICO:
-            if not (usuario := self.require(ruta.acceso)):
+            if not (usuario := self.require(ruta.acceso, partes.path)):
                 return
         query = parse_qs(partes.query) if metodo == "GET" else {}
         return ruta.atender(self, Pedido(usuario, m, query, partes.path, alcance_ci))
