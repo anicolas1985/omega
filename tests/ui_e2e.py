@@ -193,8 +193,8 @@ def run(base, eid, datadir, historica):
         page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
         expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de las herramientas")
         expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
-        # Dos motores, cada uno con el estado de su ejecucion (Opengrep sin digest no esta seleccionado).
-        expect(page.locator("#run-reports .sast-engines")).to_have_text("Semgrep: finalizada · Opengrep: no seleccionado")
+        # Dos motores, cada uno con el estado de su ejecución (esta evaluación no selecciona Opengrep).
+        expect(page.locator("#run-reports .sast-engines")).to_have_text("Semgrep: finalizada · Opengrep: sin ejecutar")
         assert "pasada" not in page.locator("#run-reports").inner_text()
         # Evidencia historica con omegaPasadas: se sigue leyendo y se rotula como anterior.
         page.goto(base + "/v3#live/" + historica)
