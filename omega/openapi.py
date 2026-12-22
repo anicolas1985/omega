@@ -8,6 +8,7 @@ migrada los publica en `components.schemas` y los referencia con `$ref`, y cada 
 Solo incluye la API (`/api/`, `/internal/` y `/salud`), no los archivos de la interfaz.
 
 Como programa (`python3 -m omega.openapi`) genera lo que se versiona:
+    todo            regenera los tres archivos generados (especificación, inventario de la API y de la base)
     especificacion  escribe docs/api/openapi.json
     inventario      escribe docs/seguridad/inventario-datos-api.md (qué datos entran y salen de cada endpoint)
 Sin argumentos imprime la especificación. El inventario de la base SQLite sale de omega/inventario_bd.py. tests/test_inventario_datos_api.py falla si lo versionado se desvía.
@@ -485,10 +486,16 @@ def main(argumentos: list[str]) -> int:
     elif orden == "especificacion":
         ARCHIVO_ESPECIFICACION.parent.mkdir(parents=True, exist_ok=True)
         ARCHIVO_ESPECIFICACION.write_text(serializar(especificacion()), encoding="utf-8")
+    elif orden == "todo":
+        # Los tres archivos generados de una vez: después de unir desa basta con este comando.
+        from . import inventario_bd
+        main(["especificacion"])
+        main(["inventario"])
+        inventario_bd.main([])
     elif orden == "":
         sys.stdout.write(serializar(especificacion()))
     else:
-        print("Uso: python3 -m omega.openapi [inventario|especificacion]", file=sys.stderr)
+        print("Uso: python3 -m omega.openapi [inventario|especificacion|todo]", file=sys.stderr)
         return 2
     return 0
 
