@@ -23,6 +23,14 @@ class PrefijoTest(unittest.TestCase):
                              b'<link href="/desa/omega/v3/style.css"><a href="/desa/omega/api/oidc/login">x</a>'
                              b"api(`/desa/omega/api/v3/x`);'/desa/omega/salud';\"/apis\";\"/v3x\"")
 
+    def test_el_contrato_openapi_apunta_al_entorno(self):
+        from omega import openapi
+        self.addCleanup(openapi.especificacion.cache_clear)  # se calcula una vez por proceso, con el prefijo de arranque
+        for prefijo, base in (("/desa/omega", "/desa/omega/"), ("", "/")):
+            openapi.especificacion.cache_clear()
+            with patch.object(config, "PREFIJO", prefijo):
+                self.assertEqual(openapi.especificacion()["servers"][0]["url"], base)
+
     def test_el_core_atiende_con_y_sin_prefijo(self):
         servidor = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
         threading.Thread(target=servidor.serve_forever, daemon=True).start()
