@@ -68,6 +68,19 @@ class DescargaGit(unittest.TestCase):
         with data.connect() as con:
             return con.execute("SELECT count(*) FROM input_revisions").fetchone()[0]
 
+    def test_descarga_anonima_se_registra_como_anonima(self):
+        abridor = Abridor(Respuesta(SHA), Respuesta(zip_de(**{"app.py": "print(1)"})))
+        with patch.object(git_source, "build_opener", return_value=abridor), \
+             patch.object(git_source, "allowed_providers", return_value=["github"]), \
+             patch.object(git_source, "sondear", return_value=("OK", None)):
+            resultado = git_source.inspect_git({k: v for k, v in PROYECTO.items() if k != "secret_alias"})
+        self.assertEqual(resultado["secretAliasUsed"], "anónimo")
+        with data.connect() as con:
+            fila = con.execute("SELECT secret_alias FROM input_sources WHERE input_id=?", (resultado["input_id"],)).fetchone()
+        self.assertEqual(fila[0], "anónimo")
+        from omega.web import schedules
+        self.assertIsNone(schedules.alias_de(resultado["input_id"]))
+
     def test_se_lee_por_bloques_y_no_se_deja_nada_temporal(self):
         archivo = Respuesta(zip_de(**{"app.py": "print(1)"}))
         resultado = self.importar(archivo)
