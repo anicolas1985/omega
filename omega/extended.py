@@ -38,7 +38,7 @@ def images():
 
 LANGUAGES = {
     "semgrep": {"python", "javascript", "typescript", "java", "csharp"},
-    # Los lenguajes de omega-flujos.yml (motores/semgrep/reglas-flujos.yml).
+    # Los lenguajes de omega-flujos.yml (motores/opengrep/reglas-flujos.yml).
     "opengrep": {"python", "javascript", "typescript", "java", "csharp"},
     "guarddog": {"python", "golang", "ruby", "typescript", "javascript"},
     "nuget": {"csharp"},

@@ -3,6 +3,6 @@
 Flujo de datos entre archivos (taint interfile) con Opengrep 2.2.0 (LGPL-2.1). Es un motor propio, separado de Semgrep, y corre en paralelo con él.
 
 - Contrato: `omega/engines.py`, `CONTRACTS["opengrep"]`. Comando: `opengrep scan --config /reglas/omega-flujos.yml --enable-interfile --jobs 2 --sarif --output /salida/opengrep.sarif --quiet /repo`. Sin dependencias en el DAG. `--jobs 2` iguala el límite de CPU del Job; sin `--metrics`, que Opengrep rechaza.
-- Reglas: `motores/semgrep/reglas-flujos.yml` (una sola fuente hasta el PR 2), copiada como `/reglas/omega-flujos.yml`.
+- Reglas: `motores/opengrep/reglas-flujos.yml`, copiada como `/reglas/omega-flujos.yml`.
 - Imagen: `omega-v2-opengrep`, construida desde la raíz del repositorio: `docker build -f motores/opengrep/Dockerfile .`. La publica `.github/workflows/omega-opengrep-imagen.yml` tras verificar el binario con Cosign.
 - Estado: deshabilitado. No tiene entrada en `omega/extended_lock.json`; se habilita en el PR 3 junto con la imagen nueva de Semgrep. Ver `docs/seguridad/opengrep-integracion.md`.

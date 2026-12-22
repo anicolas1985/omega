@@ -26,6 +26,15 @@ def _capacidad_semgrep(rule: str) -> str:
     return "SAST"
 
 
+def _motores_del_resultado(item: dict, motor: str, passes: object) -> list:
+    """Motores que vieron un resultado SARIF. Un motor solo: el suyo. El SARIF unido de la imagen anterior de Semgrep
+    (con `omegaPasadas`) atribuye cada resultado con `omegaEngines`; si falta, queda sin atribucion."""
+    atribuidos = [n for n in (item.get("properties") or {}).get("omegaEngines", []) if n in ("semgrep", "opengrep")]
+    if atribuidos:
+        return atribuidos
+    return ["semgrep/opengrep (sin atribución)"] if isinstance(passes, dict) else [motor]
+
+
 def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -> dict | None:
     evaluation = data.get(eid)
     if not evaluation:
@@ -68,13 +77,11 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                 str(f.get("message") or "")[:300])
         validated.add(motor)
         if motor in ("semgrep", "opengrep"):
+            # El estado de cada motor es el de su ejecucion. Solo la evidencia historica de la imagen anterior de
+            # Semgrep (SARIF unido de dos pasadas) trae `omegaPasadas`; mientras exista se sigue leyendo.
             first_run = (artifact.get("runs") or [{}])[0]
             passes = first_run.get("properties", {}).get("omegaPasadas") if isinstance(first_run, dict) else None
-            if motor == "opengrep":
-                pass  # Motor propio: una sola pasada, su estado es el del Job.
-            elif not isinstance(passes, dict):
-                issues.append("Semgrep/OpenGrep: evidencia sin estado de cada pasada")
-            else:
+            if motor == "semgrep" and isinstance(passes, dict):
                 for name in ("semgrep", "opengrep"):
                     if passes.get(name) != "ok":
                         issues.append(name + ": pasada " + str(passes.get(name, "sin evidencia")))
@@ -130,9 +137,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                "severity": SEVERITIES.get(level, "indeterminada"),
                                "priority": "pendiente_contexto",
                                "path": path, "line": line, "message": message,
-                               "motores": [motor] if motor == "opengrep" else
-                                          [n for n in item.get("properties", {}).get("omegaEngines", [])
-                                           if n in ("semgrep", "opengrep")] or ["semgrep/opengrep (sin atribución)"]}
+                               "motores": _motores_del_resultado(item, motor, passes)}
                     if columna:
                         finding["_columna"] = columna  # Solo para ordenar; `_identidad_estable` lo quita.
                     if item.get("ruleId") in rules_low:

@@ -648,7 +648,7 @@ const phases=[["prepare","Preparar fuente"],["scan","Analizar"],["collect","Reco
 const FAILED_TEXT={failed:"falló",timed_out:"superó el tiempo límite",blocked:"bloqueado",cancelled:"cancelado",interrupted:"interrumpido",cleanup_failed:"falló la limpieza"};
 const motorNames={checkov:"Checkov",cdxgen:"cdxgen",trivy:"Trivy · SCA","trivy-fs":"Trivy · archivos","trivy-image":"Trivy · imagen",semgrep:"Semgrep",dast:"DAST · validación experimental",
   // Mismas etiquetas que omega/extended.py CATALOG.
-  grype:"Grype",osv:"OSV-Scanner",bearer:"Bearer y Dataflow",presidio:"Microsoft Presidio",scorecard:"OpenSSF Scorecard",zizmor:"zizmor",guarddog:"GuardDog",nuget:"Paquetes NuGet sospechosos (experimental)",gitleaks:"Gitleaks",trufflehog:"TruffleHog"};
+  opengrep:"Flujo de datos entre archivos · Opengrep",grype:"Grype",osv:"OSV-Scanner",bearer:"Bearer y Dataflow",presidio:"Microsoft Presidio",scorecard:"OpenSSF Scorecard",zizmor:"zizmor",guarddog:"GuardDog",nuget:"Paquetes NuGet sospechosos (experimental)",gitleaks:"Gitleaks",trufflehog:"TruffleHog"};
 const FAILED_STATES=["failed","timed_out","blocked","cancelled","interrupted","cleanup_failed"];
 const closedFailureLogs=new Set();
 const SVG_NS="http://www.w3.org/2000/svg";
@@ -939,6 +939,17 @@ async function drawOutcome(e){
   }
   out.append(action("Ver todos los hallazgos",()=>el("run-tabs").querySelector('[data-tab="hallazgos"]').click()));
 }
+// Estado de los dos motores SAST, cada uno por su propia ejecución. `passes` es evidencia histórica: el SARIF unido de la
+// imagen anterior de Semgrep traía el estado de sus dos pasadas en `omegaPasadas`, y Opengrep no corría como motor.
+function sastEnginesStatus(ev,passes){
+  const passNames={ok:"completado",partial:"parcial",failed:"falló"},rows=motorRows(ev);
+  return [["semgrep","Semgrep"],["opengrep","Opengrep"]].map(([key,name])=>{
+    const row=rows.find(r=>r.motor===key);
+    if(row)return name+": "+(states[row.state]||(row.state==="omitted"?"sin ejecutar":row.state)).toLowerCase();
+    if(passes)return name+": "+(passNames[passes[key]]||"sin información")+" (evidencia anterior)";
+    return name+": no seleccionado";
+  }).join(" · ");
+}
 async function drawRawEvidence(e,out){
   try{
     const ev=await api("/api/evaluations/"+encodeURIComponent(e.id));
@@ -947,19 +958,18 @@ async function drawRawEvidence(e,out){
     for(const art of ev.artifacts||[]){
       const a=link(art.motor+" · Artefacto JSON original · SHA-256 "+art.sha256,"/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/"+art.motor);
       a.download=e.id+"-"+art.motor+".json";a.className="artifact-link";box.append(a);
-      if(art.motor==="semgrep"){
-        const status=node("p","Consultando ejecución de Semgrep y OpenGrep…");
-        status.setAttribute("role","status");box.append(status);
-        try{
-          const sarif=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/semgrep");
-          const passes=sarif.runs?.[0]?.properties?.omegaPasadas;
-          const names={ok:"completado",partial:"parcial",failed:"falló"};
-          status.textContent=passes
-            ? ["semgrep","opengrep"].map(key=>(key==="semgrep"?"Semgrep":"OpenGrep")+": "+(names[passes[key]]||"sin información")).join(" · ")
-            : "Semgrep: sin información de ejecución · OpenGrep: sin información de ejecución. La evidencia no registra el estado de cada pasada.";
-        }catch(err){status.textContent="No se pudo consultar el estado de Semgrep y OpenGrep: "+err.message;}
-      }
     }
+    const status=node("p","Consultando ejecución de Semgrep y Opengrep…");
+    status.setAttribute("role","status");status.className="sast-engines";box.append(status);
+    let passes=null,failed=false;
+    if((ev.artifacts||[]).some(a=>a.motor==="semgrep")){
+      // Evidencia histórica: el SARIF unido de la imagen anterior de Semgrep trae el estado de sus dos pasadas.
+      try{
+        const sarif=await api("/api/evaluations/"+encodeURIComponent(e.id)+"/artifacts/semgrep");
+        passes=sarif.runs?.[0]?.properties?.omegaPasadas||null;
+      }catch(err){status.textContent="No se pudo consultar el estado de Semgrep y Opengrep: "+err.message;failed=true;}
+    }
+    if(!failed)status.textContent=sastEnginesStatus(ev,passes);
     out.append(box);
   }catch(err){out.append(node("p",err.message));}
 }

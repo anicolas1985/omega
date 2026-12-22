@@ -30,7 +30,7 @@ def free_port():
         return s.getsockname()[1]
 
 
-def prepare(datadir: Path, secret: Path) -> str:
+def prepare(datadir: Path, secret: Path) -> list:
     code = f"""
 import json, sys
 sys.path.insert(0, {str(ROOT)!r})
@@ -58,10 +58,15 @@ data.store_result(critica, "trivy-fs", json.dumps({{"SchemaVersion": 2, "Results
   "Misconfigurations": [{{"AVDID": "AVD-AWS-0080", "Title": "RDS sin cifrar", "Message": "storage_encrypted false",
   "Severity": "CRITICAL", "Status": "FAIL", "CauseMetadata": {{"StartLine": 2, "Resource": "aws_db_instance.cobros"}}}}]}}]}}).encode())
 data.set_state(critica, "succeeded", "trivy-fs: succeeded")
-print(eid)
+# Evidencia historica: SARIF unido de la imagen anterior de Semgrep, con el estado de sus dos pasadas.
+historica = data.create("demo", "alta", source_name="legado-api", branch="main")
+data.store_result(historica, "semgrep", json.dumps({{"version": "2.1.0", "runs": [{{"results": [],
+  "properties": {{"omegaPasadas": {{"semgrep": "ok", "opengrep": "partial"}}}}}}]}}).encode())
+data.set_state(historica, "succeeded", "semgrep: succeeded")
+print(eid, historica)
 """
     env = dict(os.environ, OMEGA_DATA=str(datadir), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret))
-    return subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip().splitlines()[-1]
+    return subprocess.check_output([sys.executable, "-c", code], env=env, text=True).strip().splitlines()[-1].split()
 
 
 def main():
@@ -69,7 +74,7 @@ def main():
         tmp = Path(tmp)
         secret = tmp / "admin-password"
         secret.write_text(ADMIN)
-        eid = prepare(tmp / "datos", secret)
+        eid, historica = prepare(tmp / "datos", secret)
         port = free_port()
         env = dict(os.environ, OMEGA_DATA=str(tmp / "datos"), OMEGA_BOOTSTRAP_ADMIN_FILE=str(secret), OMEGA_INTELIGENCIA_FONDO="0",
                    PYTHONPATH=str(ROOT), OMEGA_PORT=str(port))
@@ -83,7 +88,7 @@ def main():
                     break
                 except OSError:
                     time.sleep(0.2)
-            run(base, eid, tmp / "datos")
+            run(base, eid, tmp / "datos", historica)
         finally:
             server.terminate()
             server.wait(10)
@@ -120,7 +125,7 @@ def logout(page):
     expect(page.locator("#login")).to_be_visible()
 
 
-def run(base, eid, datadir):
+def run(base, eid, datadir, historica):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN","/usr/bin/google-chrome"), headless=True,
                                     args=["--no-proxy-server"])
@@ -188,6 +193,16 @@ def run(base, eid, datadir):
         page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
         expect(page.locator("#run-reports")).to_contain_text("Evidencia cruda de las herramientas")
         expect(page.locator("#run-reports").get_by_role("link", name="semgrep")).to_be_visible()
+        # Dos motores, cada uno con el estado de su ejecucion (Opengrep sin digest no esta seleccionado).
+        expect(page.locator("#run-reports .sast-engines")).to_have_text("Semgrep: finalizada · Opengrep: no seleccionado")
+        assert "pasada" not in page.locator("#run-reports").inner_text()
+        # Evidencia historica con omegaPasadas: se sigue leyendo y se rotula como anterior.
+        page.goto(base + "/v3#live/" + historica)
+        page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
+        expect(page.locator("#run-reports .sast-engines")).to_have_text(
+            "Semgrep: finalizada · Opengrep: parcial (evidencia anterior)")
+        page.goto(base + "/v3#live/" + eid)
+        page.locator("#run-tabs").get_by_role("tab", name="Informes").click()
         # Aprobación con cuatro ojos: el analista congela una versión y la envía; no puede decidirla.
         page.locator("#run-reports").get_by_role("button", name="Crear versión para aprobar").click()
         aprobacion = page.locator("#run-reports table", has_text="Evaluación Técnica v1")

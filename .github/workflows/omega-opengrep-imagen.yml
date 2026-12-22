@@ -5,8 +5,6 @@ on:
     branches: [main, desa]
     paths:
       - 'motores/opengrep/**'
-      # Una sola fuente de las reglas de flujos hasta el PR 2.
-      - 'motores/semgrep/reglas-flujos.yml'
       - 'tests/fixtures_flujos/**'
       - '.github/workflows/omega-opengrep-imagen.yml'
 # El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
