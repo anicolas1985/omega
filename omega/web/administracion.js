@@ -306,9 +306,13 @@ const CURL_CONDICIONES = {
   cuerpo_no_contiene: { texto: "El cuerpo no contiene", campos: ["valor"], ejemplo: "error" },
   cuerpo_regex: { texto: "El cuerpo coincide con la regex", campos: ["valor"], ejemplo: "^\\{.*\\}$" },
   json_igual: { texto: "El campo JSON (ruta) es igual a", campos: ["nombre", "valor"], ejemplo: "$.estado", valor: '200, "texto", true o null' },
+  json_existe: { texto: "Existe el campo JSON (ruta)", campos: ["nombre"], ejemplo: "$.edition" },
+  json_mayor: { texto: "El campo JSON (ruta) es mayor que", campos: ["nombre", "valor"], ejemplo: "$.total", valor: "0" },
+  json_lista_mayor: { texto: "La lista JSON (ruta) tiene más de", campos: ["nombre", "valor"], ejemplo: "$.components", valor: "0 elementos" },
   tiempo_maximo: { texto: "Responde en menos de (ms)", campos: ["valor"], ejemplo: "1000" },
 };
 let curlEditando = null;
+let curlTlsInseguro = false;  // se conserva al editar: el formulario no lo muestra
 let curlIdPaso = "paso1";
 let curlValoresPorDefecto = {};
 let curlOrigen = {};  // nombre -> "fijo" | "catalogo"
@@ -417,6 +421,9 @@ function curlCriterio(tipo, nombre, valor) {
     case "cuerpo_no_contiene": return { tipo: "cuerpo", contiene: valor, negar: true };
     case "cuerpo_regex": return { tipo: "cuerpo", regex: valor };
     case "json_igual": return { tipo: "json", ruta: nombre.trim(), igual: curlValorJson(valor) };
+    case "json_existe": return { tipo: "json", ruta: nombre.trim(), existe: true };
+    case "json_mayor": return { tipo: "json", ruta: nombre.trim(), mayor: n };
+    case "json_lista_mayor": return { tipo: "json", ruta: nombre.trim(), longitud: { mayor: n } };
     default: return { tipo: "tiempo_maximo", ms: n };
   }
 }
@@ -433,6 +440,9 @@ function curlCondicion(c) {
   if (c.tipo === "cuerpo" && es("tipo", "contiene", "negar") && c.negar === true) return ["cuerpo_no_contiene", "", c.contiene];
   if (c.tipo === "cuerpo" && es("tipo", "regex")) return ["cuerpo_regex", "", c.regex];
   if (c.tipo === "json" && es("tipo", "ruta", "igual")) return ["json_igual", c.ruta, JSON.stringify(c.igual)];
+  if (c.tipo === "json" && es("tipo", "ruta", "existe") && c.existe === true) return ["json_existe", c.ruta, ""];
+  if (c.tipo === "json" && es("tipo", "ruta", "mayor")) return ["json_mayor", c.ruta, String(c.mayor)];
+  if (c.tipo === "json" && es("tipo", "ruta", "longitud") && Object.keys(c.longitud || {}).join() === "mayor") return ["json_lista_mayor", c.ruta, String(c.longitud.mayor)];
   if (c.tipo === "tiempo_maximo" && es("tipo", "ms")) return ["tiempo_maximo", "", String(c.ms)];
   return null;
 }
@@ -460,7 +470,7 @@ function curlFilaCondicion(tipo = "estado_igual", nombre = "", valor = "") {
     const d = CURL_CONDICIONES[select.value];
     campoNombre.hidden = !d.campos.includes("nombre");
     campoValor.hidden = !d.campos.includes("valor");
-    campoNombre.placeholder = select.value === "json_igual" ? "$.estado" : "Nombre de la cabecera";
+    campoNombre.placeholder = select.value.startsWith("json_") ? d.ejemplo : "Nombre de la cabecera";
     campoValor.placeholder = d.valor || (d.campos.includes("nombre") ? "Valor" : d.ejemplo);
   };
   select.onchange = ajustar;
@@ -481,6 +491,8 @@ function curlLimpiarFormulario() {
   curlIdPaso = "paso1";
   el("curl-form-title").textContent = "Nueva prueba";
   el("curl-name").value = "";
+  el("curl-desc").value = "";
+  curlTlsInseguro = false;
   el("curl-text").value = "";
   el("curl-regex").value = "";
   curlValoresPorDefecto = {};
@@ -651,6 +663,8 @@ function editarCurl(p) {
   const lista = !c ? [] : c.tipo === "todas" ? c.de : [c];
   el("curl-form-title").textContent = "Editar prueba · revisión " + p.revision;
   el("curl-name").value = p.prueba.nombre;
+  el("curl-desc").value = p.prueba.descripcion || "";
+  curlTlsInseguro = !!p.prueba.permitir_tls_inseguro;
   el("curl-severity").value = p.prueba.severidad || "media";
   el("curl-test-hosts").value = p.prueba.hosts_permitidos.join("\n");
   el("curl-text").value = paso.curl;
@@ -807,6 +821,8 @@ el("curl-form").onsubmit = async event => {
     hosts_permitidos: hosts, pasos: [paso] };
   if (Object.keys(variables).length) prueba.variables = variables;
   if (catalogo.length) prueba.catalogo = catalogo;
+  if (el("curl-desc").value.trim()) prueba.descripcion = el("curl-desc").value.trim();
+  if (curlTlsInseguro) prueba.permitir_tls_inseguro = true;
   const base = "/api/objetos/" + el("curl-repo").value + "/curls";
   try {
     const guardada = await post(curlEditando ? base + "/" + curlEditando : base, { prueba });
