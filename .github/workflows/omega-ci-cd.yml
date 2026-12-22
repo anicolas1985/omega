@@ -26,7 +26,8 @@ permissions:
 
 concurrency:
   group: omega-ci-cd-${{ github.ref }}
-  cancel-in-progress: false
+  # Una PR nueva invalida la corrida anterior; los pushes de desa/main conservan su cola de despliegue.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   registro:
