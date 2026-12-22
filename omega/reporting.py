@@ -12,8 +12,9 @@ import html
 import json
 import re
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import catalog, data, engines, plazos, source_map
+from . import catalog, config, data, engines, plazos, source_map
 from .plazos import PLAZO_DIAS
 
 FILTER_SCRIPT = Path(__file__).with_name("findings-filter.js").read_text(encoding="utf-8")
@@ -35,8 +36,11 @@ from .analisis import (_controles_fallidos, _fragmentos, _identidad_estable, add
 ESTADOS = {"queued": "En cola", "running": "En ejecución", "succeeded": "Finalizada", "partial": "Parcial",
            "failed": "Fallida", "cancelled": "Cancelada", "blocked": "Bloqueada", "interrupted": "Interrumpida",
            "cancelling": "Cancelando", "timed_out": "Tiempo agotado"}
-# shortcut: Argentina no tiene horario de verano; si OMEGA se usa en otra zona, tomarla de la configuración.
-HORA_LOCAL = timezone(timedelta(hours=-3))
+try:
+    HORA_LOCAL = ZoneInfo(config.ZONA_HORARIA)
+except (ZoneInfoNotFoundError, ValueError):
+    HORA_LOCAL = timezone(timedelta(hours=-3))  # imagen sin tzdata: UTC−3 fijo (Argentina no tiene horario de verano)
+ETIQUETA_ZONA = "AR" if config.ZONA_HORARIA == "America/Argentina/Buenos_Aires" else config.ZONA_HORARIA
 GUIA = {"IaC": "Ajustar la configuración del recurso para que cumpla el control: {message}",
         "SAST": "Corregir el código señalado y agregar una prueba que cubra el caso: {message}",
         "Flujo de datos": "Validar o sanear el dato antes de que llegue al destino señalado: {message}",
@@ -55,7 +59,7 @@ def fecha(valor) -> str:
         return str(valor)
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=timezone.utc)
-    return momento.astimezone(HORA_LOCAL).strftime("%d/%m/%Y %H:%M") + " (AR)"
+    return momento.astimezone(HORA_LOCAL).strftime("%d/%m/%Y %H:%M") + f" ({ETIQUETA_ZONA})"
 
 
 def dia(valor) -> str:
