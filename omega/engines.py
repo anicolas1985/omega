@@ -72,6 +72,15 @@ for name,(label,capability) in extended.CATALOG.items():
     CONTRACTS[name] = {"label":label,"capabilities":[capability],"depends":[],
                        "output":name+".json","command":["/opt/omega-scan",name]}
 
+# Opengrep es un motor propio con su binario como entrypoint (no usa /opt/omega-scan) y salida SARIF.
+# Sin dependencias: corre en paralelo con Semgrep. Sin --metrics (Opengrep lo rechaza). --jobs 2 iguala el
+# límite de CPU de cada Job (2 en Kubernetes y OMEGA_DOCKER_CPUS por defecto): sin él usa 8 hilos y compite.
+# Sigue deshabilitado mientras no tenga digest en extended_lock.json.
+CONTRACTS["opengrep"].update({
+    "capabilities": ["Flujo de datos"], "output": "opengrep.sarif",
+    "command": ["opengrep", "scan", "--config", "/reglas/omega-flujos.yml", "--enable-interfile",
+                "--jobs", "2", "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]})
+
 
 def manifest() -> dict:
     try:
