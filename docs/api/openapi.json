@@ -20597,7 +20597,7 @@
           "secret_alias": {
             "type": "string",
             "x-omega-datos": "configuracion",
-            "description": "Alias git* de la bóveda del entorno (§4); obligatorio."
+            "description": "Alias git* de la bóveda del entorno (§4); opcional: sin alias la fuente se baja de forma anónima (repositorios públicos) y se registra como «anónimo»."
           },
           "history": {
             "type": "boolean",
@@ -20608,8 +20608,7 @@
         "additionalProperties": false,
         "required": [
           "provider",
-          "project",
-          "secret_alias"
+          "project"
         ]
       },
       "Post_api_v3_inspect_gitSalida201": {

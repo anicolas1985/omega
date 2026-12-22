@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from .. import auth, data, engines
 from ..control_commands import configured_command, settings
 from .git_source import host_de, inspect_git, provider_for
+from .git_source import ANONIMO, inspect_git, provider_for
 from . import variants
 from ..errores import EntradaInvalida
 
@@ -76,7 +77,8 @@ def latest(input_id):
 def alias_de(input_id):
     with data.connect() as con:
         row = con.execute("SELECT secret_alias FROM input_sources WHERE input_id=?", (input_id,)).fetchone()
-    return row[0] if row else None
+    # Una fuente anónima no tiene alias que reutilizar ni que proteger del borrado.
+    return row[0] if row and row[0] != ANONIMO else None
 
 
 def save(obj, user):

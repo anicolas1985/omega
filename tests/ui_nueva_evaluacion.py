@@ -27,7 +27,8 @@ def nueva_evaluacion(base, _eid, _datadir, _historica):
         page.get_by_role("radio", name="GitHub", exact=True).press("Space")
         page.locator("#project").fill("grupo")
         page.locator("#project").press("Enter")
-        expect(page.locator("#secret-alias")).to_be_focused()
+        # La credencial es opcional: el formulario avanza sin elegirla y pide la URL completa.
+        expect(page.locator("#secret-alias")).not_to_have_attribute("required", "")
         page.locator("#secret-alias").select_option("git-prueba")
         page.locator("#project").press("Enter")
         expect(page.locator("#git-project")).to_contain_text("URL HTTPS completa")

@@ -61,6 +61,20 @@ test_git_sin_alias_rechaza if {
 	gate.allow with input as object.union(corrida, {"sourceType": "zip"})
 }
 
+# El valor "anónimo" (descarga sin credencial de un repositorio público) es un caso permitido a propósito.
+test_fuente_anonima_se_permite_a_proposito if {
+	every tipo in ["git", "github", "gitlab", "bitbucket", "azure-devops-git"] {
+		gate.allow with input as object.union(corrida, {"sourceType": tipo, "secretAliasUsed": "anónimo"})
+	}
+	motivos := gate.deny with input as object.union(corrida, {"sourceType": "github", "secretAliasUsed": "anónimo"})
+	count(motivos) == 0
+}
+
+test_anonimo_no_relaja_otros_controles if {
+	not gate.allow with input as object.union(corrida, {"sourceType": "github", "secretAliasUsed": "anónimo", "fail_on": "media", "findings": [{"severity": "alta", "rule": "r"}]})
+	not gate.allow with input as object.union(corrida, {"sourceType": "github", "secretAliasUsed": ""})
+}
+
 test_todos_los_tipos_git_exigen_alias if {
 	every tipo in ["git", "github", "gitlab", "bitbucket", "azure-devops-git"] {
 		not gate.allow with input as object.union(corrida, {"sourceType": tipo})
