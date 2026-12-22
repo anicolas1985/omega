@@ -1,6 +1,6 @@
 # Imagen del motor DAST: runtimes para las apps a validar (Node, Python, Java, ASP.NET Core .NET 9) y el arnés.
 # La base está fijada por digest (la misma que usa cdxgen). Los paquetes de Debian se instalan en el build.
-FROM mcr.microsoft.com/dotnet/sdk:9.0.321@sha256:1dfdb27e9c2c345cb598925ccf6b13719ecfebea8467bd4745c23a3c108cdf84 AS sdk
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101@sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831 AS sdk
 FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates python3 python3-pip python3-venv openjdk-21-jdk-headless maven libicu76 libssl3t64 \
