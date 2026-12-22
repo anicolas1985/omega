@@ -82,6 +82,12 @@ jobs:
           fetch-depth: 0
       - name: Registro de imágenes para los pasos siguientes
         run: echo "OMEGA_REGISTRY=$(bash ops/omega/registro-ci.sh)" >> "$GITHUB_ENV"
+      # Los archivos generados (OpenAPI e inventarios de datos) los regenera `publicar` en desa (#444).
+      - name: Los PR no modifican archivos generados
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: bash ops/omega/sin-generados-en-pr.sh "$BASE"
       - name: Validar referencias GitOps por digest
         run: |
           set -Eeuo pipefail
@@ -548,6 +554,11 @@ jobs:
             printf '%s\n' "- Digest: $digest"
             echo "- El entorno de desarrollo la despliega desde desa. Para producción: abrir el PR desa -> main."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Después del digest: el commit de archivos generados no cambia el digest propuesto ni su registro de smoke.
+      - name: Regenerar OpenAPI e inventarios de datos
+        if: github.ref == 'refs/heads/desa' && github.event_name == 'push'
+        run: bash ops/omega/regenerar-generados.sh "$GITHUB_REF_NAME"
 
   desplegar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.publicar.outputs.promoted == 'true'
