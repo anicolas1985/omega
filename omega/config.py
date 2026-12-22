@@ -148,6 +148,23 @@ def _dominio(host: str) -> bool:
     return _nombre_dns(host) and "." in host and not host.split(".")[-1].isdigit()
 
 
+def _host_declarado(valor: str) -> bool:
+    """host[:puerto] de un servidor que fija el operador: nombre (con o sin punto) o IPv4, sin esquema ni ruta."""
+    host, separador, puerto = valor.partition(":")
+    if separador and not (puerto.isascii() and puerto.isdigit() and 1 <= int(puerto) <= 65535 and puerto == str(int(puerto))):
+        return False
+    try:
+        ipaddress.IPv4Address(host)
+        return True
+    except ValueError:
+        return _nombre_dns(host) and not host.split(".")[-1].isdigit()
+
+
+def host_sin_puerto(valor: str) -> str:
+    """Nombre o IP de un host declarado, sin el puerto."""
+    return valor.partition(":")[0]
+
+
 def errores(rol: str) -> list[str]:
     """Problemas de configuración para el rol `core` o `worker`. Lista vacía si todo está bien."""
     problemas = []
@@ -178,10 +195,10 @@ def errores(rol: str) -> list[str]:
         if CA_BUNDLE and (not os.path.isabs(CA_BUNDLE) or not os.path.isfile(CA_BUNDLE)
                           or not os.access(CA_BUNDLE, os.R_OK)):
             problemas.append("OMEGA_CA_BUNDLE debe ser la ruta absoluta de un archivo PEM legible")
-        if not _dominio(GITLAB_HOST) or GITLAB_HOST in {"github.com", "api.github.com", "codeload.github.com"}:
-            problemas.append("OMEGA_GITLAB_HOST debe ser el dominio de GitLab sin esquema, puerto ni ruta")
-        if GIT_HOST and not _dominio(GIT_HOST):
-            problemas.append("OMEGA_GIT_HOST debe ser un dominio sin esquema, puerto ni ruta")
+        if not _host_declarado(GITLAB_HOST) or host_sin_puerto(GITLAB_HOST) in {"github.com", "api.github.com", "codeload.github.com"}:
+            problemas.append("OMEGA_GITLAB_HOST debe ser el host de GitLab (nombre o IP, con puerto opcional) sin esquema ni ruta")
+        if GIT_HOST and not _host_declarado(GIT_HOST):
+            problemas.append("OMEGA_GIT_HOST debe ser un host (nombre o IP, con puerto opcional) sin esquema ni ruta")
         if PUBLIC_HOST and not _dominio(PUBLIC_HOST):
             problemas.append("OMEGA_PUBLIC_HOST debe ser un dominio sin esquema, puerto ni ruta")
         if PROFILE not in ("local", "production"):
