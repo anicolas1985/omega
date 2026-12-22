@@ -203,6 +203,10 @@ La prueba restaura en el mismo volumen por defecto y requiere espacio para los d
 
 En una ejecución manual, activá `solo_espacio` para consultar el espacio de los volúmenes locales. Para probar un directorio durante un solo respaldo, usá `directorio_restauracion`.
 
+### Actualizar el servidor a mano después de un `git pull`
+
+Si el runner no está o no querés esperar al CI, en el servidor, dentro del repositorio: `git pull && bash ops/omega/actualizar-servidor.sh`. Toma la rama del checkout (`main` es prod y `desa` es desa), exige que el commit local sea el mismo que el de GitHub (Argo CD despliega desde GitHub, no desde la carpeta), fuerza a Argo a releer la rama, sincroniza las Applications de OMEGA que la siguen y espera a que el Core y el Worker terminen el rollout. No construye imágenes: el backend corre el digest que esté fijado en Git (lo promueve `publicar` en desa). Variables opcionales: `ESPERA_S` (por defecto 600) y `KUBE_CONTEXT`.
+
 ## Actualización de bases en el laboratorio
 
 Trivy, Grype y OSV usan [bases persistentes de actualización manual](docs/BASES_OFFLINE.md). El build y el despliegue no actualizan las bases. Las imágenes anteriores funcionan hasta activar el PVC.
