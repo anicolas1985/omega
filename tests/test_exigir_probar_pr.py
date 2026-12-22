@@ -37,5 +37,15 @@ class ExigirProbar(unittest.TestCase):
         self.assertIn("sin PR", r.stderr)
 
 
+class PasoEnElJobCorrecto(unittest.TestCase):
+    def test_el_paso_corre_en_publicar_con_permiso_de_leer_checks(self):
+        import yaml
+        flujo = yaml.safe_load((SCRIPT.parents[2] / ".github/workflows/omega-ci-cd.yml").read_text())
+        jobs = [nombre for nombre, job in flujo["jobs"].items()
+                if any("exigir-probar-pr.sh" in paso.get("run", "") for paso in job.get("steps", []))]
+        self.assertEqual(jobs, ["publicar"])
+        self.assertEqual(flujo["jobs"]["publicar"]["permissions"]["checks"], "read")
+
+
 if __name__ == "__main__":
     unittest.main()
