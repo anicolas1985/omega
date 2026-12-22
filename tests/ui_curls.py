@@ -400,6 +400,7 @@ def run(base, host, ids, env):
         page.goto(base + "/v3#ajustes")
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
         page.locator("#curl-plantillas summary").click()
+        expect(page.locator("#curl-insert optgroup[label='Del escaneo'] option")).to_have_count(4)
         expect(page.locator("#curl-pl-select")).to_contain_text("SonarQube")
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
         cajas = page.locator("#curl-pl-lista input[data-curl-pl]")

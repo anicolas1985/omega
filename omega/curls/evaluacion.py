@@ -132,7 +132,7 @@ def _correr(eid: str, prueba: dict, repo: str, inicio_total: float, ejecutar_ped
             f"No se ejecutó: se agotó el tiempo total de las pruebas de la evaluación ({TOTAL_MAX_S} s)"]}
     else:
         try:
-            resultado = almacen.ejecutar(prueba["objeto"], prueba["id"], ejecutar_pedido=ejecutar_pedido, repo=repo)
+            resultado = almacen.ejecutar(prueba["objeto"], prueba["id"], ejecutar_pedido=ejecutar_pedido, repo=repo, eid=eid)
         except Exception as exc:  # una prueba rota no debe tirar las demás ni mostrar detalles internos
             mensaje = getattr(exc, "mensaje", None) or (str(exc) if type(exc).__name__ == "EntradaInvalida" else "")
             resultado = {"estado": "error", "pasos": [], "advertencias": [

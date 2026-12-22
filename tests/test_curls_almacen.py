@@ -170,11 +170,11 @@ class Almacen(unittest.TestCase):
         self.assertIn("${ip}", str(e.exception))
 
     def test_variables_del_nodo_se_validan(self):
-        for malo in ({"repo": "x"}, {"Mal": "x"}, {"ip": "a\nb"}, {"ip": 3}, []):
+        for malo in ({"repo": "x"}, {"commit": "x"}, {"Mal": "x"}, {"ip": "a\nb"}, {"ip": 3}, []):
             with self.assertRaises(EntradaInvalida):
                 almacen.guardar_variables_nodo(self.repo, malo)
         self.assertEqual(almacen.guardar_variables_nodo(self.repo, {"ip": "10.1.1.1"}), {"ip": "10.1.1.1"})
-        self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "ip"])
+        self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "rama", "commit", "lenguaje", "lenguaje_sonar", "ip"])
 
     def test_catalogo_solo_nombra_variables_declaradas(self):
         with self.assertRaises(EntradaInvalida):

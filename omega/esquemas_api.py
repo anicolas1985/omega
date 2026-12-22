@@ -1660,7 +1660,8 @@ def _curls() -> dict:
         "resultado": entero("operativo", description="1 si la prueba se cumplió; 0 si no, falló o no se ejecutó."),
         "captura_hash": cadena("operativo"),
     })
-    ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
+    ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion")),
+                      "secretos": lista(cadena("configuracion"), description="Alias de la bóveda de uso curl (sin valores).")})
     ajustes_entrada = objeto({"hosts_permitidos": lista(cadena("configuracion")),
                               "confirmar_hosts_nuevos": lista(cadena("configuracion"))})
     variables_nodo = objeto({"variables": mapa(cadena("configuracion"), description="Nombre a valor; se heredan hacia abajo.")})

@@ -318,7 +318,10 @@ let curlValoresPorDefecto = {};
 let curlOrigen = {};  // nombre -> "fijo" | "catalogo"
 let curlTodas = [];
 let curlNombresCatalogo = ["repo", "componente", "producto", "institucion"];
-const CURL_DEL_SISTEMA = { repo: "Nombre del repositorio", componente: "Nombre del componente", producto: "Nombre del producto", institucion: "Nombre de la institución" };
+const CURL_DEL_CATALOGO = { repo: "Nombre del repositorio", componente: "Nombre del componente", producto: "Nombre del producto", institucion: "Nombre de la institución" };
+const CURL_DEL_ESCANEO = { rama: "Rama escaneada", commit: "Commit escaneado", lenguaje: "Lenguaje principal detectado", lenguaje_sonar: "Lenguaje detectado, con la clave de SonarQube (py, js, cs…)" };
+const CURL_DEL_SISTEMA = { ...CURL_DEL_CATALOGO, ...CURL_DEL_ESCANEO };
+let curlSecretos = [];
 const curlUltimo = {};  // id de prueba -> último resultado (1 o 0) de esta sesión
 const CURL_EJEMPLO = { version: 1, nombre: "Ejemplo: example.com responde", hosts_permitidos: ["example.com"], severidad: "info",
   pasos: [{ id: "paso1", curl: "curl -sS https://example.com/", criterio: { tipo: "cuerpo", regex: "Example Domain" } }] };
@@ -377,8 +380,15 @@ function curlLlenarInsertar() {
   const propias = curlNombresCatalogo.filter(n => !(n in CURL_DEL_SISTEMA));
   const nueva = node("option", "Nueva variable de valor fijo…");
   nueva.value = "*";
-  select.replaceChildren(primera, grupo("Del sistema", Object.keys(CURL_DEL_SISTEMA)),
-    ...(propias.length ? [grupo("Cargadas en el catálogo", propias)] : []), nueva);
+  const boveda = document.createElement("optgroup");
+  boveda.label = "De la bóveda (secretos)";
+  for (const alias of curlSecretos) {
+    const o = node("option", "${SECRETO:" + alias + "}");
+    o.value = "secreto:" + alias;
+    boveda.append(o);
+  }
+  select.replaceChildren(primera, grupo("Del catálogo", Object.keys(CURL_DEL_CATALOGO)), grupo("Del escaneo", Object.keys(CURL_DEL_ESCANEO)),
+    ...(curlSecretos.length ? [boveda] : []), ...(propias.length ? [grupo("Cargadas en el catálogo", propias)] : []), nueva);
 }
 
 el("curl-insert").onchange = async () => {
@@ -393,7 +403,7 @@ el("curl-insert").onchange = async () => {
     curlOrigen[nombre] = "fijo";
   }
   if (!nombre) return;
-  const area = el("curl-text"), marca = "${" + nombre + "}";
+  const area = el("curl-text"), marca = nombre.startsWith("secreto:") ? "${SECRETO:" + nombre.slice(8) + "}" : "${" + nombre + "}";
   const pos = area.selectionStart ?? area.value.length;
   area.value = area.value.slice(0, pos) + marca + area.value.slice(area.selectionEnd ?? pos);
   area.focus();
@@ -530,7 +540,9 @@ async function renderCurls() {
   curlOpciones(el("curl-repo"), curlNodos());
   curlOpciones(el("curl-var-node"), curlNodos());
   try {
-    el("curl-hosts").value = (await api("/api/curls/ajustes")).hosts_permitidos.join("\n");
+    const ajustes = await api("/api/curls/ajustes");
+    el("curl-hosts").value = ajustes.hosts_permitidos.join("\n");
+    curlSecretos = ajustes.secretos || [];
   } catch (e) {
     el("curl-hosts-result").textContent = e.message;
   }
