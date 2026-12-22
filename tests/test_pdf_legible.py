@@ -189,3 +189,48 @@ class VersionesGuardadas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DefectosDelPdf(unittest.TestCase):
+    """G12 títulos pisados, G13 cortes de columna, G11 caracteres no latinos, G16 metadatos."""
+
+    def test_el_titulo_no_queda_pisado_por_el_encabezado_de_la_tabla(self):
+        bloques = [("h2", "Hallazgos"), ("fila_cab", ((0.5, 0.5), ("Severidad", "Hallazgo"))),
+                   ("fila", ((0.5, 0.5), ("alta", "x")))]
+        contenido = pdf.build(bloques, "pie")
+        base = next(l[3] for l in paginas(contenido)[0] if l[4] == "Hallazgos")
+        arriba = [int(m.group(1)) + int(m.group(2)) for m in
+                  re.finditer(rb"0\.93 g \d+ (\d+) \d+ (\d+) re f", contenido)]
+        self.assertTrue(arriba)
+        self.assertGreaterEqual(base - arriba[0], 4)
+
+    def test_el_corte_de_columna_no_parte_un_numero_de_linea(self):
+        ruta = "src/main/java/com/ejemplo/servicio/ControladorDeClientes_app_10.py:15"
+        for ancho in (0.2, 0.25, 0.3, 0.35, 0.4):
+            lineas = [l[4] for l in paginas(pdf.build([("fila", ((ancho, 1 - ancho), (ruta, "x")))], "pie"))[0]
+                      if l[4] != "x"]
+            self.assertGreater(len(lineas), 1)
+            self.assertEqual("".join(lineas), ruta)
+            for anterior, siguiente in zip(lineas, lineas[1:]):
+                self.assertFalse(anterior[-1].isalnum() and siguiente[0].isalnum(), (anterior, siguiente))
+
+    def test_cuenta_los_caracteres_perdidos_y_lo_avisa_en_el_pdf(self):
+        contenido = pdf.build([("h1", "Informe"), ("p", "Привет 日本 → ok"), ("fila", ((1,), ("😀",)))], "pie")
+        self.assertTrue(any(t.startswith("9 caracteres no se pudieron mostrar") for t in textos(contenido)),
+                        textos(contenido))
+        self.assertIn("-> ok", " ".join(textos(contenido)))
+
+    def test_sin_perdidas_no_hay_aviso(self):
+        contenido = pdf.build([("h1", "Informe"), ("p", "niño → ñandú “ok” – ✓")], "pie")
+        self.assertFalse(any("no se pudieron mostrar" in t for t in textos(contenido)))
+
+    def test_metadatos_solo_titulo_e_idioma(self):
+        contenido = pdf.build([("h1", "OMEGA | Informe técnico"), ("p", "x")], "pie")
+        self.assertIn(b"/Lang (es-AR)", contenido)
+        self.assertIn(b"/DisplayDocTitle true", contenido)
+        self.assertIn(("<< /Title <FEFF%s> >>" % "OMEGA | Informe técnico".encode("utf-16-be").hex().upper()).encode(),
+                      contenido)
+        self.assertRegex(contenido, rb"/Info \d+ 0 R")
+        for prohibido in (b"/Author", b"/Producer", b"/Creator", b"/CreationDate", b"/ModDate"):
+            self.assertNotIn(prohibido, contenido)
+        self.assertEqual(contenido, pdf.build([("h1", "OMEGA | Informe técnico"), ("p", "x")], "pie"))
