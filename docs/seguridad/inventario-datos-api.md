@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-119 operaciones, 1921 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+117 operaciones, 1906 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,8 +12,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 161 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 1038 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 304 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 1034 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 293 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 13 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -525,22 +525,6 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | salida 200 | `error.mensaje` | string | operativo | sí |
 | salida 200 | `error.opcion` | string | operativo | sí |
 | salida 200 | `error.posicion` | integer | operativo | sí |
-
-### `GET /api/curls/plantillas`
-
-Catálogo de pruebas curl listas para cargar.
-
-Acceso: Sesión con el permiso «ajustes» (roles: admin).
-
-| Dirección | Campo | Tipo | Clasificación | Obligatorio |
-|---|---|---|---|---|
-| salida 200 | `plantillas[].id` | string | configuracion | sí |
-| salida 200 | `plantillas[].nombre` | string | configuracion | sí |
-| salida 200 | `plantillas[].marcador` | string | configuracion | sí |
-| salida 200 | `plantillas[].pruebas[].nombre` | string | configuracion | sí |
-| salida 200 | `plantillas[].pruebas[].descripcion` | string | configuracion | sí |
-| salida 200 | `plantillas[].pruebas[].severidad` | string | configuracion | sí |
-| salida 200 | `plantillas[].pruebas[].pasos` | integer | configuracion | sí |
 
 ### `GET /api/evaluations`
 
@@ -1304,23 +1288,6 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSR
 | salida 201 | `prueba.pasos[].limpieza` | boolean | configuracion | no |
 | salida 201 | `secretos_requeridos[]` | string | operativo | sí |
 | salida 201 | `aviso` | string | operativo | no |
-
-### `POST /api/objetos/{repositorio}/curls-plantilla`
-
-Cargar en un nodo pruebas curl del catálogo de pruebas.
-
-Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
-
-| Dirección | Campo | Tipo | Clasificación | Obligatorio |
-|---|---|---|---|---|
-| entrada (cuerpo) | `plantilla` | string | configuracion | sí |
-| entrada (cuerpo) | `host` | string | configuracion | sí |
-| entrada (cuerpo) | `nombres[]` | string | configuracion | no |
-| entrada (cuerpo) | `confirmar_hosts_nuevos[]` | string | configuracion | no |
-| salida 200 | `creadas` | integer | operativo | sí |
-| salida 200 | `salteadas` | integer | operativo | sí |
-| salida 200 | `ids[]` | string | operativo | sí |
-| salida 200 | `aviso` | string | operativo | no |
 
 ### `GET /api/objetos/{repositorio}/curls-variables`
 
