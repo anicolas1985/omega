@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from .. import gate
 from . import cliente, criterios
 from . import limites as L
+from . import marcadores
 from .analizador import ErrorCurl, analizar
 from .enmascarado import Enmascarador
 
@@ -30,7 +31,7 @@ MAX_TOTAL_VARIABLES = 64 * L.KIB
 SEVERIDADES = ("critica", "alta", "media", "baja", "info")
 POLITICAS = ("omitir", "continuar", "abortar")
 
-_RE_MARCA = re.compile(r"\$\{(SECRETO:)?([a-z][a-z0-9_]{0,31})\}")
+_RE_MARCA = marcadores.RE_MARCA
 _RE_NOMBRE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _RE_ID = _RE_NOMBRE
 _CLAVES_PRUEBA = {"version", "nombre", "descripcion", "hosts_permitidos", "permitir_tls_inseguro", "variables", "catalogo",
@@ -131,11 +132,11 @@ class Contexto:
     def sustituir(self, texto: str) -> str:
         """Reemplaza ${nombre} y ${SECRETO:nombre} en una sola pasada. Si falta alguno, falla sin devolver nada."""
         def reemplazo(m):
-            nombre = m.group(2)
-            if m.group(1):
+            nombre = m.group("secreto") or m.group("variable")
+            if m.group("secreto"):
                 valor = self.almacen.obtener(nombre)
                 if valor is None:
-                    raise ErrorVariable(f"El secreto «{nombre}» no está cargado")
+                    raise ErrorVariable(f"Secreto no disponible: «{nombre}» no existe en la bóveda o no se puede usar en curls")
                 if len(valor.encode("utf-8")) > MAX_VALOR:
                     raise ErrorVariable(f"El secreto «{nombre}» supera los {MAX_VALOR // L.KIB} KiB")
                 self.enmascarador.registrar(valor)
@@ -158,11 +159,11 @@ class Contexto:
 
 def usadas(texto: str) -> set[str]:
     """Nombres de las variables comunes (no secretos) que usa un texto."""
-    return {m.group(2) for m in _RE_MARCA.finditer(texto) if not m.group(1)}
+    return {m.group("variable") for m in _RE_MARCA.finditer(texto) if m.group("variable")}
 
 
 def secretos_usados(texto: str) -> set[str]:
-    return {m.group(2) for m in _RE_MARCA.finditer(texto) if m.group(1)}
+    return {m.group("secreto") for m in _RE_MARCA.finditer(texto) if m.group("secreto")}
 
 
 def _textos(valor, omitir=("regex", "ruta", "patron")):
@@ -367,6 +368,9 @@ def _validar_paso(paso, ruta, ids, definidas, tls, hosts) -> list[str]:
     if criterio is not None:
         errores += criterios.validar(criterio, f"{ruta}.criterio")
     textos = [curl] + list(_textos(criterio)) if criterio is not None else [curl]
+    for t in textos[1:]:
+        for malo in marcadores.invalidos(t) if isinstance(t, str) else []:
+            errores.append(f"{ruta}.criterio: " + marcadores.MENSAJE.format(malo=malo))
     for nombre in sorted(set().union(*(usadas(t) for t in textos))):
         if nombre not in definidas:
             errores.append(f"{ruta}: la variable «{nombre}» no está definida (ni en variables ni en un paso anterior)")

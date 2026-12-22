@@ -29,7 +29,7 @@ Los hosts internos solo se admiten si además están en `OMEGA_DESTINOS_INTERNOS
 
 ## Secretos
 
-Los secretos no van en el curl: se escribe `${SECRETO:alias}` y el Core resuelve el alias desde la bóveda al ejecutar. Para que un alias sirva a una prueba curl debe tener:
+Los secretos no van en el curl: se escribe `${SECRETO:alias}` y el Core resuelve el alias desde la bóveda al ejecutar. El alias tiene el mismo formato que en la bóveda: `[a-z0-9][a-z0-9._-]{1,62}` (minúsculas, números, punto, guion o guion bajo; de 2 a 63 caracteres). Una variable común es `${nombre}` con `[a-z][a-z0-9_]{0,31}`. Todo `${...}` que no sea uno de estos dos (en la URL, las cabeceras, el cuerpo, aunque esté entre comillas, y en los criterios) se rechaza con un 400 al crear o cambiar la prueba, y un marcador sin resolver nunca se envía al servidor: el paso queda en `error`. Para que un alias sirva a una prueba curl debe tener:
 
 - `kind`: `header_token`, `api_key`, `basic_auth` o `generic`.
 - `source_match`: `curl` o `*`.

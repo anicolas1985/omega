@@ -18,13 +18,14 @@ from urllib.parse import quote, urljoin, urlsplit
 
 from .. import destinos
 from . import limites as L
+from . import marcadores
 from .enmascarado import cabecera_sensible
 
 METODOS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 PROHIBIDAS = frozenset({"content-length", "transfer-encoding", "connection", "upgrade", "expect", "te",
                         "trailer"})
 REDIRECCIONES = (301, 302, 303, 307, 308)
-_RE_MARCA = re.compile(r"\$\{(?:SECRETO:)?[a-z][a-z0-9_]{0,31}\}")
+_RE_MARCA = marcadores.RE_MARCA
 _RE_NOMBRE = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 _ETIQUETA = r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?"
 _RE_HOST_CABECERA = re.compile(rf"(?i)^(?:(?:{_ETIQUETA}\.)*{_ETIQUETA}\.?|\[[0-9a-f:.]+\])(?::(\d{{1,5}}))?$")
