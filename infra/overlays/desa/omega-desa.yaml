@@ -197,7 +197,7 @@ spec:
         - name: OMEGA_PREFIJO
           value: /desa/omega
         - name: OMEGA_PROMOCION_ALIAS
-          value: github-promocion
+          value: promocion_github
         - name: OMEGA_REGISTRY
           value: ghcr.io/anicolas1985/omega
         - name: OMEGA_BOOTSTRAP_ADMIN_FILE
