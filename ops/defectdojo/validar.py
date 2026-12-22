@@ -122,7 +122,11 @@ def revisar_raiz() -> None:
            "La raíz debe tener prune apagado y selfHeal encendido")
     # Entorno de desarrollo (ops/desa): su ApplicationSet y el puerto 8443 de Traefik. Solo estos nombres exactos.
     permitidos = {("ConfigMap", "argocd-cmd-params-cm"), ("Ingress", "argocd"),
-                  ("ApplicationSet", "omega-desa"), ("HelmChartConfig", "traefik")}
+                  ("ApplicationSet", "omega-desa"), ("HelmChartConfig", "traefik"),
+                  ("Role", "omega-revision-desa"), ("RoleBinding", "omega-revision-desa"),
+                  ("Role", "omega-revision-prod"), ("RoleBinding", "omega-revision-prod"),
+                  ("ValidatingAdmissionPolicy", "omega-proteger-pvc-desa"),
+                  ("ValidatingAdmissionPolicyBinding", "omega-proteger-pvc-desa")}
     for f in sorted((RAIZ / "ops/argocd/apps").glob("*.yaml")):
         for d in documentos(f):
             identidad = (d.get("kind"), d.get("metadata", {}).get("name"))
