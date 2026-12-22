@@ -7,6 +7,7 @@ La selección funcional, los comandos y las dependencias se resuelven en `omega/
 | Core OMEGA | Python y código propio. La base se fija por digest. | Construcción del Core, HTTP, Chrome, contratos y autorización. |
 | cdxgen | Runtime Node, Git y cdxgen fijado. Genera CycloneDX sin instalar dependencias del proyecto. | Contrato offline y validación de la estructura del SBOM. |
 | Semgrep | Runtime Python, versión de Semgrep y reglas de OMEGA. | Contrato offline y validación del SARIF. |
+| Opengrep (flujo de datos entre archivos) | Motor propio, deshabilitado hasta fijar su digest. Binario v2.2.0 verificado con Cosign y fijado por SHA-256, solo las reglas `omega-flujos.yml`. Detalle y secuencia de PRs en [seguridad/opengrep-integracion.md](seguridad/opengrep-integracion.md). | Verificación Cosign, build y flujo Java, C#, JS y Python con el comando del contrato (`omega-opengrep-imagen.yml`). |
 | Trivy SCA / archivos | Imagen offline que incorpora las bases general y Java. Los dos modos comparten imagen. | SBOM de prueba con vulnerabilidades conocidas y ejecución de secretos e IaC en la suite del Core. |
 | Checkov | Distribución upstream firmada por digest para marcos seleccionados. La receta histórica sigue disponible para solicitudes antiguas que usan el adaptador. | Firma, SBOM, casos positivo y negativo, marcos combinados y validación del adaptador histórico. |
 | Grype | Adaptador y caché local de vulnerabilidades. | Contrato y JSON normalizado sobre repositorio de prueba. |
