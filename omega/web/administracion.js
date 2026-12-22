@@ -524,7 +524,62 @@ async function renderCurls() {
   }
   await renderCurlLista();
   await renderCurlVariablesNodo();
+  await renderCurlPlantillas();
 }
+
+// Catálogo de pruebas (omega/curls/plantillas): se elige qué cargar y en qué nodo.
+let curlPlantillas = [];
+async function renderCurlPlantillas() {
+  curlOpciones(el("curl-pl-node"), curlNodos());
+  try {
+    curlPlantillas = (await api("/api/curls/plantillas")).plantillas;
+  } catch (e) {
+    el("curl-pl-result").textContent = e.message;
+    return;
+  }
+  const select = el("curl-pl-select"), actual = select.value;
+  select.replaceChildren(...curlPlantillas.map(p => {
+    const o = node("option", p.nombre + " · " + p.pruebas.length + " pruebas");
+    o.value = p.id; o.selected = p.id === actual;
+    return o;
+  }));
+  pintarCurlPlantilla();
+}
+
+function pintarCurlPlantilla() {
+  const p = curlPlantillas.find(x => x.id === el("curl-pl-select").value);
+  const cargadas = new Set(curlTodas.filter(t => t.objeto === el("curl-pl-node").value).map(t => t.prueba.nombre));
+  if (!p) { el("curl-pl-lista").replaceChildren(node("p", "No hay plantillas.")); return; }
+  const filas = p.pruebas.map(t => {
+    const caja = node("input", "");
+    caja.type = "checkbox"; caja.dataset.curlPl = t.nombre; caja.checked = !cargadas.has(t.nombre); caja.disabled = cargadas.has(t.nombre);
+    caja.setAttribute("aria-label", "Cargar " + t.nombre);
+    return [caja, t.nombre, t.descripcion, t.severidad, cargadas.has(t.nombre) ? "Ya cargada" : "—"];
+  });
+  el("curl-pl-lista").replaceChildren(table(["", "Prueba", "Qué consulta y cuándo cumple", "Severidad", "En este nodo"], filas));
+}
+
+el("curl-pl-select").onchange = pintarCurlPlantilla;
+el("curl-pl-node").onchange = pintarCurlPlantilla;
+el("curl-pl-cargar").onclick = async () => {
+  const nombres = [...el("curl-pl-lista").querySelectorAll("input[data-curl-pl]")].filter(c => c.checked && !c.disabled).map(c => c.dataset.curlPl);
+  const host = el("curl-pl-host").value.trim().toLowerCase();
+  if (!nombres.length) { el("curl-pl-result").textContent = "Elegí al menos una prueba."; return; }
+  if (!host) { el("curl-pl-result").textContent = "Falta el host del servicio."; return; }
+  try {
+    const actuales = (await api("/api/curls/ajustes")).hosts_permitidos;
+    const nuevo = !actuales.includes(host);
+    if (nuevo && !await confirmar("El host " + host + " queda permitido para todas las pruebas curl.\n\n¿Confirmás agregarlo?", "Permitir host")) return;
+    const r = await post("/api/objetos/" + el("curl-pl-node").value + "/curls-plantilla",
+      { plantilla: el("curl-pl-select").value, host, nombres, confirmar_hosts_nuevos: nuevo ? [host] : [] });
+    el("curl-pl-result").textContent = "Cargadas " + r.creadas + (r.salteadas ? ", ya existían " + r.salteadas : "") + "." + (r.aviso ? " " + r.aviso : "");
+    await renderCurlLista();
+    if (nuevo) el("curl-hosts").value = (await api("/api/curls/ajustes")).hosts_permitidos.join("\n");
+    pintarCurlPlantilla();
+  } catch (e) {
+    el("curl-pl-result").textContent = e.message;
+  }
+};
 
 async function renderCurlLista() {
   const salida = el("curl-list");

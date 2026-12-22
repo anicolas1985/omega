@@ -1694,6 +1694,16 @@ def _curls() -> dict:
         ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},
         ("POST", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(variables_nodo),
                                                                  "salida": {"200": variables_nodo}},
+        ("GET", "/api/curls/plantillas"): {"entrada": entrada(), "salida": {"200": objeto({"plantillas": lista(objeto({
+            "id": cadena("configuracion"), "nombre": cadena("configuracion"), "marcador": cadena("configuracion"),
+            "pruebas": lista(objeto({"nombre": cadena("configuracion"), "descripcion": cadena("configuracion"),
+                                     "severidad": cadena("configuracion"), "pasos": entero("configuracion")}))}))})}},
+        ("POST", "/api/objetos/{repositorio}/curls-plantilla"): {"entrada": entrada(objeto({
+            "plantilla": cadena("configuracion"), "host": cadena("configuracion"),
+            "nombres": lista(cadena("configuracion")), "confirmar_hosts_nuevos": lista(cadena("configuracion"))},
+            requeridas=("plantilla", "host"))), "salida": {"200": objeto({
+                "creadas": entero("operativo"), "salteadas": entero("operativo"), "ids": lista(cadena("operativo")),
+                "aviso": cadena("operativo")}, requeridas=("creadas", "salteadas", "ids"))}},
     }
 
 

@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (134 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (136 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -157,6 +157,8 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/api/curls` | leer | Todas las pruebas curl, de cualquier nodo del catálogo, y los nombres de variables del catálogo disponibles |
 | GET | `/api/objetos/{objeto}/curls-variables` | ajustes | Variables del catálogo propias de un nodo (por ejemplo `ip`); se heredan hacia sus repositorios |
 | POST | `/api/objetos/{objeto}/curls-variables` | ajustes | Reemplazar las variables del catálogo de un nodo |
+| GET | `/api/curls/plantillas` | ajustes | Catálogo de pruebas curl listas para cargar (plantillas como SonarQube) |
+| POST | `/api/objetos/{objeto}/curls-plantilla` | ajustes | Cargar en un nodo las pruebas elegidas de una plantilla; un host nuevo exige `confirmar_hosts_nuevos` |
 | GET | `/api/objetos/{objeto}/curls` | leer | Pruebas curl de un nodo del catálogo (institución, producto, componente o repositorio) |
 | POST | `/api/objetos/{objeto}/curls` | ajustes | Crear una prueba curl |
 | GET | `/api/objetos/{objeto}/curls/{prueba}` | leer | Leer una prueba curl |

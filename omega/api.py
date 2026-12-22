@@ -60,6 +60,7 @@ PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20}
 PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
 PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
 PATH_CURL_VARIABLES = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-variables$")
+PATH_CURL_PLANTILLA = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-plantilla$")
 PATH_BOVEDA = re.compile(r"^/api/boveda/([a-z0-9][a-z0-9._-]{1,62})/(probar|borrar)$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
 PATH_CONTROL_COMMAND = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(command)$")
@@ -945,6 +946,23 @@ class Handler(BaseHTTPRequestHandler):
         from .curls import almacen
         return self.json(200, {"pruebas": almacen.listar_todas(), "variables_catalogo": almacen.nombres_catalogo()})
 
+    def _curl_plantillas(self, p: Pedido):
+        from .curls import importar
+        return self.json(200, {"plantillas": importar.catalogo()})
+
+    def _curl_plantilla(self, p: Pedido):
+        """Carga en un nodo las pruebas elegidas de una plantilla del catálogo de pruebas."""
+        from .curls import almacen, importar
+        objeto, usuario, cuerpo = p.m[1], p.usuario["username"], self.json_body(16 * 1024)
+        host = str(cuerpo.get("host") or "").strip().lower()
+        primera, nuevo = not almacen.listar_todas(), host not in almacen.hosts_globales()
+        r = importar.importar(cuerpo.get("plantilla"), objeto, host, cuerpo.get("confirmar_hosts_nuevos") == [host],
+                              cuerpo.get("nombres"), usuario)
+        if nuevo:
+            auth.audit(usuario, "curls.hosts.agregados", "curls", host)
+        auth.audit(usuario, "curls.plantilla", objeto, f"{cuerpo.get('plantilla')} {host} creadas {r['creadas']}")
+        return self.json(200, {**r, "aviso": almacen.AVISO_RED} if primera and r["creadas"] else r)
+
     def _curl_variables(self, p: Pedido):
         """Variables propias de un nodo del catálogo (por ejemplo la IP); se heredan hacia sus repositorios."""
         from .curls import almacen
@@ -1411,6 +1429,8 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Hosts permitidos globales de las pruebas curl"),
     Ruta("POST", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Cambiar los hosts permitidos globales de las pruebas curl"),
     Ruta("GET", "/api/curls", "leer", H._curl_todas, "Todas las pruebas curl y los nombres de variables del catálogo"),
+    Ruta("GET", "/api/curls/plantillas", "ajustes", H._curl_plantillas, "Catálogo de pruebas curl listas para cargar"),
+    Ruta("POST", PATH_CURL_PLANTILLA, "ajustes", H._curl_plantilla, "Cargar en un nodo pruebas curl del catálogo de pruebas"),
     Ruta("GET", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Variables del catálogo de un nodo"),
     Ruta("POST", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Reemplazar las variables del catálogo de un nodo"),
     Ruta("GET", PATH_CURLS, "leer", H._curl_pruebas, "Pruebas curl de un objeto evaluado"),

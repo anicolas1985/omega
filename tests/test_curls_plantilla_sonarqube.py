@@ -1,0 +1,66 @@
+import tempfile
+import unittest
+import unittest.mock
+from pathlib import Path
+
+from omega import catalog, data
+from omega.curls import almacen, cliente, importar
+from omega.errores import EntradaInvalida
+
+
+class PlantillaSonarqube(unittest.TestCase):
+    def setUp(self):
+        self.temporal = tempfile.TemporaryDirectory()
+        self.original = data.ROOT
+        data.ROOT = Path(self.temporal.name) / "datos"
+        data.initialize()
+        prod = catalog.add("product", "Pagos", catalog.add("institution", "Banco")["id"])
+        self.comp = catalog.add("component", "Transferencias", prod["id"])["id"]
+        self.repo = catalog.add("repository", "api", self.comp)["id"]
+        almacen._ULTIMA.clear()
+
+    def tearDown(self):
+        data.ROOT = self.original
+        self.temporal.cleanup()
+
+    def test_sin_host_global_pide_confirmacion(self):
+        with self.assertRaises(EntradaInvalida):
+            importar.importar("sonarqube", self.comp, "sonar.banco.test")
+        self.assertEqual(almacen.listar(self.comp), [])
+
+    def test_carga_un_item_por_llamada_y_no_duplica(self):
+        r = importar.importar("sonarqube", self.comp, "sonar.banco.test", agregar_host=True)
+        self.assertEqual((r["creadas"], r["salteadas"]), (18, 0))
+        self.assertEqual(importar.importar("sonarqube", self.comp, "sonar.banco.test")["creadas"], 0)
+        for p in almacen.listar(self.comp):
+            self.assertEqual(p["prueba"]["hosts_permitidos"], ["sonar.banco.test"])
+            self.assertEqual(p["secretos_requeridos"], ["sonar-token"])
+
+    def test_el_catalogo_lista_la_plantilla_y_se_carga_solo_lo_elegido(self):
+        sonar = next(p for p in importar.catalogo() if p["id"] == "sonarqube")
+        self.assertEqual(len(sonar["pruebas"]), 18)
+        elegidas = [sonar["pruebas"][0]["nombre"], sonar["pruebas"][5]["nombre"]]
+        r = importar.importar("sonarqube", self.comp, "sonar.banco.test", True, elegidas)
+        self.assertEqual(r["creadas"], 2)
+        self.assertEqual(sorted(p["prueba"]["nombre"] for p in almacen.listar(self.comp)), sorted(elegidas))
+        with self.assertRaises(EntradaInvalida):
+            importar.importar("../secretos", self.comp, "sonar.banco.test", True)
+
+    def test_quality_gate_se_evalua_con_las_variables_del_catalogo(self):
+        importar.importar("sonarqube", self.comp, "sonar.banco.test", agregar_host=True)
+        almacen.guardar_variables_nodo(self.comp, {"dominio": "pagos", "activo": "api-transferencias"})
+        gate = next(p for p in almacen.listar(self.comp) if "GEN-11" in p["prueba"]["nombre"])
+        urls = []
+
+        def pedido(p, *_, sustituir, **__):
+            urls.append(sustituir(p["url"]))
+            return cliente.Respuesta(200, "OK", [("Content-Type", "application/json")],
+                                     b'{"component":{"measures":[{"metric":"alert_status","value":"OK"}]}}', False, p["url"])
+        with unittest.mock.patch("omega.curls.variables.SecretosDeBoveda.obtener", return_value="squ_x"):
+            r = almacen.ejecutar(self.comp, gate["id"], ejecutar_pedido=pedido, repo=self.repo)
+        self.assertEqual(r["estado"], "cumplida", r)
+        self.assertIn("component=pagos.api-transferencias", urls[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
