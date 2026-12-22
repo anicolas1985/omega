@@ -96,6 +96,11 @@ jobs:
             # Proyecto con un paquete con aviso conocido: el smoke exige que dotnet list lo reporte.
             fixture=tests/fixtures_dotnet
           fi
+          # En el push a main solo se verifica: `registrar` no corre en main, así que publicar ahí dejaba candidatos huérfanos.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            python3 motores/adicionales/publicar.py --verify-only --base "$base" --snapshots "$cache" --fixture "$fixture" "$ENGINE"
+            exit 0
+          fi
           python3 motores/adicionales/publicar.py --base "$base" --snapshots "$cache" --fixture "$fixture" "$ENGINE"
           bash ops/omega/firmar-imagen.sh "$(python3 -c 'import json, sys; from omega import config; print(config.registro_imagen(json.load(open("omega/extended_lock.json"))[sys.argv[1]]))' "$ENGINE")"
           cat omega/extended_lock.json >> "$GITHUB_STEP_SUMMARY"
