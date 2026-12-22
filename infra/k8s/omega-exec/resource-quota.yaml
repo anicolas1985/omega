@@ -7,11 +7,14 @@ metadata:
   namespace: omega-exec
 spec:
   hard:
-    pods: "16"
-    requests.cpu: "4"
-    requests.memory: 8Gi
-    limits.cpu: "32"
-    limits.memory: 48Gi
+    # Dimensionado para un servidor de 8 GiB y 4 CPU compartido por prod y desa: un motor a la vez
+    # (OMEGA_WORKER_MAX_EVALUACIONES=1 y OMEGA_WORKER_MAX_MOTORES=1; cada Job pide 250m/512Mi con tope 2 CPU/3Gi). Al crecer el servidor, subir
+    # estos valores y esas dos variables juntos.
+    pods: "6"
+    requests.cpu: "1"
+    requests.memory: 1536Mi
+    limits.cpu: "3"
+    limits.memory: 4Gi
     persistentvolumeclaims: "16"
     requests.storage: 32Gi  # 16 Gi de trabajo + 16 Gi del PVC local de bases
     secrets: "12"

@@ -120,7 +120,7 @@ kubectl kustomize infra/overlays/corporativo |
 - `omega-exec` aplica además una `ValidatingAdmissionPolicy` (`infra/k8s/omega-exec/job-admission.yaml`) que fija imagen, comando, volúmenes y variables de cada Job. Se prueba con `tests/politica_admision.py`, que toma el registro de la propia política.
 - Cilium restringe la comunicación del Worker a Kubernetes y de los Jobs confiables al Core.
 - En el laboratorio, `local-path` mantiene el estado en el entorno de despliegue. En producción se usa la clase de almacenamiento configurada. Ningún perfil proporciona alta disponibilidad de SQLite.
-- El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker ejecuta por defecto dos evaluaciones simultáneas (`OMEGA_WORKER_MAX_EVALUACIONES`, de 1 a 4) y hasta tres motores por evaluación (`OMEGA_WORKER_MAX_MOTORES`).
+- El usuario selecciona prioridad crítica, alta, normal o baja. Kubernetes admite los Pods según sus requests; el Worker ejecuta por defecto dos evaluaciones simultáneas (`OMEGA_WORKER_MAX_EVALUACIONES`, de 1 a 4) y hasta tres motores por evaluación (`OMEGA_WORKER_MAX_MOTORES`). En el clúster están en 1 y 1 para un servidor de 8 GiB y 4 CPU (cuotas en `infra/k8s/omega-exec/resource-quota.yaml`); al crecer el servidor, subir las cuotas y esas variables juntas.
 - Cancelación cooperativa, con separación de estado entre solicitud y confirmación. Se conservan resultados ya recibidos.
 
 ## Alcance de DAST
