@@ -47,7 +47,7 @@ jobs:
   contract:
     if: (github.event_name == 'workflow_dispatch' && !inputs.validar_pr) || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: inventory
-    # Grype y OSV bajan su base en el job (verify-engine.py la monta desde /var/lib/omega/bases/current).
+    # Grype, OSV y trivy-image bajan su base en el job (verify-engine.py la monta desde /var/lib/omega/bases/current).
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -66,15 +66,15 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           registro: ${{ vars.OMEGA_REGISTRY }}
-      - name: Bases temporales de Grype y OSV
-        if: matrix.engine == 'grype' || matrix.engine == 'osv'
+      - name: Bases temporales de Grype, OSV y Trivy
+        if: matrix.engine == 'grype' || matrix.engine == 'osv' || matrix.engine == 'trivy-image'
         env:
           ENGINE: ${{ matrix.engine }}
         run: |
           set -Eeuo pipefail
           imagen="$(python3 -c 'import os; from omega.engines import enabled_images; print(enabled_images()[os.environ["ENGINE"]])')"
           sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/omega/bases/current
-          bash ops/omega/bases-temporales.sh "$imagen" "$ENGINE" /var/lib/omega/bases/current
+          bash ops/omega/bases-temporales.sh "$imagen" "${ENGINE%-image}" /var/lib/omega/bases/current
       - name: Ejecutar y validar evidencia
         env:
           ENGINE: ${{ matrix.engine }}
