@@ -54,9 +54,9 @@ Estado de las decisiones D1 a D14 (las tomadas son las de la propuesta salvo que
 | # | Estado | Nota |
 |---|---|---|
 | D1 | Tomada en parte | Hosts globales por `ajustes` en pantalla, con confirmación de los hosts nuevos (decisión 10). El tope por variable de entorno **no está implementado**: pendiente. |
-| D2 | Tomada | http plano permitido con aviso visible («Conexión sin cifrar (http)»). |
+| D2 | Revisada | El gate OPA (`policies/omega_gate.rego`) exige `https://` en toda prueba: el http plano se rechaza con «la URL debe usar https://», aunque el host esté declarado. El cliente (`cliente.py`) sabe avisar «Conexión sin cifrar (http)», pero ese camino no se alcanza desde el Core mientras el gate siga exigiendo https. |
 | D3 | Tomada, distinta de la propuesta | Bóveda existente con `kind` y `source_match`, no un Secret `omega-curls`. |
-| D4 | Tomada | Hosts internos solo si están en `OMEGA_DESTINOS_INTERNOS`. |
+| D4 | Tomada | Hosts internos solo si están en `OMEGA_DESTINOS_INTERNOS`. El Core pasa esa lista al gate (`internal_hosts`), que exceptúa solo a esos hosts y solo de los rangos RFC1918 (10/8, 172.16/12, 192.168/16). Loopback, link-local y metadata (169.254.0.0/16) siguen bloqueados aunque se declaren. |
 | D5 | Tomada | SVG en línea. |
 | D6 | Tomada | Texto en el PDF. |
 | D7 | Tomada | `media` por defecto, editable por prueba. |
@@ -372,7 +372,7 @@ El modelo rechaza, con mensaje que ubica la ruta del error (`pasos[1].criterio.d
 
 ### 6.1 Admitir http solo a hosts declarados
 
-Hoy `destinos.py` rechaza http (`_SoloHTTPS`) y `validar_url` exige https. Cambio previsto, sin alterar a los demás consumidores (DefectDojo, GitHub, GitLab e inteligencia siguen solo con https):
+Hoy `destinos.py` rechaza http (`_SoloHTTPS`) y `validar_url` exige https. Nota: aunque el cliente admita http a hosts declarados, el gate OPA lo rechaza antes (D2). Cambio previsto, sin alterar a los demás consumidores (DefectDojo, GitHub, GitLab e inteligencia siguen solo con https):
 
 - `opener(..., http_permitido=frozenset())`: parámetro nuevo, por defecto vacío, que conserva el comportamiento actual.
 - Si `http_permitido` no está vacío, se instala un `ManejadorHTTPSeguro` (con `ConexionSeguraHTTP`, subclase de `http.client.HTTPConnection` que usa el mismo `_conectar` validado) en lugar de `_SoloHTTPS`, y rechaza cualquier host que no esté en el conjunto, incluso en redirecciones (de https a http y de http a http).
@@ -627,9 +627,9 @@ A confirmar:
 | # | Pregunta | Propuesta |
 |---|---|---|
 | D1 | ¿Quién gestiona hosts permitidos globales: solo el admin con permiso `ajustes`, o también un operador por variable de entorno (`OMEGA_CURLS_HOSTS`)? | `ajustes` en pantalla y un tope por entorno que el admin no pueda superar. |
-| D2 | ¿Se acepta http plano (sin cifrar) a hosts declarados, o solo https? | Aceptarlo con aviso visible, porque hay servicios internos de prueba sin TLS; desactivable con un ajuste. |
+| D2 | ¿Se acepta http plano (sin cifrar) a hosts declarados, o solo https? | Se propuso aceptarlo con aviso visible. Resolución vigente: no se acepta; el gate OPA exige https (no relajar controles). |
 | D3 | Almacén de secretos: Secret de Kubernetes `omega-curls` (A), cifrado en base (B) u otro. | A (9.4). |
-| D4 | ¿Una prueba puede apuntar a hosts internos? | Sí, solo si además están en `OMEGA_DESTINOS_INTERNOS`; si no, se rechazan. |
+| D4 | ¿Una prueba puede apuntar a hosts internos? | Sí, solo si además están en `OMEGA_DESTINOS_INTERNOS` y resuelven a RFC1918; si no, se rechazan. Loopback y metadata nunca. |
 | D5 | ¿La imagen va en línea o como `<img data:>`? | En línea (10.3). |
 | D6 | ¿Alcanza el equivalente textual en el PDF o se quiere el recuadro vectorial? | Textual primero (10.5). |
 | D7 | ¿Qué severidad tiene por defecto un hallazgo de curl y quién puede cambiarla? | `media`, editable por prueba. |

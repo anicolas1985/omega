@@ -25,7 +25,9 @@ El criterio es un conjunto de aserciones combinables (estado, cabeceras, cuerpo,
 
 Agregar un host abre la red de todas las pruebas, así que `POST /api/curls/ajustes` exige `confirmar_hosts_nuevos` con exactamente los hosts agregados. La pantalla los muestra y pide confirmar. Quedan dos registros de auditoría: `curls.hosts` (lista completa) y `curls.hosts.agregados` (solo los nuevos). Quitar hosts no pide confirmación.
 
-Los hosts internos solo se admiten si además están en `OMEGA_DESTINOS_INTERNOS`.
+Los hosts internos solo se admiten si además están en `OMEGA_DESTINOS_INTERNOS`. El Core envía esa lista al gate OPA, que exceptúa únicamente a esos hosts y solo de los rangos privados RFC1918 (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16). Loopback (127.0.0.0/8, ::1), link-local y metadata (169.254.0.0/16) y el resto de las redes reservadas quedan bloqueados aunque se declaren.
+
+Solo se aceptan URL `https://`: el gate rechaza el http plano («la URL debe usar https://»), también para hosts declarados.
 
 ## Secretos
 

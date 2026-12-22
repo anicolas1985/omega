@@ -134,3 +134,49 @@ test_sonda_timeout if not gate.allow with input as object.union(sonda, {"timeout
 test_sonda_cabecera_sin_tapar if {
 	not gate.allow with input as object.union(sonda, {"headers": [{"name": "Authorization", "redacted": false}]})
 }
+
+# --- Destinos internos declarados (OMEGA_DESTINOS_INTERNOS -> input.internal_hosts) ---
+
+interna := object.union(sonda, {"url": "https://api.interna/salud", "host": "api.interna", "allowlist": ["api.interna"], "resolved_ips": ["10.1.2.3"]})
+
+test_interno_declarado_se_permite if {
+	gate.allow with input as object.union(interna, {"internal_hosts": ["api.interna"]})
+	gate.allow with input as object.union(interna, {"internal_hosts": ["API.Interna"]})
+	gate.allow with input as object.union(interna, {"internal_hosts": ["10.0.0.0/8"]})
+	every ip in ["10.1.2.3", "172.20.0.1", "192.168.1.1"] {
+		gate.allow with input as object.union(interna, {"internal_hosts": ["api.interna"], "resolved_ips": [ip]})
+	}
+}
+
+test_interno_no_declarado_se_bloquea if {
+	not gate.allow with input as interna
+	not gate.allow with input as object.union(interna, {"internal_hosts": []})
+	not gate.allow with input as object.union(interna, {"internal_hosts": ["otro.interna"]})
+	not gate.allow with input as object.union(interna, {"internal_hosts": ["192.168.0.0/16"]})
+}
+
+test_interno_declarado_no_abre_loopback_ni_metadata if {
+	every ip in ["127.0.0.1", "::1", "169.254.169.254", "169.254.1.1", "100.64.0.1", "0.0.0.1", "224.0.0.1", "fe80::1", "fc00::1"] {
+		not gate.allow with input as object.union(interna, {"internal_hosts": ["api.interna", "0.0.0.0/0", "127.0.0.0/8", "169.254.0.0/16"], "resolved_ips": [ip]})
+	}
+}
+
+test_interno_declarado_con_una_ip_prohibida_se_bloquea if {
+	not gate.allow with input as object.union(interna, {"internal_hosts": ["api.interna"], "resolved_ips": ["10.1.2.3", "127.0.0.1"]})
+}
+
+test_ip_literal_interna_declarada if {
+	literal := object.union(sonda, {"url": "https://10.1.2.3/", "host": "10.1.2.3", "allowlist": ["10.1.2.3"], "resolved_ips": ["10.1.2.3"]})
+	not gate.allow with input as literal
+	gate.allow with input as object.union(literal, {"internal_hosts": ["10.1.2.3"]})
+	loop := object.union(literal, {"url": "https://127.0.0.1/", "host": "127.0.0.1", "allowlist": ["127.0.0.1"], "resolved_ips": ["127.0.0.1"], "internal_hosts": ["127.0.0.1"]})
+	not gate.allow with input as loop
+}
+
+test_interno_declarado_sigue_exigiendo_https if {
+	not gate.allow with input as object.union(interna, {"url": "http://api.interna/", "internal_hosts": ["api.interna"]})
+}
+
+test_interno_declarado_sigue_exigiendo_allowlist if {
+	not gate.allow with input as object.union(interna, {"allowlist": ["otro.com"], "internal_hosts": ["api.interna"]})
+}

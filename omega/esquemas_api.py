@@ -1430,6 +1430,7 @@ def _ajustes() -> dict:
                 "input": objeto({
                     "kind": cadena("operativo", enum=["probe"]), "url": cadena("configuracion"), "host": cadena("configuracion"),
                     "resolved_ips": lista(cadena("configuracion")), "allowlist": lista(cadena("configuracion")),
+                    "internal_hosts": lista(cadena("configuracion")),
                     "timeout_s": numero("configuracion"),
                     "headers": lista(objeto({"name": cadena("configuracion"), "redacted": booleano("operativo")})),
                 }),

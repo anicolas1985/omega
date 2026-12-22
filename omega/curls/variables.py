@@ -14,7 +14,7 @@ import socket
 import time
 from urllib.parse import urlsplit
 
-from .. import gate
+from .. import config, gate
 from . import cliente, criterios
 from . import limites as L
 from . import marcadores
@@ -410,6 +410,10 @@ def _peor(estados) -> str:
     return max(ejecutados, key=_ORDEN.get) if ejecutados else "no_ejecutada"
 
 
+def _sin_puerto(h: str) -> str:
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
 def entrada_gate(pedido: dict, hosts_permitidos) -> dict:
     """Entrada de policies/omega_gate.rego para un paso (kind "probe"), antes de sustituir secretos."""
     partes = urlsplit(pedido.get("url") or "")
@@ -424,7 +428,8 @@ def entrada_gate(pedido: dict, hosts_permitidos) -> dict:
         a = pedido["auth_basica"]
         cabeceras.append({"name": "Authorization", "redacted": "${" in f"{a.get('usuario', '')}{a.get('clave', '')}"})
     return {"kind": "probe", "url": pedido.get("url") or "", "host": host, "resolved_ips": ips,
-            "allowlist": [h.rsplit(":", 1)[0] if h.count(":") == 1 else h for h in hosts_permitidos],
+            "allowlist": [_sin_puerto(h) for h in hosts_permitidos],
+            "internal_hosts": [_sin_puerto(h) for h in (*config.DESTINOS_INTERNOS, config.GITLAB_HOST) if h],
             "timeout_s": pedido.get("tiempo_maximo_s") or L.PASO_DEFECTO_S, "headers": cabeceras}
 
 
