@@ -2,7 +2,7 @@ ARG TOOLS_IMAGE
 ARG SCANNER_IMAGE
 FROM ${TOOLS_IMAGE} AS adapter
 FROM ${SCANNER_IMAGE} AS scanner
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+FROM python:3.15-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
 ARG ENGINE
 ARG SCANNER_BINARY
 RUN case "$ENGINE" in grype|osv|zizmor) echo "$ENGINE" > /opt/omega-engine ;; *) exit 2 ;; esac
