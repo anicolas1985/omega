@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .. import auth, data, engines
 from ..control_commands import configured_command, settings
 from .git_source import host_de, inspect_git, provider_for
-from .git_source import ANONIMO, inspect_git, provider_for
+from .git_source import ANONIMO
 from . import variants
 from ..errores import EntradaInvalida
 

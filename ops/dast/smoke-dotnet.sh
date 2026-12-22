@@ -6,7 +6,7 @@ image="$1"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 mkdir -m 0777 "$scratch/salida" "$scratch/deps"
-cp -r tests/fixtures_dast_dotnet "$scratch/repo"
+cp -R tests/fixtures_dast_dotnet "$scratch/repo"
 cat > "$scratch/repo/omega-semgrep.sarif" <<'JSON'
 {"runs":[{"results":[{"ruleId":"omega-csharp-flujo-xss","locations":[{"physicalLocation":{"artifactLocation":{"uri":"EcoController.cs"},"region":{"startLine":7}}}]}]}]}
 JSON

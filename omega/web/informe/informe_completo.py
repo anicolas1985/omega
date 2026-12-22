@@ -10,7 +10,6 @@ hallazgos y abre todo al imprimir; sin él, el informe se lee igual.
 """
 from __future__ import annotations
 
-from collections import Counter
 
 from . import __version__, vistas
 from . import web_diagramas as dg

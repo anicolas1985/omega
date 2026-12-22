@@ -87,6 +87,15 @@ jobs:
           set -Eeuo pipefail
           IMAGE="$(bash ops/omega/validar-digest-gitops.sh imagen)"
           [[ "$IMAGE" =~ ^[a-z0-9][a-z0-9.:/_-]*/omega-backend@sha256:[a-f0-9]{64}$ ]]
+      # Análisis estático del código propio (#442): pyflakes (ruff.toml), shellcheck y sintaxis JS.
+      - name: Análisis estático (ruff, shellcheck, JS)
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --quiet 'ruff==0.16.9' 'shellcheck-py==0.12.0.1'
+          "$RUNNER_TEMP/lint/bin/ruff" check .
+          git ls-files -z '*.sh' | xargs -0 "$RUNNER_TEMP/lint/bin/shellcheck" -S warning
+          git ls-files -z 'omega/web/*.js' | xargs -0 -n1 node --check
       - uses: ./.github/actions/opa
       - name: Políticas OPA (omega_gate.rego)
         run: |

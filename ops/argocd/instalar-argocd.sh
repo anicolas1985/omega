@@ -10,7 +10,7 @@ CTX="${KUBE_CONTEXT:-$(kubectl config current-context)}"
 ARGOCD_VERSION="v3.6.2"
 MANIFEST="https://raw.githubusercontent.com/argoproj/argo-cd/${ARGOCD_VERSION}/manifests/install.yaml"
 
-if ! kubectl config get-contexts -o name | grep -Fxq "$CTX"; then
+if ! grep -Fxq "$CTX" <<<"$(kubectl config get-contexts -o name)"; then
   echo "ERROR: contexto $CTX ausente en kubeconfig. No se modificó el clúster." >&2
   exit 1
 fi

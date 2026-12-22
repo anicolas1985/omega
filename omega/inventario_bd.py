@@ -13,7 +13,6 @@ tests/test_inventario_bd.py falla si lo versionado se desvía o si una columna q
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import pathlib
 import sqlite3

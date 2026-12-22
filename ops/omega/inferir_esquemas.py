@@ -424,14 +424,14 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "POST", "/api/v3/dashboard", cuerpo={"ids": "x"})
     uno(admin, "POST", "/api/v3/variant-preview", cuerpo={"template": "sast", "parameter": ""})
     uno(admin, "POST", "/api/v3/variant-preview", cuerpo={"template": "no-existe"})
-    variante = uno(admin, "POST", "/api/v3/variants", cuerpo={"template": "sast", "name": "Variante demo",
+    uno(admin, "POST", "/api/v3/variants", cuerpo={"template": "sast", "name": "Variante demo",
                                                               "parameter": "", "included": True, "blocking": False,
                                                               "active": True})
     uno(admin, "POST", "/api/v3/variants", cuerpo={"template": "checkov"})
-    perfil = uno(admin, "POST", "/api/v3/profiles", cuerpo={"name": "Perfil demo", "description": "demo",
+    uno(admin, "POST", "/api/v3/profiles", cuerpo={"name": "Perfil demo", "description": "demo",
                                                             "selection": {"sast": None}})
     uno(admin, "POST", "/api/v3/profiles", cuerpo={"name": "x", "selection": {}})
-    lanzada = uno(admin, "POST", "/api/v3/launch", cuerpo={"input_id": entrada_id, "selection": {"sast": None},
+    uno(admin, "POST", "/api/v3/launch", cuerpo={"input_id": entrada_id, "selection": {"sast": None},
                                                            "repository_id": repo["id"], "source_name": "repo-demo.zip",
                                                            "branch": "main", "priority": "normal"})
     uno(admin, "POST", "/api/v3/launch", cuerpo={"input_id": entrada_id, "selection": {}})

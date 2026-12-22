@@ -110,7 +110,6 @@ def payload(eid: str) -> tuple[dict, dict]:
     analysis = analisis.analyze(eid)
     if analysis is None:
         raise EntradaInvalida("Evaluación inexistente")
-    ctx = analysis.get("context") or {}
     nombre = _nombre_de_la_carga(eid)
     findings = []
     for f in analysis["findings"]:

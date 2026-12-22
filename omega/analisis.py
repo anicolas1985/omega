@@ -5,13 +5,11 @@ No depende de los informes: esa capa vive en reporting.py.
 """
 from __future__ import annotations
 
-from collections import Counter
-from datetime import datetime, timezone
 import hashlib
 import json
 import re
 
-from . import catalog, data, engines, excepciones, licencias, plazos, source_map
+from . import catalog, data, engines, excepciones, licencias, plazos
 
 SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
