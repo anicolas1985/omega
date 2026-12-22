@@ -931,7 +931,7 @@ spec:
   - expression: |-
       variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
 
-        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
+        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
         c.securityContext.allowPrivilegeEscalation == false &&
         c.securityContext.readOnlyRootFilesystem == true &&
         c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -945,7 +945,7 @@ spec:
       (variables.role == 'scanner' &&
 
        variables.pod.containers.all(c,
-         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
+         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
       (variables.role == 'dependencias' &&
 
        variables.pod.containers.all(c,
@@ -964,13 +964,14 @@ spec:
 
         c.command.size() == 6 && c.command[0] == 'python3' && c.command[1] == '-m' &&
         c.command[2] == 'omega.transfer' && c.command[3] in ['prepare', 'collect'] &&
-        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet', 'dast'])
+        c.command[4] == variables.eid && c.command[5] in ['cdxgen', 'semgrep', 'opengrep', 'trivy', 'trivy-fs', 'trivy-image', 'grype', 'osv', 'checkov', 'bearer', 'presidio', 'scorecard', 'zizmor', 'guarddog', 'nuget', 'gitleaks', 'trufflehog', 'spectral', 'dotnet', 'dast'])
     message: La transferencia solo ejecuta omega.transfer para su propia evaluación.
   - expression: |-
       variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
 
         ((c.image.startsWith(variables.imgPrefix + 'cdxgen@') && c.command[0] == 'cdxgen') ||
          (c.image.startsWith(variables.imgPrefix + 'semgrep@') && c.command[0] == 'semgrep') ||
+         (c.image.startsWith(variables.imgPrefix + 'opengrep@') && c.command[0] == 'opengrep') ||
          (c.image.startsWith(variables.imgPrefix + 'trivy-offline@') && c.command[0] == 'trivy') ||
          ((c.image == variables.nativeCheckov || c.image.startsWith(variables.imgPrefix + 'checkov@')) &&
           ((c.command.size() == 15 && c.command == variables.checkovCmd + [c.command[14]] &&
@@ -995,6 +996,7 @@ spec:
         (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName in [
           'omega-' + variables.suffix + '-cdxgen',
           'omega-' + variables.suffix + '-semgrep',
+          'omega-' + variables.suffix + '-opengrep',
           'omega-' + variables.suffix + '-trivy',
           'omega-' + variables.suffix + '-trivy-fs',
           'omega-' + variables.suffix + '-trivy-image',

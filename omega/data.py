@@ -734,7 +734,7 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
     if motor == "cdxgen" and (obj.get("bomFormat") != "CycloneDX"
                                or not isinstance(obj.get("components"), list)):
         raise EntradaInvalida("SBOM no válido")
-    if motor == "semgrep" and (obj.get("version") != "2.1.0"
+    if motor in ("semgrep", "opengrep") and (obj.get("version") != "2.1.0"
                                 or not isinstance(obj.get("runs"), list)):
         raise EntradaInvalida("SARIF no válido")
     if motor == "dast":
@@ -746,7 +746,7 @@ def store_result(eid: str, motor: str, raw: bytes) -> str:
                                            or not isinstance(obj.get("Results") or [], list)):
         raise EntradaInvalida("Resultado Trivy no válido")
     from . import extended
-    if motor in extended.CATALOG:
+    if motor in extended.CATALOG and motor != "opengrep":  # Opengrep entrega SARIF, no el formato adicional.
         if obj.get("engine") != motor or obj.get("schema") != 1 or not isinstance(obj.get("findings"),list):
             raise EntradaInvalida("Resultado de motor adicional inválido")
         if any(not isinstance(f,dict) or not all(isinstance(f.get(k),str) for k in ("rule","message","path","severity"))

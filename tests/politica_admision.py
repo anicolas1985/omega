@@ -125,6 +125,14 @@ variant("deps-imagen-backend", "dast", "deps", lambda j, p: c0(p).update(image=B
 variant("deps-con-secreto", "dast", "deps", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))
 variant("deps-pvc-ajeno", "dast", "deps", lambda j, p: p["volumes"][0]["persistentVolumeClaim"].update(claimName="omega-" + "b" * 20 + "-dast"))
 variant("deps-env-secreto", "dast", "deps", lambda j, p: c0(p)["env"].append({"name": "NPM_TOKEN", "valueFrom": {"secretKeyRef": {"name": "x", "key": "y"}}}))
+# Opengrep: su binario solo corre con su propia imagen, y ninguna otra imagen corre su binario.
+variant("opengrep-con-imagen-de-semgrep", "opengrep", "scan", lambda j, p: c0(p).update(image=IMG["semgrep"]))
+variant("semgrep-con-imagen-de-opengrep", "semgrep", "scan", lambda j, p: c0(p).update(image=IMG["opengrep"]))
+variant("opengrep-con-comando-de-semgrep", "opengrep", "scan", lambda j, p: c0(p).update(command=["semgrep", "scan", "/repo"]))
+variant("opengrep-shell", "opengrep", "scan", lambda j, p: c0(p).update(command=["sh", "-c", "id"]))
+variant("opengrep-pvc-ajeno", "opengrep", "scan", lambda j, p: p["volumes"][0]["persistentVolumeClaim"].update(claimName="omega-" + "b" * 20 + "-opengrep"))
+variant("opengrep-sin-limites", "opengrep", "scan", lambda j, p: c0(p)["resources"].pop("limits"))
+variant("opengrep-env-no-permitida", "opengrep", "scan", lambda j, p: c0(p)["env"].append({"name": "HTTPS_PROXY", "value": "http://x"}))
 # Registro ajeno: ni otro espacio de nombres, ni el mismo con sufijo, ni otro host, ni una etiqueta sin digest.
 _SOLO = REG.rsplit("/", 1)
 variant("imagen-otro-espacio-de-nombres", "cdxgen", "scan", lambda j, p: c0(p).update(image=_SOLO[0] + "/otro/omega-v2-cdxgen@sha256:" + "1" * 64))

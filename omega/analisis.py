@@ -67,10 +67,12 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                 (str(f.get("path") or "") + "#" + str(f.get("operation") or ""))[:300], None,
                                 str(f.get("message") or "")[:300])
         validated.add(motor)
-        if motor == "semgrep":
+        if motor in ("semgrep", "opengrep"):
             first_run = (artifact.get("runs") or [{}])[0]
             passes = first_run.get("properties", {}).get("omegaPasadas") if isinstance(first_run, dict) else None
-            if not isinstance(passes, dict):
+            if motor == "opengrep":
+                pass  # Motor propio: una sola pasada, su estado es el del Job.
+            elif not isinstance(passes, dict):
                 issues.append("Semgrep/OpenGrep: evidencia sin estado de cada pasada")
             else:
                 for name in ("semgrep", "opengrep"):
@@ -128,7 +130,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                                "severity": SEVERITIES.get(level, "indeterminada"),
                                "priority": "pendiente_contexto",
                                "path": path, "line": line, "message": message,
-                               "motores": [n for n in item.get("properties", {}).get("omegaEngines", [])
+                               "motores": [motor] if motor == "opengrep" else
+                                          [n for n in item.get("properties", {}).get("omegaEngines", [])
                                            if n in ("semgrep", "opengrep")] or ["semgrep/opengrep (sin atribución)"]}
                     if columna:
                         finding["_columna"] = columna  # Solo para ordenar; `_identidad_estable` lo quita.
@@ -498,7 +501,7 @@ def _controles_fallidos(evaluation: dict, validated: set, findings: list) -> Non
 
 CWE_RE = re.compile(r"CWE-\d{1,5}", re.IGNORECASE)
 SCA_MOTORES = frozenset({"trivy", "trivy-fs", "osv", "grype"})
-SAST_MOTORES = frozenset({"semgrep", "bearer"})
+SAST_MOTORES = frozenset({"semgrep", "opengrep", "bearer"})
 
 
 def _normalizar_ruta(path: object) -> str:
