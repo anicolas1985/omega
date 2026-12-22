@@ -7,9 +7,11 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
-from omega import gate
+from omega import config, gate
 from omega.curls import cliente, variables
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -207,6 +209,35 @@ class GateHostTest(unittest.TestCase):
             with self.subTest(ip=ip):
                 self.assertTrue(any("en red bloqueada" in m for m in gate.evaluar({**base, "resolved_ips": [ip]})))
         self.assertEqual(gate.evaluar({**base, "resolved_ips": ["93.184.216.34"]}), [])
+
+
+@unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")
+class GateInternosTest(unittest.TestCase):
+    """OMEGA_DESTINOS_INTERNOS llega a la política: exceptúa solo al host declarado y solo de RFC1918."""
+
+    def _motivos(self, url, internos):
+        with mock.patch.object(config, "DESTINOS_INTERNOS", tuple(internos)), \
+                mock.patch.object(config, "GITLAB_HOST", "gitlab.com"):
+            return gate.evaluar(variables.entrada_gate({"url": url}, [urlsplit(url).hostname]))
+
+    def test_la_entrada_lleva_los_internos_declarados(self):
+        with mock.patch.object(config, "DESTINOS_INTERNOS", ("10.1.2.3", "intra.local")), \
+                mock.patch.object(config, "GITLAB_HOST", "git.corp:8443"):
+            entrada = variables.entrada_gate({"url": "https://10.1.2.3/"}, ["10.1.2.3"])
+        self.assertEqual(entrada["internal_hosts"], ["10.1.2.3", "intra.local", "git.corp"])
+
+    def test_interno_declarado_pasa_y_no_declarado_no(self):
+        self.assertEqual(self._motivos("https://10.1.2.3/", ["10.1.2.3"]), [])
+        self.assertTrue(any("en red bloqueada" in m for m in self._motivos("https://10.1.2.3/", [])))
+        self.assertTrue(any("en red bloqueada" in m for m in self._motivos("https://10.1.2.3/", ["10.9.9.9"])))
+
+    def test_loopback_y_metadata_siguen_bloqueados_aun_declarados(self):
+        for ip in ("127.0.0.1", "169.254.169.254"):
+            with self.subTest(ip=ip):
+                self.assertTrue(any("en red bloqueada" in m for m in self._motivos(f"https://{ip}/", [ip])))
+
+    def test_http_sigue_rechazado_aun_declarado(self):
+        self.assertIn("la URL debe usar https://", self._motivos("http://10.1.2.3/", ["10.1.2.3"]))
 
 
 @unittest.skipUnless(HAY_OPA, "OPA no instalado (la CI lo instala con .github/actions/opa)")

@@ -32,6 +32,10 @@ cidrs_bloqueados := [
 	"192.0.0.0/24", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4",
 ]
 
+# Únicas redes que un destino declarado en OMEGA_DESTINOS_INTERNOS (input.internal_hosts) puede usar. Loopback,
+# link-local y metadata (169.254.0.0/16), CGNAT, multicast y el resto de cidrs_bloqueados no se exceptúan nunca.
+cidrs_privados_declarables := ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+
 cabeceras_sensibles := {"authorization", "proxy-authorization", "cookie", "x-api-key", "x-auth-token", "private-token"}
 
 # Patrones de secretos en claro (tokens de GitHub, GitLab, AWS, Slack y claves privadas).
@@ -137,7 +141,24 @@ deny contains sprintf("destino %s en red bloqueada %s", [ip, cidr]) if {
 	some ip in direcciones
 	some cidr in cidrs_bloqueados
 	net.cidr_contains(cidr, ip)
+	not interno_declarado(cidr, ip)
 }
+
+# Excepción: el host (nombre o IP literal exactos) o una red declarada en input.internal_hosts, y solo frente a un
+# rango RFC1918. La URL, el host parseado y las IP resueltas siguen juzgándose como antes.
+interno_declarado(cidr, ip) if {
+	cidr in cidrs_privados_declarables
+	host in internos
+}
+
+interno_declarado(cidr, ip) if {
+	cidr in cidrs_privados_declarables
+	some red in internos
+	contains(red, "/")
+	net.cidr_contains(red, ip)
+}
+
+internos := {lower(trim_space(h)) | some h in input.internal_hosts; is_string(h)}
 
 # Direcciones a revisar: las resueltas por el Core y el host si es una IP literal.
 direcciones contains ip if some ip in input.resolved_ips

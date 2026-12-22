@@ -18084,6 +18084,13 @@
                   "x-omega-datos": "configuracion"
                 }
               },
+              "internal_hosts": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                }
+              },
               "timeout_s": {
                 "type": "number",
                 "x-omega-datos": "configuracion"
@@ -18117,6 +18124,7 @@
               "host",
               "resolved_ips",
               "allowlist",
+              "internal_hosts",
               "timeout_s",
               "headers"
             ]
