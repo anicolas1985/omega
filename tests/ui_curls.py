@@ -165,27 +165,40 @@ def violaciones_csp(page, violaciones):
     return violaciones + page.evaluate("window.__csp || []")
 
 
-def abrir_avanzadas(page):
-    page.locator("#curl-form details").first.evaluate("d => { d.open = true; }")  # idempotente: el estado sobrevive al cierre
+def esperar_curls_listo(page):
+    """renderCurls termina al pintar el catálogo de plantillas; antes de eso pisa #curl-hosts con lo que trae la API.
+    Sin esta espera, el valor escrito por la prueba se perdía a veces en el Chrome lento de CI."""
+    expect(page.locator("#curl-pl-select option").first).to_be_attached()
+    page.wait_for_load_state("networkidle")
 
 
-def crear_prueba(page, nombre, repo, curl, condiciones, severidad="media"):
+def agregar_condicion(page, bloque, tipo, campo="", valor=""):
+    bloque.get_by_role("button", name="Agregar condición").click()
+    fila = bloque.locator("[data-curl-fila]").last
+    fila.get_by_label("Tipo de condición").select_option(tipo)
+    if campo:
+        fila.get_by_label("Nombre o ruta").fill(campo)
+    if valor:
+        fila.get_by_label("Valor", exact=True).fill(valor)
+
+
+def crear_prueba(page, nombre, repo, curl, condiciones, severidad="media", bloqueante=False, error_cuenta=False):
     """Carga una prueba desde el formulario. condiciones: [(tipo, nombre o ruta, valor)]."""
     page.locator("#curl-new").click()
     expect(page.locator("#curl-form")).to_be_visible()
     page.locator("#curl-name").fill(nombre)
     page.locator("#curl-repo").select_option(repo)
     page.locator("#curl-text").fill(curl)
-    abrir_avanzadas(page)
     page.locator("#curl-severity").select_option(severidad)
+    if bloqueante:
+        page.locator("#curl-bloqueante").check()
+    if error_cuenta:
+        page.locator("#curl-error-cuenta").check()
+    # La prueba nueva trae una condición («el estado es 200») para no quedar sin verificación: se quita y se arman las pedidas.
+    while page.locator("#curl-conditions [data-curl-fila]").count():
+        page.locator("#curl-conditions [data-curl-fila]").first.get_by_role("button", name="Quitar condición").click()
     for tipo, campo, valor in condiciones:
-        page.locator("#curl-add-condition").click()
-        fila = page.locator("#curl-conditions [data-curl-fila]").last
-        fila.get_by_label("Tipo de condición").select_option(tipo)
-        if campo:
-            fila.get_by_label("Nombre o ruta").fill(campo)
-        if valor:
-            fila.get_by_label("Valor", exact=True).fill(valor)
+        agregar_condicion(page, page.locator("[data-curl-paso]").first, tipo, campo, valor)
     page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
     expect(page.locator("#curl-form")).to_be_hidden()
     expect(page.locator("#curl-run-result")).to_contain_text("Prueba «" + nombre + "» guardada.")
@@ -274,57 +287,33 @@ def run(base, host, ids, env):
                                           data={"hosts_permitidos": [host]})
         assert sin_confirmar.status == 400, sin_confirmar.status
         page.locator("#curl-hosts-form").locator("xpath=ancestor::details[1]").locator("summary").first.click()
+        esperar_curls_listo(page)
         page.locator("#curl-hosts").fill(host)
+        expect(page.locator("#curl-hosts")).to_have_value(host)
         page.locator("#curl-hosts-form button").click()
         expect(page.locator("#curl-hosts-result")).to_have_text("Guardado. Hosts permitidos: 1")
         assert host in dialogos[-1] and "todas las pruebas curl" in dialogos[-1], dialogos
         assert json.loads(page.request.get(base + "/api/curls/ajustes").body())["hosts_permitidos"] == [host]
 
-        # Variables del catálogo: las manuales siguen editables y las del sistema se ven de solo lectura, sin valores de secretos.
-        # La tabla es visible sin desplegar nada: la sección viene abierta y ya muestra valores del nodo elegido.
-        expect(page.locator("#curl-vars-catalogo")).to_have_js_property("open", True)
-        expect(page.locator("#curl-var-sistema")).to_be_visible()
-
-        def tabla_del_nodo(etiqueta):
-            page.locator("#curl-var-node").select_option(value=page.locator("#curl-var-node option", has_text=etiqueta).first.get_attribute("value"))
-            return page.locator("#curl-var-sistema")
+        # Ya no hay variables manuales por nodo: ni sección en la pantalla ni rutas en la API.
+        expect(page.locator("#curl-vars-catalogo")).to_have_count(0)
+        expect(page.locator("#curl-var-node")).to_have_count(0)
+        for metodo in ("get", "post"):
+            r = getattr(page.request, metodo)(base + "/api/objetos/%s/curls-variables" % ids["producto_a"],
+                                              **({"headers": {"X-OMEGA-CSRF": "1"}, "data": {}} if metodo == "post" else {}))
+            assert r.status == 404, (metodo, r.status)
+        vista = json.loads(page.request.get(base + "/api/objetos/" + ids["producto_a"] + "/curls-sistema").body())
+        assert {f["nombre"] for f in vista["sistema"]} >= {"repo", "componente", "producto", "institucion", "url", "ruta", "rama",
+                                                           "commit", "lenguaje", "lenguaje_sonar", "evaluacion", "fecha"}, vista
+        assert all(f["valor"] is None for f in vista["sistema"] if f["estado"] == "secreto"), vista
 
         def valor_de(tabla, variable):
             return tabla.locator("tr", has=page.get_by_text(variable, exact=True)).locator("td").last
 
-        # Institución, producto y componente: su nombre y el de sus ancestros, más lo único que hay debajo.
-        inst = tabla_del_nodo("Institución · Institución alta UI")
-        expect(valor_de(inst, "institucion")).to_have_text("Institución alta UI")
-        expect(valor_de(inst, "producto")).to_have_text("Producto alta UI")
-        expect(valor_de(inst, "componente")).to_have_text("Componente alta UI")
-        expect(valor_de(inst, "repo")).to_have_text("Repositorio alta UI")
-        prod = tabla_del_nodo("Producto · Institución alta UI / Producto alta UI")
-        expect(valor_de(prod, "institucion")).to_have_text("Institución alta UI")
-        expect(valor_de(prod, "producto")).to_have_text("Producto alta UI")
-        expect(valor_de(prod, "repo")).to_have_text("Repositorio alta UI")
-        assert page.locator("#curl-vars-catalogo").evaluate("e => e.scrollWidth <= e.clientWidth + 1"), "la tabla se sale del ancho"
-        sistema = tabla_del_nodo("Repositorio alta UI")
-        sistema = page.locator("#curl-var-sistema")
-        expect(sistema).to_contain_text("Variables del sistema (solo lectura)")
-        fila_repo = sistema.locator("tr", has=page.get_by_text("institucion", exact=True))
-        expect(fila_repo).to_contain_text("sistema")
-        expect(fila_repo).to_contain_text("Institución alta UI")
-        expect(sistema.locator("tr", has=page.get_by_text("rama", exact=True))).to_contain_text("Se completa al evaluar")
-        expect(sistema.locator("input")).to_have_count(0)
-        expect(page.locator("#curl-var-rows [data-curl-var]")).to_have_count(0)
-        page.locator("#curl-var-add").click()
-        expect(page.locator("#curl-var-rows [data-curl-var]")).to_have_count(1)
-        if len(sys.argv) > 1:
-            Path(sys.argv[1]).mkdir(parents=True, exist_ok=True)
-            page.locator("#curl-vars-catalogo").screenshot(path=str(Path(sys.argv[1]) / "variables-sistema.png"))
-        page.locator("#curl-var-rows [data-curl-var]").first.get_by_role("button", name="Quitar").click()
-        vista = json.loads(page.request.get(base + "/api/objetos/" + page.locator("#curl-var-node").input_value() + "/curls-variables").body())
-        assert {f["nombre"] for f in vista["sistema"]} >= {"repo", "componente", "producto", "institucion", "rama", "commit", "lenguaje", "lenguaje_sonar"}, vista
-        assert all(f["valor"] is None for f in vista["sistema"] if f["estado"] == "secreto"), vista
-
         # El editor de la prueba muestra las mismas variables, según el nodo elegido en «Se aplica a».
         page.locator("#curl-new").click()
         editor = page.locator("#curl-form-sistema")
+        expect(editor).to_contain_text("Valor de ejemplo")
         page.locator("#curl-repo").select_option(label=page.locator("#curl-repo option", has_text="Producto alta UI").first.inner_text())
         expect(valor_de(editor, "institucion")).to_have_text("Institución alta UI")
         expect(valor_de(editor, "producto")).to_have_text("Producto alta UI")
@@ -340,10 +329,6 @@ def run(base, host, ids, env):
         # Un curl con opciones o sintaxis prohibidas se rechaza al analizarlo y dice por qué.
         page.locator("#curl-new").click()
         page.locator("#curl-text").fill(f"curl http://{host}/json?branch=${{rama}}")
-        expect(page.get_by_label("Origen de ${rama}")).to_have_value("catalogo")
-        expect(page.get_by_label("Origen de ${rama}").locator("option:checked")).to_have_text("Del escaneo")
-        expect(page.locator("#curl-vars")).to_contain_text("Rama escaneada")
-        abrir_avanzadas(page)
         analisis = page.locator("#curl-analysis")
         for curl, motivo in ((f"curl -o /tmp/x http://{host}/json", "La opción --output no se admite"),
                              (f"curl http://{host}/$(id)", "$(...)` no se admite"),
@@ -361,6 +346,13 @@ def run(base, host, ids, env):
         texto = page.locator("#curl-text").input_value()
         assert "${SECRETO:" in texto and TOKEN not in texto and TOKEN not in analisis.inner_text(), texto
         shot(page, "curls-01-analisis")
+        # G7: una variable que no existe se rechaza al guardar, sin llegar al servidor ni viajar como texto literal.
+        page.locator("#curl-name").fill("Variable desconocida")
+        page.locator("#curl-repo").select_option(ids["repo_a"])
+        page.locator("#curl-text").fill(f"curl http://{host}/${{ip}}")
+        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+        expect(page.locator("#curl-form-result")).to_contain_text("La variable ${ip} no existe")
+        expect(page.locator("#curl-form")).to_be_visible()
         page.locator("#curl-cancel").click()
 
         # Primera prueba de la instalación: avisa que hace falta abrir la red. Sin el secreto cargado, ejecutarla da error.
@@ -379,7 +371,8 @@ def run(base, host, ids, env):
                      severidad="alta")
         expect(page.locator("#curl-run-result")).not_to_contain_text("Primera prueba")
         crear_prueba(page, "No cumple", ids["repo_a"], f"curl -sS http://{host}/json",
-                     [("estado_igual", "", "500")], severidad="critica")
+                     [("estado_igual", "", "500")], severidad="critica", bloqueante=True)
+        expect(fila_de(page, "No cumple")).to_contain_text("Crítica · bloqueante")
         crear_prueba(page, "Filtra", ids["repo_a"], f"curl -sS http://{host}/filtra",
                      [("json_igual", "$.password", "nada"), ("cabecera_contiene", "X-Api-Key", "no-esta")])
         crear_prueba(page, "Hostil", ids["repo_a"], f"curl -sS -X POST -d x=1 http://{host}/hostil",
@@ -415,6 +408,7 @@ def run(base, host, ids, env):
         expect(curls).to_contain_text("Pruebas HTTP ad-hoc")
         for nombre, veredicto in (("Cumple", "Cumple"), ("No cumple", "No cumple"), ("Hostil", "No cumple")):
             expect(curls.locator("details.curl-resultado", has_text=nombre).first.locator("summary .run-badge")).to_have_text(veredicto)
+        expect(curls.locator("details.curl-resultado").filter(has=page.locator("summary strong", has_text=re.compile("^No cumple$"))).locator("summary")).to_contain_text("Severidad crítica · BLOQUEANTE")
         tarjeta = curls.locator("details.curl-resultado").filter(has=page.locator("summary strong", has_text=re.compile("^Hostil$")))
         expect(tarjeta).to_contain_text("Esperado")
         tarjeta.get_by_role("button", name="Ver captura de la evidencia").click()
@@ -438,6 +432,8 @@ def run(base, host, ids, env):
         tabla = page.locator("table", has=page.locator("th", has_text="Veredicto")).filter(has_text="Hostil")
         expect(tabla.locator("tr", has_text="Cumple").first).to_contain_text("Todas las aserciones se cumplen")
         expect(tabla.locator("tr", has_text="No cumple").first).to_contain_text("esperado:")
+        expect(tabla.locator("xpath=.//tr[(th|td)[1][normalize-space()='No cumple']]")).to_contain_text("Crítica · BLOQUEANTE")
+        expect(tabla.locator("tr", has_text="Hostil")).to_contain_text("Baja")
         expect(tabla.locator("tr", has_text="Hostil")).to_contain_text("NO-ESTA")
         expect(page.locator("body")).not_to_contain_text("Capturas omitidas")
         page.locator("details.anexo-informe, details.tarjeta").filter(has=page.locator(":scope > summary", has_text=re.compile("^Pruebas HTTP ad-hoc$"))).first.evaluate("d => { d.open = true; }")
@@ -483,18 +479,19 @@ def run(base, host, ids, env):
         expect(page.locator(".tarjeta.compacta", has_text="Pruebas HTTP sin ejecutar").locator(".metrica-valor")).to_have_text("2")
         expect(page.locator("body")).to_contain_text("Error: no se pudo ejecutar")
         shot(page, "curls-05-informe-sin-ejecutar")
-        # Catálogo de pruebas: se eligen pruebas de la plantilla SonarQube, el nodo y el host; el host nuevo se confirma.
+        # Importar desde el catálogo: se eligen pruebas de la plantilla SonarQube, el nodo y el host; el host nuevo se confirma.
+        # Cada una se crea como prueba independiente: el catálogo solo importa y se edita desde la lista.
         page.goto(base + "/v3#ajustes")
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
+        esperar_curls_listo(page)
         page.locator("#curl-plantillas summary").click()
-        expect(page.locator("#curl-insert optgroup[label='Del escaneo'] option")).to_have_count(4)
+        expect(page.locator("#curl-insert optgroup[label='Del escaneo'] option")).to_have_count(8)
         expect(page.locator("#curl-pl-select")).to_contain_text("SonarQube")
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
         cajas = page.locator("#curl-pl-lista input[data-curl-pl]")
         total = cajas.count()
         assert total == 18, total
-        nombre_diez = [t for t in json.loads(page.request.get(base + "/api/curls/plantillas").body())["plantillas"][0]["pruebas"]
-                       if t["nombre"].startswith("SonarQube 10")][0]["nombre"]
+        expect(page.locator("#curl-pl-lista").get_by_role("button")).to_have_count(0)
         for i in range(3, 18):
             cajas.nth(i).uncheck()
         page.locator("#curl-pl-host").fill("sonar.ejemplo.test")
@@ -504,15 +501,6 @@ def run(base, host, ids, env):
         assert "sonar.ejemplo.test" in dialogos[antes], dialogos[antes:]
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
         expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
-        # Editar una prueba que aún no está en el nodo abre su formulario precargado desde la plantilla (con el host
-        # elegido) y no la carga: se guarda como prueba nueva.
-        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre_diez, exact=True).click()
-        formulario_a_la_vista(page, nombre_diez)
-        expect(page.locator("#curl-form-title")).to_contain_text("nueva en")
-        expect(page.locator("#curl-text")).to_have_value(re.compile("sonar\\.ejemplo\\.test"))
-        expect(page.locator("#curl-pl-result")).not_to_contain_text("Cargadas 1")
-        expect(page.locator("#curl-list")).not_to_contain_text(nombre_diez)
-        page.locator("#curl-cancel").click()
         pendientes = page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").count()
         for caja in page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").all():
             caja.check()
@@ -520,72 +508,59 @@ def run(base, host, ids, env):
         expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas %d" % pendientes)
         sonar = page.locator("#curl-list tr").filter(has_text=re.compile(r"SonarQube \d{2}"))
         expect(sonar).to_have_count(18)
-        for fila in sonar.all():
-            expect(fila.get_by_role("button", name=re.compile("^Editar"))).to_be_visible()
-        # Cada prueba de la plantilla es una llamada y se edita en el formulario, sin perder la descripción.
-        edicion = "SonarQube 03 · Edición del servidor"
-        fila_de(page, edicion).get_by_role("button", name="Editar").click()
-        expect(page.locator("#curl-desc")).to_have_value(re.compile("navigation/global"))
-        expect(page.locator("#curl-conditions select").last).to_have_value("json_existe")
-        page.locator("#curl-name").fill(edicion + " (ajustada)")
-        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
-        expect(page.locator("#curl-list")).to_contain_text(edicion + " (ajustada)")
-        # Las 18 filas tienen Editar, Ejecutar y Borrar; el catálogo también ofrece Editar en cada una de las 18.
+        # Las 18 filas tienen su propio Editar, Ejecutar y Borrar y traen la verificación cargada.
         for fila in sonar.all():
             for boton in ("Editar", "Ejecutar", "Borrar"):
                 expect(fila.get_by_role("button", name=re.compile("^" + boton))).to_be_visible()
-        expect(page.locator("#curl-pl-lista").get_by_role("button", name=re.compile("^Editar SonarQube"))).to_have_count(18)
-        # Con las 18 cargadas en el nodo, cada «Editar» del catálogo deja el formulario a la vista, con foco y datos.
-        nombres_pl = [t["nombre"] for t in json.loads(page.request.get(base + "/api/curls/plantillas").body())["plantillas"][0]["pruebas"]]
-        assert len(nombres_pl) == 18, nombres_pl
-        for nombre in nombres_pl:
-            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre, exact=True).click()
-            formulario_a_la_vista(page, nombre)
-            expect(page.locator("#curl-form-title")).to_contain_text("Editar prueba")
-            if nombre == edicion:  # la renombré arriba: ya no está cargada con ese nombre, se abre la de la plantilla
-                expect(page.locator("#curl-form-title")).to_contain_text("nueva en")
-            else:
-                expect(page.locator("#curl-form-title")).not_to_contain_text("nueva en")
-            page.locator("#curl-cancel").click()
-        # Ídem desde la lista de pruebas cargadas.
+            expect(fila).to_contain_text(re.compile(r"\d+ condiciones"))
+        # Editar abre el formulario de esa prueba, a la vista y con foco, con su curl y su verificación.
         for fila in sonar.all():
             fila.get_by_role("button", name=re.compile("^Editar")).click()
             expect(page.locator("#curl-form")).to_be_visible()
             expect(page.locator("#curl-name")).to_be_focused()
             expect(page.locator("#curl-text")).not_to_have_value("")
+            expect(page.locator("#curl-form-title")).to_be_in_viewport()
+            expect(page.locator("[data-curl-paso]").first.locator("[data-curl-fila]").first).to_be_visible()
             page.locator("#curl-cancel").click()
-        # Caso del usuario: las pruebas están cargadas en otro nodo y el selector «Se aplica a» apunta a uno sin ellas,
-        # sin host escrito. Editar abre igual el formulario precargado (con el aviso de completar el host dentro del formulario).
-        page.locator("#curl-pl-node").select_option(ids["producto_a"])
-        page.locator("#curl-pl-host").fill("")
-        page.evaluate("() => window.scrollTo(0, 0)")
-        for nombre in nombres_pl:
-            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre, exact=True).click()
-            formulario_a_la_vista(page, nombre)
-            expect(page.locator("#curl-form-title")).to_contain_text("nueva en")
-            expect(page.locator("#curl-text")).to_have_value(re.compile("SONAR_HOST"))
-            expect(page.locator("#curl-form-result")).to_contain_text("SONAR_HOST")
-            page.locator("#curl-cancel").click()
-        # Guardar sin reemplazar el marcador se bloquea con un aviso y no crea nada.
-        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).click()
-        formulario_a_la_vista(page, nombres_pl[0])
+        # Una prueba del catálogo se edita en el formulario: verificación, parámetros y guardado.
+        edicion = "SonarQube 03 · Edición del servidor"
+        fila_de(page, edicion).get_by_role("button", name="Editar").click()
+        formulario_a_la_vista(page, edicion)
+        expect(page.locator("#curl-desc")).to_have_value(re.compile("navigation/global"))
+        expect(page.locator("#curl-conditions select").last).to_have_value("json_existe")
+        expect(page.locator("#curl-severity")).to_have_value("baja")
+        expect(page.locator("#curl-bloqueante")).not_to_be_checked()
+        expect(page.locator("#curl-error-cuenta")).not_to_be_checked()
+        agregar_condicion(page, page.locator("[data-curl-paso]").first, "tiempo_maximo", "", "5000")
+        agregar_condicion(page, page.locator("[data-curl-paso]").first, "json_contiene", "$.edition", '"community"')
+        page.locator("#curl-bloqueante").check()
+        page.locator("#curl-error-cuenta").check()
+        page.locator("#curl-severity").select_option("alta")
+        page.locator("#curl-name").fill(edicion + " (ajustada)")
         page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
-        expect(page.locator("#curl-form-result")).to_contain_text("Reemplazá SONAR_HOST")
-        expect(page.locator("#curl-form")).to_be_visible()
+        expect(page.locator("#curl-list")).to_contain_text(edicion + " (ajustada)")
+        expect(fila_de(page, edicion + " (ajustada)")).to_contain_text("Alta · bloqueante · el error cuenta")
+        editada = [r for r in json.loads(page.request.get(base + "/api/curls").body())["pruebas"]
+                   if r["prueba"]["nombre"] == edicion + " (ajustada)"][0]
+        assert (editada["revision"], editada["prueba"]["bloqueante"], editada["prueba"]["error_cuenta_incumplimiento"],
+                editada["prueba"]["severidad"]) == (2, True, True, "alta"), editada
+        assert {"tipo": "tiempo_maximo", "ms": 5000} in editada["prueba"]["pasos"][0]["criterio"]["de"], editada
+        assert {"tipo": "json", "ruta": "$.edition", "contiene": "community"} in editada["prueba"]["pasos"][0]["criterio"]["de"], editada
+        # Las otras 17 no se tocaron: cada una es independiente.
+        assert all(r["revision"] == 1 for r in json.loads(page.request.get(base + "/api/curls").body())["pruebas"]
+                   if r["prueba"]["nombre"].startswith("SonarQube") and r["id"] != editada["id"])
+        # Las pruebas 13, 15 y 17 tienen dos pasos (el primero extrae la clave del perfil) y se editan en el formulario.
+        dos_pasos = "SonarQube 13 · Reglas de seguridad activas en el perfil"
+        fila_de(page, dos_pasos).get_by_role("button", name="Editar").click()
+        formulario_a_la_vista(page, dos_pasos)
+        expect(page.locator("[data-curl-paso]")).to_have_count(2)
+        assert page.locator("[data-curl-paso]").first.locator("[data-curl-extraccion]").count() == 1
         page.locator("#curl-cancel").click()
-        # Un host con comillas o barras no rompe el clic: se avisa y el formulario no se abre.
-        for malo in ('so"nar.test', "so\\nar.test"):
-            page.locator("#curl-pl-host").fill(malo)
-            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).click()
-            expect(page.locator("#curl-pl-result")).to_contain_text("host del servicio no es válido")
-            expect(page.locator("#curl-form")).to_be_hidden()
-        page.locator("#curl-pl-host").fill("")
-        shot(page, "curls-06b-editar-no-cargada")
-        # El botón no se parte en dos líneas aunque la columna sea angosta.
-        alto = page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).evaluate("b => b.getBoundingClientRect().height")
-        assert alto < 45, alto
+        # Caso del usuario: el selector «Se aplica a» apunta a otro nodo. Importar no cambia lo ya cargado ni abre formularios.
+        page.locator("#curl-pl-node").select_option(ids["producto_a"])
+        expect(page.locator("#curl-form")).to_be_hidden()
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
-        # Una prueba de varios pasos se edita como JSON completo y la API valida lo que se guarda.
+        # Una prueba de varios pasos se edita en el formulario; el JSON completo es la opción avanzada.
         multi = {"version": 1, "nombre": "Login de dos pasos", "severidad": "media", "hosts_permitidos": [host],
                  "pasos": [{"id": "uno", "curl": "curl -sS http://%s/json" % host, "criterio": {"tipo": "estado", "igual": 200}},
                            {"id": "dos", "curl": "curl -sS http://%s/json" % host, "criterio": {"tipo": "estado", "igual": 200}}]}
@@ -593,28 +568,63 @@ def run(base, host, ids, env):
         assert r.status in (200, 201), (r.status, r.text())
         id_multi = json.loads(r.body())["id"]
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()  # recarga la lista
+        esperar_curls_listo(page)
         page.locator("#curl-filter").fill("Login de dos pasos")
         page.locator("#curl-filter").dispatch_event("input")
         fila_multi = fila_de(page, "Login de dos pasos")
         expect(fila_multi.get_by_role("button", name=re.compile("^Editar"))).to_be_visible()
         fila_multi.get_by_role("button", name=re.compile("^Editar")).click()
-        expect(page.locator("#curl-json")).to_be_visible()
-        expect(page.locator("#curl-text")).to_be_hidden()
-        editada = json.loads(page.locator("#curl-json").input_value())
-        assert [x["id"] for x in editada["pasos"]] == ["uno", "dos"], editada
-        editada["descripcion"] = "Dos pasos editados"
-        page.locator("#curl-json").fill(json.dumps(editada))
+        formulario_a_la_vista(page, "Login de dos pasos")
+        expect(page.locator("[data-curl-paso]")).to_have_count(2)
+        expect(page.locator("#curl-json")).to_be_hidden()
+        page.locator("#curl-desc").fill("Dos pasos editados")
+        segundo = page.locator("[data-curl-paso]").nth(1)
+        agregar_condicion(page, segundo, "tiempo_maximo", "", "3000")
+        page.locator("#curl-add-paso").click()
+        expect(page.locator("[data-curl-paso]")).to_have_count(3)
+        tercero = page.locator("[data-curl-paso]").nth(2)
+        tercero.get_by_label("Comando curl (método, URL, cabeceras y cuerpo)").fill("curl -sS http://%s/json" % host)
         page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
         expect(page.locator("#curl-run-result")).to_contain_text("Prueba «Login de dos pasos» guardada.")
+        guardada = [x for x in json.loads(page.request.get(base + "/api/curls").body())["pruebas"] if x["id"] == id_multi][0]
+        assert (guardada["revision"], guardada["prueba"]["descripcion"], [x["id"] for x in guardada["prueba"]["pasos"]]) == \
+            (2, "Dos pasos editados", ["uno", "dos", "paso3"]), guardada
+        # Opción avanzada: el mismo JSON, que la API valida; un JSON roto no se guarda ni se pierde lo escrito.
         fila_de(page, "Login de dos pasos").get_by_role("button", name=re.compile("^Editar")).click()
+        page.locator("#curl-form").get_by_text("Opciones avanzadas").click()
+        page.locator("#curl-json-abrir").click()
+        expect(page.locator("#curl-json")).to_be_visible()
+        expect(page.locator("#curl-simple")).to_be_hidden()
         assert json.loads(page.locator("#curl-json").input_value())["descripcion"] == "Dos pasos editados"
         page.locator("#curl-json").fill("{")
         page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
         expect(page.locator("#curl-form-result")).to_contain_text("El JSON no es válido")
+        page.locator("#curl-json-cerrar").click()
+        expect(page.locator("#curl-form-result")).to_contain_text("El JSON no es válido")
+        page.locator("#curl-json").fill(json.dumps({**guardada["prueba"], "descripcion": "Desde el JSON"}))
+        page.locator("#curl-json-cerrar").click()
+        expect(page.locator("#curl-simple")).to_be_visible()
+        expect(page.locator("#curl-desc")).to_have_value("Desde el JSON")
         page.locator("#curl-cancel").click()
-        # No se deja en el nodo: los pasos siguientes cuentan pruebas por nodo.
-        rb = page.request.post(base + "/api/objetos/" + ids["repo_c"] + "/curls/" + id_multi + "/borrar", headers={"X-OMEGA-CSRF": "1"}, data={})
-        assert rb.status in (200, 204), (rb.status, rb.text())
+        # Un criterio que el formulario no representa (alguna condición de varias) se edita solo como JSON.
+        raro = {**multi, "nombre": "Criterio con alternativas",
+                "pasos": [{"id": "uno", "curl": "curl -sS http://%s/json" % host,
+                           "criterio": {"tipo": "alguna", "de": [{"tipo": "estado", "igual": 200}, {"tipo": "estado", "igual": 201}]}}]}
+        r = page.request.post(base + "/api/objetos/" + ids["repo_c"] + "/curls", headers={"X-OMEGA-CSRF": "1"}, data={"prueba": raro})
+        assert r.status in (200, 201), (r.status, r.text())
+        id_raro = json.loads(r.body())["id"]
+        page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
+        esperar_curls_listo(page)
+        page.locator("#curl-filter").fill("Criterio con alternativas")
+        page.locator("#curl-filter").dispatch_event("input")
+        fila_de(page, "Criterio con alternativas").get_by_role("button", name=re.compile("^Editar")).click()
+        expect(page.locator("#curl-json")).to_be_visible()
+        expect(page.locator("#curl-json-cerrar")).to_be_hidden()
+        page.locator("#curl-cancel").click()
+        # No se dejan en el nodo: los pasos siguientes cuentan pruebas por nodo.
+        for borrada in (id_multi, id_raro):
+            rb = page.request.post(base + "/api/objetos/" + ids["repo_c"] + "/curls/" + borrada + "/borrar", headers={"X-OMEGA-CSRF": "1"}, data={})
+            assert rb.status in (200, 204), (rb.status, rb.text())
         page.locator("#curl-filter").fill("")
         page.locator("#curl-filter").dispatch_event("input")
         shot(page, "curls-06-catalogo-de-pruebas")

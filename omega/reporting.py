@@ -277,6 +277,15 @@ def report(eid: str, kind: str) -> dict | None:
 
 
 VEREDICTO_CURL = {"cumple": "Cumple", "no_cumple": "No cumple", "error": "Error: no se pudo ejecutar"}
+ETIQUETA_SEVERIDAD = {"critica": "Crítica", "alta": "Alta", "media": "Media", "baja": "Baja", "informativa": "Informativa"}
+
+
+def severidad_curl(prueba: dict) -> str:
+    """Severidad declarada de la prueba y, si el gate la trata como bloqueante, la marca (visible en HTML y PDF)."""
+    texto = ETIQUETA_SEVERIDAD.get(prueba.get("severidad"), str(prueba.get("severidad") or "Media"))
+    return texto + (" · BLOQUEANTE" if prueba.get("bloqueante") else "")
+
+
 AVISO_PDF_CURLS = ("Este PDF muestra la evidencia de las pruebas HTTP como texto. La captura como imagen SVG está en "
                    "el informe HTML y en la API de la evaluación.")
 
@@ -404,12 +413,12 @@ def as_html(item: dict) -> bytes:
         parts.append("</ul>")
     if item.get("curls"):
         parts.append("<h2>Pruebas HTTP ad-hoc</h2><table><thead><tr><th>Prueba</th><th>Paso</th><th>Criterio</th>"
-                     "<th>Veredicto</th></tr></thead><tbody>")
+                     "<th>Severidad</th><th>Veredicto</th></tr></thead><tbody>")
         for prueba in item["curls"]:
             for paso in prueba.get("pasos") or [{**prueba, "paso": "-"}]:
                 parts.append("<tr><td>" + esc(prueba["nombre"]) + "</td><td>" + esc(paso["paso"]) + "</td><td>" +
-                             esc(linea_curl(paso)) + "</td><td>" + esc(VEREDICTO_CURL.get(paso["veredicto"], "Error")) +
-                             "</td></tr>")
+                             esc(linea_curl(paso)) + "</td><td>" + esc(severidad_curl(prueba)) + "</td><td>" +
+                             esc(VEREDICTO_CURL.get(paso["veredicto"], "Error")) + "</td></tr>")
         parts.append("</tbody></table>")
     if rows and item["report_type"] == "tecnico":
         parts.append("<h2>Hallazgos por prioridad</h2>")
@@ -725,7 +734,8 @@ def as_pdf(item: dict) -> bytes:
         from .curls import captura, evaluacion as curls_evaluacion
         blocks += [("h2", "Pruebas HTTP ad-hoc"), ("small", AVISO_PDF_CURLS)]
         for prueba in item["curls"]:
-            blocks.append(("p", prueba["nombre"] + " · " + VEREDICTO_CURL.get(prueba["veredicto"], "Error")))
+            blocks.append(("p", prueba["nombre"] + " · " + VEREDICTO_CURL.get(prueba["veredicto"], "Error") +
+                           " · severidad " + severidad_curl(prueba)))
             for paso in prueba.get("pasos") or []:
                 blocks.append(("small", "Paso " + paso["paso"] + ": " + VEREDICTO_CURL.get(paso["veredicto"], "Error") +
                                " · " + linea_curl(paso)))

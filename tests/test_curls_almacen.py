@@ -144,39 +144,49 @@ class Almacen(unittest.TestCase):
             with self.assertRaises(EntradaInvalida):
                 almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok"), variables_dadas=malo)
 
-    def test_prueba_del_producto_corre_en_sus_repositorios_con_variables_heredadas(self):
+    def test_prueba_del_producto_corre_en_sus_repositorios_con_variables_del_sistema(self):
         linea = almacen._linea(self.repo)
-        comp, prod, inst = (n["id"] for n in linea[1:])
-        almacen.guardar_variables_nodo(inst, {"ip": "10.0.0.1", "puerto": "443"})
-        almacen.guardar_variables_nodo(comp, {"ip": "10.0.0.9"})  # el más cercano al repositorio gana
-        p = prueba("curl https://api.ejemplo.test/${producto}/${ip}/${puerto}/${fija}",
-                   variables={"producto": "", "ip": "", "puerto": "", "fija": "v1"}, catalogo=["producto", "ip", "puerto"])
+        prod = linea[2]["id"]
+        # IP y puerto van literales en el curl; producto y repo los completa OMEGA sin declararlos
+        p = prueba("curl https://api.ejemplo.test/${producto}/${repo}/10.0.0.9/443/${fija}",
+                   variables={"fija": "v1"})
         a = almacen.guardar(prod, p, "ana")
         self.assertEqual([x["id"] for x in almacen.listar_todas()], [a["id"]])
         vistas = []
         almacen.ejecutar(prod, a["id"], ejecutar_pedido=self._red(b"ok", vistas), repo=self.repo)
-        self.assertEqual(vistas, ["https://api.ejemplo.test/Producto/10.0.0.9/443/v1"])
+        self.assertEqual(vistas, ["https://api.ejemplo.test/Producto/repo/10.0.0.9/443/v1"])
         with self.assertRaises(EntradaInvalida):  # sin repositorio no hay de dónde sacar las variables
             almacen.ejecutar(prod, a["id"], ejecutar_pedido=self._red(b"ok"))
         otro = catalog.add("repository", "ajeno", catalog.add("component", "C2", prod)["id"])["id"]
-        almacen.guardar_variables_nodo(otro, {})
         ajena = almacen.guardar(otro, prueba(), "ana")
         with self.assertRaises(EntradaInvalida):  # un repositorio que no cuelga del nodo de la prueba
             almacen.ejecutar(otro, ajena["id"], ejecutar_pedido=self._red(b"ok"), repo=self.repo)
 
-    def test_variable_del_catalogo_sin_valor_avisa_donde_cargarla(self):
-        p = prueba("curl https://api.ejemplo.test/${ip}", variables={"ip": ""}, catalogo=["ip"])
-        a = almacen.guardar(self.repo, p, "ana")
+    def test_variable_desconocida_se_rechaza_al_guardar(self):
+        # G7: ni una variable manual vieja ni un error de tipeo llegan al servidor como texto literal
+        for malo in ("curl https://api.ejemplo.test/${ip}", "curl https://api.ejemplo.test/${Repo}",
+                     "curl https://api.ejemplo.test/${repo"):
+            with self.assertRaises(EntradaInvalida, msg=malo):
+                almacen.guardar(self.repo, prueba(malo), "ana")
+        criterio = {"tipo": "cuerpo", "contiene": "${desconocida}"}
+        p = prueba()
+        p["pasos"][0]["criterio"] = criterio
+        with self.assertRaises(EntradaInvalida) as e:
+            almacen.guardar(self.repo, p, "ana")
+        self.assertIn("desconocida", str(e.exception))
+
+    def test_variable_del_escaneo_sin_escaneo_avisa_que_falta(self):
+        a = almacen.guardar(self.repo, prueba("curl https://api.ejemplo.test/${commit}"), "ana")
         with self.assertRaises(EntradaInvalida) as e:
             almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok"))
-        self.assertIn("${ip}", str(e.exception))
+        self.assertIn("${commit}", str(e.exception))
 
-    def test_variables_del_nodo_se_validan(self):
-        for malo in ({"repo": "x"}, {"commit": "x"}, {"Mal": "x"}, {"ip": "a\nb"}, {"ip": 3}, []):
-            with self.assertRaises(EntradaInvalida):
-                almacen.guardar_variables_nodo(self.repo, malo)
-        self.assertEqual(almacen.guardar_variables_nodo(self.repo, {"ip": "10.1.1.1"}), {"ip": "10.1.1.1"})
-        self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "rama", "commit", "lenguaje", "lenguaje_sonar", "ip"])
+    def test_ya_no_hay_variables_manuales_por_nodo(self):
+        self.assertFalse(hasattr(almacen, "guardar_variables_nodo"))
+        with data.connect() as con:
+            self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE name='curl_variables'").fetchone())
+        self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "url", "ruta", "rama",
+                                                      "commit", "lenguaje", "lenguaje_sonar", "evaluacion", "fecha"])
 
     def test_variables_del_sistema_de_solo_lectura(self):
         from unittest import mock

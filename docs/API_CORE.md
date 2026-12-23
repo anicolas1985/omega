@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (137 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (136 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -155,9 +155,8 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/curls/analizar` | ajustes | Analizar un curl pegado, sin guardarlo ni ejecutarlo |
 | GET | `/api/curls/ajustes` | ajustes | Hosts permitidos globales de las pruebas curl |
 | POST | `/api/curls/ajustes` | ajustes | Cambiar los hosts permitidos globales de las pruebas curl |
-| GET | `/api/curls` | leer | Todas las pruebas curl, de cualquier nodo del catálogo, y los nombres de variables del catálogo disponibles |
-| GET | `/api/objetos/{objeto}/curls-variables` | ajustes | Variables del catálogo propias de un nodo (por ejemplo `ip`); se heredan hacia sus repositorios |
-| POST | `/api/objetos/{objeto}/curls-variables` | ajustes | Reemplazar las variables del catálogo de un nodo |
+| GET | `/api/curls` | leer | Todas las pruebas curl, de cualquier nodo del catálogo, , las variables del sistema disponibles y los avisos de la migración de variables |
+| GET | `/api/objetos/{objeto}/curls-sistema` | ajustes | Variables que OMEGA completa sola en las pruebas curl de un nodo, con el valor de ejemplo del último escaneo de sus repositorios |
 | GET | `/api/curls/plantillas` | ajustes | Catálogo de pruebas curl listas para cargar (plantillas como SonarQube) |
 | POST | `/api/objetos/{objeto}/curls-plantilla` | ajustes | Cargar en un nodo las pruebas elegidas de una plantilla; un host nuevo exige `confirmar_hosts_nuevos` |
 | GET | `/api/objetos/{objeto}/curls` | leer | Pruebas curl de un nodo del catálogo (institución, producto, componente o repositorio) |

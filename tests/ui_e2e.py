@@ -393,16 +393,10 @@ def run(base, eid, datadir, historica):
         page.once("dialog", lambda d: d.accept())
         page.locator("#curl-example").click()
         expect(page.locator("#curl-list")).to_contain_text("Ejemplo: example.com responde")
-        expect(page.locator("#curl-vars-catalogo")).to_have_js_property("open", True)
-        page.locator("#curl-var-add").click()
-        fila = page.locator("#curl-var-rows [data-curl-var]").last
-        fila.get_by_label("Nombre de la variable").fill("ip")
-        fila.get_by_label("Valor").fill("10.0.0.15")
-        page.locator("#curl-var-save").click()
-        expect(page.locator("#curl-var-result")).to_have_text("Variables guardadas.")
+        expect(page.locator("#curl-vars-catalogo")).to_have_count(0)  # sin variables manuales por nodo
         page.locator("#curl-new").click()
         expect(page.locator("#curl-form")).to_be_visible()
-        expect(page.locator("#curl-insert")).to_contain_text("ip")
+        expect(page.locator("#curl-insert")).to_contain_text("${commit}")
         shot(page,"v3-curls")
         page.locator("#curl-cancel").click()
         expect(page.locator("#curl-form")).to_be_hidden()

@@ -29,7 +29,9 @@
       ]
      }
     }
-   ]
+   ],
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -38,7 +40,7 @@
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
-   "severidad": "info",
+   "severidad": "baja",
    "pasos": [
     {
      "id": "version",
@@ -57,7 +59,9 @@
       ]
      }
     }
-   ]
+   ],
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -66,7 +70,7 @@
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
-   "severidad": "info",
+   "severidad": "baja",
    "pasos": [
     {
      "id": "edicion",
@@ -86,7 +90,9 @@
       ]
      }
     }
-   ]
+   ],
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -116,14 +122,8 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -155,14 +155,8 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -192,14 +186,8 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -231,14 +219,8 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -268,14 +250,8 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -305,14 +281,8 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -342,14 +312,8 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
@@ -379,19 +343,13 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
    "nombre": "SonarQube 12 · Perfil de calidad asignado",
-   "descripcion": "GET /api/qualityprofiles/search. Cumple si el proyecto tiene al menos un perfil. De la respuesta sale la clave (key) a cargar como perfil en las Variables del catálogo para las pruebas 13, 15 y 17.",
+   "descripcion": "GET /api/qualityprofiles/search. Cumple si el proyecto tiene al menos un perfil. Las pruebas 13, 15 y 17 toman de esta misma consulta la clave (key) del primer perfil.",
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
@@ -418,24 +376,34 @@
      }
     }
    ],
-   "variables": {
-    "producto": "",
-    "repo": ""
-   },
-   "catalogo": [
-    "producto",
-    "repo"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
    "nombre": "SonarQube 13 · Reglas de seguridad activas en el perfil",
-   "descripcion": "GET /api/rules/search READY, activas en el perfil, calidad SECURITY. ${perfil}: clave del perfil de calidad (Variables del catálogo, ver prueba 12); ${lenguaje_sonar}: lenguaje detectado por el escaneo.",
+   "descripcion": "GET /api/rules/search READY, activas en el perfil, calidad SECURITY. El lenguaje (${lenguaje_sonar}) lo completa OMEGA con el escaneo. Primero obtiene la clave del primer perfil de calidad del proyecto (paso «perfil»).",
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
    "severidad": "media",
    "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${producto}.${repo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      }
+     ],
+     "criterio": {
+      "tipo": "estado",
+      "igual": 200
+     }
+    },
     {
      "id": "reglas",
      "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&qprofile=${perfil}&activation=true&impactSoftwareQualities=SECURITY' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
@@ -455,21 +423,17 @@
      }
     }
    ],
-   "variables": {
-    "perfil": ""
-   },
-   "catalogo": [
-    "perfil"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
    "nombre": "SonarQube 14 · Reglas de seguridad vigentes del lenguaje",
-   "descripcion": "GET /api/rules/search READY del lenguaje, calidad SECURITY. Evidencia del total contra el que se mide la cobertura. ${perfil}: clave del perfil de calidad (Variables del catálogo, ver prueba 12); ${lenguaje_sonar}: lenguaje detectado por el escaneo.",
+   "descripcion": "GET /api/rules/search READY del lenguaje, calidad SECURITY. Evidencia del total contra el que se mide la cobertura. El lenguaje (${lenguaje_sonar}) lo completa OMEGA con el escaneo.",
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
-   "severidad": "info",
+   "severidad": "baja",
    "pasos": [
     {
      "id": "reglas",
@@ -490,22 +454,34 @@
      }
     }
    ],
-   "variables": {
-    "lenguaje_sonar": ""
-   },
-   "catalogo": [
-    "lenguaje_sonar"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
    "nombre": "SonarQube 15 · Reglas de hotspot activas en el perfil",
-   "descripcion": "GET /api/rules/search READY, activas en el perfil, tipo SECURITY_HOTSPOT. ${perfil}: clave del perfil de calidad (Variables del catálogo, ver prueba 12); ${lenguaje_sonar}: lenguaje detectado por el escaneo.",
+   "descripcion": "GET /api/rules/search READY, activas en el perfil, tipo SECURITY_HOTSPOT. El lenguaje (${lenguaje_sonar}) lo completa OMEGA con el escaneo. Primero obtiene la clave del primer perfil de calidad del proyecto (paso «perfil»).",
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
    "severidad": "media",
    "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${producto}.${repo}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      }
+     ],
+     "criterio": {
+      "tipo": "estado",
+      "igual": 200
+     }
+    },
     {
      "id": "reglas",
      "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&qprofile=${perfil}&activation=true&types=SECURITY_HOTSPOT' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
@@ -525,21 +501,17 @@
      }
     }
    ],
-   "variables": {
-    "perfil": ""
-   },
-   "catalogo": [
-    "perfil"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
    "nombre": "SonarQube 16 · Reglas de hotspot vigentes del lenguaje",
-   "descripcion": "GET /api/rules/search READY del lenguaje, tipo SECURITY_HOTSPOT. Evidencia del total. ${perfil}: clave del perfil de calidad (Variables del catálogo, ver prueba 12); ${lenguaje_sonar}: lenguaje detectado por el escaneo.",
+   "descripcion": "GET /api/rules/search READY del lenguaje, tipo SECURITY_HOTSPOT. Evidencia del total. El lenguaje (${lenguaje_sonar}) lo completa OMEGA con el escaneo.",
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
-   "severidad": "info",
+   "severidad": "baja",
    "pasos": [
     {
      "id": "reglas",
@@ -560,22 +532,34 @@
      }
     }
    ],
-   "variables": {
-    "lenguaje_sonar": ""
-   },
-   "catalogo": [
-    "lenguaje_sonar"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
    "nombre": "SonarQube 17 · Sin reglas de seguridad vigentes desactivadas",
-   "descripcion": "GET /api/rules/search READY del lenguaje, desactivadas en el perfil, calidad SECURITY. Cumple con total 0 (el script acepta hasta 5 % desactivadas). ${perfil}: clave del perfil de calidad (Variables del catálogo, ver prueba 12); ${lenguaje_sonar}: lenguaje detectado por el escaneo.",
+   "descripcion": "GET /api/rules/search READY del lenguaje, desactivadas en el perfil, calidad SECURITY. Cumple con total 0 (el script acepta hasta 5 % desactivadas). El lenguaje (${lenguaje_sonar}) lo completa OMEGA con el escaneo. Primero obtiene la clave del primer perfil de calidad del proyecto (paso «perfil»).",
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
    "severidad": "media",
    "pasos": [
+    {
+     "id": "perfil",
+     "curl": "curl 'https://SONAR_HOST/api/qualityprofiles/search?project=${producto}.${repo}&language=${lenguaje_sonar}' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
+     "extraer": [
+      {
+       "desde": "json",
+       "ruta": "$.profiles[0].key",
+       "como": "perfil",
+       "secreto": false
+      }
+     ],
+     "criterio": {
+      "tipo": "estado",
+      "igual": 200
+     }
+    },
     {
      "id": "reglas",
      "curl": "curl 'https://SONAR_HOST/api/rules/search?ps=1&statuses=READY&qprofile=${perfil}&activation=false&languages=${lenguaje_sonar}&impactSoftwareQualities=SECURITY&f=name' -H 'Authorization: Bearer ${SECRETO:sonar-token}'",
@@ -595,23 +579,17 @@
      }
     }
    ],
-   "variables": {
-    "perfil": "",
-    "lenguaje_sonar": ""
-   },
-   "catalogo": [
-    "perfil",
-    "lenguaje_sonar"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   },
   {
    "version": 1,
    "nombre": "SonarQube 18 · Reglas de seguridad deprecadas",
-   "descripcion": "GET /api/rules/search DEPRECATED del lenguaje, calidad SECURITY. Evidencia: se excluyen de la cobertura. ${perfil}: clave del perfil de calidad (Variables del catálogo, ver prueba 12); ${lenguaje_sonar}: lenguaje detectado por el escaneo.",
+   "descripcion": "GET /api/rules/search DEPRECATED del lenguaje, calidad SECURITY. Evidencia: se excluyen de la cobertura. El lenguaje (${lenguaje_sonar}) lo completa OMEGA con el escaneo.",
    "hosts_permitidos": [
     "SONAR_HOST"
    ],
-   "severidad": "info",
+   "severidad": "baja",
    "pasos": [
     {
      "id": "reglas",
@@ -632,12 +610,8 @@
      }
     }
    ],
-   "variables": {
-    "lenguaje_sonar": ""
-   },
-   "catalogo": [
-    "lenguaje_sonar"
-   ]
+   "bloqueante": false,
+   "error_cuenta_incumplimiento": false
   }
  ]
 }

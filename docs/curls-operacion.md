@@ -62,7 +62,42 @@ Una prueba que no pudo correr (red cerrada, Core inalcanzable, tiempo agotado, s
 - El motivo del riesgo del resumen (HTML, PDF y JSON) dice «N pruebas HTTP no pudieron ejecutarse (cobertura incompleta)» y el informe completo muestra la métrica «Pruebas HTTP sin ejecutar». Las limitaciones lo repiten.
 - El hallazgo informativo nombra la severidad declarada de la prueba («severidad declarada: critica»).
 
-El gate OPA (`policies/omega_gate.rego`) no recibe `coverage` ni `status` en su entrada (solo el manifiesto de la corrida y los hallazgos), y las pruebas curl corren después de él, dentro de la evaluación. Por eso no se cambió: ni los códigos de salida ni los umbrales.
+El gate OPA (`policies/omega_gate.rego`) no recibe `coverage` ni `status` en su entrada (solo el manifiesto de la corrida y los hallazgos), y las pruebas curl corren después de él, dentro de la evaluación. Por eso un error no cuenta como cumplida ni bloquea el gate (salvo `error_cuenta_incumplimiento`, ver «Verificación y parámetros por prueba»); los códigos de salida y los umbrales no cambian. Una prueba `bloqueante` que no cumple sí lo rechaza.
+
+## Variables de las pruebas
+
+OMEGA completa sola, con el escaneo en curso (o, en una ejecución en seco, el último del repositorio), estas variables, que se escriben `${nombre}` en el curl y en las condiciones y no se declaran:
+
+| Variable | Valor |
+|---|---|
+| `repo`, `componente`, `producto`, `institucion` | nombre del nodo del catálogo |
+| `url` | URL del repositorio sin credenciales ni query |
+| `ruta` | ruta de esa URL sin barra inicial ni `.git` (por ejemplo `grupo/api`) |
+| `rama` | rama escaneada (`master`, `develop`...) |
+| `commit` | commit escaneado |
+| `lenguaje`, `lenguaje_sonar` | lenguaje principal detectado, y su clave en SonarQube (`py`, `js`...) |
+| `evaluacion` | id de la evaluación |
+| `fecha` | fecha de la evaluación (`AAAA-MM-DD`) |
+
+La IP, el host y el puerto del servidor se escriben literales en el curl, y los secretos como `${SECRETO:alias}` (valor en la bóveda). Al guardar, una variable que no sea del sistema ni esté declarada en la prueba es un error: no hay variables manuales por nodo. El editor muestra la lista con el valor de ejemplo del último escaneo del repositorio (`GET /api/objetos/{objeto}/curls-sistema`).
+
+**Migración.** Al actualizar, las variables manuales que existían (tabla `curl_variables`, que se elimina) se escriben como literal en las pruebas que las usaban cuando el valor es inequívoco (el del nodo de la prueba o el del ancestro más cercano); la prueba queda con una revisión nueva (`creada_por` `migracion`) y la anterior se conserva. Si no se puede (el valor solo existe en nodos de abajo, o tiene caracteres que romperían el curl) la prueba no se toca y `GET /api/curls` trae `avisos_migracion` con la prueba, la variable y los nodos; la pantalla los muestra hasta que se corrija la prueba. Si el nombre o el valor parecen un secreto (token, clave, contraseña), el valor no se migra ni se escribe en ningún aviso: hay que cargarlo en la bóveda y usar `${SECRETO:alias}`. Las variables que ninguna prueba usaba quedan en los avisos con su nodo, sin el valor si parece un secreto. Una variable de nodo con un nombre que ahora es del sistema (`url`, `ruta`, `evaluacion`, `fecha`) se escribe literal como las demás. Si el curl migrado apunta a un host fuera de `hosts_permitidos`, un aviso lo indica (la lista no se amplía sola).
+
+**Gate.** Una prueba bloqueante rechaza la evaluación en OPA si no cumple y también si no se pudo ejecutar (red, tiempo, TLS, error): un servicio caído no desactiva el control. El mensaje cita la prueba (`curl:<id>:<paso>:<huella>` o `curl:<id>:error`). Solo una excepción aprobada la deja pasar.
+
+## Verificación y parámetros por prueba
+
+Cada prueba es una fila con **Editar**, **Ejecutar** y **Borrar**. Editar abre el formulario de esa prueba con su método y URL (dentro del curl), cabeceras, cuerpo, pasos y verificación; el JSON completo queda como opción avanzada.
+
+La verificación de cada paso es una o más condiciones que se cumplen todas (criterio `todas`): código HTTP (uno o una lista), cuerpo que contiene o no contiene un texto o una regex, campo JSON (`$.a.b`, `$.a[0].b`) igual, distinto, que contiene, que existe o con una longitud, cabecera presente o con un valor, y tiempo máximo en milisegundos. Las 18 pruebas de SonarQube traen la suya.
+
+| Parámetro | Valor por defecto | Efecto |
+|---|---|---|
+| `severidad` (`critica`, `alta`, `media`, `baja`) | `media` | severidad del hallazgo si la prueba no cumple |
+| `bloqueante` | no | si no cumple, el gate OPA rechaza la evaluación (`policies/omega_gate.rego`, regla «prueba curl bloqueante no cumple»), con cualquier umbral y salvo excepción aprobada. Si no es bloqueante, sale como hallazgo y la evaluación sigue |
+| `error_cuenta_incumplimiento` | no | un error de conexión, de tiempo o de TLS cuenta como incumplimiento (con la severidad y el bloqueo de la prueba). Si no, la prueba queda «no ejecutada» como hallazgo informativo y la evaluación parcial. Los errores de política (gate OPA, host no permitido) y los secretos faltantes no cuentan nunca |
+
+El informe HTML y el PDF muestran la severidad de cada prueba y marcan las bloqueantes («BLOQUEANTE»).
 
 ## Clasificación de datos
 
@@ -80,6 +115,6 @@ kubectl -n omega-system exec deploy/omega-core -- python3 -m omega.curls.importa
 - `--agregar-host` suma el host a los permitidos globales (es la confirmación); sin él, el host tiene que estar ya cargado en Ajustes.
 - Correrlo de nuevo no duplica: saltea las pruebas que ya existen con el mismo nombre en el nodo.
 - Cada prueba es una sola llamada a la API y se edita con «Editar» en la lista (curl, descripción, severidad, hosts y condiciones).
-- Variables predefinidas: `repo`, `componente`, `producto` e `institucion` salen del catálogo; `rama`, `commit`, `lenguaje` y `lenguaje_sonar` salen del escaneo (el de la evaluación o, en una ejecución en seco, el último del repositorio); los secretos de la bóveda se eligen como `${SECRETO:alias}`. La clave del proyecto es `${producto}.${repo}`.
-- Antes de ejecutar: cargar el token en la bóveda con el alias `sonar-token` (`kind` `header_token`, `source_match` `curl`) y, para las pruebas 13, 15 y 17, la variable `perfil` (clave del perfil de calidad que muestra la prueba 12) en las Variables del catálogo del producto.
-- Diferencias con el script: solo la rama principal, un perfil de calidad por nodo (el de `${perfil}`), sin `-k` (la CA interna tiene que estar en el bundle del Core), la antigüedad del análisis y el umbral de 95 % de cobertura quedan como evidencia y no como criterio (la prueba 17 exige 0 reglas vigentes desactivadas).
+- Variables del sistema: ver «Variables de las pruebas». La clave del proyecto es `${producto}.${repo}`.
+- Antes de ejecutar: cargar el token en la bóveda con el alias `sonar-token` (`kind` `header_token`, `source_match` `curl`) y escribir el host de SonarQube. Las pruebas 13, 15 y 17 tienen dos pasos: el primero toma la clave del primer perfil de calidad del proyecto (`$.profiles[0].key`) y el segundo la usa; si el proyecto usa otro perfil, editá la prueba.
+- Diferencias con el script: solo la rama principal, el primer perfil de calidad del proyecto, sin `-k` (la CA interna tiene que estar en el bundle del Core), la antigüedad del análisis y el umbral de 95 % de cobertura quedan como evidencia y no como criterio (la prueba 17 exige 0 reglas vigentes desactivadas).

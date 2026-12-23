@@ -61,7 +61,7 @@ PATH_CURLS = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls$")
 PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})$")
 PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
 PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
-PATH_CURL_VARIABLES = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-variables$")
+PATH_CURL_SISTEMA = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-sistema$")
 PATH_CURL_PLANTILLA = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-plantilla$")
 PATH_BOVEDA = re.compile(r"^/api/boveda/([a-z0-9][a-z0-9._-]{1,62})/(probar|borrar)$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
@@ -959,8 +959,9 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, {"hosts_permitidos": hosts, "secretos": almacen.secretos_disponibles()})
 
     def _curl_todas(self, p: Pedido):
-        from .curls import almacen
-        return self.json(200, {"pruebas": almacen.listar_todas(), "variables_catalogo": almacen.nombres_catalogo()})
+        from .curls import almacen, migracion
+        return self.json(200, {"pruebas": almacen.listar_todas(), "variables_catalogo": almacen.nombres_catalogo(),
+                               "avisos_migracion": migracion.avisos_vigentes()})
 
     def _curl_plantillas(self, p: Pedido):
         from .curls import importar
@@ -979,19 +980,12 @@ class Handler(BaseHTTPRequestHandler):
         auth.audit(usuario, "curls.plantilla", objeto, f"{cuerpo.get('plantilla')} {host} creadas {r['creadas']}")
         return self.json(200, {**r, "aviso": almacen.AVISO_RED} if primera and r["creadas"] else r)
 
-    def _curl_variables(self, p: Pedido):
-        """Variables propias de un nodo del catálogo (por ejemplo la IP); se heredan hacia sus repositorios."""
+    def _curl_sistema(self, p: Pedido):
+        """Variables que OMEGA completa sola para un nodo, con el valor de ejemplo del último escaneo de sus repositorios."""
         from .curls import almacen
-        objeto = p.m[1]
-        if self.command == "POST":
-            valores = almacen.guardar_variables_nodo(objeto, self.json_body(64 * 1024).get("variables"))
-            auth.audit(p.usuario["username"], "curls.variables", objeto, ",".join(valores))
-        else:
-            valores = almacen.variables_nodo(objeto)
-            repos = almacen.repositorios_con_escaneo(objeto)  # una sola vez por request
-            return self.json(200, {"variables": valores, "sistema": almacen.variables_sistema(objeto, repos),
-                                  "repositorios": almacen.repositorios_para_mostrar(repos)})
-        return self.json(200, {"variables": valores})
+        repos = almacen.repositorios_con_escaneo(p.m[1])  # una sola vez por request
+        return self.json(200, {"sistema": almacen.variables_sistema(p.m[1], repos),
+                               "repositorios": almacen.repositorios_para_mostrar(repos)})
 
     def _curl_pruebas(self, p: Pedido):
         """Lista, crea, lee, reemplaza, borra y ejecuta en seco las pruebas curl de un objeto evaluado."""
@@ -1448,11 +1442,10 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/curls/analizar", "ajustes", H._curl_analizar, "Analizar un curl pegado, sin guardarlo ni ejecutarlo"),
     Ruta("GET", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Hosts permitidos globales de las pruebas curl"),
     Ruta("POST", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Cambiar los hosts permitidos globales de las pruebas curl"),
-    Ruta("GET", "/api/curls", "leer", H._curl_todas, "Todas las pruebas curl y los nombres de variables del catálogo"),
+    Ruta("GET", "/api/curls", "leer", H._curl_todas, "Todas las pruebas curl, las variables del sistema y los avisos de la migración de variables"),
     Ruta("GET", "/api/curls/plantillas", "ajustes", H._curl_plantillas, "Catálogo de pruebas curl listas para cargar"),
     Ruta("POST", PATH_CURL_PLANTILLA, "ajustes", H._curl_plantilla, "Cargar en un nodo pruebas curl del catálogo de pruebas"),
-    Ruta("GET", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Variables del catálogo de un nodo"),
-    Ruta("POST", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Reemplazar las variables del catálogo de un nodo"),
+    Ruta("GET", PATH_CURL_SISTEMA, "ajustes", H._curl_sistema, "Variables que OMEGA completa sola en las pruebas curl de un nodo"),
     Ruta("GET", PATH_CURLS, "leer", H._curl_pruebas, "Pruebas curl de un objeto evaluado"),
     Ruta("POST", PATH_CURLS, "ajustes", H._curl_pruebas, "Crear una prueba curl"),
     Ruta("GET", PATH_CURL, "leer", H._curl_pruebas, "Leer una prueba curl"),
