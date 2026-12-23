@@ -258,8 +258,9 @@ def variables_sistema(objeto: str) -> list[dict]:
                       "estado": "efectivo" if nodo else "al_evaluar"})
     escaneo = variables_escaneo(objeto) if linea and linea[0]["kind"] == "repository" else {}
     for nombre in DEL_ESCANEO:
-        filas.append({"nombre": nombre, "origen": "Último escaneo" if nombre in escaneo else "Escaneo de la evaluación",
-                      "valor": escaneo.get(nombre), "estado": "efectivo" if nombre in escaneo else "al_evaluar"})
+        valor = escaneo.get(nombre) or None  # un dato vacío cuenta como ausente, igual que al ejecutar
+        filas.append({"nombre": nombre, "origen": "Último escaneo" if valor else "Escaneo de la evaluación",
+                      "valor": valor, "estado": "efectivo" if valor else "al_evaluar"})
     filas.extend({"nombre": "${SECRETO:" + alias + "}", "origen": "Bóveda de secretos", "valor": None, "estado": "secreto"}
                  for alias in secretos_disponibles())
     return filas
