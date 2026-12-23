@@ -817,10 +817,12 @@ function pedir(o){
 }
 function avisar(texto){const o=el("run-notice");o.textContent=texto;o.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>{o.hidden=true;},8000);}
 // Al cambiar de vista: título de la pestaña y foco en el h1, para que lo anuncie un lector de pantalla.
+// Un SHA se acorta a 7 caracteres; otros valores («development») se muestran completos.
+const versionCorta=v=>/^[0-9a-f]{40}$/i.test(String(v||""))?String(v).slice(0,7):String(v||"?");
 async function loadNovedades(){
   const r=await api("/v3/novedades.json"),lista=el("novedades-lista"),aviso=el("novedades-aviso");
   lista.replaceChildren();
-  el("novedades-version").textContent="Entorno "+r.entorno+" · versión "+String(r.commit||r.release||"?").slice(0,7)+(r.generado?" · generado "+r.generado:"")+". Estos son los últimos PRs incluidos en esta versión: si el tuyo no figura, todavía no llegó acá.";
+  el("novedades-version").textContent="Entorno "+r.entorno+" · versión "+versionCorta(r.commit||r.release)+(r.generado?" · generado "+r.generado:"")+". Estos son los últimos PRs incluidos en esta versión: si el tuyo no figura, todavía no llegó acá.";
   aviso.hidden=r.disponible;
   if(!r.disponible){aviso.textContent="No hay lista de novedades en esta versión (se genera al construir la imagen). La versión desplegada sigue siendo la indicada arriba.";return;}
   if(!r.cambios.length){aviso.hidden=false;aviso.textContent="Esta versión no incluye PRs mergeados.";return;}
@@ -1782,7 +1784,7 @@ function actualizarVersion(){fetch("/api/version",{cache:"no-store"}).then(r=>r.
   const pie=document.getElementById("pie-version");
   if(pie){
     document.getElementById("pie-entorno").textContent="Entorno: "+actual;
-    document.getElementById("pie-release").textContent="versión "+String(v.release||"?").slice(0,7);
+    document.getElementById("pie-release").textContent="versión "+versionCorta(v.release);
     pie.hidden=false;
   }
   const el=document.getElementById("release");

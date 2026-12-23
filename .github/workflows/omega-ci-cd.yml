@@ -498,7 +498,8 @@ jobs:
           python3 ops/omega/verificar_firmas.py --propias --exigir --json omega/firmas_estado.json
           IMAGE="$OMEGA_REGISTRY/omega-backend:candidate-$GITHUB_SHA"
           # Pantalla «Novedades»: los últimos PRs salen del historial (el checkout de este job trae fetch-depth: 0).
-          python3 ops/omega/generar_novedades.py --commit "$GITHUB_SHA"
+          # Informativa: si falla, la imagen sale igual y la consola avisa que no hay lista.
+          python3 ops/omega/generar_novedades.py --commit "$GITHUB_SHA" || echo "::warning::No se pudo generar omega/novedades.json"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
             --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
           # GHCR puede responder `unknown blob` durante una subida concurrente de capas.

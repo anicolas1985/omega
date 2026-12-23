@@ -14,29 +14,37 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 MERGE = re.compile(r"^Merge pull request #(\d+) from \S+$")
+SQUASH = re.compile(r"^(.+?)\s+\(#(\d+)\)$")  # squash and merge: «título (#N)»
 SEP_CAMPO, SEP_REG = "\x1f", "\x1e"
 
 
 def interpretar(salida: str) -> list[dict]:
-    """Convierte la salida de `git log --merges` en cambios; ignora los merges que no son de PR."""
+    """Convierte la salida de `git log` en cambios: merges «Merge pull request #N» y squash «título (#N)»; ignora el resto."""
     cambios = []
     for registro in salida.split(SEP_REG):
         partes = registro.strip("\n").split(SEP_CAMPO)
         if len(partes) != 4:
             continue
         sha, fecha, asunto, cuerpo = partes
-        m = MERGE.match(asunto.strip())
-        if not m:
+        asunto = asunto.strip()
+        m = MERGE.match(asunto)
+        if m:
+            pr = int(m.group(1))
+            titulo = next((linea.strip() for linea in cuerpo.splitlines() if linea.strip()), asunto)
+        elif (m := SQUASH.match(asunto)):
+            titulo, pr = m.group(1), int(m.group(2))
+        else:
             continue
-        titulo = next((linea.strip() for linea in cuerpo.splitlines() if linea.strip()), asunto.strip())
-        cambios.append({"pr": int(m.group(1)), "titulo": titulo[:300], "fecha": fecha.strip(), "sha": sha.strip()[:7]})
+        cambios.append({"pr": pr, "titulo": titulo[:300], "fecha": fecha.strip(), "sha": sha.strip()[:7]})
     return cambios
 
 
 def generar(maximo: int, commit: str | None, repo: Path = RAIZ) -> dict:
     formato = f"%H{SEP_CAMPO}%cI{SEP_CAMPO}%s{SEP_CAMPO}%b{SEP_REG}"
-    # --first-parent: solo los merges que entraron a la rama construida; el margen cubre los merges que no son de PR.
-    log = subprocess.run(["git", "-C", str(repo), "log", "--merges", "--first-parent", f"-n{maximo * 3}", f"--format={formato}"],
+    # --first-parent: solo lo que entró directo a la rama construida (merge o squash). --grep descarta de antemano los
+    # commits que no parecen de PR; el margen ×3 cubre los falsos positivos que `interpretar` descarta después.
+    log = subprocess.run(["git", "-C", str(repo), "log", "--first-parent", "-E", "--grep=^Merge pull request #[0-9]+ from ",
+                          "--grep=\\(#[0-9]+\\)$", f"-n{maximo * 3}", f"--format={formato}"],
                          check=True, capture_output=True, text=True).stdout
     if commit is None:
         commit = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
@@ -53,6 +61,8 @@ def main(argv=None) -> int:
     datos = generar(args.max, args.commit)
     args.salida.write_text(json.dumps(datos, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{args.salida}: {len(datos['cambios'])} cambios", file=sys.stderr)
+    if not datos["cambios"]:
+        print("aviso: el historial no tiene merges ni squash de PR (¿checkout superficial?); la lista queda vacía", file=sys.stderr)
     return 0
 
 

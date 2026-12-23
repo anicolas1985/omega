@@ -4,12 +4,12 @@ import json
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from omega import api, config
 
 RAIZ = Path(__file__).resolve().parents[1]
-ARCHIVO = Path(api.__file__).with_name("novedades.json")
 spec = importlib.util.spec_from_file_location("generar_novedades", RAIZ / "ops" / "omega" / "generar_novedades.py")
 generador = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generador)
@@ -36,6 +36,21 @@ class Generador(unittest.TestCase):
         self.assertEqual(cambios[0], {"pr": 12, "titulo": "feat: algo nuevo", "fecha": "2026-01-02T03:04:05-03:00", "sha": "aaaaaaa"})
         self.assertEqual(cambios[1]["titulo"], "Merge pull request #11 from u/otra")
 
+    def test_squash_con_sufijo_de_pr(self):
+        s, r = generador.SEP_CAMPO, generador.SEP_REG
+        cambios = generador.interpretar(f"abcdef12{s}2026-01-01T00:00:00Z{s}fix: arreglo (#42){s}{r}"
+                                        f"1234567a{s}2026-01-01T00:00:00Z{s}chore: sin pr{s}{r}")
+        self.assertEqual([(c["pr"], c["titulo"]) for c in cambios], [(42, "fix: arreglo")])
+
+    def test_genera_squash_desde_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            git(repo, "init", "-q", "-b", "desa")
+            git(repo, "commit", "-q", "--allow-empty", "-m", "directo sin PR")
+            git(repo, "commit", "-q", "--allow-empty", "-m", "feat: por squash (#9)")
+            datos = generador.generar(5, "abc1234", repo)
+        self.assertEqual([(c["pr"], c["titulo"]) for c in datos["cambios"]], [(9, "feat: por squash")])
+
     def test_genera_desde_un_repositorio_git(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -52,8 +67,12 @@ class Generador(unittest.TestCase):
 
 class Endpoint(unittest.TestCase):
     def setUp(self):
-        self.assertFalse(ARCHIVO.exists(), "novedades.json solo lo genera CI")
-        self.addCleanup(ARCHIVO.unlink, missing_ok=True)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.archivo = Path(tmp.name) / "novedades.json"
+        p = mock.patch.object(api, "NOVEDADES", self.archivo)
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_sin_archivo_degrada(self):
         r = api.Handler._novedades(Respuesta(), None)
@@ -62,12 +81,16 @@ class Endpoint(unittest.TestCase):
         self.assertEqual(r["entorno"], config.ENTORNO)
 
     def test_archivo_ilegible_degrada(self):
-        ARCHIVO.write_text("no es json")
+        self.archivo.write_text("no es json")
+        self.assertFalse(api.Handler._novedades(Respuesta(), None)["disponible"])
+
+    def test_forma_inesperada_degrada(self):
+        self.archivo.write_text("[]")
         self.assertFalse(api.Handler._novedades(Respuesta(), None)["disponible"])
 
     def test_con_archivo(self):
         cambios = [{"pr": 1, "titulo": "feat: x", "fecha": "2026-01-01T00:00:00Z", "sha": "abc1234"}]
-        ARCHIVO.write_text(json.dumps({"commit": "f" * 40, "generado": "2026-01-01T00:00:00Z", "cambios": cambios}))
+        self.archivo.write_text(json.dumps({"commit": "f" * 40, "generado": "2026-01-01T00:00:00Z", "cambios": cambios}))
         r = api.Handler._novedades(Respuesta(), None)
         self.assertTrue(r["disponible"])
         self.assertEqual(r["commit"], "f" * 40)
