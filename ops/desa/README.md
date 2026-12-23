@@ -39,7 +39,7 @@ Emergencia: para saltarse las reglas hay que desactivar temporalmente la protecc
 
 Sin `infra/overlays/desa/tls-acme.json`, el despliegue sigue usando `omega-tls`; no se genera un
 `Certificate`, no se cambia el Ingress y no hace falta instalar cert-manager. Se mantiene la PKI existente.
-El modo ACME afecta solo el acceso directo de DESA en `:8443`: no modifica el host compartido
+El modo ACME afecta solo el acceso directo de DESA en `:8443`: no modifica
 producción, Argo CD ni las reglas de exposición de red.
 
 **Requisitos:** cert-manager con sus CRD instalados, un `ClusterIssuer` listo para Let’s Encrypt

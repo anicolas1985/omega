@@ -208,7 +208,7 @@ def errores(rol: str) -> list[str]:
         if PROFILE == "production" and not COOKIE_SECURE:
             problemas.append("Producción exige OMEGA_COOKIE_SECURE=1")
         if PREFIJO and not re.fullmatch(r"(/[a-z][a-z0-9-]{0,30}){1,3}", PREFIJO):
-            problemas.append("OMEGA_PREFIJO debe ser una ruta como /omega o /desa/omega")
+            problemas.append("OMEGA_PREFIJO debe ser una ruta como /app o /equipo/app")
         if PROMOCION_REPO and not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", PROMOCION_REPO):
             problemas.append("OMEGA_PROMOCION_REPO debe ser dueño/repositorio de GitHub")
         if PORT is None or not 1 <= PORT <= 65535:
