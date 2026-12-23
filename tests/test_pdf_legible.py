@@ -119,6 +119,7 @@ class Contenido(unittest.TestCase):
         for n in (0, 18):
             motor = next(l for l in lineas if l[4] == "Motor %d" % n)
             self.assertTrue(any(l[3] == motor[3] and l[4] == "sin ejecución registrada" for l in lineas), n)
+            self.assertTrue(any(l[3] == motor[3] and l[4] == "-" for l in lineas), n)  # columna Bases
         self.assertIn("sha256:", "".join(textos(contenido)))
         self.assertLessEqual(len(paginas(contenido)), 2)
 
@@ -129,13 +130,13 @@ class Contenido(unittest.TestCase):
         lineas = [l for p in paginas(reporting.as_pdf({**item("remediacion", []), "findings": None,
                                                          "actions": acciones})) for l in p]
         titulo = next(l for l in lineas if l[4].startswith("Ensure S3 control 18"))
-        self.assertTrue(any(l[3] == titulo[3] and l[4] == "alta" for l in lineas))
+        self.assertTrue(any(l[3] == titulo[3] and l[4] == "Alta" for l in lineas))
         self.assertTrue(any(l[4] == "Severidad" for l in lineas))
 
     def test_hallazgos_tecnicos_en_filas(self):
         lineas = [l for p in paginas(reporting.as_pdf(item("tecnico", S3 + SAST))) for l in p]
         titulo = next(l for l in lineas if l[4].startswith("Falta control de autorizaci"))
-        self.assertTrue(any(l[3] == titulo[3] and l[4] == "media" for l in lineas))
+        self.assertTrue(any(l[3] == titulo[3] and l[4] == "Media" for l in lineas))
 
 
 class VersionesGuardadas(unittest.TestCase):

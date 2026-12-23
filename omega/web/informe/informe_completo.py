@@ -15,6 +15,7 @@ from . import __version__, vistas
 from . import web_diagramas as dg
 from .modelo import ETIQUETA_SEVERIDAD, ETIQUETA_TIPO, PRIORIDADES, Hallazgo
 from .priorizacion import nivel_riesgo
+from ... import reporting
 from .vistas import e, etiqueta, etiqueta_riesgo, fila, metrica, tabla
 
 # Sube cuando cambia lo que trae el informe: la web rearma los que tengan un número menor.
@@ -471,7 +472,7 @@ def armar(item, hallazgos, fichas, modelo, datos, cripto_html, higiene_html, con
     repo = context.get("repository") or item.get("source_name") or item["id"]
     producto = context.get("product")
     incompleta = item["status"] != "completa" or item.get("state", "succeeded") != "succeeded"
-    meta = [f"Evaluación {item['id']}", str(item["created"])[:16].replace("T", " ") + " UTC"]
+    meta = [f"Evaluación {item['id']}", reporting.fecha(item["created"])]
     for clave, valor in (("Producto", producto), ("Rama", item.get("branch")), ("Commit", item.get("commit")),
                          ("Huella de la fuente", item.get("source_sha256"))):
         if valor:

@@ -14,6 +14,13 @@ STYLES = {  # fuente, tamaño, interlineado, ancho medio aproximado por carácte
     "small": ("F1", 8, 11, 0.5), "mono": ("F3", 8, 11, 0.6), "warn": ("F2", 10, 14, 0.56),
 }
 
+# Color de cada severidad (los mismos valores que --sev-* de la consola y .sev-* de report.css, tema claro).
+SEV_COLOR = {"Crítica": "#b3203a", "Alta": "#a65200", "Media": "#7d6a00", "Baja": "#1f7a5a", "Info": "#2f6f9f"}
+
+
+def _rgb(hexa: str) -> str:
+    return " ".join(f"{int(hexa[i:i + 2], 16) / 255:.3f}" for i in (1, 3, 5))
+
 
 # Equivalentes ASCII de símbolos frecuentes que cp1252 no tiene.
 EQUIVALENTES = {
@@ -156,8 +163,11 @@ def build(blocks: list[tuple[str, object]], footer: str) -> bytes:
             x = float(MARGIN)
             for ancho, contenido in zip(anchos, parte):
                 for i, linea in enumerate(contenido):
-                    pages[-1].append(f"BT /{fuente} {FILA_SIZE} Tf {int(x) + 3} {int(y - 9 - i * FILA_LEADING)} Td "
-                                     f"({_escape(linea)}) Tj ET")
+                    color = SEV_COLOR.get(linea) if not cabecera else None  # la severidad lleva color y texto
+                    pages[-1].append((f"{_rgb(color)} rg " if color else "")
+                                     + f"BT /{'F2' if color else fuente} {FILA_SIZE} Tf "
+                                     + f"{int(x) + 3} {int(y - 9 - i * FILA_LEADING)} Td ({_escape(linea)}) Tj ET"
+                                     + (" 0 g" if color else ""))
                 x += util * ancho
             y -= alto
             pages[-1].append(f"0.8 G 0.5 w {MARGIN} {y} m {MARGIN + util} {y} l S 0 G")

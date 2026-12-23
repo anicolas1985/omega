@@ -1,4 +1,4 @@
-body{font:15px/1.5 system-ui,Arial,sans-serif;max-width:960px;margin:35px auto;padding:0 20px;color:#182b43}
+body{font:15px/1.5 system-ui,Arial,sans-serif;max-width:1120px;margin:35px auto;padding:0 20px;color:#182b43}
 h1{border-bottom:3px solid #8C0A26;padding-bottom:15px}
 .status{font-size:14px;padding:10px 14px;border-radius:6px;background:#F6E7EA;border-left:4px solid #8C0A26}
 table{width:100%;border-collapse:collapse;margin:12px 0}
@@ -20,3 +20,5 @@ nav a{line-height:2}
 .salto{position:absolute;left:-9999px;top:0;background:#fff;color:#182b43;padding:8px 12px;border:2px solid #8C0A26}
 .salto:focus{left:8px;top:8px;z-index:10}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.sev{font-weight:650}
+.sev-critica{color:#b3203a}.sev-alta{color:#a65200}.sev-media{color:#7d6a00}.sev-baja{color:#1f7a5a}.sev-info{color:#2f6f9f}
