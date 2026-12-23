@@ -288,7 +288,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
-          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          python3 -c 'import sys; from omega import engines; sys.exit(0 if engines.TRIVY_PATTERN.fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
           docker pull --quiet "$IMAGE"
           DB=()
           if [[ -e /var/lib/omega/bases/current || -L /var/lib/omega/bases/current ]]; then
@@ -347,7 +347,7 @@ jobs:
           set -Eeuo pipefail
           # Misma imagen Trivy fijada por digest y mismas opciones sin red que usan los Jobs del Worker.
           IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
-          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          python3 -c 'import sys; from omega import engines; sys.exit(0 if engines.TRIVY_PATTERN.fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
           docker pull --quiet "$IMAGE"
           DB=()
           if [[ -e /var/lib/omega/bases/current || -L /var/lib/omega/bases/current ]]; then

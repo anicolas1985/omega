@@ -49,7 +49,8 @@ def evaluate(job):
 
 REG = next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
 BACK = REG + "/omega-backend@sha256:" + "c" * 64
-IMG = {"trivy": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
+from omega.engines import TRIVY_NATIVE_IMAGE as TRIVY
+IMG = {"trivy": TRIVY,
        "grype": REG + "/omega-v2-grype@sha256:" + "4" * 64,
        "osv": REG + "/omega-v2-osv@sha256:" + "5" * 64}
 PEDIDO, LOTE = "ba-" + "a" * 20, "lote-20261219T200000Z-abcd1234"
@@ -77,6 +78,8 @@ variante("descarga-shell", "trivy", 1, lambda j, p: c0(p).update(command=["sh", 
 variante("descarga-comando-de-otro-motor", "grype", 1, lambda j, p: c0(p).update(command=["trivy", "image", "--download-db-only", "--cache-dir", "/data", "--no-progress"]))
 variante("descarga-imagen-backend", "osv", 1, lambda j, p: c0(p).update(image=BACK))
 variante("descarga-imagen-con-etiqueta", "grype", 1, lambda j, p: c0(p).update(image=REG + "/omega-v2-grype:latest"))
+variante("descarga-trivy-otra-organizacion", "trivy", 1, lambda j, p: c0(p).update(image="ghcr.io/evil/trivy@sha256:" + TRIVY.split(":")[1]))
+variante("descarga-trivy-con-etiqueta", "trivy", 1, lambda j, p: c0(p).update(image="ghcr.io/aquasecurity/trivy:0.76.2"))
 variante("descarga-escribe-current", "trivy", 1, lambda j, p: c0(p)["volumeMounts"][0].update(subPath="current/trivy"))
 variante("descarga-otro-motor", "grype", 1, lambda j, p: c0(p)["volumeMounts"][0].update(subPath=f"nuevo/{PEDIDO}/trivy"))
 variante("descarga-volumen-entero", "osv", 1, lambda j, p: c0(p)["volumeMounts"][0].pop("subPath"))

@@ -18,7 +18,12 @@ BASE_IMAGES = {
     "cdxgen": "omega-registry.invalid/omega/omega-v2-cdxgen@sha256:3671a1a1fa87e6b01794447d3652ccc5a25609428c71b7bab73aaee60e18dbdc",
     "semgrep": "omega-registry.invalid/omega/omega-v2-semgrep@sha256:e435ecbef3ae6e0a99186faf2699f30aa4d3c36c0d1562149f31fd904d670295",
 }
-TRIVY_PATTERN = config.patron_imagen("trivy-offline")
+# Trivy corre con la imagen oficial de Aqua Security fijada por digest (misma que docker.io/aquasec/trivy). Las bases
+# se montan en solo lectura y los comandos pasan --cache-dir: no hace falta una imagen propia. Se sigue aceptando
+# la imagen propia «trivy-offline» de locks anteriores hasta que se retire.
+TRIVY_NATIVE_IMAGE = "ghcr.io/aquasecurity/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
+TRIVY_NATIVE_PATTERN = re.compile(r"ghcr\.io/aquasecurity/trivy@sha256:[0-9a-f]{64}")
+TRIVY_PATTERN = re.compile(config.patron_imagen("trivy-offline").pattern + "|" + TRIVY_NATIVE_PATTERN.pattern)
 DAST_PATTERN = config.patron_imagen("dast")
 IMAGE_PATTERN = config.patron_imagen()
 LOCK = Path(__file__).with_name("engine_lock.json")
@@ -135,7 +140,7 @@ def release_manifest() -> dict:
         raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))
     for name in images:
         contract = CONTRACTS[name]
-        if not IMAGE_PATTERN.fullmatch(images[name]):
+        if not (IMAGE_PATTERN.fullmatch(images[name]) or (name.startswith("trivy") and TRIVY_NATIVE_PATTERN.fullmatch(images[name]))):
             raise ValueError("Imagen sin digest permitido: " + name)
         if set(contract["depends"]) - images.keys():
             raise ValueError("Dependencias sin imagen: " + name)
@@ -143,7 +148,7 @@ def release_manifest() -> dict:
     intelligence = manifest()["trivy"]
     if datetime.fromisoformat(intelligence["created"]).utcoffset() is None:
         raise ValueError("El snapshot requiere fecha y zona horaria")
-    if not re.fullmatch(r"docker\.io/aquasec/trivy@sha256:[0-9a-f]{64}", intelligence["source"]):
+    if not re.fullmatch(r"(?:docker\.io/aquasec|ghcr\.io/aquasecurity)/trivy@sha256:[0-9a-f]{64}", intelligence["source"]):
         raise ValueError("Origen de Trivy sin digest válido")
     if not str(intelligence.get("update_run", "")).isdigit():
         raise ValueError("Falta la corrida de publicación de las bases")

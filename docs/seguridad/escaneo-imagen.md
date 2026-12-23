@@ -5,7 +5,7 @@ la preparación usan red o el registry.
 
 - **Cómo se pide:** `docker save -o omega-imagen.tar <imagen>` y se incluye `omega-imagen.tar` en el ZIP, en
   cualquier carpeta. El control solo se ofrece cuando la fuente lo trae.
-- **Motor:** `trivy-image` usa la misma imagen `trivy-offline` y la misma base montada en solo lectura
+- **Motor:** `trivy-image` usa la misma imagen oficial de Trivy (`ghcr.io/aquasecurity/trivy`, por digest) y la misma base montada en solo lectura
   (`current/trivy`). Comando: `trivy image --input /repo/omega-imagen.tar --scanners vuln --offline-scan ...`.
 - **Preparación:** el Job `prepare` extrae solo `omega-imagen.tar` a la raíz de `/repo` (el resto del código no
   se copia) y verifica que sea un tar. Si falta o hay más de uno, falla con un mensaje claro.
@@ -14,4 +14,4 @@ la preparación usan red o el registry.
   en 768 MiB (ADR-002).
 - **Resultado:** hallazgos con capacidad «Imagen» (paquetes del sistema operativo y de lenguajes en las capas).
 - **Admisión:** se agregó `trivy-image` a la lista de transferencias y de PVC. El comando ya pasaba como `trivy`
-  de la imagen `trivy-offline`.
+  de la imagen oficial de Trivy.

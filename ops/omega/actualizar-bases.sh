@@ -34,12 +34,12 @@ OMEGA_REGISTRY="$(REGISTRO_VARIABLE="$OMEGA_REGISTRY" bash ops/omega/registro-ci
 export OMEGA_REGISTRY
 stage="$(mktemp -d "$root/lote-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")"
 echo "Preparando $stage. Si falla la verificación, se conserva el lote activo."
-images="$(python3 -c 'from omega.engines import enabled_images
+images="$(python3 -c 'from omega.engines import enabled_images, TRIVY_PATTERN
 from omega import config
 import json
 images=enabled_images()
 for name in ("trivy","osv","grype"):
-    if not config.patron_imagen("trivy-offline" if name=="trivy" else name).fullmatch(images[name]):
+    if not (TRIVY_PATTERN if name=="trivy" else config.patron_imagen(name)).fullmatch(images[name]):
         raise ValueError(name)
 print(json.dumps({name:images[name] for name in ("trivy","osv","grype")}))')"
 echo "$images" > "$stage/images.json"
