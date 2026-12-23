@@ -47,7 +47,7 @@ form, fieldset { min-width: 0; }
 #omega .lateral .nav[aria-current=page]{background:var(--red-dark);color:#fff}
 #omega .lateral .nav:hover{background:#202c43}.lateral hr{width:100%;border:0;border-top:1px solid var(--stroke);margin:12px 0}
 #omega main{padding:clamp(16px,2vw,32px);background:radial-gradient(ellipse at 80% 0%,#11182c 0,transparent 55%),var(--bg)}
-#omega .contenido{max-width:1640px;gap:0}.hero{align-items:center}.hero p{margin-top:5px}
+#omega .contenido{max-width:1440px;gap:0}.hero{align-items:center}.hero p{margin-top:5px}
 #omega .stack{gap:16px}.scopebar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.scopebar label{font-size:12px;color:var(--muted)}.scopebar button{margin-left:auto}
 #omega .tarjeta,#omega .panel{background:linear-gradient(115deg,#141d2c,#101825);border:1px solid var(--stroke);border-radius:16px;color:var(--fg);box-shadow:0 8px 24px #0005;padding:19px;min-width:0}
 #omega .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -178,6 +178,9 @@ form, fieldset { min-width: 0; }
 #omega .tabs button[aria-selected=true]{background:var(--red-dark);border-color:var(--red-dark);color:#fff}
 .run-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .run-head p{margin-top:6px}
+.run-head>*{min-width:0;max-width:100%}
+.run-head label{grid-template-columns:minmax(0,1fr)}
+.run-head select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
 .progress-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--stroke);border-radius:10px;background:#101a2b}
 .progress-box progress{flex:1 1 220px;height:10px;accent-color:#c2223f}
 .more-actions{position:relative;border:0;padding:0}
@@ -205,7 +208,11 @@ form, fieldset { min-width: 0; }
 .arch-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
 .arch-layout:has(.arch-editor:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(280px,360px)}
 .arch-editor{position:sticky;top:12px}
-.arch-canvas svg{width:100%;height:auto;background:#0d1524;border:1px solid var(--stroke);border-radius:10px}
+#arquitectura,#arquitectura .stack,.arch-layout{min-width:0;max-width:100%}
+#arquitectura,#arquitectura .stack{grid-template-columns:minmax(0,1fr)}
+.arch-layout>*,.arch-canvas,#arch-nodes,#arch-edges{min-width:0;max-width:100%}
+.arch-canvas{overflow-x:auto}
+.arch-canvas svg{display:block;width:100%;height:auto;max-height:70vh;background:#0d1524;border:1px solid var(--stroke);border-radius:10px}
 .nodo-arq rect{fill:#16233a;stroke:#5d6f8f;stroke-width:1.5}
 .nodo-arq:focus-visible rect,.nodo-arq:hover rect{stroke:#9992fd;stroke-width:2.5}
 .nodo-arq.estado-validado rect{stroke:#50d59e}
@@ -226,6 +233,11 @@ form, fieldset { min-width: 0; }
 .chip.estado-no_determinado{color:var(--muted)}
 .chip.no-vigente{opacity:.6}
 .tabla-scroll{overflow-x:auto}
+.tabla-scroll table{min-width:32rem}
+.tabla-scroll th{white-space:nowrap}
+#omega .omega-diagramas .leer{max-width:90ch}
+#omega .severity.critica{color:var(--sev-critica)}#omega .severity.alta{color:var(--sev-alta)}#omega .severity.media{color:var(--sev-media)}#omega .severity.baja{color:var(--sev-ok)}#omega .severity.info,#omega .severity.informativa{color:var(--sev-info)}
+#omega .severity{font-weight:600}
 .tabla-scroll td{overflow-wrap:normal}
 .tabla-scroll td button{white-space:nowrap}
 .tabla-scroll .sub{display:block;color:var(--muted);font-size:12px}
@@ -416,7 +428,7 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 .modo{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
 #omega .modo button{border:0;border-radius:0;padding:6px 12px;background:transparent}
 #omega .modo button[aria-pressed="true"]{background:var(--red);color:#fff}
-.rutas{display:flex;gap:8px;font-size:12px}
+.rutas{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:12px}
 .rutas a[aria-current="page"]{font-weight:700;color:var(--red)}
 #omega[data-modo="admin"] .lateral{display:none}#omega[data-modo="admin"] .app{grid-template-columns:1fr}
 .wizard-summary dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0}

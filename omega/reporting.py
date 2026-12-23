@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import catalog, config, data, engines, plazos, source_map
+from .pdf import SEV_COLOR
 from .plazos import PLAZO_DIAS
 
 FILTER_SCRIPT = Path(__file__).with_name("findings-filter.js").read_text(encoding="utf-8")
@@ -60,6 +61,22 @@ def fecha(valor) -> str:
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=timezone.utc)
     return momento.astimezone(HORA_LOCAL).strftime("%d/%m/%Y %H:%M") + f" ({ETIQUETA_ZONA})"
+
+
+# Etiqueta y color de severidad compartidos por el informe HTML y el PDF (mismos valores que --sev-* de la consola, tema claro).
+SEV_ETIQUETA = {"critica": "Crítica", "alta": "Alta", "media": "Media", "baja": "Baja", "info": "Info",
+                "informativa": "Info", "indeterminada": "Indeterminada"}
+
+
+def sev(valor) -> str:
+    """Nombre legible de una severidad (con tilde y mayúscula inicial), igual en HTML y PDF."""
+    return SEV_ETIQUETA.get(str(valor).lower(), str(valor))
+
+
+def sev_html(valor) -> str:
+    etiqueta = sev(valor)
+    clase = " sev-" + etiqueta.lower().replace("í", "i") if etiqueta in SEV_COLOR else ""
+    return "<span class='sev" + clase + "'>" + html.escape(etiqueta) + "</span>"
 
 
 def dia(valor) -> str:
@@ -339,7 +356,7 @@ def as_html(item: dict) -> bytes:
             parts.append("<p>" + esc(linea_tendencia(item)) + "</p>")
         if summary["severidades"]:
             parts.append("<h2>Hallazgos por severidad</h2><table><thead><tr><th>Severidad</th><th>Hallazgos</th></tr></thead><tbody>" +
-                         "".join("<tr><td>" + esc(k) + "</td><td>" + str(n) + "</td></tr>" for k, n in summary["severidades"].items()) +
+                         "".join("<tr><td>" + sev_html(k) + "</td><td>" + str(n) + "</td></tr>" for k, n in summary["severidades"].items()) +
                          "<tr><th>Total</th><td>" + str(sum(summary["severidades"].values())) + "</td></tr></tbody></table>")
         else:
             parts.append("<p>Sin hallazgos en lo evaluado.</p>")
@@ -369,7 +386,7 @@ def as_html(item: dict) -> bytes:
                 continue
             counts = Counter((f["capability"], f.get(field)) for f in findings)
             parts.append("<table><thead><tr><th>Capacidad</th>" +
-                         "".join("<th>"+esc(v)+"</th>" for v in levels)+"</tr></thead><tbody>")
+                         "".join("<th>"+esc(sev(v) if field == "severity" else v)+"</th>" for v in levels)+"</tr></thead><tbody>")
             for cap in capabilities:
                 parts.append("<tr><th>"+esc(cap)+"</th>"+"".join("<td>"+str(counts[cap,v])+"</td>" for v in levels)+"</tr>")
             parts.append("</tbody></table>")
@@ -402,7 +419,7 @@ def as_html(item: dict) -> bytes:
             parts.append("<details class='finding-group'><summary>"+esc(priority)+" · "+str(len(group))+" hallazgos</summary><ul>")
             for f in group:
                 attrs=" ".join("data-"+key+"='"+esc(f.get(key,""))+"'" for key in ("priority","severity","engine"))
-                parts.append("<li "+attrs+"><strong>"+esc(titulo(f))+"</strong> · "+esc(f.get("severity",""))+
+                parts.append("<li "+attrs+"><strong>"+esc(titulo(f))+"</strong> · "+sev_html(f.get("severity",""))+
                              " · "+esc(", ".join(f.get("motores") or [f.get("engine", "")]))+"<br>"+esc(f.get("path",""))+
                              (":"+esc(f["line"]) if f.get("line") else "")+" · Regla "+esc(f.get("rule",""))+
                              ("<p>"+esc(f["message"])+"</p>" if f.get("message") and titulo(f) != str(f["message"]).strip() else ""))
@@ -421,7 +438,7 @@ def as_html(item: dict) -> bytes:
                          "<th>Hallazgo</th><th>Severidad</th><th>Ubicación</th><th>Acción</th><th>Plazo</th></tr></thead><tbody>")
             for f in filas:
                 parts.append("<tr><td>"+esc(f.get("title") or f.get("rule",""))+"<br><small>"+esc(f.get("rule",""))+
-                             "</small></td><td>"+esc(f.get("severity",""))+"</td><td>"+
+                             "</small></td><td>"+sev_html(f.get("severity",""))+"</td><td>"+
                              esc(f.get("path",f.get("location","")))+(":"+esc(f["line"]) if f.get("line") else "")+
                              "</td><td>"+esc(f.get("treatment") or tratamiento(f))+"</td><td>"+
                              esc(seguimiento(f))+"</td></tr>")
@@ -590,6 +607,50 @@ def _filas_pdf(anchos: tuple, cabecera: tuple, filas: list[tuple]) -> list[tuple
     return [("fila_cab", (anchos, cabecera))] + [("fila", (anchos, tuple(str(c) for c in f))) for f in filas]
 
 
+def _inventario_pdf(item: dict) -> list[tuple]:
+    """Mismas secciones y orden que «Partes del repositorio y endpoints» del informe HTML."""
+    inventory = item["source_inventory"]
+    blocks: list[tuple] = [("h2", "Partes del repositorio y endpoints")]
+    if inventory is None:
+        return blocks + [("p", "Fuente de esta evaluación no disponible.")]
+    blocks += [("h2", "Partes y servicios"),
+               ("small", "Clasificación inferida de manifiestos y rutas del código. El despliegue efectivo requiere validación.")]
+    blocks += [("p", "- " + part["nombre"] + " · " + (part["carpeta"] or "/") + " · " +
+                ("Producción inferida" if part["produccion"] else "Desarrollo y pruebas inferidos"))
+               for part in inventory["parts"]]
+    blocks.append(("h2", "Contrato OpenAPI y rutas detectadas"))
+    if inventory["endpoints"]:
+        blocks += _filas_pdf((0.10, 0.34, 0.16, 0.40), ("Método", "Ruta", "Origen", "Ubicación"), [
+            (ep["metodo"], ep["ruta"], ep["origen"], ep["archivo"] + (":" + str(ep["linea"]) if ep["linea"] else ""))
+            for ep in inventory["endpoints"]])
+    else:
+        blocks.append(("p", "Sin rutas reconocidas por los patrones analizados."))
+    blocks += [("h2", "Cómo viajan los datos"),
+               ("small", "Destinos HTTP literales reconocidos en llamadas a requests, httpx y fetch. "
+                         "Los campos provienen de claves explícitas de la llamada.")]
+    flows = inventory.get("destinations", [])
+    blocks += [("p", str(f["file"]) + ":" + str(f["line"]) + " -> " + (", ".join(f["fields"]) or "Campos sin identificar") +
+                " -> " + str(f["method"]) + " " + str(f["host"])) for f in flows]
+    if not flows:
+        blocks.append(("p", "Sin destinos identificados en las llamadas compatibles."))
+    blocks.append(("h2", "Higiene del repositorio"))
+    blocks += [("p", "- " + " · ".join(str(x) for x in fila)) for fila in inventory.get("hygiene", [])]
+    blocks.append(("h2", "Archivos de claves y certificados"))
+    blocks += [("p", "- " + str(path)) for path in inventory.get("crypto_files", [])]
+    if not inventory.get("crypto_files"):
+        blocks.append(("p", "Sin archivos con extensiones reconocidas."))
+    blocks.append(("h2", "Qué actualizar primero"))
+    sca = [f for f in item.get("findings", []) if f.get("package")]
+    if sca:
+        blocks += _filas_pdf((0.16, 0.34, 0.20, 0.30), ("Prioridad (P0–P4)", "Dependencia", "Instalada", "Corrección informada"), [
+            (f["priority"], f["package"], f["installed"], f["fixed"] or "Sin versión informada") for f in sca])
+    else:
+        blocks.append(("p", "Sin hallazgos de dependencias en la evidencia disponible."))
+    if inventory["skipped"]:
+        blocks.append(("small", "Lectura parcial: " + str(inventory["skipped"]) + " archivos omitidos o incompletos."))
+    return blocks
+
+
 def as_pdf(item: dict) -> bytes:
     from . import pdf
     context = item.get("context") or {}
@@ -620,12 +681,17 @@ def as_pdf(item: dict) -> bytes:
     blocks += [("p", "Evaluación: " + item["id"] + " · " + fecha(item["created"]) + " · estado " + estado(item["state"])),
                ("p", "Contexto: " + " / ".join(str(context.get(x) or "Sin asignar")
                                               for x in ("institution", "product", "component", "repository"))),
+               ("p", "Rama declarada: " + str(item.get("branch") or "Sin registrar")),
                ("p", "Motores con evidencia: " + (", ".join(item["engines"]) or "ninguno")),
                ("p", "Motores sin evidencia: " + (", ".join(item["not_evaluated"]) or "ninguno"))]
     if summary.get("veredicto"):
-        blocks.append(("p", "Hallazgos por severidad: " + (
-            ", ".join(k + " " + str(v) for k, v in summary["severidades"].items()) +
-            " · total " + str(sum(summary["severidades"].values())) if summary["severidades"] else "sin hallazgos")))
+        if summary["severidades"]:
+            blocks.append(("h2", "Hallazgos por severidad"))
+            blocks += _filas_pdf((0.5, 0.5), ("Severidad", "Hallazgos"),
+                                 [(sev(k), v) for k, v in summary["severidades"].items()] +
+                                 [("Total", sum(summary["severidades"].values()))])
+        else:
+            blocks.append(("p", "Sin hallazgos en lo evaluado."))
         if resumen_plazos(summary.get("plazos")):
             blocks.append(("p", "Plazos de remediación: " + resumen_plazos(summary["plazos"])))
         if lineas_metricas(summary.get("metricas")):
@@ -640,12 +706,13 @@ def as_pdf(item: dict) -> bytes:
     if kind == "tecnico":
         blocks += [("h2", "Resumen de la evaluación"),
                    ("p", "Riesgo técnico: " + str(item.get("risk_level") or "Sin dato") + " · " + motivo_riesgo(item))]
-        for title, field, levels in (("Por prioridad", "priority", PRIORITIES),
-                                     ("Por criticidad", "severity", tuple(SEV_ORDER))):
+        for title, field, levels in (("Tipo de hallazgo por prioridad", "priority", PRIORITIES),
+                                     ("Tipo de hallazgo por criticidad", "severity", tuple(SEV_ORDER))):
             counts = Counter((f["capability"], f.get(field)) for f in findings)
             blocks.append(("h2", title))
             for cap in sorted({f["capability"] for f in findings}) or ["Sin hallazgos"]:
-                blocks.append(("p", cap + ": " + ", ".join(v + " " + str(counts[cap, v]) for v in levels if counts[cap, v])))
+                blocks.append(("p", cap + ": " + ", ".join((sev(v) if field == "severity" else v) + " " + str(counts[cap, v])
+                                                           for v in levels if counts[cap, v])))
         if findings:
             blocks.append(("h2", "Lo primero a atender"))
             blocks += [("p", str(i) + ". " + f["priority"] + " · " + titulo(f) + " · " + f["path"])
@@ -654,29 +721,6 @@ def as_pdf(item: dict) -> bytes:
             blocks += [("h2", "Inventario de datos de la API"), ("p", linea_datos(item))]
         blocks.append(("h2", "Cobertura por capacidad"))
         blocks += [("p", cap + " · " + d["estado"].replace("_", " ")) for cap, d in item.get("coverage", {}).items()]
-        if findings:
-            blocks.append(("h2", "Hallazgos"))
-            blocks += _filas_pdf((0.11, 0.43, 0.26, 0.20), ("Severidad", "Hallazgo", "Ubicación", "Regla"), [
-                (row.get("severity", ""),
-                 titulo(row) + ("\nRemediación: " + str(row["remediation"]) if row.get("remediation") else ""),
-                 str(row.get("path", "")) + (":" + str(row["line"]) if row.get("line") else ""),
-                 row.get("rule", "")) for row in findings])
-    actions = item.get("actions") or []
-    if actions:
-        blocks.append(("h2", "Trabajos de remediación"))
-        for nombre, filas in agrupar(actions).items():
-            blocks.append(("h2", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
-                           plazo(filas[0]) + " · responsable: Sin asignar"))
-            blocks += _filas_pdf((0.10, 0.22, 0.20, 0.30, 0.18),
-                                 ("Severidad", "Hallazgo", "Ubicación", "Acción", "Plazo"), [
-                (row.get("severity", ""), row.get("title") or row.get("rule", ""),
-                 str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else ""),
-                 row.get("treatment", ""), seguimiento(row)) for row in filas])
-    if item.get("tools"):
-        blocks.append(("h2", "Herramientas y versiones"))
-        blocks += _filas_pdf((0.14, 0.14, 0.26, 0.46), ("Motor", "Capacidades", "Estado", "Imagen (digest)"), [
-            (t["label"], ", ".join(t["capabilities"]), t["estado"] + ("\nbases " + t["bases"] if t["bases"] else ""),
-             t["image"]) for t in item["tools"]])
     if item.get("curls"):
         from .curls import captura, evaluacion as curls_evaluacion
         blocks += [("h2", "Pruebas HTTP ad-hoc"), ("small", AVISO_PDF_CURLS)]
@@ -692,6 +736,32 @@ def as_pdf(item: dict) -> bytes:
             elif prueba.get("svg_omitido"):
                 blocks.append(("small", "Captura de «" + prueba["nombre"] + "» omitida por el tope de tamaño del informe; "
                                "se baja de la API."))
+    if kind == "tecnico":
+        if findings:
+            blocks.append(("h2", "Hallazgos por prioridad"))
+            blocks += _filas_pdf((0.10, 0.10, 0.34, 0.26, 0.20), ("Prioridad", "Severidad", "Hallazgo", "Ubicación", "Regla"), [
+                (row.get("priority", ""), sev(row.get("severity", "")),
+                 titulo(row) + ("\nRemediación: " + str(row["remediation"]) if row.get("remediation") else ""),
+                 str(row.get("path", "")) + (":" + str(row["line"]) if row.get("line") else ""),
+                 row.get("rule", "")) for row in findings])
+    actions = item.get("actions") or []
+    if actions:
+        blocks.append(("h2", "Trabajos de remediación"))
+        for nombre, filas in agrupar(actions).items():
+            blocks.append(("h2", nombre + " · " + str(filas[0].get("priority", "")) + " · plazo sugerido " +
+                           plazo(filas[0]) + " · responsable: Sin asignar"))
+            blocks += _filas_pdf((0.10, 0.22, 0.20, 0.30, 0.18),
+                                 ("Severidad", "Hallazgo", "Ubicación", "Acción", "Plazo"), [
+                (sev(row.get("severity", "")), row.get("title") or row.get("rule", ""),
+                 str(row.get("location", "")) + (":" + str(row["line"]) if row.get("line") else ""),
+                 row.get("treatment", ""), seguimiento(row)) for row in filas])
+    if "source_inventory" in item:
+        blocks += _inventario_pdf(item)
+    if item.get("tools"):
+        blocks.append(("h2", "Herramientas y versiones"))
+        blocks += _filas_pdf((0.12, 0.14, 0.32, 0.26, 0.16), ("Motor", "Capacidades", "Imagen (digest)", "Estado", "Bases"), [
+            (t["label"], ", ".join(t["capabilities"]), t["image"], t["estado"], t["bases"] or "-")
+            for t in item["tools"]])
     traza = trazabilidad(item)
     blocks += [("h2", "Trazabilidad de la evidencia"), ("p", traza["alcance"])]
     blocks += [("p", etiqueta + ": " + valor) for etiqueta, valor in traza["fuente"]]
@@ -709,5 +779,6 @@ def as_pdf(item: dict) -> bytes:
         for label, value in registro_editorial(item):
             blocks.append(("mono" if label.startswith("Huella") else "p", label + ": " + value))
     blocks.append(("p", ACLARACION))
-    footer = "OMEGA · " + estado_editorial(item)
+    leyenda_pie = estado_editorial(item)
+    footer = leyenda_pie if "OMEGA" in leyenda_pie else "OMEGA · " + leyenda_pie
     return pdf.build(blocks, footer)

@@ -104,7 +104,7 @@ class Formato(unittest.TestCase):
 
     def test_pdf_tecnico_trae_las_secciones_del_html(self):
         pdf = reporting.as_pdf(item("tecnico", S3 + SAST))
-        for seccion in (b"Resumen de la evaluaci", b"Por prioridad", b"Lo primero a atender", b"Cobertura por capacidad"):
+        for seccion in (b"Resumen de la evaluaci", b"Tipo de hallazgo por prioridad", b"Hallazgos por prioridad", b"Rama declarada", b"Lo primero a atender", b"Cobertura por capacidad"):
             self.assertIn(seccion, pdf)
 
 

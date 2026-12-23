@@ -144,6 +144,8 @@ function drawCanvas(){
   const x0=Math.max(0,Math.min(...xs)-90),y0=Math.max(0,Math.min(...ys)-50);
   const w=Math.max(420,Math.max(...xs)+90-x0),h=Math.max(200,Math.max(...ys)+50-y0);
   const g=svg("svg",{viewBox:[x0,y0,w,h].join(" "),role:"img","aria-label":"Diagrama de arquitectura validada"});
+  // Escala entre 0,9x (legible en móvil, con scroll del contenedor) y 1,5x (no se agranda sin límite con pocos nodos).
+  g.style.minWidth=Math.round(w*.9)+"px";g.style.maxWidth=Math.round(w*1.5)+"px";
   const byId=Object.fromEntries(archDraft.nodes.map(n=>[n.id,n]));
   for(const e of archDraft.edges){
     const a=byId[e.source],b=byId[e.target];if(!a||!b)continue;
@@ -154,7 +156,7 @@ function drawCanvas(){
   m.append(svg("path",{d:"M0,0L10,5L0,10z",class:"flecha"}));defs.append(m);g.prepend(defs);
   for(const n of archDraft.nodes){
     const grp=svg("g",{class:"nodo-arq estado-"+n.estado+(n.vigente===false?" no-vigente":""),tabindex:"0"});
-    grp.append(svg("rect",{x:n.x-70,y:n.y-24,width:140,height:48,rx:8}));
+    grp.append(svg("rect",{x:n.x-84,y:n.y-24,width:168,height:48,rx:8}));
     const t1=svg("text",{x:n.x,y:n.y-4,"text-anchor":"middle",class:"nodo-nombre"});t1.textContent=n.name.length>22?n.name.slice(0,21)+"…":n.name;
     const t2=svg("text",{x:n.x,y:n.y+13,"text-anchor":"middle",class:"nodo-tipo"});t2.textContent=archKinds[n.kind];
     const title=svg("title");title.textContent=n.name+(n.zone?" · zona "+n.zone:"")+(n.note?" · "+n.note:"");

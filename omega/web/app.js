@@ -940,6 +940,7 @@ function drawSummary(e,rows){
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by+" · "+localTime(e.created)));
 }
 // Resultado de la evaluación: el mismo veredicto y temas del informe ejecutivo, arriba del detalle técnico.
+const SEV_UNO={critica:"Crítica",alta:"Alta",media:"Media",baja:"Baja",info:"Info",informativa:"Info",indeterminada:"Indeterminada"};
 const SEV_NOMBRE={critica:"Críticas",alta:"Altas",media:"Medias",baja:"Bajas",info:"Informativas"};
 async function drawOutcome(e){
   const out=el("run-outcome");
@@ -1161,7 +1162,13 @@ function findingRows(container,d,more,detail=false){
       };
       heading.append(open);
     }
-    article.append(heading,node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")));
+    const meta=node("p",[f.product,f.repository,f.branch,f.engine].filter(Boolean).join(" · "));
+    if(f.severity){
+      const badge=node("span",SEV_UNO[f.severity]||f.severity);badge.className="severity "+f.severity;
+      if(meta.textContent)meta.append(" · ");
+      meta.append(badge);
+    }
+    article.append(heading,meta);
     article.append(node("p",f.message && f.message!==title?f.message:"Regla · "+f.rule));
     const ubicacion=[f.path,f.line].filter(Boolean).join(":");
     if(ubicacion){const p=node("p","");p.append(node("code",ubicacion));article.append(p);}
