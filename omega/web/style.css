@@ -1,5 +1,5 @@
 /* Portada y navegación OMEGA 3 */
-:root{color-scheme:light;--bg:#F5F6F8;--surface:#FFFFFF;--border:#E2E5EA;--text:#1A1D21;--muted:#5F6672;--red:#D6001C;--red-dark:#B00017;--graphite:#1A1D21;--green:#0F9D58;--amber:#D97706;--stroke:var(--border);--fg:var(--text);--accent:var(--red);--brand:var(--red);--focus:var(--red);--sev-critica:#b3203a;--sev-alta:#a65200;--sev-media:#7d6a00;--sev-ok:#1f7a5a;--sev-info:#2f6f9f;--fs-base:13.5px;--fs-h1:clamp(20px,1.7vw,26px);--fs-h2:15px;--fs-small:12px;--ctl-h:32px;--ctl-pad-y:4px;--ctl-pad-x:11px;--bar-h:48px;--nav-pad-y:6px;--pad-card:14px;--pad-metric:11px;--gap:12px;--gap-lg:14px;--row-pad:5px;--touch:44px}
+:root{color-scheme:light;--bg:#F5F6F8;--surface:#FFFFFF;--border:#E2E5EA;--text:#1A1D21;--muted:#5F6672;--red:#D6001C;--red-dark:#B00017;--graphite:#1A1D21;--green:#0F9D58;--amber:#D97706;--stroke:var(--border);--fg:var(--text);--accent:var(--red);--brand:var(--red);--focus:var(--red);--sev-critica:#b3203a;--sev-alta:#a65200;--sev-media:#7d6a00;--sev-ok:#1f7a5a;--sev-info:#2f6f9f;--fs-base:13px;--fs-h1:clamp(18px,1.4vw,21px);--fs-h2:14px;--fs-small:12px;--ctl-h:28px;--ctl-pad-y:3px;--ctl-pad-x:10px;--bar-h:42px;--nav-pad-y:4px;--pad-card:10px;--pad-metric:8px;--gap:8px;--gap-lg:10px;--row-pad:3px;--touch:44px}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#090e19;--surface:#111a29;--stroke:#2a3850;--fg:#edf1ff;--muted:#a2b1c8;--accent:#e0556f;--brand:#D6001C;--red:#D6001C;--red-dark:#B00017;--graphite:#1A1D21;--green:#0F9D58;--amber:#D97706;--focus:#b9b5ff;--sev-critica:#ff768d;--sev-alta:#ffba75;--sev-media:#ebd676;--sev-ok:#72cbaa;--sev-info:#83b5df}
 body { margin: 0; }
 main, .contenido, .stack { min-width: 0; }
@@ -501,4 +501,65 @@ dialog.pedir h2{margin:0 0 1rem;font-size:1.1rem}dialog.pedir label{margin-botto
   #omega .omega-brand>span{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:0}
   #omega .omega-brand small,#omega .omega-brand .release-hash{display:inline;margin-top:0}
   #omega .rutas{flex-wrap:nowrap}#omega .consola{flex-wrap:nowrap}#global-search{flex:0 1 auto;min-width:150px;width:min(24vw,380px)}
+}
+
+/* Densidad compacta de escritorio: solo puntero fino y ancho >780px; en táctil se conservan las medidas de 44 px. */
+@media(min-width:781px) and (pointer:fine){
+  #omega main{padding:clamp(8px,1vw,14px) clamp(10px,1.2vw,18px)}
+  #omega .lateral{padding:8px 6px}
+  .lateral nav{gap:1px}
+  .lateral hr{margin:8px 0}
+  .omega-bar{gap:14px;padding:0 14px}
+  #omega .omega-brand b{font-size:26px}
+  #omega .omega-brand{font-size:16px}
+  #omega .tarjeta,#omega .panel{border-radius:10px;box-shadow:0 2px 8px #0000000f}
+  #omega button,#omega .action,#omega input,#omega select,#omega textarea{border-radius:8px}
+  .aviso,.action-notice{padding:.4rem .5rem}
+  .stack,label{gap:.2rem}
+  .row,.hero,.origenes,#all-findings{gap:.5rem}
+  #omega .contenido>*+*{margin-top:0}
+  #omega .metrics{gap:8px}
+  #omega .metrics h2{font-size:clamp(16px,1.3vw,19px);margin-top:1px}
+  .dash-grid{gap:var(--gap)}
+  .card-head{margin-bottom:6px}
+  .scopebar{gap:8px}
+  .event{padding:5px 0}
+  details{padding:.4rem 0}
+  #omega #priority-panel{padding:clamp(10px,1vw,14px)}
+  #priority-panel .card-head{margin-bottom:var(--gap)}
+  .risk-board{gap:clamp(12px,2vw,28px)}
+  #risk-profile h3{margin:0 0 8px}
+  .risk-band{margin:6px 0}
+  #alerts{gap:6px}
+  #alerts .priority-alert{padding:8px 12px;border-radius:8px}
+  .priority-alert{padding:8px 0;gap:4px 10px}
+  #history{gap:8px}
+  .evaluation-card{padding:10px 12px;gap:8px;border-radius:8px}
+  .evaluation-card small{margin-top:3px}
+  .evaluation-actions{gap:12px}
+  #historial nav{padding:8px 0}
+  #omega .todo-list{gap:4px}
+  #omega .todo-list li{padding:6px 8px}
+  #omega #resumen .todo-list li{padding:6px 0}
+  #omega .todo-list li strong{font-size:1.25rem}
+  #omega .section-title{margin-top:4px}
+  #omega #ajustes:not([hidden]){gap:12px}
+  #omega #ajustes>.tarjeta,#omega #ajustes>.panel{padding:clamp(10px,1vw,14px)}
+  #ajustes form.row{padding-block:6px;gap:8px}
+  #settings-sections{padding-bottom:.5rem}
+  #nuevo legend{font-size:1rem;margin-bottom:.5rem}
+  #nuevo .origenes label{padding:.55rem .7rem}
+  #nuevo #plan{padding-top:.6rem}
+  #motors{gap:.75rem 1rem}
+  #motors label:has(>input[type=checkbox]){margin-top:.4rem}
+  .workflow{gap:10px;margin-top:10px;padding:12px}
+  .workflow-lane{padding:10px 12px}
+  .step{padding:8px 10px}
+  .progress-box{padding:var(--gap) var(--pad-card)}
+  .execution-card{margin:.4rem 0}
+  #run-actions,#run-results{margin-block:.4rem}
+  .arch-row{margin:4px 0}
+  #omega h1,#omega main h1{letter-spacing:-.02em}
+  dialog{padding:1rem}
+  .finding-remedy{margin-top:.6rem;padding-top:.6rem}
 }

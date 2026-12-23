@@ -75,13 +75,13 @@ def densidad(browser, base, fino, ancho):
     if page.evaluate("matchMedia('(pointer:coarse)').matches") == fino:
         hallazgos.append(f"densidad {et}: emulación de puntero inesperada (fino={fino})")
     elif fino:
-        if not 13 <= m["fuente"] <= 14:
-            hallazgos.append(f"densidad {et}: texto base {m['fuente']}px fuera de 13-14px")
-        if m["barra"] is None or m["barra"] > 52:
-            hallazgos.append(f"densidad {et}: barra {m['barra']}px > 52px")
+        if not 12.5 <= m["fuente"] <= 13.5:
+            hallazgos.append(f"densidad {et}: texto base {m['fuente']}px fuera de 12.5-13.5px")
+        if m["barra"] is None or m["barra"] > 48:
+            hallazgos.append(f"densidad {et}: barra {m['barra']}px > 48px")
         for k in ("boton", "campo"):
-            if m[k] is None or not 30 <= m[k] <= 36:
-                hallazgos.append(f"densidad {et}: {k} {m[k]}px fuera de 30-36px")
+            if m[k] is None or not 26 <= m[k] <= 32:
+                hallazgos.append(f"densidad {et}: {k} {m[k]}px fuera de 26-32px")
     else:
         if m["fuente"] < 15:
             hallazgos.append(f"densidad {et}: texto base {m['fuente']}px < 15px")
