@@ -66,7 +66,7 @@ CONTRASENAS_COMUNES = frozenset({
                if line and not line.startswith("#"))
 USERNAME = re.compile(r"^[a-z][a-z0-9._-]{2,31}$")
 BOOTSTRAP_FILE = config.BOOTSTRAP_ADMIN_FILE
-# Prod y desa comparten host (/omega y /desa/omega): cada entorno con su cookie para que una sesión no pise a la otra.
+# Prod (host:443) y desa (host:8443) son orígenes distintos pero las cookies no distinguen puerto: cada entorno con su cookie para que una sesión no pise a la otra.
 COOKIE = "omega_sesion" + ("" if config.ENTORNO == "prod" else "_" + config.ENTORNO)
 # ASVS 5.0 V3.3.1 y V3.3.3: con Secure, el prefijo __Host- obliga a Path=/ sin Domain, así otro host no la pisa.
 COOKIE_SEGURA = "__Host-" + COOKIE

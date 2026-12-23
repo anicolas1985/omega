@@ -50,7 +50,7 @@ STORAGE_CLASS = os.getenv("OMEGA_STORAGE_CLASS", "local-path")
 PROFILE = os.getenv("OMEGA_PROFILE", "local")
 # Entorno de despliegue ("prod" o "desa"): "desa" marca la interfaz como OMEGA DESA.
 ENTORNO = os.getenv("OMEGA_ENTORNO", "prod")
-# Ruta pública de la consola en el host compartido (especificación v1, §2): /omega en prod, /desa/omega en desa.
+# Ruta pública opcional de la consola (overlay corporativo que comparte host). Prod y desa no lo usan: se sirven en la raíz.
 # Vacío: OMEGA se sirve en la raíz. Las rutas sin prefijo siguen respondiendo (Jobs internos, CI y enlaces viejos).
 PREFIJO = os.getenv("OMEGA_PREFIJO", "").rstrip("/")
 # Zona IANA de las fechas de los informes.

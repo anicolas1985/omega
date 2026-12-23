@@ -353,7 +353,7 @@ def run(base, eid, datadir, historica):
         page.keyboard.press("Escape")
         shot(page, "00a-portada-inicial")
         # Consola v1: rama Git del entorno y modos exclusivos; quien administra entra por «Administración».
-        expect(page.locator("#git-branch")).to_have_text("Entorno: prod · /omega")
+        expect(page.locator("#git-branch")).to_have_text("Entorno: prod")
         expect(page.locator('#sidebar a[href="#ajustes"]')).to_be_hidden()
         page.get_by_role("button", name="Administración", exact=True).click()
         expect(page.locator("#sidebar")).to_be_hidden()
