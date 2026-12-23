@@ -89,10 +89,12 @@ class Referencias(unittest.TestCase):
         self.assertTrue(prefijos)
         self.assertNotIn(config.DEFAULT_REGISTRY, prefijos)
         nombres = {r.split("@")[0] for p in prefijos for r in migrar.referencias(RAIZ, p)}
-        self.assertTrue({"omega-backend", "omega-v2-cdxgen", "omega-v2-semgrep",
+        self.assertTrue({"omega-backend",
                          "omega-v2-dast", "omega-v2-grype", "omega-v2-nuget"} <= nombres)
-        # Trivy usa la imagen oficial: no hay imagen propia que copiar al registro.
+        # Trivy, Semgrep y cdxgen usan la imagen oficial: no hay imagen propia que copiar al registro.
         self.assertNotIn("omega-v2-trivy-offline", nombres)
+        self.assertNotIn("omega-v2-semgrep", nombres)
+        self.assertNotIn("omega-v2-cdxgen", nombres)
 
     def test_el_placeholder_no_cuenta_como_otro_registro(self):
         with tempfile.TemporaryDirectory() as tmp:

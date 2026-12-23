@@ -112,7 +112,7 @@ class FirmaCosign(unittest.TestCase):
             texto = next(p["run"] for p in pasos if PUSH.search(p.get("run", "")))
             self.assertIn("ops/omega/firmar-imagen.sh", texto, (nombre, job_id))
             self.assertLess(PUSH.search(texto).start(), texto.index("ops/omega/firmar-imagen.sh"), (nombre, job_id))
-        self.assertGreaterEqual(publicadores, 7)
+        self.assertGreaterEqual(publicadores, 5)
 
     def test_el_job_registro_exige_las_firmas(self):
         cfg = yaml.safe_load((RAIZ / ".github" / "workflows" / "omega-ci-cd.yml").read_text(encoding="utf-8"))
@@ -162,8 +162,8 @@ class Runners(unittest.TestCase):
 
     def test_jobs_de_registro_corren_en_hosted(self):
         for archivo, job in (("omega-ci-cd.yml", "publicar"), ("omega-ci-cd.yml", "registro"),
-                             ("omega-cdxgen-imagen.yml", "publicar"), ("omega-dast-imagen.yml", "publicar"),
-                             ("omega-semgrep-imagen.yml", "publicar"), ("omega-base-legacy.yml", "construir"),
+                             ("omega-cdxgen-imagen.yml", "probar"), ("omega-dast-imagen.yml", "publicar"),
+                             ("omega-semgrep-imagen.yml", "probar"), ("omega-base-legacy.yml", "construir"),
                              ("checkov-equivalence.yml", "equivalence-main")):
             self.assertEqual(self.runs_on(archivo, job), "ubuntu-24.04", (archivo, job))
 

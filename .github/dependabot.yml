@@ -24,12 +24,6 @@ updates:
     commit-message:
       prefix: "chore(deps)"
   - package-ecosystem: docker
-    directory: /motores/cdxgen
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "chore(deps)"
-  - package-ecosystem: docker
     directory: /motores/dast
     schedule:
       interval: weekly
@@ -40,14 +34,3 @@ updates:
     ignore:
       - dependency-name: dotnet/sdk
         update-types: ["version-update:semver-major"]
-  - package-ecosystem: docker
-    directory: /motores/semgrep
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "chore(deps)"
-    # ruamel.yaml.clib (dependencia de semgrep) no publica wheels para versiones nuevas de Python
-    # y la imagen no tiene compilador. Subir de versión a mano, verificando la construcción.
-    ignore:
-      - dependency-name: python
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]

@@ -53,10 +53,10 @@ class CableadoCsharp(unittest.TestCase):
 
     def test_dataflow_con_reglas_de_datos_conserva_las_reglas_propias(self):
         comando = engines.scan_command("semgrep", {"dataflow", "data-rules"})
-        self.assertIn("/reglas/omega.yml", comando)
+        self.assertIn("/salida/reglas_omega.yml", comando)
         self.assertIn("/salida/reglas_datos.yaml", comando)
         solo_datos = engines.scan_command("semgrep", {"data-rules"})
-        self.assertNotIn("/reglas/omega.yml", solo_datos)
+        self.assertNotIn("/salida/reglas_omega.yml", solo_datos)
 
     def test_clasifica_hallazgos_de_flujo(self):
         self.assertEqual(analisis._capacidad_semgrep("reglas.omega-csharp-flujo-sql"), "Flujo de datos")

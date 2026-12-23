@@ -14,10 +14,14 @@ from pathlib import Path
 
 CHECKOV_NATIVE_IMAGE = "ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566"
 
-BASE_IMAGES = {
-    "cdxgen": "omega-registry.invalid/omega/omega-v2-cdxgen@sha256:3671a1a1fa87e6b01794447d3652ccc5a25609428c71b7bab73aaee60e18dbdc",
-    "semgrep": "omega-registry.invalid/omega/omega-v2-semgrep@sha256:e435ecbef3ae6e0a99186faf2699f30aa4d3c36c0d1562149f31fd904d670295",
-}
+# cdxgen corre con la imagen oficial de CycloneDX fijada por digest (v12.8.5, la última versión publicada con tag
+# de release). Los Jobs la ejecutan sin red, con sistema de archivos de solo lectura y `--no-install-deps`.
+CDXGEN_NATIVE_IMAGE = "ghcr.io/cyclonedx/cdxgen@sha256:bab06a4290a757082fc450a890dd9e0a8e21042401031f08374d340c0d1b0ffd"
+CDXGEN_NATIVE_PATTERN = re.compile(r"ghcr\.io/cyclonedx/cdxgen@sha256:[0-9a-f]{64}")
+# Semgrep corre con la imagen oficial fijada por digest (variante nonroot, 1.184.0). Sus reglas las escribe el Job de
+# transferencia en /salida (omega/transfer.py), porque la imagen oficial no las trae.
+SEMGREP_NATIVE_IMAGE = "docker.io/semgrep/semgrep@sha256:f62960e8bc7c3d6bf2f5acebdb8e25add95e1efbc93a479c3ed3d5366619ac24"
+SEMGREP_NATIVE_PATTERN = re.compile(r"docker\.io/semgrep/semgrep@sha256:[0-9a-f]{64}")
 # Trivy corre con la imagen oficial de Aqua Security fijada por digest (misma que docker.io/aquasec/trivy). Las bases
 # se montan en solo lectura y los comandos pasan --cache-dir: no hace falta una imagen propia. Se sigue aceptando
 # la imagen propia «trivy-offline» de locks anteriores hasta que se retire.
@@ -42,7 +46,7 @@ CONTRACTS: dict[str, dict] = {
         "command": ["cdxgen", "-r", "--no-install-deps", "-o", "/salida/sbom.cdx.json", "/repo"]},
     "semgrep": {
         "label": "Semgrep", "capabilities": ["SAST"], "depends": [], "output": "semgrep.sarif",
-        "command": ["semgrep", "scan", "--config", "/reglas/omega.yml", "--sarif",
+        "command": ["semgrep", "scan", "--config", "/salida/reglas_omega.yml", "--sarif",
                     "--output", "/salida/semgrep.sarif", "--metrics", "off",
                     "--disable-version-check", "--quiet", "/repo"]},
     # Las bases viajan dentro de la imagen y se leen en solo lectura: Trivy abre trivy.db con
@@ -98,7 +102,7 @@ def manifest() -> dict:
 
 
 def enabled_images() -> dict[str, str]:
-    result = {name: config.registro_imagen(image) for name, image in BASE_IMAGES.items()}
+    result = {"cdxgen": CDXGEN_NATIVE_IMAGE, "semgrep": SEMGREP_NATIVE_IMAGE}
     trivy = manifest().get("trivy")
     if isinstance(trivy, dict):
         image = config.registro_imagen(trivy.get("image")) if isinstance(trivy.get("image"), str) else None
@@ -140,7 +144,7 @@ def release_manifest() -> dict:
         raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))
     for name in images:
         contract = CONTRACTS[name]
-        if not (IMAGE_PATTERN.fullmatch(images[name]) or (name.startswith("trivy") and TRIVY_NATIVE_PATTERN.fullmatch(images[name]))):
+        if not (IMAGE_PATTERN.fullmatch(images[name]) or (name.startswith("trivy") and TRIVY_NATIVE_PATTERN.fullmatch(images[name])) or (name == "semgrep" and SEMGREP_NATIVE_PATTERN.fullmatch(images[name])) or (name == "cdxgen" and CDXGEN_NATIVE_PATTERN.fullmatch(images[name]))):
             raise ValueError("Imagen sin digest permitido: " + name)
         if set(contract["depends"]) - images.keys():
             raise ValueError("Dependencias sin imagen: " + name)
@@ -204,7 +208,7 @@ def scan_command(motor, checks=None):
             if config.REGLAS_ORG:
                 command[2:2] = ["--config", "/salida/reglas_org.yml"]
             if config.TAINT_RUIDOSO:
-                command[2:2] = ["--config", "/reglas/omega-ruidoso.yml"]
+                command[2:2] = ["--config", "/salida/reglas_ruidosas.yml"]
         if motor == "trivy-fs":
             selected = [scanner for check, scanner in (("secrets","secret"),("iac","misconfig")) if check in checks]
             if not selected:
