@@ -27,7 +27,7 @@ def git(repo, *args):
 
 class Generador(unittest.TestCase):
     def test_solo_merges_de_pr_con_su_titulo(self):
-        s, r, f = generador.SEP_CAMPO, generador.SEP_REG, "%"
+        s, r = generador.SEP_CAMPO, generador.SEP_REG
         salida = (f"aaaaaaa1111{s}2026-01-02T03:04:05-03:00{s}Merge pull request #12 from u/rama{s}feat: algo nuevo\n\ncuerpo{r}"
                   f"bbbbbbb2222{s}2026-01-01T00:00:00-03:00{s}Merge branch 'main' into x{s}{r}"
                   f"ccccccc3333{s}2026-01-01T00:00:00-03:00{s}Merge pull request #11 from u/otra{s}{r}")
