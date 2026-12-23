@@ -35,6 +35,11 @@ updates:
       interval: weekly
     commit-message:
       prefix: "chore(deps)"
+    # El SDK de .NET se queda en la serie 9: sin red, la restauración solo dispone de los targeting packs del propio SDK.
+    # Subir de serie a mano junto con tests/fixtures_dast_dotnet y verificando ops/dast/smoke-dotnet.sh.
+    ignore:
+      - dependency-name: dotnet/sdk
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /motores/semgrep
     schedule:

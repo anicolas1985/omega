@@ -28,6 +28,19 @@ class ImagenDast(unittest.TestCase):
         self.assertRegex(self.texto, r"FROM mcr\.microsoft\.com/dotnet/sdk:[^\s]+@sha256:[a-f0-9]{64} AS sdk")
         self.assertIn("COPY --from=sdk /usr/share/dotnet /opt/dotnet", self.texto)
 
+    def test_serie_del_sdk_coincide_con_el_target_del_fixture(self):
+        """Sin red, `dotnet restore` solo ve los targeting packs del SDK: la serie debe ser la del fixture."""
+        sdk = re.search(r"dotnet/sdk:(\d+)\.", self.texto).group(1)
+        proyecto = (RAIZ / "tests" / "fixtures_dast_dotnet" / "Demo.csproj").read_text(encoding="utf-8")
+        destino = re.search(r"<TargetFramework>net(\d+)\.", proyecto).group(1)
+        self.assertEqual(sdk, destino)
+
+    def test_dependabot_no_sube_la_serie_del_sdk(self):
+        texto = (RAIZ / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        bloque = texto.split("directory: /motores/dast", 1)[1].split("package-ecosystem", 1)[0]
+        self.assertIn("dotnet/sdk", bloque)
+        self.assertIn("version-update:semver-major", bloque)
+
     def test_corre_sin_root(self):
         self.assertIn("USER 10001:10001", self.texto)
 
