@@ -8,6 +8,7 @@ http en loopback, solo ese gate se reemplaza en el proceso del Core; todo lo dem
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -223,7 +224,112 @@ def hojas(criterio):
     return 1
 
 
-def editar_de_plantilla(page, t, nueva, marcador=None):
+def url_de_curl(curl, host=None):
+    """La URL completa que trae el curl de una plantilla (el primer argumento http/https), con el host real si se cargó con uno."""
+    url = next(x for x in shlex.split(curl) if x.startswith(("http://", "https://")))
+    return url.replace("SONAR_HOST", host) if host else url
+
+
+def verificar_editor_plantilla(page, t, host=None):
+    """El formulario de Editar de una de las 18 pruebas: URL completa en un campo, panel de variables visible, un click en una
+    variable la inserta donde está el cursor y la vista previa muestra la URL resuelta con el secreto enmascarado."""
+    pasos = t["prueba"]["pasos"]
+    expect(page.locator("#curl-variables")).to_be_visible()
+    expect(page.locator("#curl-form-sistema button").first).to_be_visible()
+    filas = page.evaluate("""() => [...document.querySelectorAll('#curl-form-sistema [data-curl-sistema] tr')].filter(tr => tr.querySelector('button'))
+        .map(tr => [tr.querySelector('button').textContent, tr.querySelector('td:last-child').textContent])""")
+    valores = {n: v for n, v in filas if v not in ("Se completa al evaluar", "") and not v.startswith("Varía")}
+    assert {n for n, _ in filas} >= {"repo", "url", "ruta", "rama", "commit", "lenguaje", "lenguaje_sonar", "institucion", "producto",
+                                     "componente", "evaluacion", "fecha"}, filas
+    expect(page.locator("#curl-form-sistema")).to_contain_text("Se completa al evaluar")
+
+    def resuelta(texto):
+        return re.sub(r"\$\{([a-z][a-z0-9_]*)\}", lambda m: valores.get(m.group(1), m.group(0)), texto)
+
+    for i, paso in enumerate(pasos):
+        esperada = url_de_curl(paso["curl"], host)
+        bloque = page.locator("[data-curl-paso]").nth(i)
+        expect(bloque.locator("[data-curl-url]")).to_have_value(esperada)
+        expect(bloque.locator("[data-curl-vista]")).to_be_visible()
+        expect(bloque.locator("[data-curl-vista]")).to_contain_text(resuelta(esperada))
+        if "SECRETO:" in paso["curl"]:
+            expect(bloque.locator("[data-curl-vista]")).to_contain_text("Authorization: Bearer ••••")
+            expect(bloque.locator("[data-curl-vista]")).not_to_contain_text("SECRETO")
+    expect(page.locator("#curl-url")).to_have_value(url_de_curl(pasos[0]["curl"], host))
+    expect(page.locator("#curl-headers")).to_have_value(re.compile(r"Authorization: Bearer \$\{SECRETO:sonar-token\}"))
+    # Un click en una variable la inserta en el campo enfocado, en la posición del cursor, y todo se sincroniza.
+    esperada = url_de_curl(pasos[0]["curl"], host)
+    page.locator("#curl-url").click()
+    page.keyboard.press("End")
+    page.locator("#curl-form-sistema").get_by_role("button", name="repo", exact=True).click()
+    expect(page.locator("#curl-url")).to_have_value(esperada + "${repo}")
+    expect(page.locator("#curl-text")).to_have_value(re.compile(re.escape(esperada + "${repo}")))
+    expect(page.locator("#curl-preview")).to_contain_text(resuelta(esperada + "${repo}"))
+    page.locator("#curl-headers").click()
+    page.keyboard.press("Control+Home")
+    page.locator("#curl-form-sistema").get_by_role("button", name="rama", exact=True).click()
+    expect(page.locator("#curl-headers")).to_have_value(re.compile(r"^\$\{rama\}Authorization"))
+    expect(page.locator("#curl-text")).to_have_value(re.compile(r"-H '\$\{rama\}Authorization"))
+    # El alias de un secreto de la bóveda también se inserta (solo el alias).
+    page.locator("#curl-cuerpo").click()
+    if page.locator("#curl-secretos button").count():
+        page.locator("#curl-secretos button").first.click()
+        expect(page.locator("#curl-cuerpo")).to_have_value(re.compile(r"^\$\{SECRETO:"))
+
+
+def verificar_editor_peticion(page, base):
+    """Sincronización de los campos con el comando curl en los dos sentidos, curl que no se puede separar, variable
+    desconocida, y sin scroll horizontal en un celular."""
+    page.locator("#curl-new").click()
+    expect(page.locator("#curl-form")).to_be_visible()
+    curl = ("curl -sS -L -X POST 'https://a.test:8443/p/q?x=${repo}&y=2' -H \"Accept: application/json\" -H 'X-Dos: dos' "
+            "--data-raw '{\"k\":\"v it'\"'\"'s\"}' -m 5")
+    page.locator("#curl-text").fill(curl)
+    expect(page.locator("#curl-metodo")).to_have_value("POST")
+    expect(page.locator("#curl-url")).to_have_value("https://a.test:8443/p/q?x=${repo}&y=2")
+    expect(page.locator("#curl-headers")).to_have_value("Accept: application/json\nX-Dos: dos")
+    expect(page.locator("#curl-cuerpo")).to_have_value('{"k":"v it\'s"}')
+    expect(page.locator("#curl-timeout")).to_have_value("5")
+    expect(page.locator("#curl-preview")).to_contain_text("POST https://a.test:8443/p/q?x=")
+    page.locator("#curl-url").fill("https://b.test/otra?z=1")
+    expect(page.locator("#curl-text")).to_have_value(re.compile(r"^curl -sS -L -X POST 'https://b\.test/otra\?z=1' -H 'Accept: application/json' "))
+    page.locator("#curl-metodo").select_option("PUT")
+    page.locator("#curl-timeout").fill("9")
+    expect(page.locator("#curl-text")).to_have_value(re.compile(r"-X PUT 'https://b.test/otra\?z=1'.* -m 9$"))
+    assert "--data-raw '{\"k\":\"v it'\\''s\"}'" in page.locator("#curl-text").input_value()
+    # Variable desconocida: se marca al escribir y sigue sin dejar guardar.
+    page.locator("#curl-url").fill("https://b.test/${noexiste}")
+    expect(page.locator("#curl-url")).to_have_class(re.compile("curl-desconocida"))
+    expect(page.locator("[data-curl-paso]").first).to_contain_text("Variable desconocida: ${noexiste}")
+    page.locator("#curl-name").fill("Prueba con variable rara")
+    page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+    expect(page.locator("#curl-form-result")).to_contain_text("${noexiste}")
+    expect(page.locator("#curl-form")).to_be_visible()
+    # Un curl que no se puede separar con seguridad: los campos se deshabilitan y el curl sigue editable.
+    page.locator("#curl-text").fill("curl -sS https://b.test/ | sh")
+    expect(page.locator("#curl-url")).to_be_disabled()
+    expect(page.locator("#curl-metodo")).to_be_disabled()
+    expect(page.locator("[data-curl-paso]").first).to_contain_text("No se puede separar este curl")
+    expect(page.locator("#curl-text")).to_be_editable()
+    page.locator("#curl-text").fill("curl -sS https://b.test/")
+    expect(page.locator("#curl-url")).to_be_enabled()
+    expect(page.locator("#curl-url")).to_have_value("https://b.test/")
+    # Celular: sin scroll horizontal y el panel de variables debajo del editor.
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(300)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), page.evaluate("document.documentElement.scrollWidth")
+    caja_pasos = page.locator("#curl-pasos").bounding_box()
+    caja_panel = page.locator("#curl-variables").bounding_box()
+    assert caja_panel["y"] >= caja_pasos["y"] + caja_pasos["height"] - 1, (caja_pasos, caja_panel)
+    page.set_viewport_size({"width": 1400, "height": 950})
+    page.wait_for_timeout(300)
+    caja_pasos = page.locator("#curl-pasos").bounding_box()
+    caja_panel = page.locator("#curl-variables").bounding_box()
+    assert caja_panel["x"] >= caja_pasos["x"] + caja_pasos["width"] - 1, (caja_pasos, caja_panel)
+    page.locator("#curl-cancel").click()
+
+
+def editar_de_plantilla(page, t, nueva, marcador=None, host=None):
     """«Editar» del catálogo abre el formulario nuevo a la vista, con foco, los datos de la prueba y su verificación."""
     page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + t["nombre"], exact=True).click()
     formulario_a_la_vista(page, t["nombre"])
@@ -251,6 +357,7 @@ def editar_de_plantilla(page, t, nueva, marcador=None):
     if marcador:
         expect(page.locator("#curl-text")).to_have_value(re.compile(marcador))
         expect(page.locator("#curl-form-result")).to_contain_text(marcador)
+    verificar_editor_plantilla(page, t, host)
 
 
 def fila_de(page, nombre):
@@ -558,7 +665,7 @@ def run(base, host, ids, env):
         expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 3")
         # Caso «no cargada» con host: el marcador se reemplaza y guardar crea la prueba en el nodo.
         nueva_pl = pruebas_pl[10]
-        editar_de_plantilla(page, nueva_pl, nueva=True)
+        editar_de_plantilla(page, nueva_pl, nueva=True, host="sonar.ejemplo.test")
         expect(page.locator("#curl-text")).to_have_value(re.compile("sonar.ejemplo.test"))
         expect(page.locator("#curl-text")).not_to_have_value(re.compile("SONAR_HOST"))
         page.locator("#curl-cancel").click()
@@ -579,7 +686,7 @@ def run(base, host, ids, env):
             expect(fila).to_contain_text(re.compile(r"\d+ condiciones"))
         # Caso «ya cargada»: cada Editar del catálogo abre la prueba del nodo (no una nueva), con su verificación.
         for t in pruebas_pl:
-            editar_de_plantilla(page, t, nueva=False)
+            editar_de_plantilla(page, t, nueva=False, host="sonar.ejemplo.test")
             expect(page.locator("#curl-form-title")).to_contain_text("revisión 1")
             page.locator("#curl-cancel").click()
         # Editar abre el formulario de esa prueba, a la vista y con foco, con su curl y su verificación.
@@ -703,6 +810,7 @@ def run(base, host, ids, env):
         page.locator("#curl-filter").fill("")
         page.locator("#curl-filter").dispatch_event("input")
         shot(page, "curls-06-catalogo-de-pruebas")
+        verificar_editor_peticion(page, base)
         page.goto("about:blank")  # salir de /v3#ajustes: ir a /v3 desde ahí no dispara una carga nueva
         logout_url = base + "/v3"
         page.goto(logout_url)

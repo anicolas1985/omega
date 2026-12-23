@@ -421,7 +421,20 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega [data-setting="curls"] #curl-list td:last-child{width:1%;white-space:nowrap}
 #omega [data-setting="curls"] #curl-list td:last-child .row{flex-wrap:nowrap}
 #omega [data-setting="curls"] :is(input,select,textarea){max-width:100%;box-sizing:border-box}
-#omega #curl-var-rows [data-curl-var]{flex-wrap:nowrap}
+#omega .curl-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,21rem);gap:var(--gap-lg);align-items:start}
+#omega #curl-form :is(.stack,label,fieldset,div,aside){min-width:0}
+#omega #curl-form .curl-linea :is(input,select,textarea),#omega #curl-form .curl-fino :is(input,textarea){width:100%}
+#omega .curl-variables [data-curl-sistema] table{width:100%}
+#omega .curl-variables{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto;min-width:0;border:1px solid var(--border);border-radius:8px;padding:var(--pad-card);background:var(--surface)}
+#omega .curl-variables h4{margin:0}
+#omega .curl-variables button.mini{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--fs-small)}
+#omega .curl-variables td{overflow-wrap:anywhere;vertical-align:middle}
+#omega .curl-linea{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:var(--gap);align-items:end}
+#omega .curl-fino{grid-template-columns:minmax(0,1fr) 7rem}
+#omega .curl-vista{margin:0;padding:var(--ctl-pad-y) var(--ctl-pad-x);background:#F5F6F8;border:1px solid var(--border);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-small)/1.45 ui-monospace,Menlo,Consolas,monospace}
+#omega [data-curl-url],#omega .curl-peticion textarea{font-family:ui-monospace,Menlo,Consolas,monospace}
+#omega .curl-desconocida{border-color:var(--red);outline:1px solid var(--red)}
+@media(max-width:780px){#omega .curl-layout{grid-template-columns:minmax(0,1fr)}#omega .curl-variables{position:static;max-height:none}#omega .curl-linea,#omega .curl-fino{grid-template-columns:minmax(0,1fr)}}
 #omega [data-curl-sistema] td,#omega [data-curl-sistema-repos] td{overflow-wrap:anywhere}
 #omega [data-curl-sistema],#omega [data-curl-sistema-repos]{overflow-x:auto}
 #omega .tabla-bases td:last-child,#omega .tabla-bases tbody th{width:1%;white-space:nowrap}
