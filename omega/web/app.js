@@ -1100,10 +1100,15 @@ async function drawApprovalBox(e,out){
   }
   try{await paint();}catch(err){box.append(node("p",err.message));}
 }
+// Al arrancar, showView corre dos veces (antes y después de cargar el catálogo) y cada vez pide la lista.
+// Si los datos no cambiaron no se redibuja: así no se cierra la decisión que el revisor ya abrió ni se pierde
+// la justificación escrita. Una respuesta vieja tampoco pisa a una más nueva.
 async function loadApprovals(){
-  const me=el("identity").dataset.user,out=el("approvals-list");
+  const me=el("identity").dataset.user,out=el("approvals-list"),pedido=loadApprovals.n=(loadApprovals.n||0)+1;
   const lists=await Promise.all(["en_revision","aprobado","borrador"].map(state=>api("/api/reports?state="+state)));
-  const reports=lists.flatMap(d=>d.reports);
+  const reports=lists.flatMap(d=>d.reports),huella=JSON.stringify([me,reports]);
+  if(pedido!==loadApprovals.n||(huella===loadApprovals.huella&&out.firstChild))return;
+  loadApprovals.huella=huella;
   out.replaceChildren(reports.length?table(["Versión","Evaluación","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,loadApprovals,true))):node("p","No hay informes pendientes de revisión ni de publicación."));
 }
 function drawActions(e,id){
