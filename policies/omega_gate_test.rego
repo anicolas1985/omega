@@ -210,3 +210,22 @@ test_curl_bloqueante_no_se_excluye_por_solo_nuevos if {
 test_bloqueante_falso_no_rechaza if {
 	gate.allow with input as {"kind": "run", "findings": [{"severity": "alta", "rule": "curl-prueba", "bloqueante": false}]}
 }
+
+test_curl_bloqueante_no_ejecutada_rechaza_con_identificador if {
+	r := gate.deny with input as {"kind": "run", "findings": [{"severity": "informativa", "rule": "curl-prueba", "path": "curl:p1:error", "bloqueante": true, "sin_ejecutar": true}]}
+	"prueba curl bloqueante no se pudo ejecutar: curl:p1:error" in r
+	count(r) == 1
+}
+
+test_curl_bloqueante_no_ejecutada_con_excepcion_pasa if {
+	gate.allow with input as {"kind": "run", "findings": [{"severity": "informativa", "rule": "curl-prueba", "bloqueante": true, "sin_ejecutar": true, "excepcion": true}]}
+}
+
+test_curl_no_bloqueante_no_ejecutada_no_rechaza if {
+	gate.allow with input as {"kind": "run", "findings": [{"severity": "informativa", "rule": "curl-prueba", "path": "curl:p1:error", "sin_ejecutar": true}]}
+}
+
+test_curl_bloqueante_mensaje_cita_la_prueba if {
+	r := gate.deny with input as {"kind": "run", "findings": [{"severity": "baja", "rule": "curl-prueba", "path": "curl:p2:1:abc", "bloqueante": true}]}
+	"prueba curl bloqueante no cumple: curl:p2:1:abc" in r
+}

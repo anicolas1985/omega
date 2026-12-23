@@ -78,12 +78,23 @@ deny contains sprintf("hallazgo %s alcanza el umbral %s: %s", [severidad_efectiv
 }
 
 # Una prueba curl marcada como bloqueante que no cumple rechaza la evaluación, sin importar el umbral fail_on. Solo una
-# excepción aprobada la deja pasar. Una prueba bloqueante que no se pudo ejecutar no llega acá como hallazgo (queda como
-# informativa y la cobertura sale parcial), salvo que declare que el error cuenta como incumplimiento.
-deny contains sprintf("prueba curl bloqueante no cumple: %s", [object.get(f, "path", object.get(f, "rule", "sin identificar"))]) if {
+# excepción aprobada la deja pasar. Una prueba bloqueante que no se pudo ejecutar (red, tiempo, TLS, error) también
+# rechaza (falla cerrado): un servicio caído no desactiva el control. El manifiesto la marca con `sin_ejecutar`.
+identificador(f) := object.get(f, "path", object.get(f, "rule", "sin identificar"))
+
+deny contains sprintf("prueba curl bloqueante no cumple: %s", [identificador(f)]) if {
 	input.kind == "run"
 	some f in input.findings
 	f.bloqueante == true
+	not f.sin_ejecutar
+	not f.excepcion
+}
+
+deny contains sprintf("prueba curl bloqueante no se pudo ejecutar: %s", [identificador(f)]) if {
+	input.kind == "run"
+	some f in input.findings
+	f.bloqueante == true
+	f.sin_ejecutar == true
 	not f.excepcion
 }
 

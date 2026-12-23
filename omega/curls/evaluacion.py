@@ -260,5 +260,6 @@ def hallazgos(eid: str) -> list[dict]:
             salida.append({"path": f"curl:{f['prueba_id']}:error", "severidad": "informativa",
                            "mensaje": f"Prueba «{f['nombre']}» (severidad declarada: {f['severidad']}): no se pudo ejecutar, "
                                       f"no se evaluó su criterio: {f['motivo'] or 'sin detalle'}",
-                           "captura_hash": f["captura_hash"], "error": True})
+                           "captura_hash": f["captura_hash"], "error": True,
+                           "bloqueante": bool(f["bloqueante"])})
     return salida

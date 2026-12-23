@@ -178,8 +178,8 @@ class MigracionDeVariablesManuales(unittest.TestCase):
     def test_el_valor_del_nodo_mas_cercano_pasa_a_la_prueba_como_literal(self):
         self.con.executemany("INSERT INTO curl_variables VALUES(?,?,?)",
                              [("inst", "ip", "10.0.0.1"), ("comp", "ip", "10.0.0.9"), ("comp", "puerto", "8443")])
-        self._prueba("cu-1", "prod", "curl https://${ip}:8443/x")  # prod hereda de inst
-        self._prueba("cu-2", "repoA", "curl https://${ip}/x")  # comp está en su línea
+        self._prueba("cu-1", "prod", "curl https://${ip}:8443/x", hosts_permitidos=["10.0.0.1"])  # prod hereda de inst
+        self._prueba("cu-2", "repoA", "curl https://${ip}/x", hosts_permitidos=["10.0.0.9"])  # comp está en su línea
         migracion.migrar_variables_manuales(self.con)
         rev, p = self._actual("cu-1")
         self.assertEqual((rev, p["pasos"][0]["curl"], p["pasos"][0]["criterio"]["contiene"]),
@@ -210,6 +210,38 @@ class MigracionDeVariablesManuales(unittest.TestCase):
         self.assertEqual(self._actual("cu-4")[0], 1)
         (aviso,) = json.loads(self.con.execute("SELECT value FROM storage_settings").fetchone()[0])
         self.assertIn("rm x", aviso["texto"])
+        self.assertIn("P cu-4", aviso["texto"])
+
+    def test_un_secreto_no_se_migra_ni_se_muestra_y_el_aviso_nombra_la_prueba(self):
+        self.con.executemany("INSERT INTO curl_variables VALUES(?,?,?)", [
+            ("comp", "token", "abcDEF123456"), ("repoA", "ip", "Zq8x1Lm9Pw3Rt5Yu7Io2Ab4Cd6")])
+        self._prueba("cu-6", "comp", "curl -H 'X: ${token}' https://h.test/x", variables={"token": ""}, catalogo=["token"])
+        self._prueba("cu-7", "repoA", "curl https://h.test/${ip}")
+        self.con.execute("INSERT INTO curl_variables VALUES('inst','clave_api','sinuso-secreto-9')")
+        migracion.migrar_variables_manuales(self.con)
+        self.assertEqual((self._actual("cu-6")[0], self._actual("cu-7")[0]), (1, 1), "no se escribe ningún secreto en pruebas")
+        guardado = self.con.execute("SELECT value FROM storage_settings").fetchone()[0]
+        for valor in ("abcDEF123456", "Zq8x1Lm9Pw3Rt5Yu7Io2Ab4Cd6", "sinuso-secreto-9"):
+            self.assertNotIn(valor, guardado)
+        textos = [a["texto"] for a in json.loads(guardado)]
+        self.assertTrue(any("P cu-6" in t and "secreto" in t for t in textos))
+        self.assertTrue(any("P cu-7" in t for t in textos))
+
+    def test_variable_de_nodo_con_nombre_ahora_reservado_se_escribe_literal(self):
+        self.con.execute("INSERT INTO curl_variables VALUES('comp','url','10.5.5.5')")
+        self._prueba("cu-8", "comp", "curl https://${url}/x", variables={"url": ""}, catalogo=["url"],
+                     hosts_permitidos=["10.5.5.5"])
+        migracion.migrar_variables_manuales(self.con)
+        self.assertEqual(self._actual("cu-8")[1]["pasos"][0]["curl"], "curl https://10.5.5.5/x")
+
+    def test_host_nuevo_fuera_de_hosts_permitidos_se_avisa(self):
+        self.con.execute("INSERT INTO curl_variables VALUES('comp','ip','10.7.7.7')")
+        self._prueba("cu-9", "comp", "curl https://${ip}/x")
+        migracion.migrar_variables_manuales(self.con)
+        (aviso,) = json.loads(self.con.execute("SELECT value FROM storage_settings").fetchone()[0])
+        self.assertEqual(aviso["tipo"], "host")
+        self.assertIn("10.7.7.7", aviso["texto"])
+        self.assertIn("P cu-9", aviso["texto"])
 
     def test_variables_del_sistema_no_se_tocan_y_sin_tabla_no_hace_nada(self):
         self.con.execute("INSERT INTO curl_variables VALUES('comp','repo','x')")

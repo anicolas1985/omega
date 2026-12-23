@@ -175,8 +175,9 @@ class Evaluacion(ServidorBase):
         with data.connect() as con:
             con.execute("UPDATE evaluations SET state='succeeded' WHERE id=?", (eid,))
 
-    def test_error_que_no_cuenta_queda_informativo_aunque_sea_bloqueante(self):
-        # G10 por defecto: el error de conexión no es un veredicto sobre el sistema probado
+    def test_error_que_no_cuenta_queda_informativo_pero_el_gate_rechaza_si_es_bloqueante(self):
+        # el error de conexión no es un veredicto sobre el sistema probado (informativo), pero una prueba bloqueante
+        # que no se pudo ejecutar no pasa el gate: falla cerrado y el mensaje cita la prueba
         self.cargar(self._sin_conexion(bloqueante=True))
         evaluacion.ejecutar_evaluacion(self.eid)
         (r,) = evaluacion.resultados(self.eid)
@@ -184,8 +185,11 @@ class Evaluacion(ServidorBase):
         self._cerrar(self.eid)
         informe = analisis.analyze(self.eid, enrich=False)
         (h,) = [f for f in informe["findings"] if f["engine"] == "curls"]
-        self.assertEqual((h["severity"], h.get("bloqueante")), ("informativa", None))
-        self.assertEqual(evaluar_gate(gate.manifiesto(informe, self.eid, "critica")), [])
+        self.assertEqual((h["severity"], h.get("bloqueante")), ("informativa", True))
+        self.assertTrue(h.get("sin_ejecutar"))
+        motivos = evaluar_gate(gate.manifiesto(informe, self.eid, "critica"))
+        self.assertEqual(len(motivos), 1)
+        self.assertIn("bloqueante no se pudo ejecutar: curl:", motivos[0])
 
     def test_error_que_cuenta_es_incumplimiento_con_su_severidad_y_bloquea_el_gate(self):
         self.cargar(self._sin_conexion(bloqueante=True, error_cuenta_incumplimiento=True))

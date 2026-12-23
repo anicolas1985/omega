@@ -7,8 +7,13 @@ el host y el puerto literales dentro del curl. Para no perder nada en silencio:
 - Si una prueba usa una variable manual y el valor se conoce sin ambigüedad (el del nodo de la prueba o el del ancestro más
   cercano), el valor literal se escribe en la prueba, en una revisión nueva, y la variable se quita de sus declaraciones.
 - Si no se puede (el valor existe solo en nodos de abajo, o tiene caracteres que romperían el curl), la prueba queda como
-  está y se registra un aviso con la variable y los valores que tenía.
-- Las variables que ninguna prueba usaba se registran en los avisos con su nodo y su valor, antes de borrar la tabla.
+  está y se registra un aviso con la variable, la prueba y los nodos afectados.
+- Si el nombre o el valor parecen un secreto (token, clave, contraseña...), el valor nunca se migra ni se escribe en un
+  aviso: se avisa con el nombre de la prueba y hay que cargarlo en la bóveda (`${SECRETO:alias}`).
+- Las variables que ninguna prueba usaba se registran en los avisos con su nodo, antes de borrar la tabla.
+- Una variable de nodo con un nombre que hoy es del sistema (url, ruta, evaluacion, fecha...) se trata como cualquier otra:
+  se escribe literal para que la prueba no pase a recibir el valor del escaneo.
+- Si tras escribir un valor el curl apunta a un host que no está en `hosts_permitidos`, se avisa (no se amplía la lista).
 
 Los avisos quedan en `storage_settings` (clave `curls_migracion_avisos`) y salen en GET /api/curls.
 """
@@ -23,6 +28,22 @@ from . import variables
 CLAVE_AVISOS = "curls_migracion_avisos"
 # Valores que se pueden escribir dentro de un curl entre comillas simples o sin comillas sin cambiar su sentido.
 _SEGURO = re.compile(r"^[A-Za-z0-9._:/@%+=,~-]{1,200}$")
+_ESCANEO_ANTERIOR = {"rama", "commit", "lenguaje", "lenguaje_sonar"}
+_NOMBRE_SECRETO = re.compile(r"token|clave|pass|pwd|key|secret|secreto|cred|auth|bearer", re.I)
+_URL_HOST = re.compile(r"https?://(?:[^/\s'\"?#@]*@)?([^/\s'\"?#:]+)", re.I)
+
+
+def _es_secreto(nombre: str, valor) -> bool:
+    """Nombre que sugiere una credencial, o valor largo y mezclado que parece un token."""
+    if _NOMBRE_SECRETO.search(nombre):
+        return True
+    v = str(valor or "")
+    return len(v) >= 20 and bool(re.search(r"[A-Za-z]", v)) and bool(re.search(r"\d", v)) and "." not in v \
+        and "/" not in v and ":" not in v
+
+
+def _mostrar(nombre: str, valor) -> str:
+    return "valor no mostrado (parece un secreto)" if _es_secreto(nombre, valor) else str(valor)
 
 
 def _textos(prueba: dict):
@@ -71,7 +92,7 @@ def migrar_variables_manuales(con) -> None:
         manuales = set(prueba.get("catalogo") or [])
         for t in _textos(prueba):
             manuales |= variables.usadas(t) if isinstance(t, str) else set()
-        manuales -= set(variables.DEL_SISTEMA)
+        manuales -= set(variables.DEL_CATALOGO) | _ESCANEO_ANTERIOR  # esos nombres nunca pudieron ser manuales
         manuales &= {n for _, n in valores}
         if not manuales:
             continue
@@ -82,7 +103,7 @@ def migrar_variables_manuales(con) -> None:
             for n in linea:
                 if (n, nombre) in valores:
                     usados.add((n, nombre))
-            if propio is not None and _SEGURO.match(propio):
+            if propio is not None and _SEGURO.match(propio) and not _es_secreto(nombre, propio):
                 prueba["pasos"] = _sustituir(prueba["pasos"], nombre, propio)
                 for clave in ("variables",):
                     if isinstance(prueba.get(clave), dict):
@@ -92,12 +113,22 @@ def migrar_variables_manuales(con) -> None:
                 continue
             abajo = {n: v for (n, nom), v in valores.items() if nom == nombre}
             usados.update((n, nombre) for n in abajo)
-            detalle = "; ".join(f"{nombres.get(n, n)} = {v}" for n, v in sorted(abajo.items()))
+            detalle = "; ".join(f"{nombres.get(n, n)} = {_mostrar(nombre, v)}" for n, v in sorted(abajo.items()))
+            razon = ("parece un secreto: cargalo en la bóveda con ${SECRETO:alias}" if any(
+                _es_secreto(nombre, v) for v in abajo.values()) else "no se pudo reemplazar sola")
             avisos.append({"tipo": "prueba", "prueba": id_, "variable": nombre, "nombre": prueba.get("nombre", ""),
                            "texto": f"La prueba «{prueba.get('nombre', '')}» usa ${{{nombre}}}, una variable manual que ya no "
-                                    f"existe y no se pudo reemplazar sola. Escribí el valor literal en el curl. "
-                                    f"Valores que tenía: {detalle or 'ninguno en los nodos de la prueba'}."})
+                                    f"existe y {razon}. Escribí el valor literal en el curl. "
+                                    f"Nodos y valores que tenía: {detalle or 'ninguno en los nodos de la prueba'}."})
         if cambio:
+            permitidos = {str(h).lower().rsplit(":", 1)[0] if str(h).count(":") == 1 else str(h).lower()
+                          for h in prueba.get("hosts_permitidos") or []}
+            fuera = sorted({h.lower() for t in _textos(prueba) if isinstance(t, str) for h in _URL_HOST.findall(t)
+                            if "${" not in h and h.lower() not in permitidos})
+            if fuera:
+                avisos.append({"tipo": "host", "prueba": id_, "nombre": prueba.get("nombre", ""),
+                               "texto": f"La prueba «{prueba.get('nombre', '')}» ahora apunta a {', '.join(fuera)}, que no está "
+                                        "en sus hosts permitidos: agregalo si corresponde o la prueba fallará al ejecutarse."})
             if not prueba.get("catalogo"):
                 prueba.pop("catalogo", None)
             if not prueba.get("variables"):
@@ -108,7 +139,8 @@ def migrar_variables_manuales(con) -> None:
     for (objeto, nombre), valor in sorted(valores.items()):
         if (objeto, nombre) not in usados:
             avisos.append({"tipo": "sin_uso", "variable": nombre,
-                           "texto": f"Variable manual sin uso eliminada: {nombres.get(objeto, objeto)} · {nombre} = {valor}"})
+                           "texto": f"Variable manual sin uso eliminada: {nombres.get(objeto, objeto)} · {nombre} = "
+                                    f"{_mostrar(nombre, valor)}"})
     if avisos:
         con.execute("INSERT INTO storage_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     (CLAVE_AVISOS, json.dumps(avisos, ensure_ascii=False)))
