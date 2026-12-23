@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-119 operaciones, 1944 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+119 operaciones, 1951 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -13,7 +13,7 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | codigo-fuente | 161 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
 | operativo | 1040 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 322 | Ajustes de la instalación, de integraciones y de políticas. |
+| configuracion | 329 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 16 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -1351,6 +1351,13 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 | salida 200 | `sistema[].origen` | string | configuracion | sí |
 | salida 200 | `sistema[].valor` | string? | configuracion | sí |
 | salida 200 | `sistema[].estado` | string | configuracion | sí |
+| salida 200 | `repositorios[].id` | string | configuracion | sí |
+| salida 200 | `repositorios[].nombre` | string | configuracion | sí |
+| salida 200 | `repositorios[].url` | string | configuracion | sí |
+| salida 200 | `repositorios[].rama` | string | configuracion | sí |
+| salida 200 | `repositorios[].commit` | string | configuracion | sí |
+| salida 200 | `repositorios[].lenguaje` | string | configuracion | sí |
+| salida 200 | `repositorios[].lenguaje_sonar` | string | configuracion | sí |
 
 ### `POST /api/objetos/{repositorio}/curls-variables`
 

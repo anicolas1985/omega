@@ -11561,6 +11561,7 @@
                   "x-omega-datos": "configuracion",
                   "enum": [
                     "efectivo",
+                    "por_repositorio",
                     "al_evaluar",
                     "secreto"
                   ]
@@ -11575,12 +11576,60 @@
               ]
             },
             "description": "Variables que completa OMEGA, de solo lectura."
+          },
+          "repositorios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "url": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "rama": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "commit": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "lenguaje": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "lenguaje_sonar": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "nombre",
+                "url",
+                "rama",
+                "commit",
+                "lenguaje",
+                "lenguaje_sonar"
+              ]
+            },
+            "description": "Repositorios bajo el nodo con los datos de su último escaneo."
           }
         },
         "additionalProperties": false,
         "required": [
           "variables",
-          "sistema"
+          "sistema",
+          "repositorios"
         ]
       },
       "Get_api_oidc_statusSalida200": {
