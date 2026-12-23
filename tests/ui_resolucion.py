@@ -49,6 +49,38 @@ MEDIR = """() => {
 
 hallazgos = []
 
+DENSIDAD = """() => {
+  const alto = (s) => { const e = [...document.querySelectorAll(s)].find(x => x.getBoundingClientRect().height > 0); return e ? e.getBoundingClientRect().height : null; };
+  return {fuente: parseFloat(getComputedStyle(document.querySelector("#omega")).fontSize), barra: alto(".omega-bar"),
+          boton: alto("#omega main button"), campo: alto("#omega main select, #omega main input:not([type=checkbox]):not([type=radio])")};
+}"""
+
+
+def densidad(browser, base, fino):
+    """Escritorio (puntero fino) es denso; con puntero grueso los controles miden al menos 44 px."""
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, has_touch=not fino)
+    page = ctx.new_page()
+    ui_e2e.login(page, base, "admin", ui_e2e.ADMIN_NUEVA)
+    page.goto(base + "/v3#historial")
+    page.reload()
+    page.wait_for_timeout(600)
+    m = page.evaluate(DENSIDAD)
+    if page.evaluate("matchMedia('(pointer:coarse)').matches") == fino:
+        hallazgos.append(f"densidad: emulación de puntero inesperada (fino={fino})")
+    elif fino:
+        if not 13 <= m["fuente"] <= 14:
+            hallazgos.append(f"densidad @1440: texto base {m['fuente']}px fuera de 13-14px")
+        if m["barra"] > 52:
+            hallazgos.append(f"densidad @1440: barra {m['barra']}px > 52px")
+        for k in ("boton", "campo"):
+            if m[k] is None or not 30 <= m[k] <= 36:
+                hallazgos.append(f"densidad @1440: {k} {m[k]}px fuera de 30-36px")
+    else:
+        for k in ("boton", "campo"):
+            if m[k] is None or m[k] < 44:
+                hallazgos.append(f"densidad táctil @1440: {k} {m[k]}px < 44px")
+    ctx.close()
+
 
 def medir(page, nombre, ancho):
     # Deja que la vista termine de pintar (listas asíncronas, gráficos).
@@ -122,6 +154,8 @@ def main():
                                  new_password=ui_e2e.ADMIN_NUEVA if i == 0 else None)
                     vistas(page, base, eid, ancho, True)
                     ctx.close()
+                densidad(browser, base, True)
+                densidad(browser, base, False)
                 browser.close()
         finally:
             server.terminate()
