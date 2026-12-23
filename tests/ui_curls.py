@@ -241,6 +241,7 @@ def run(base, host, ids, env):
         login(page, base, "admin", ADMIN, new_password=ADMIN_NUEVA)
         page.goto(base + "/v3#ajustes")
         page.locator("#settings-sections").get_by_role("button", name="Catálogo de repositorios", exact=True).click()
+        path = ""
         for kind, name in (("institution", "Institución alta UI"), ("product", "Producto alta UI"),
                            ("component", "Componente alta UI"), ("repository", "Repositorio alta UI")):
             page.locator("#catalog-kind").select_option(kind)
