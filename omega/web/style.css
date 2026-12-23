@@ -434,7 +434,16 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega .curl-vista{margin:0;padding:var(--ctl-pad-y) var(--ctl-pad-x);background:#F5F6F8;border:1px solid var(--border);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--fs-small)/1.45 ui-monospace,Menlo,Consolas,monospace}
 #omega [data-curl-url],#omega .curl-peticion textarea{font-family:ui-monospace,Menlo,Consolas,monospace}
 #omega .curl-desconocida{border-color:var(--red);outline:1px solid var(--red)}
-@media(max-width:780px){#omega .curl-layout{grid-template-columns:minmax(0,1fr)}#omega .curl-variables{position:static;max-height:none}#omega .curl-linea,#omega .curl-fino{grid-template-columns:minmax(0,1fr)}}
+#omega .curl-cuenta{display:grid;grid-template-columns:minmax(11rem,14rem) repeat(2,minmax(0,1fr));gap:var(--gap);align-items:end}
+#omega .curl-check{display:flex;flex-direction:row;align-items:center;gap:8px;min-height:28px;cursor:pointer}
+#omega .curl-check input{flex:none;margin:0;width:auto}
+#omega .curl-repos{display:grid;gap:6px}
+#omega .curl-repo-card{border:1px solid var(--border);border-radius:6px;padding:6px 8px;min-width:0}
+#omega .curl-repo-card strong{overflow-wrap:anywhere}
+#omega .curl-repo-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;margin:4px 0 0}
+#omega .curl-repo-card dt{color:var(--muted)}
+#omega .curl-repo-card dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:780px){#omega .curl-cuenta{grid-template-columns:minmax(0,1fr)}#omega .curl-layout{grid-template-columns:minmax(0,1fr)}#omega .curl-variables{position:static;max-height:none}#omega .curl-linea,#omega .curl-fino{grid-template-columns:minmax(0,1fr)}}
 #omega [data-curl-sistema] td,#omega [data-curl-sistema-repos] td{overflow-wrap:anywhere}
 #omega [data-curl-sistema],#omega [data-curl-sistema-repos]{overflow-x:auto}
 #omega .tabla-bases td:last-child,#omega .tabla-bases tbody th{width:1%;white-space:nowrap}

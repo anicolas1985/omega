@@ -1448,11 +1448,22 @@ function curlTablaSistema(filas, repositorios = []) {
   }
   caja.append(boveda);
   if (repositorios.length) {
-    const delRepo = repositorios.map(r => [r.nombre, r.rama || "—", r.commit ? r.commit.slice(0, 12) : "—", r.lenguaje || "—", r.url || "—"]);
+    const tarjetas = node("div", "");
+    tarjetas.className = "curl-repos";
+    for (const r of repositorios) {
+      const t = node("div", "");
+      t.className = "curl-repo-card";
+      const dl = node("dl", "");
+      for (const [k, v] of [["Rama", r.rama || "—"], ["Commit", r.commit ? r.commit.slice(0, 12) : "—"], ["Lenguaje", r.lenguaje || "—"], ["Fuente", r.url || "—"]]) {
+        dl.append(node("dt", k), node("dd", v));
+      }
+      t.append(node("strong", r.nombre), dl);
+      tarjetas.append(t);
+    }
     const lista = node("div", "");
     lista.dataset.curlSistemaRepos = "1";
     lista.append(node("p", "Repositorios bajo este nodo y su último escaneo"),
-      table(["Repositorio", "Rama", "Commit", "Lenguaje", "Fuente"], delRepo));
+      tarjetas);
     caja.append(lista);
   }
   return caja;
