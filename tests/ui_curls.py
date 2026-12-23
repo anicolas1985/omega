@@ -268,6 +268,10 @@ def run(base, host, ids, env):
 
         # Un curl con opciones o sintaxis prohibidas se rechaza al analizarlo y dice por qué.
         page.locator("#curl-new").click()
+        page.locator("#curl-text").fill(f"curl http://{host}/json?branch=${{rama}}")
+        expect(page.get_by_label("Origen de ${rama}")).to_have_value("catalogo")
+        expect(page.get_by_label("Origen de ${rama}").locator("option:checked")).to_have_text("Del escaneo")
+        expect(page.locator("#curl-vars")).to_contain_text("Rama escaneada")
         abrir_avanzadas(page)
         analisis = page.locator("#curl-analysis")
         for curl, motivo in ((f"curl -o /tmp/x http://{host}/json", "La opción --output no se admite"),

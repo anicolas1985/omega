@@ -335,10 +335,10 @@ function curlVariables(texto) {
 function curlRenderVariables() {
   for (const i of el("curl-vars").querySelectorAll("input[data-variable]")) curlValoresPorDefecto[i.dataset.variable] = i.value;
   const filas = curlVariables(el("curl-text").value).map(nombre => {
-    curlOrigen[nombre] ??= curlNombresCatalogo.includes(nombre) ? "catalogo" : "fijo";
+    curlOrigen[nombre] ??= (nombre in CURL_DEL_SISTEMA || curlNombresCatalogo.includes(nombre)) ? "catalogo" : "fijo";
     const origen = node("select", "");
     origen.setAttribute("aria-label", "Origen de ${" + nombre + "}");
-    for (const [v, texto] of [["fijo", "Valor fijo"], ["catalogo", "Del catálogo"]]) {
+    for (const [v, texto] of [["fijo", "Valor fijo"], ["catalogo", nombre in CURL_DEL_ESCANEO ? "Del escaneo" : "Del catálogo"]]) {
       const o = node("option", texto);
       o.value = v;
       o.selected = curlOrigen[nombre] === v;
@@ -388,8 +388,13 @@ function curlLlenarInsertar() {
     o.value = "secreto:" + alias;
     boveda.append(o);
   }
+  if (!curlSecretos.length) {
+    const vacio = node("option", "No hay secretos habilitados para cURL en la bóveda");
+    vacio.disabled = true;
+    boveda.append(vacio);
+  }
   select.replaceChildren(primera, grupo("Del catálogo", Object.keys(CURL_DEL_CATALOGO)), grupo("Del escaneo", Object.keys(CURL_DEL_ESCANEO)),
-    ...(curlSecretos.length ? [boveda] : []), ...(propias.length ? [grupo("Cargadas en el catálogo", propias)] : []), nueva);
+    boveda, ...(propias.length ? [grupo("Cargadas en el catálogo", propias)] : []), nueva);
 }
 
 el("curl-insert").onchange = async () => {
@@ -547,6 +552,8 @@ async function renderCurls() {
   } catch (e) {
     el("curl-hosts-result").textContent = e.message;
   }
+  curlLlenarInsertar();
+  el("curl-example").disabled = !curlNodos().some(n => n.kind === "repository");
   await renderCurlLista();
   await renderCurlVariablesNodo();
   await renderCurlPlantillas();
@@ -572,6 +579,7 @@ async function renderCurlPlantillas() {
 }
 
 function pintarCurlPlantilla() {
+  el("curl-pl-cargar").disabled = !el("curl-pl-node").value;
   const p = curlPlantillas.find(x => x.id === el("curl-pl-select").value);
   const cargadas = new Set(curlTodas.filter(t => t.objeto === el("curl-pl-node").value).map(t => t.prueba.nombre));
   if (!p) { el("curl-pl-lista").replaceChildren(node("p", "No hay plantillas.")); return; }
@@ -587,6 +595,7 @@ function pintarCurlPlantilla() {
 el("curl-pl-select").onchange = pintarCurlPlantilla;
 el("curl-pl-node").onchange = pintarCurlPlantilla;
 el("curl-pl-cargar").onclick = async () => {
+  if (!el("curl-pl-node").value) { el("curl-pl-result").textContent = "Elegí un nodo del catálogo."; return; }
   const nombres = [...el("curl-pl-lista").querySelectorAll("input[data-curl-pl]")].filter(c => c.checked && !c.disabled).map(c => c.dataset.curlPl);
   const host = el("curl-pl-host").value.trim().toLowerCase();
   if (!nombres.length) { el("curl-pl-result").textContent = "Elegí al menos una prueba."; return; }
@@ -796,14 +805,14 @@ el("curl-text").addEventListener("input", curlRenderVariables);
 // Crea la prueba de ejemplo; si example.com no está entre los hosts permitidos, lo agrega (el botón lo dice).
 el("curl-example").onclick = async () => {
   try {
+    const repo = curlNodos().find(n => n.kind === "repository");
+    if (!repo) throw new Error("Primero creá un repositorio en el catálogo.");
     const { hosts_permitidos } = await api("/api/curls/ajustes");
     if (!hosts_permitidos.includes("example.com")) {
       if (!await confirmar("Para crear el ejemplo hay que permitir el host example.com en todas las pruebas. ¿Lo agrego?", "Permitir example.com")) return;
       const r = await post("/api/curls/ajustes", { hosts_permitidos: [...hosts_permitidos, "example.com"], confirmar_hosts_nuevos: ["example.com"] });
       el("curl-hosts").value = r.hosts_permitidos.join("\n");
     }
-    const repo = curlNodos().find(n => n.kind === "repository");
-    if (!repo) throw new Error("Primero creá un repositorio en el catálogo.");
     const creada = await post("/api/objetos/" + repo.id + "/curls", { prueba: CURL_EJEMPLO });
     await renderCurlLista();
     if (creada.aviso) el("curl-run-result").textContent = creada.aviso;
@@ -838,6 +847,10 @@ el("curl-analyze").onclick = async () => {
 
 el("curl-form").onsubmit = async event => {
   event.preventDefault();
+  if (!el("curl-repo").value) {
+    el("curl-form-result").textContent = "Elegí un nodo del catálogo antes de guardar la prueba.";
+    return;
+  }
   const condiciones = [...el("curl-conditions").querySelectorAll("[data-curl-fila]")].map(f => f.leer());
   const regex = el("curl-regex").value;
   if (regex) condiciones.unshift({ tipo: "cuerpo", regex });
