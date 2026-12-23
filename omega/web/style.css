@@ -563,3 +563,11 @@ dialog.pedir h2{margin:0 0 1rem;font-size:1.1rem}dialog.pedir label{margin-botto
   dialog{padding:1rem}
   .finding-remedy{margin-top:.6rem;padding-top:.6rem}
 }
+#omega .pie-version{padding:8px 16px;font-size:.8rem;opacity:.8}
+#omega .novedades{list-style:none;margin:0;padding:0}#omega .novedades li{padding:6px 0;border-bottom:1px solid #8884}
+#omega .pie-version a{display:inline-flex;align-items:center;min-height:24px}
+@media(min-width:781px) and (pointer:fine){
+  #omega .pie-version{padding:4px 14px;font-size:var(--fs-small)}
+  #omega .pie-version a{min-height:var(--ctl-h)}
+  #omega .novedades li{padding:var(--row-pad) 0}
+}

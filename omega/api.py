@@ -26,6 +26,8 @@ from .errores import EntradaInvalida
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
+NOVEDADES = Path(__file__).with_name("novedades.json")  # lo escribe CI al construir la imagen
+
 PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
 PATH_EVAL_DELETE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/delete$")
@@ -848,6 +850,18 @@ class Handler(BaseHTTPRequestHandler):
                                            "cosign": estados.get(i.rsplit("@", 1)[-1], "sin_verificar")}
                                           for m, i in sorted(engines.enabled_images().items())]})
 
+    def _novedades(self, p: Pedido):
+        # Lo escribe CI (ops/omega/generar_novedades.py) al construir la imagen; sin el archivo la consola lo avisa.
+        try:
+            datos = json.loads(NOVEDADES.read_text(encoding="utf-8"))
+            if not isinstance(datos, dict) or not isinstance(datos.get("cambios", []), list):
+                raise ValueError("forma inesperada")
+        except (OSError, ValueError):
+            return self.json(200, {"disponible": False, "release": config.RELEASE, "entorno": config.ENTORNO, "cambios": []})
+        return self.json(200, {"disponible": True, "release": config.RELEASE, "entorno": config.ENTORNO,
+                               "commit": datos.get("commit"), "generado": datos.get("generado"),
+                               "cambios": datos.get("cambios", [])})
+
     def _promocion_ver(self, p: Pedido):
         from . import promocion
         base = {"configurada": promocion.configurada(), "repo": config.PROMOCION_REPO,
@@ -1414,6 +1428,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta, "Resultado de la compuerta para el pipeline"),
     Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
     Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
+    Ruta("GET", "/v3/novedades.json", "leer", H._novedades, "Últimos PRs incluidos en la versión desplegada"),
     Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
     Ruta("GET", "/api/admin/promocion", "ajustes", H._promocion_ver, "PR de promoción desa → main abiertos"),
     Ruta("POST", "/api/admin/promocion", "ajustes", H._promocion_abrir, "Abrir el PR de promoción desa → main"),

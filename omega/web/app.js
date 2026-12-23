@@ -285,10 +285,10 @@ async function pintarBases(){
   else if(el("bases-result").textContent.endsWith("pedida."))el("bases-result").textContent="";
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura",novedades:"Novedades"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["novedades","aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",publicaciones:"aprobaciones",revision:"aprobaciones"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
@@ -308,6 +308,7 @@ function showView(){
   for(const b of document.querySelectorAll(".modo button"))b.setAttribute("aria-pressed",String(b.dataset.modo===modo));
   const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
+  if(view==="novedades")loadNovedades().catch(error);
   if(view==="aprobaciones")loadApprovals().catch(error);
   if(view==="arquitectura")openArchitecture().catch(error);
   else archRoute="";
@@ -816,6 +817,21 @@ function pedir(o){
 }
 function avisar(texto){const o=el("run-notice");o.textContent=texto;o.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>{o.hidden=true;},8000);}
 // Al cambiar de vista: título de la pestaña y foco en el h1, para que lo anuncie un lector de pantalla.
+// Un SHA se acorta a 7 caracteres; otros valores («development») se muestran completos.
+const versionCorta=v=>/^[0-9a-f]{40}$/i.test(String(v||""))?String(v).slice(0,7):String(v||"?");
+async function loadNovedades(){
+  const r=await api("/v3/novedades.json"),lista=el("novedades-lista"),aviso=el("novedades-aviso");
+  lista.replaceChildren();
+  el("novedades-version").textContent="Entorno "+r.entorno+" · versión "+versionCorta(r.commit||r.release)+(r.generado?" · generado "+r.generado:"")+". Estos son los últimos PRs incluidos en esta versión: si el tuyo no figura, todavía no llegó acá.";
+  aviso.hidden=r.disponible;
+  if(!r.disponible){aviso.textContent="No hay lista de novedades en esta versión (se genera al construir la imagen). La versión desplegada sigue siendo la indicada arriba.";return;}
+  if(!r.cambios.length){aviso.hidden=false;aviso.textContent="Esta versión no incluye PRs mergeados.";return;}
+  for(const c of r.cambios){
+    const li=document.createElement("li");
+    li.append(node("strong","#"+c.pr),node("span"," "+c.titulo+" "),node("small",String(c.fecha||"").slice(0,10)));
+    lista.append(li);
+  }
+}
 function anunciarVista(mover){
   const h=[...document.querySelectorAll("main h1")].find(x=>x.offsetParent&&x.textContent.trim());
   if(!h)return;document.title=h.textContent.trim()+" · OMEGA";
@@ -1084,10 +1100,15 @@ async function drawApprovalBox(e,out){
   }
   try{await paint();}catch(err){box.append(node("p",err.message));}
 }
+// Al arrancar, showView corre dos veces (antes y después de cargar el catálogo) y cada vez pide la lista.
+// Si los datos no cambiaron no se redibuja: así no se cierra la decisión que el revisor ya abrió ni se pierde
+// la justificación escrita. Una respuesta vieja tampoco pisa a una más nueva.
 async function loadApprovals(){
-  const me=el("identity").dataset.user,out=el("approvals-list");
+  const me=el("identity").dataset.user,out=el("approvals-list"),pedido=loadApprovals.n=(loadApprovals.n||0)+1;
   const lists=await Promise.all(["en_revision","aprobado","borrador"].map(state=>api("/api/reports?state="+state)));
-  const reports=lists.flatMap(d=>d.reports);
+  const reports=lists.flatMap(d=>d.reports),huella=JSON.stringify([me,reports]);
+  if(pedido!==loadApprovals.n||(huella===loadApprovals.huella&&out.firstChild))return;
+  loadApprovals.huella=huella;
   out.replaceChildren(reports.length?table(["Versión","Evaluación","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,loadApprovals,true))):node("p","No hay informes pendientes de revisión ni de publicación."));
 }
 function drawActions(e,id){
@@ -1764,6 +1785,12 @@ function actualizarVersion(){fetch("/api/version",{cache:"no-store"}).then(r=>r.
   for(const a of document.querySelectorAll(".rutas a[data-entorno]")){
     a.href=location.protocol+"//"+location.hostname+(a.dataset.entorno==="desa"?":8443":"")+"/";
     if(a.dataset.entorno===actual)a.setAttribute("aria-current","page");
+  }
+  const pie=document.getElementById("pie-version");
+  if(pie){
+    document.getElementById("pie-entorno").textContent="Entorno: "+actual;
+    document.getElementById("pie-release").textContent="versión "+versionCorta(v.release);
+    pie.hidden=false;
   }
   const el=document.getElementById("release");
   if(!el)return;
