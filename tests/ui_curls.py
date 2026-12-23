@@ -281,8 +281,29 @@ def run(base, host, ids, env):
         assert json.loads(page.request.get(base + "/api/curls/ajustes").body())["hosts_permitidos"] == [host]
 
         # Variables del catálogo: las manuales siguen editables y las del sistema se ven de solo lectura, sin valores de secretos.
-        page.locator("#curl-vars-catalogo > summary").click()
-        page.locator("#curl-var-node").select_option(value=page.locator("#curl-var-node option", has_text="Repositorio alta UI").first.get_attribute("value"))
+        # La tabla es visible sin desplegar nada: la sección viene abierta y ya muestra valores del nodo elegido.
+        expect(page.locator("#curl-vars-catalogo")).to_have_js_property("open", True)
+        expect(page.locator("#curl-var-sistema")).to_be_visible()
+
+        def tabla_del_nodo(etiqueta):
+            page.locator("#curl-var-node").select_option(value=page.locator("#curl-var-node option", has_text=etiqueta).first.get_attribute("value"))
+            return page.locator("#curl-var-sistema")
+
+        def valor_de(tabla, variable):
+            return tabla.locator("tr", has=page.get_by_text(variable, exact=True)).locator("td").last
+
+        # Institución, producto y componente: su nombre y el de sus ancestros, más lo único que hay debajo.
+        inst = tabla_del_nodo("Institución · Institución alta UI")
+        expect(valor_de(inst, "institucion")).to_have_text("Institución alta UI")
+        expect(valor_de(inst, "producto")).to_have_text("Producto alta UI")
+        expect(valor_de(inst, "componente")).to_have_text("Componente alta UI")
+        expect(valor_de(inst, "repo")).to_have_text("Repositorio alta UI")
+        prod = tabla_del_nodo("Producto · Institución alta UI / Producto alta UI")
+        expect(valor_de(prod, "institucion")).to_have_text("Institución alta UI")
+        expect(valor_de(prod, "producto")).to_have_text("Producto alta UI")
+        expect(valor_de(prod, "repo")).to_have_text("Repositorio alta UI")
+        assert page.locator("#curl-vars-catalogo").evaluate("e => e.scrollWidth <= e.clientWidth + 1"), "la tabla se sale del ancho"
+        sistema = tabla_del_nodo("Repositorio alta UI")
         sistema = page.locator("#curl-var-sistema")
         expect(sistema).to_contain_text("Variables del sistema (solo lectura)")
         fila_repo = sistema.locator("tr", has=page.get_by_text("institucion", exact=True))
@@ -300,7 +321,21 @@ def run(base, host, ids, env):
         vista = json.loads(page.request.get(base + "/api/objetos/" + page.locator("#curl-var-node").input_value() + "/curls-variables").body())
         assert {f["nombre"] for f in vista["sistema"]} >= {"repo", "componente", "producto", "institucion", "rama", "commit", "lenguaje", "lenguaje_sonar"}, vista
         assert all(f["valor"] is None for f in vista["sistema"] if f["estado"] == "secreto"), vista
-        page.locator("#curl-vars-catalogo > summary").click()
+
+        # El editor de la prueba muestra las mismas variables, según el nodo elegido en «Se aplica a».
+        page.locator("#curl-new").click()
+        editor = page.locator("#curl-form-sistema")
+        page.locator("#curl-repo").select_option(label=page.locator("#curl-repo option", has_text="Producto alta UI").first.inner_text())
+        expect(valor_de(editor, "institucion")).to_have_text("Institución alta UI")
+        expect(valor_de(editor, "producto")).to_have_text("Producto alta UI")
+        expect(valor_de(editor, "repo")).to_have_text("Repositorio alta UI")
+        page.locator("#curl-repo").select_option(label=page.locator("#curl-repo option", has_text="Repositorio alta UI").first.inner_text())
+        expect(valor_de(editor, "componente")).to_have_text("Componente alta UI")
+        expect(editor.locator("input")).to_have_count(0)
+        if len(sys.argv) > 1:
+            page.locator("#curl-form").screenshot(path=str(Path(sys.argv[1]) / "variables-editor-prueba.png"))
+        page.locator("#curl-cancel").click()
+        expect(page.locator("#curl-form")).to_be_hidden()
 
         # Un curl con opciones o sintaxis prohibidas se rechaza al analizarlo y dice por qué.
         page.locator("#curl-new").click()

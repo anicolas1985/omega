@@ -189,6 +189,12 @@ def _lenguaje_de_entrada(input_id: str) -> str:
     return lenguajes[0] if lenguajes else ""
 
 
+def _valores_escaneo(input_id: str, rama: str, revision: str, ref: str) -> dict:
+    valores = {"rama": rama or ref or "", "commit": revision or "", "lenguaje": _lenguaje_de_entrada(input_id)}
+    valores["lenguaje_sonar"] = LENGUAJE_SONAR.get(valores["lenguaje"], valores["lenguaje"])
+    return {k: v for k, v in valores.items() if v}
+
+
 def variables_escaneo(repo: str, eid: str | None = None) -> dict:
     """rama, commit y lenguaje del escaneo `eid` o, si no se da, del último escaneo del repositorio."""
     with data.connect() as con:
@@ -201,10 +207,7 @@ def variables_escaneo(repo: str, eid: str | None = None) -> dict:
             return {}
         rev = con.execute("SELECT revision, requested_ref FROM input_revisions WHERE input_id=?",
                           (ev["input_id"],)).fetchone()
-    valores = {"rama": ev["branch"] or (rev["requested_ref"] if rev else ""), "commit": rev["revision"] if rev else "",
-               "lenguaje": _lenguaje_de_entrada(ev["input_id"])}
-    valores["lenguaje_sonar"] = LENGUAJE_SONAR.get(valores["lenguaje"], valores["lenguaje"])
-    return {k: v for k, v in valores.items() if v}
+    return _valores_escaneo(ev["input_id"], ev["branch"], rev["revision"] if rev else "", rev["requested_ref"] if rev else "")
 
 
 def variables_nodo(objeto: str) -> dict:
@@ -244,23 +247,97 @@ def variables_catalogo(repo: str, eid: str | None = None) -> dict:
     return valores
 
 
-def variables_sistema(objeto: str) -> list[dict]:
+def _repositorios_bajo(objeto: str) -> list[dict]:
+    """Repositorios del catálogo que cuelgan del nodo (él mismo si lo es), con su línea de ancestros."""
+    todos = {n["id"]: n for n in catalog.nodes()}
+    repos = []
+    for n in todos.values():
+        if n["kind"] != "repository":
+            continue
+        linea, actual = [], n
+        while actual and len(linea) < 8:
+            linea.append(actual)
+            actual = todos.get(actual["parent_id"])
+        if any(a["id"] == objeto for a in linea):
+            repos.append({"nodo": n, "linea": linea})
+    return sorted(repos, key=lambda r: r["nodo"]["name"].lower())
+
+
+def repositorios_con_escaneo(objeto: str) -> list[dict]:
+    """Repositorios bajo un nodo con su último escaneo, calculado una sola vez (una consulta para todos).
+
+    Cada elemento lleva `nodo`, `linea`, `escaneo` (rama, commit, lenguaje; vacío si nunca se escaneó) y `url`
+    de la fuente (https://host/proyecto, sin credenciales; vacía si no hay).
+    """
+    repos = _repositorios_bajo(objeto)
+    if not repos:
+        return []
+    with data.connect() as con:
+        filas = con.execute(
+            "SELECT repository_id, input_id, branch, revision, requested_ref, repository FROM ("
+            " SELECT e.repository_id, e.input_id, e.branch, r.revision, r.requested_ref, r.repository,"
+            "  ROW_NUMBER() OVER (PARTITION BY e.repository_id ORDER BY e.created DESC) AS n"
+            " FROM evaluation_display e LEFT JOIN input_revisions r ON r.input_id=e.input_id"
+            " WHERE e.repository_id IN (SELECT value FROM json_each(?))) WHERE n=1",
+            (json.dumps([r["nodo"]["id"] for r in repos]),)).fetchall()
+    ultimo = {f["repository_id"]: f for f in filas}
+    for r in repos:
+        f = ultimo.get(r["nodo"]["id"])
+        r["escaneo"] = _valores_escaneo(f["input_id"], f["branch"], f["revision"], f["requested_ref"]) if f else {}
+        r["url"] = (f["repository"] if f else "") or ""
+    return repos
+
+
+def repositorios_para_mostrar(repos: list[dict]) -> list[dict]:
+    return [{"id": r["nodo"]["id"], "nombre": r["nodo"]["name"], "url": r["url"],
+             **{k: r["escaneo"].get(k, "") for k in DEL_ESCANEO}} for r in repos]
+
+
+def variables_sistema(objeto: str, repos: list[dict] | None = None) -> list[dict]:
     """Variables que OMEGA completa sola, de solo lectura, para mostrarlas junto a las manuales de un nodo.
 
-    Cada una lleva nombre, origen, valor (None si todavía no se conoce) y estado: «efectivo» o «al_evaluar».
-    De la bóveda solo se informa el alias (estado «secreto», sin valor): el valor nunca sale de aquí.
+    Cada una lleva nombre, origen, valor (None si todavía no se conoce) y estado: «efectivo», «por_repositorio»
+    (un nodo superior cuyos repositorios no coinciden o no tienen todos el dato) o «al_evaluar» (depende de la evaluación).
+    En un nodo que no es repositorio, el valor de lo que está debajo se muestra solo si es inequívoco: un único
+    nombre de ese tipo o el mismo dato del escaneo en todos los repositorios de abajo. `repos` son los de
+    `repositorios_con_escaneo(objeto)`, para no repetir consultas dentro de un mismo request. De la bóveda solo
+    se informa el alias (estado «secreto», sin valor): el valor nunca sale de aquí.
     """
     linea = _linea(objeto)
+    es_repo = bool(linea) and linea[0]["kind"] == "repository"
+    if repos is None:
+        repos = repositorios_con_escaneo(objeto)
+    abajo = [] if es_repo else repos
     filas = []
     for nombre, tipo in DEL_SISTEMA.items():
         nodo = next((n for n in linea if n["kind"] == tipo), None)
-        filas.append({"nombre": nombre, "origen": f"Catálogo ({tipo})", "valor": nodo["name"] if nodo else None,
-                      "estado": "efectivo" if nodo else "al_evaluar"})
-    escaneo = variables_escaneo(objeto) if linea and linea[0]["kind"] == "repository" else {}
+        if nodo:
+            filas.append({"nombre": nombre, "origen": f"Catálogo ({tipo})", "valor": nodo["name"], "estado": "efectivo"})
+            continue
+        nombres = {n["name"] for r in abajo for n in r["linea"] if n["kind"] == tipo}
+        if len(nombres) == 1:
+            filas.append({"nombre": nombre, "origen": f"Catálogo ({tipo}) bajo este nodo", "valor": nombres.pop(),
+                          "estado": "efectivo"})
+        elif nombres:
+            filas.append({"nombre": nombre, "origen": f"Catálogo ({tipo}): varía según el repositorio", "valor": None,
+                          "estado": "por_repositorio"})
+        else:
+            filas.append({"nombre": nombre, "origen": f"Catálogo ({tipo})", "valor": None, "estado": "al_evaluar"})
+    if es_repo:
+        escaneos = [repos[0]["escaneo"] if repos else variables_escaneo(objeto)]
+    else:
+        escaneos = [r["escaneo"] for r in abajo]
     for nombre in DEL_ESCANEO:
-        valor = escaneo.get(nombre) or None  # un dato vacío cuenta como ausente, igual que al ejecutar
-        filas.append({"nombre": nombre, "origen": "Último escaneo" if valor else "Escaneo de la evaluación",
-                      "valor": valor, "estado": "efectivo" if valor else "al_evaluar"})
+        con_dato = [e[nombre] for e in escaneos if e.get(nombre)]  # un dato vacío cuenta como ausente, igual que al ejecutar
+        valores = set(con_dato)
+        if len(valores) == 1 and len(con_dato) == len(escaneos):
+            filas.append({"nombre": nombre, "origen": "Último escaneo" if es_repo or len(escaneos) == 1
+                          else "Último escaneo (igual en todos los repositorios)", "valor": valores.pop(), "estado": "efectivo"})
+        elif valores:
+            motivo = "varía según el repositorio" if len(valores) > 1 else f"{len(con_dato)} de {len(escaneos)} repositorios con dato"
+            filas.append({"nombre": nombre, "origen": f"Último escaneo: {motivo}", "valor": None, "estado": "por_repositorio"})
+        else:
+            filas.append({"nombre": nombre, "origen": "Escaneo de la evaluación", "valor": None, "estado": "al_evaluar"})
     filas.extend({"nombre": "${SECRETO:" + alias + "}", "origen": "Bóveda de secretos", "valor": None, "estado": "secreto"}
                  for alias in secretos_disponibles())
     return filas

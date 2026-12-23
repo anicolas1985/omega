@@ -187,11 +187,26 @@ class Almacen(unittest.TestCase):
         self.assertEqual((de_repo["repo"]["valor"], de_repo["repo"]["estado"]), ("repo", "efectivo"))
         self.assertEqual(de_repo["institucion"]["valor"], "Banco")
         self.assertEqual((de_repo["rama"]["valor"], de_repo["rama"]["estado"]), (None, "al_evaluar"))
-        self.assertEqual((de_inst["repo"]["valor"], de_inst["repo"]["estado"]), (None, "al_evaluar"))
+        # un solo repositorio bajo la institución: su nombre es inequívoco y se muestra
+        self.assertEqual((de_inst["repo"]["valor"], de_inst["repo"]["estado"]), ("repo", "efectivo"))
+        self.assertEqual((de_inst["institucion"]["valor"], de_inst["producto"]["valor"], de_inst["componente"]["valor"]),
+                         ("Banco", "Producto", "Componente"))
+        self.assertEqual((de_inst["rama"]["valor"], de_inst["rama"]["estado"]), (None, "al_evaluar"))
         for n in (*almacen.DEL_SISTEMA, *almacen.DEL_ESCANEO):
             self.assertIn(n, de_repo)
         secreto = de_repo["${SECRETO:token_api}"]
         self.assertEqual((secreto["valor"], secreto["estado"], secreto["origen"]), (None, "secreto", "Bóveda de secretos"))
+
+    def test_nodo_superior_con_varios_repositorios_no_inventa_un_valor(self):
+        comp = almacen._linea(self.repo)[1]
+        otro = catalog.add("repository", "otro", comp["id"])["id"]
+        prod = almacen._linea(self.repo)[2]["id"]
+        for nodo in (comp["id"], prod):
+            v = {f["nombre"]: f for f in almacen.variables_sistema(nodo)}
+            self.assertEqual((v["repo"]["valor"], v["repo"]["estado"]), (None, "por_repositorio"))
+            self.assertEqual((v["componente"]["valor"], v["producto"]["valor"]), ("Componente", "Producto"))
+            self.assertEqual([r["nombre"] for r in almacen.repositorios_para_mostrar(almacen.repositorios_con_escaneo(nodo))], ["otro", "repo"])
+        self.assertEqual(almacen.repositorios_para_mostrar(almacen.repositorios_con_escaneo(otro))[0]["id"], otro)
 
     @unittest.skipUnless(shutil.which(os.environ.get("OMEGA_AGE", "age")) and
                          shutil.which(os.environ.get("OMEGA_AGE_KEYGEN", "age-keygen")), "age no instalado")

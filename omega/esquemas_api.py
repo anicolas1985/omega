@@ -1669,8 +1669,13 @@ def _curls() -> dict:
     variables_nodo_ver = objeto({**variables_nodo["properties"], "sistema": lista(objeto({
         "nombre": cadena("configuracion"), "origen": cadena("configuracion"),
         "valor": anulable(cadena("configuracion"), description="Nunca el valor de un secreto."),
-        "estado": cadena("configuracion", enum=["efectivo", "al_evaluar", "secreto"])}),
-        description="Variables que completa OMEGA, de solo lectura.")})
+        "estado": cadena("configuracion", enum=["efectivo", "por_repositorio", "al_evaluar", "secreto"])}),
+        description="Variables que completa OMEGA, de solo lectura."),
+        "repositorios": lista(objeto({"id": cadena("configuracion"), "nombre": cadena("configuracion"),
+                                      "url": cadena("configuracion"), "rama": cadena("configuracion"),
+                                      "commit": cadena("configuracion"), "lenguaje": cadena("configuracion"),
+                                      "lenguaje_sonar": cadena("configuracion")}),
+                              description="Repositorios bajo el nodo con los datos de su último escaneo.")})
     ok = objeto({"ok": booleano("operativo")})
     base = "/api/objetos/{repositorio}/curls"
     return {
