@@ -1,5 +1,4 @@
 """Semgrep vuelve a ser solo Semgrep: sin Opengrep ni envoltorio, y las reglas de flujos viven en el motor Opengrep."""
-import re
 import unittest
 from pathlib import Path
 
