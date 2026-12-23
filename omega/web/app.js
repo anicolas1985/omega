@@ -1469,6 +1469,7 @@ function svgSeguro(texto){
 }
 const VEREDICTO_CURL={cumple:["Cumple","succeeded"],no_cumple:["No cumple","failed"],error:["Error: no se pudo ejecutar","partial"]};
 function veredictoChip(v){const [texto,state]=VEREDICTO_CURL[v]||["Error","partial"];const chip=node("span",texto);chip.className="run-badge";chip.dataset.state=state;return chip;}
+const SEVERIDAD_CURL={critica:"crítica",alta:"alta",media:"media",baja:"baja",informativa:"informativa"};
 async function drawCurls(id){
   const {resultados}=await api("/api/evaluations/"+encodeURIComponent(id)+"/curls"),out=el("run-curls");
   out.replaceChildren();out.className="";
@@ -1477,7 +1478,7 @@ async function drawCurls(id){
   out.append(node("h2","Pruebas HTTP ad-hoc"),node("p","Pruebas HTTP que definió el equipo para este repositorio. Los secretos, cookies y tokens salen tapados."));
   for(const r of resultados){
     const card=document.createElement("details");card.className="curl-resultado";card.open=r.veredicto!=="cumple";
-    const summary=document.createElement("summary");summary.append(node("strong",r.nombre)," ",veredictoChip(r.veredicto));card.append(summary);
+    const summary=document.createElement("summary");summary.append(node("strong",r.nombre)," ",veredictoChip(r.veredicto)," ",node("small","Severidad "+(SEVERIDAD_CURL[r.severidad]||r.severidad)+(r.bloqueante?" · BLOQUEANTE":"")));card.append(summary);
     const pasos=r.pasos.length?r.pasos:[{paso:"—",veredicto:r.veredicto,asercion:"",motivo:r.motivo,esperado:"",obtenido:""}];
     card.append(table(["Paso","Criterio","Esperado","Obtenido","Veredicto"],pasos.map(p=>[p.paso,p.asercion||p.motivo||"Todas las aserciones se cumplen",p.esperado||"—",p.obtenido||"—",veredictoChip(p.veredicto)])));
     if(r.captura_hash){

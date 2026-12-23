@@ -178,7 +178,9 @@ def ejecutar(base, ids, datadir):
         page.goto(base + "/v3#ajustes")
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
         page.locator("#curl-hosts-form").locator("xpath=ancestor::details[1]").locator("summary").first.click()
+        expect(page.locator("#curl-pl-select option").first).to_be_attached()  # renderCurls terminó: ya no pisa #curl-hosts
         page.locator("#curl-hosts").fill("servicio.ejemplo.test")
+        expect(page.locator("#curl-hosts")).to_have_value("servicio.ejemplo.test")
         page.locator("#curl-hosts-form button").click()
         dialogo = con_aceptacion(page)
         expect(dialogo).to_be_visible()
@@ -194,23 +196,7 @@ def ejecutar(base, ids, datadir):
         assert page.request.get(base + "/api/curls/ajustes").json()["hosts_permitidos"] == ["servicio.ejemplo.test"]
         # Administración: los antiguos window.prompt son el <dialog> propio (sin diálogo nativo, validado, Escape cancela).
         ajustes = page.locator("#settings-sections")
-        ajustes.get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
-        page.locator("#curl-new").click()
-        page.locator("#curl-insert").select_option("*")
         dlg = page.locator("dialog.pedir")
-        expect(dlg).to_be_visible()
-        expect(dlg.get_by_label("Nombre de la variable")).to_be_focused()
-        page.keyboard.press("Escape")
-        expect(dlg).to_have_count(0)
-        assert "${" not in page.locator("#curl-text").input_value()
-        page.locator("#curl-insert").select_option("*")
-        dlg.get_by_label("Nombre de la variable").fill("Mala-Variable")
-        dlg.get_by_role("button", name="Agregar").click()
-        expect(dlg.get_by_role("alert")).to_contain_text("minúsculas")
-        dlg.get_by_label("Nombre de la variable").fill("mi_variable")
-        dlg.get_by_role("button", name="Agregar").click()
-        expect(dlg).to_have_count(0)
-        assert "${mi_variable}" in page.locator("#curl-text").input_value()
 
         ajustes.get_by_role("button", name="Acceso y usuarios", exact=True).click()
         fila = page.locator("#users-body tr", has_text="ana.lista")

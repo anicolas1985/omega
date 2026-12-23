@@ -297,74 +297,46 @@ function renderAccount(user) {
   body.append(start);
 }
 
-// Pruebas curl (docs/curls-adhoc-diseno.md): un paso por prueba desde la pantalla; los de varios pasos se cargan por API.
+// Pruebas curl (docs/curls-adhoc-diseno.md): una prueba por fila. «Editar» abre el formulario de esa prueba con sus pasos y
+// su verificación (condiciones que se cumplen todas); el JSON completo queda como opción avanzada.
 const CURL_CONDICIONES = {
   estado_igual: { texto: "El estado HTTP es", campos: ["valor"], ejemplo: "200" },
+  estado_en: { texto: "El estado HTTP es uno de", campos: ["valor"], ejemplo: "200, 201" },
   estado_clase: { texto: "El estado HTTP es de la clase", campos: ["valor"], ejemplo: "2xx" },
   cabecera_presente: { texto: "Existe la cabecera", campos: ["nombre"], ejemplo: "Strict-Transport-Security" },
+  cabecera_igual: { texto: "La cabecera es igual a", campos: ["nombre", "valor"], ejemplo: "Content-Type" },
   cabecera_contiene: { texto: "La cabecera contiene", campos: ["nombre", "valor"], ejemplo: "max-age" },
   cuerpo_contiene: { texto: "El cuerpo contiene", campos: ["valor"], ejemplo: "ok" },
   cuerpo_no_contiene: { texto: "El cuerpo no contiene", campos: ["valor"], ejemplo: "error" },
   cuerpo_regex: { texto: "El cuerpo coincide con la regex", campos: ["valor"], ejemplo: "^\\{.*\\}$" },
   json_igual: { texto: "El campo JSON (ruta) es igual a", campos: ["nombre", "valor"], ejemplo: "$.estado", valor: '200, "texto", true o null' },
+  json_distinto: { texto: "El campo JSON (ruta) es distinto de", campos: ["nombre", "valor"], ejemplo: "$.estado", valor: '200, "texto", true o null' },
+  json_contiene: { texto: "El campo JSON (ruta) contiene", campos: ["nombre", "valor"], ejemplo: "$.items[0].nombre", valor: '"texto" o un elemento de la lista' },
   json_existe: { texto: "Existe el campo JSON (ruta)", campos: ["nombre"], ejemplo: "$.edition" },
   json_mayor: { texto: "El campo JSON (ruta) es mayor que", campos: ["nombre", "valor"], ejemplo: "$.total", valor: "0" },
   json_lista_mayor: { texto: "La lista JSON (ruta) tiene más de", campos: ["nombre", "valor"], ejemplo: "$.components", valor: "0 elementos" },
   tiempo_maximo: { texto: "Responde en menos de (ms)", campos: ["valor"], ejemplo: "1000" },
 };
+const CURL_EXTRACCIONES = { json: "Campo JSON (ruta)", regex: "Regex sobre el cuerpo", cabecera: "Cabecera", cookie: "Cookie" };
+const CURL_PROPIAS_EDITOR = ["version", "nombre", "descripcion", "hosts_permitidos", "severidad", "bloqueante", "error_cuenta_incumplimiento", "pasos"];
 let curlEditando = null;
-let curlMarcadorPendiente = null; // marcador de host de la plantilla abierta en el editor; no se puede guardar mientras siga ahí
 let curlJson = false;
-let curlTlsInseguro = false;  // se conserva al editar: el formulario no lo muestra
-let curlIdPaso = "paso1";
-let curlValoresPorDefecto = {};
-let curlOrigen = {};  // nombre -> "fijo" | "catalogo"
+let curlExtras = {};  // lo que la prueba trae y el formulario no muestra (variables fijas, TLS inseguro...): se conserva al guardar
 let curlTodas = [];
+let curlUltimoCurl = null;  // el último curl con foco: ahí se inserta la variable elegida
 let curlNombresCatalogo = ["repo", "componente", "producto", "institucion"];
 const CURL_DEL_CATALOGO = { repo: "Nombre del repositorio", componente: "Nombre del componente", producto: "Nombre del producto", institucion: "Nombre de la institución" };
-const CURL_DEL_ESCANEO = { rama: "Rama escaneada", commit: "Commit escaneado", lenguaje: "Lenguaje principal detectado", lenguaje_sonar: "Lenguaje detectado, con la clave de SonarQube (py, js, cs…)" };
+const CURL_DEL_ESCANEO = {
+  url: "URL del repositorio, sin credenciales", ruta: "Ruta del repositorio en esa URL (grupo/proyecto)", rama: "Rama escaneada (master, develop...)",
+  commit: "Commit escaneado", lenguaje: "Lenguaje principal detectado", lenguaje_sonar: "Lenguaje detectado, con la clave de SonarQube (py, js, cs…)",
+  evaluacion: "Id de la evaluación", fecha: "Fecha de la evaluación (AAAA-MM-DD)",
+};
 const CURL_DEL_SISTEMA = { ...CURL_DEL_CATALOGO, ...CURL_DEL_ESCANEO };
 let curlSecretos = [];
 const curlUltimo = {};  // id de prueba -> último resultado (1 o 0) de esta sesión
-const CURL_EJEMPLO = { version: 1, nombre: "Ejemplo: example.com responde", hosts_permitidos: ["example.com"], severidad: "info",
+const CURL_EJEMPLO = { version: 1, nombre: "Ejemplo: example.com responde", hosts_permitidos: ["example.com"], severidad: "baja",
   pasos: [{ id: "paso1", curl: "curl -sS https://example.com/", criterio: { tipo: "cuerpo", regex: "Example Domain" } }] };
-
-// Variables ${nombre} del curl (sin ${SECRETO:...}).
-function curlVariables(texto) {
-  return [...new Set([...texto.matchAll(/\$\{([a-z][a-z0-9_]{0,31})\}/g)].map(m => m[1]))];
-}
-
-function curlRenderVariables() {
-  for (const i of el("curl-vars").querySelectorAll("input[data-variable]")) curlValoresPorDefecto[i.dataset.variable] = i.value;
-  const filas = curlVariables(el("curl-text").value).map(nombre => {
-    curlOrigen[nombre] ??= (nombre in CURL_DEL_SISTEMA || curlNombresCatalogo.includes(nombre)) ? "catalogo" : "fijo";
-    const origen = node("select", "");
-    origen.setAttribute("aria-label", "Origen de ${" + nombre + "}");
-    for (const [v, texto] of [["fijo", "Valor fijo"], ["catalogo", nombre in CURL_DEL_ESCANEO ? "Del escaneo" : "Del catálogo"]]) {
-      const o = node("option", texto);
-      o.value = v;
-      o.selected = curlOrigen[nombre] === v;
-      origen.append(o);
-    }
-    const valor = node("input", "");
-    valor.dataset.variable = nombre;
-    valor.maxLength = 1000;
-    valor.setAttribute("aria-label", "Valor de ${" + nombre + "}");
-    valor.value = curlValoresPorDefecto[nombre] || "";
-    const ajustar = () => {
-      const delCatalogo = origen.value === "catalogo";
-      valor.hidden = delCatalogo;
-      ayuda.textContent = delCatalogo ? (CURL_DEL_SISTEMA[nombre] || "Se toma del catálogo de cada repositorio") : "";
-    };
-    const ayuda = node("small", "");
-    origen.onchange = () => { curlOrigen[nombre] = origen.value; ajustar(); };
-    ajustar();
-    const celda = node("div", "");
-    celda.append(valor, ayuda);
-    return [node("code", "${" + nombre + "}"), origen, celda];
-  });
-  el("curl-vars").replaceChildren(filas.length ? table(["Variable", "Origen", "Valor"], filas) : node("p", "El curl no usa variables."));
-}
+const CURL_SEVERIDAD = { critica: "Crítica", alta: "Alta", media: "Media", baja: "Baja", info: "Informativa" };
 
 function curlLlenarInsertar() {
   const select = el("curl-insert");
@@ -380,9 +352,6 @@ function curlLlenarInsertar() {
     }
     return g;
   };
-  const propias = curlNombresCatalogo.filter(n => !(n in CURL_DEL_SISTEMA));
-  const nueva = node("option", "Nueva variable de valor fijo…");
-  nueva.value = "*";
   const boveda = document.createElement("optgroup");
   boveda.label = "De la bóveda (secretos)";
   for (const alias of curlSecretos) {
@@ -395,31 +364,23 @@ function curlLlenarInsertar() {
     vacio.disabled = true;
     boveda.append(vacio);
   }
-  select.replaceChildren(primera, grupo("Del catálogo", Object.keys(CURL_DEL_CATALOGO)), grupo("Del escaneo", Object.keys(CURL_DEL_ESCANEO)),
-    boveda, ...(propias.length ? [grupo("Cargadas en el catálogo", propias)] : []), nueva);
+  select.replaceChildren(primera, grupo("Del catálogo", Object.keys(CURL_DEL_CATALOGO)), grupo("Del escaneo", Object.keys(CURL_DEL_ESCANEO)), boveda);
 }
 
-el("curl-insert").onchange = async () => {
-  let nombre = el("curl-insert").value;
+el("curl-insert").onchange = () => {
+  const nombre = el("curl-insert").value;
   el("curl-insert").value = "";
-  if (nombre === "*") {
-    nombre = await pedir({
-      titulo: "Nueva variable", etiqueta: "Nombre de la variable", ayuda: "Minúsculas, números y _. Empieza con una letra, hasta 32 caracteres.",
-      boton: "Agregar", validar: v => /^[a-z][a-z0-9_]{0,31}$/.test(v) ? "" : "Usá minúsculas, números y _, empezando con una letra (máximo 32)."
-    });
-    if (!nombre) return;
-    curlOrigen[nombre] = "fijo";
-  }
   if (!nombre) return;
-  const area = el("curl-text"), marca = nombre.startsWith("secreto:") ? "${SECRETO:" + nombre.slice(8) + "}" : "${" + nombre + "}";
+  const area = curlUltimoCurl && curlUltimoCurl.isConnected ? curlUltimoCurl : el("curl-pasos").querySelector("textarea");
+  if (!area) return;
+  const marca = nombre.startsWith("secreto:") ? "${SECRETO:" + nombre.slice(8) + "}" : "${" + nombre + "}";
   const pos = area.selectionStart ?? area.value.length;
   area.value = area.value.slice(0, pos) + marca + area.value.slice(area.selectionEnd ?? pos);
   area.focus();
   area.selectionStart = area.selectionEnd = pos + marca.length;
-  curlRenderVariables();
 };
 
-// El valor de «igual» es JSON (200, "texto", true, null) para que editar y guardar no cambie su tipo.
+// El valor de «igual», «distinto» y «contiene» es JSON (200, "texto", true, null) para que editar y guardar no cambie su tipo.
 function curlValorJson(texto) {
   try {
     return JSON.parse(texto);
@@ -428,36 +389,52 @@ function curlValorJson(texto) {
   }
 }
 
+function curlNumero(texto, que) {
+  const n = Number(String(texto).trim());
+  if (String(texto).trim() === "" || !Number.isFinite(n)) throw new Error(que + ": escribí un número.");
+  return n;
+}
+
 function curlCriterio(tipo, nombre, valor) {
-  const n = Number(valor);
+  const ruta = () => { if (!nombre.trim()) throw new Error("Falta la ruta del campo JSON (por ejemplo $.total)."); return nombre.trim(); };
+  const cabecera = () => { if (!nombre.trim()) throw new Error("Falta el nombre de la cabecera."); return nombre.trim(); };
   switch (tipo) {
-    case "estado_igual": return { tipo: "estado", igual: n };
+    case "estado_igual": return { tipo: "estado", igual: curlNumero(valor, "El estado HTTP") };
+    case "estado_en": return { tipo: "estado", en: valor.split(",").map(x => curlNumero(x, "Los estados HTTP")) };
     case "estado_clase": return { tipo: "estado", clase: valor.trim() };
-    case "cabecera_presente": return { tipo: "cabecera_presente", nombre: nombre.trim() };
-    case "cabecera_contiene": return { tipo: "cabecera_valor", nombre: nombre.trim(), contiene: valor };
+    case "cabecera_presente": return { tipo: "cabecera_presente", nombre: cabecera() };
+    case "cabecera_igual": return { tipo: "cabecera_valor", nombre: cabecera(), igual: valor };
+    case "cabecera_contiene": return { tipo: "cabecera_valor", nombre: cabecera(), contiene: valor };
     case "cuerpo_contiene": return { tipo: "cuerpo", contiene: valor };
     case "cuerpo_no_contiene": return { tipo: "cuerpo", contiene: valor, negar: true };
     case "cuerpo_regex": return { tipo: "cuerpo", regex: valor };
-    case "json_igual": return { tipo: "json", ruta: nombre.trim(), igual: curlValorJson(valor) };
-    case "json_existe": return { tipo: "json", ruta: nombre.trim(), existe: true };
-    case "json_mayor": return { tipo: "json", ruta: nombre.trim(), mayor: n };
-    case "json_lista_mayor": return { tipo: "json", ruta: nombre.trim(), longitud: { mayor: n } };
-    default: return { tipo: "tiempo_maximo", ms: n };
+    case "json_igual": return { tipo: "json", ruta: ruta(), igual: curlValorJson(valor) };
+    case "json_distinto": return { tipo: "json", ruta: ruta(), distinto: curlValorJson(valor) };
+    case "json_contiene": return { tipo: "json", ruta: ruta(), contiene: curlValorJson(valor) };
+    case "json_existe": return { tipo: "json", ruta: ruta(), existe: true };
+    case "json_mayor": return { tipo: "json", ruta: ruta(), mayor: curlNumero(valor, "El valor") };
+    case "json_lista_mayor": return { tipo: "json", ruta: ruta(), longitud: { mayor: curlNumero(valor, "La cantidad") } };
+    default: return { tipo: "tiempo_maximo", ms: curlNumero(valor, "El tiempo máximo") };
   }
 }
 
-// Inversa de curlCriterio: null si la condición no es de las que arma la pantalla (se edita por API).
+// Inversa de curlCriterio: null si la condición no es de las que arma la pantalla (se edita como JSON).
 function curlCondicion(c) {
   const claves = Object.keys(c);
   const es = (...ks) => claves.length === ks.length && ks.every(k => k in c);
   if (c.tipo === "estado" && es("tipo", "igual")) return ["estado_igual", "", String(c.igual)];
+  if (c.tipo === "estado" && es("tipo", "en") && Array.isArray(c.en)) return ["estado_en", "", c.en.join(", ")];
   if (c.tipo === "estado" && es("tipo", "clase") && typeof c.clase === "string") return ["estado_clase", "", c.clase];
   if (c.tipo === "cabecera_presente" && es("tipo", "nombre")) return ["cabecera_presente", c.nombre, ""];
+  if (c.tipo === "cabecera_valor" && es("tipo", "nombre", "igual")) return ["cabecera_igual", c.nombre, c.igual];
   if (c.tipo === "cabecera_valor" && es("tipo", "nombre", "contiene")) return ["cabecera_contiene", c.nombre, c.contiene];
   if (c.tipo === "cuerpo" && es("tipo", "contiene")) return ["cuerpo_contiene", "", c.contiene];
   if (c.tipo === "cuerpo" && es("tipo", "contiene", "negar") && c.negar === true) return ["cuerpo_no_contiene", "", c.contiene];
+  if (c.tipo === "cuerpo" && es("tipo", "no_contiene")) return ["cuerpo_no_contiene", "", c.no_contiene];
   if (c.tipo === "cuerpo" && es("tipo", "regex")) return ["cuerpo_regex", "", c.regex];
   if (c.tipo === "json" && es("tipo", "ruta", "igual")) return ["json_igual", c.ruta, JSON.stringify(c.igual)];
+  if (c.tipo === "json" && es("tipo", "ruta", "distinto")) return ["json_distinto", c.ruta, JSON.stringify(c.distinto)];
+  if (c.tipo === "json" && es("tipo", "ruta", "contiene")) return ["json_contiene", c.ruta, JSON.stringify(c.contiene)];
   if (c.tipo === "json" && es("tipo", "ruta", "existe") && c.existe === true) return ["json_existe", c.ruta, ""];
   if (c.tipo === "json" && es("tipo", "ruta", "mayor")) return ["json_mayor", c.ruta, String(c.mayor)];
   if (c.tipo === "json" && es("tipo", "ruta", "longitud") && Object.keys(c.longitud || {}).join() === "mayor") return ["json_lista_mayor", c.ruta, String(c.longitud.mayor)];
@@ -494,36 +471,278 @@ function curlFilaCondicion(tipo = "estado_igual", nombre = "", valor = "") {
   select.onchange = ajustar;
   ajustar();
   const quitar = adminButton("Quitar", () => { fila.remove(); }, "mini danger");
+  quitar.setAttribute("aria-label", "Quitar condición");
   fila.append(select, campoNombre, campoValor, quitar);
   fila.dataset.curlFila = "1";
   fila.leer = () => curlCriterio(select.value, campoNombre.value, campoValor.value);
   return fila;
 }
 
+// Valores que un paso extrae de la respuesta para los pasos siguientes (${nombre}).
+function curlFilaExtraccion(e = { desde: "json", ruta: "", como: "", secreto: false }) {
+  const fila = node("div", "");
+  fila.className = "row";
+  fila.dataset.curlExtraccion = "1";
+  const desde = node("select", "");
+  desde.setAttribute("aria-label", "De dónde se extrae");
+  for (const [clave, texto] of Object.entries(CURL_EXTRACCIONES)) {
+    const o = node("option", texto);
+    o.value = clave;
+    o.selected = clave === e.desde;
+    desde.append(o);
+  }
+  const dato = node("input", "");
+  dato.setAttribute("aria-label", "Ruta, patrón o nombre");
+  dato.maxLength = 500;
+  dato.value = e.ruta ?? e.patron ?? e.nombre ?? "";
+  const como = node("input", "");
+  como.setAttribute("aria-label", "Guardar como (variable)");
+  como.maxLength = 32;
+  como.placeholder = "variable";
+  como.value = e.como || "";
+  const secreto = document.createElement("input");
+  secreto.type = "checkbox";
+  secreto.checked = !!e.secreto;
+  secreto.setAttribute("aria-label", "El valor es secreto");
+  const etiqueta = node("label", " secreto");
+  etiqueta.prepend(secreto);
+  const ajustar = () => { dato.placeholder = { json: "$.token", regex: "token=([a-z0-9]+)", cabecera: "Location", cookie: "sesion" }[desde.value]; };
+  desde.onchange = ajustar;
+  ajustar();
+  const quitar = adminButton("Quitar", () => fila.remove(), "mini danger");
+  quitar.setAttribute("aria-label", "Quitar extracción");
+  fila.append(desde, dato, como, etiqueta, quitar);
+  fila.leer = () => {
+    const base = { desde: desde.value, como: como.value.trim(), secreto: secreto.checked };
+    const clave = { json: "ruta", regex: "patron", cabecera: "nombre", cookie: "nombre" }[desde.value];
+    if (!dato.value.trim() || !base.como) throw new Error("Cada valor a extraer necesita su ruta, patrón o nombre y la variable donde se guarda.");
+    return { ...base, [clave]: dato.value.trim() };
+  };
+  return fila;
+}
+
+const CURL_CLAVES_EXTRACCION = { json: ["ruta"], regex: ["patron"], cabecera: ["nombre"], cookie: ["nombre"] };
+function curlExtraccionEditable(e) {
+  const propias = CURL_CLAVES_EXTRACCION[e?.desde];
+  return !!propias && Object.keys(e).every(k => ["desde", "como", "secreto", ...propias].includes(k)) && propias.every(k => typeof e[k] === "string");
+}
+
+// Un paso se edita en el formulario si todo lo que trae lo representa: si no, la prueba se edita como JSON completo.
+function curlEditable(paso) {
+  const c = paso.criterio;
+  const combinada = c?.tipo === "todas";
+  // El editor arma `todas` con solo `de`: negar, descripcion u otra clave se perderían al guardar.
+  if (combinada && !(Object.keys(c).length === 2 && Array.isArray(c.de))) return false;
+  const lista = !c ? [] : combinada ? c.de : [c];
+  return Object.keys(paso).every(k => ["id", "curl", "criterio", "continuar_si_falla", "limpieza", "extraer"].includes(k)) &&
+    ["omitir", "continuar", "abortar"].includes(paso.continuar_si_falla ?? "omitir") && (paso.extraer || []).every(curlExtraccionEditable) &&
+    lista.every(x => curlCondicion(x));
+}
+const curlRepresentable = p => Array.isArray(p.pasos) && p.pasos.length > 0 && p.pasos.every(curlEditable) &&
+  Object.keys(p).every(k => CURL_PROPIAS_EDITOR.includes(k) || ["variables", "catalogo", "permitir_tls_inseguro"].includes(k));
+
+const curlEtiqueta = (texto, campo) => { const l = node("label", texto); l.append(campo); return l; };
+
+// Un bloque por paso: curl, verificación (condiciones), valores a extraer y opciones. El primero conserva los ids que usa el E2E.
+function curlBloquePaso(paso, primero) {
+  const caja = document.createElement("fieldset");
+  caja.className = "stack";
+  caja.dataset.curlPaso = "1";
+  const leyenda = document.createElement("legend");
+  caja.append(leyenda);
+  const id = node("input", "");
+  id.maxLength = 32;
+  id.pattern = "[a-z][a-z0-9_]{0,31}";
+  id.value = paso.id;
+  id.setAttribute("aria-label", "Identificador del paso");
+  const curl = node("textarea", "");
+  curl.rows = 3;
+  curl.maxLength = 16384;
+  curl.spellcheck = false;
+  curl.autocomplete = "off";
+  curl.required = true;
+  curl.placeholder = "curl -sS https://example.com/";
+  curl.value = paso.curl;
+  curl.addEventListener("focus", () => { curlUltimoCurl = curl; });
+  const analisis = node("div", "");
+  analisis.className = "stack";
+  analisis.setAttribute("role", "status");
+  const analizar = adminButton("Analizar curl", async () => {
+    analisis.replaceChildren();
+    try {
+      const r = await post("/api/curls/analizar", { texto: curl.value });
+      if (r.error) {
+        analisis.append(node("p", "No se puede usar este curl: " + r.error.mensaje));
+        return;
+      }
+      if (r.secretos_a_cargar.length && r.curl_tapado) {
+        curl.value = r.curl_tapado;  // el valor en claro no se queda en la pantalla
+        analisis.append(node("p", "Se reemplazaron las credenciales por marcas ${SECRETO:nombre}: " +
+          r.secretos_a_cargar.map(s => s.nombre + " (" + s.origen + ")").join(", ") + "."));
+      }
+      for (const a of r.advertencias) analisis.append(node("p", "Aviso · " + a.opcion + ": " + a.mensaje));
+      for (const p of r.pedidos) analisis.append(node("p", "Pedido: " + p.metodo + " " + p.url));
+    } catch (e) {
+      analisis.append(node("p", e.message));
+    }
+  }, "");
+  const condiciones = node("div", "");
+  condiciones.className = "stack";
+  const c = paso.criterio;
+  for (const x of !c ? [] : c.tipo === "todas" ? c.de : [c]) condiciones.append(curlFilaCondicion(...curlCondicion(x)));
+  const agregar = adminButton("Agregar condición", () => condiciones.append(curlFilaCondicion()), "");
+  const verificacion = document.createElement("fieldset");
+  verificacion.className = "stack";
+  const lv = document.createElement("legend");
+  lv.textContent = "Verificación: la prueba es correcta si se cumplen todas estas condiciones";
+  verificacion.append(lv, condiciones, agregar);
+  const extracciones = node("div", "");
+  extracciones.className = "stack";
+  for (const e of paso.extraer || []) extracciones.append(curlFilaExtraccion(e));
+  const agregarExtraccion = adminButton("Agregar valor a extraer", () => extracciones.append(curlFilaExtraccion()), "");
+  const continuar = node("select", "");
+  for (const [v, t] of [["omitir", "Omitir los pasos que dependen de este"], ["continuar", "Seguir con los demás pasos"], ["abortar", "Abortar la prueba"]]) {
+    const o = node("option", t);
+    o.value = v;
+    o.selected = (paso.continuar_si_falla || "omitir") === v;
+    continuar.append(o);
+  }
+  const limpieza = document.createElement("input");
+  limpieza.type = "checkbox";
+  limpieza.checked = !!paso.limpieza;
+  const etiquetaLimpieza = node("label", " Es un paso de limpieza (corre aunque la prueba se aborte)");
+  etiquetaLimpieza.prepend(limpieza);
+  const quitar = adminButton("Quitar este paso", () => { caja.remove(); curlRenumerar(); }, "mini danger");
+  const opciones = document.createElement("details");
+  opciones.className = "stack";
+  opciones.append(node("summary", "Valores a extraer y opciones del paso"), node("p", "Lo que se extrae queda disponible como ${variable} en los pasos siguientes."),
+    extracciones, agregarExtraccion, curlEtiqueta("Si este paso falla", continuar), etiquetaLimpieza);
+  opciones.open = !!(paso.extraer?.length || paso.limpieza || (paso.continuar_si_falla && paso.continuar_si_falla !== "omitir"));
+  const fila = document.createElement("div");
+  fila.className = "row";
+  fila.append(curlEtiqueta("Identificador", id), quitar);
+  caja.append(fila, curlEtiqueta("Comando curl (método, URL, cabeceras y cuerpo)", curl), analizar, analisis, verificacion, opciones);
+  if (primero) {
+    curl.id = "curl-text";
+    condiciones.id = "curl-conditions";
+    agregar.id = "curl-add-condition";
+    analizar.id = "curl-analyze";
+    analisis.id = "curl-analysis";
+  }
+  caja.leyenda = leyenda;
+  caja.quitar = quitar;
+  caja.curl = curl;
+  caja.leer = () => {
+    const p = { id: id.value.trim(), curl: curl.value };
+    const conds = [...condiciones.querySelectorAll("[data-curl-fila]")].map(f => f.leer());
+    if (conds.length) p.criterio = conds.length === 1 ? conds[0] : { tipo: "todas", de: conds };
+    const ext = [...extracciones.querySelectorAll("[data-curl-extraccion]")].map(f => f.leer());
+    if (ext.length) p.extraer = ext;
+    if (continuar.value !== "omitir") p.continuar_si_falla = continuar.value;
+    if (limpieza.checked) p.limpieza = true;
+    return p;
+  };
+  return caja;
+}
+
+function curlBloques() {
+  return [...el("curl-pasos").querySelectorAll("[data-curl-paso]")];
+}
+
+function curlRenumerar() {
+  const bloques = curlBloques();
+  bloques.forEach((b, i) => {
+    b.leyenda.textContent = bloques.length > 1 ? "Paso " + (i + 1) + " de " + bloques.length : "Comando y verificación";
+    b.quitar.hidden = bloques.length < 2;
+  });
+}
+
+function curlAgregarPaso(paso) {
+  const n = curlBloques().length;
+  let id = "paso" + (n + 1);
+  const usados = new Set(curlBloques().map(b => b.querySelector("input").value.trim()));
+  for (let k = n + 1; usados.has(id); k++) id = "paso" + (k + 1);
+  const bloque = curlBloquePaso(paso || { id, curl: "", criterio: { tipo: "estado", igual: 200 } }, n === 0);
+  el("curl-pasos").append(bloque);
+  curlRenumerar();
+  return bloque;
+}
+
 function curlLineas(texto) {
   return texto.split("\n").map(l => l.trim()).filter(Boolean);
+}
+
+// Carga una prueba (la que pasa curlRepresentable) en el formulario.
+function curlCargarEnFormulario(prueba) {
+  curlExtras = Object.fromEntries(Object.entries(prueba).filter(([k]) => !CURL_PROPIAS_EDITOR.includes(k)));
+  el("curl-name").value = prueba.nombre || "";
+  el("curl-desc").value = prueba.descripcion || "";
+  el("curl-severity").querySelector("option[data-extra]")?.remove();
+  if (prueba.severidad === "info") {
+    const o = node("option", CURL_SEVERIDAD.info);
+    o.value = "info";
+    o.dataset.extra = "1";
+    el("curl-severity").append(o);
+  }
+  el("curl-severity").value = prueba.severidad || "media";
+  el("curl-bloqueante").checked = !!prueba.bloqueante;
+  el("curl-error-cuenta").checked = !!prueba.error_cuenta_incumplimiento;
+  el("curl-test-hosts").value = (prueba.hosts_permitidos || []).join("\n");
+  el("curl-pasos").replaceChildren();
+  for (const paso of prueba.pasos) curlAgregarPaso(paso);
 }
 
 function curlLimpiarFormulario() {
   curlModoJson(false);
   el("curl-json").value = "";
   curlEditando = null;
-  curlMarcadorPendiente = null;
-  curlIdPaso = "paso1";
+  curlExtras = {};
+  curlUltimoCurl = null;
   el("curl-form-title").textContent = "Nueva prueba";
-  el("curl-name").value = "";
-  el("curl-desc").value = "";
-  curlTlsInseguro = false;
-  el("curl-text").value = "";
-  el("curl-regex").value = "";
-  curlValoresPorDefecto = {};
-  curlOrigen = {};
-  curlRenderVariables();
-  el("curl-severity").value = "media";
-  el("curl-test-hosts").value = "";
+  el("curl-pasos").replaceChildren();
+  curlCargarEnFormulario({ nombre: "", severidad: "media", hosts_permitidos: [],
+    pasos: [{ id: "paso1", curl: "", criterio: { tipo: "estado", igual: 200 } }] });
   el("curl-analysis").replaceChildren();
   el("curl-form-result").textContent = "";
-  el("curl-conditions").replaceChildren();
+}
+
+// Arma la prueba con lo que hay en el formulario. Lanza Error con un mensaje para mostrar si algo no está bien.
+function curlConstruir() {
+  const pasos = curlBloques().map(b => b.leer());
+  if (!pasos.length) throw new Error("La prueba necesita al menos un paso.");
+  pasos.forEach((p, i) => {
+    if (!p.curl.trim()) throw new Error("Paso " + (i + 1) + ": falta el comando curl.");
+    if (!p.criterio) throw new Error("Paso " + (i + 1) + ": agregá al menos una condición de verificación.");
+  });
+  let hosts = curlLineas(el("curl-test-hosts").value);
+  if (!hosts.length) hosts = [...new Set(pasos.flatMap(p => [...p.curl.matchAll(/https?:\/\/([^\/\s'"?#]+)/g)].map(m => m[1].toLowerCase())))];
+  const prueba = { ...curlExtras, version: 1, nombre: el("curl-name").value.trim(), severidad: el("curl-severity").value, hosts_permitidos: hosts, pasos };
+  if (el("curl-desc").value.trim()) prueba.descripcion = el("curl-desc").value.trim();
+  if (el("curl-bloqueante").checked) prueba.bloqueante = true;
+  if (el("curl-error-cuenta").checked) prueba.error_cuenta_incumplimiento = true;
+  return prueba;
+}
+
+// Textos de un paso que pueden llevar ${...}: el curl y las condiciones, salvo rutas y regex.
+function curlTextos(valor, salida = []) {
+  if (typeof valor === "string") salida.push(valor);
+  else if (Array.isArray(valor)) valor.forEach(v => curlTextos(v, salida));
+  else if (valor && typeof valor === "object") for (const [k, v] of Object.entries(valor)) if (!["regex", "ruta", "patron"].includes(k)) curlTextos(v, salida);
+  return salida;
+}
+
+// G7: una variable que no es del sistema, ni fija de la prueba, ni extraída en un paso anterior es un error antes de guardar.
+function curlVariableDesconocida(prueba) {
+  const conocidas = new Set([...Object.keys(CURL_DEL_SISTEMA), ...Object.keys(prueba.variables || {})]);
+  for (const paso of prueba.pasos || []) {
+    for (const texto of [paso.curl, ...curlTextos(paso.criterio)]) {
+      for (const m of String(texto).matchAll(/\$\{([a-z][a-z0-9_]{0,31})\}/g)) {
+        if (!conocidas.has(m[1])) return "${" + m[1] + "}";
+      }
+    }
+    for (const e of paso.extraer || []) conocidas.add(e.como);
+  }
+  return "";
 }
 
 const curlNodos = () => typeof catalogData === "undefined" || !catalogData ? [] : catalogData.nodes;
@@ -549,7 +768,6 @@ function curlOpciones(select, nodos) {
 
 async function renderCurls() {
   curlOpciones(el("curl-repo"), curlNodos());
-  curlOpciones(el("curl-var-node"), curlNodos());
   try {
     const ajustes = await api("/api/curls/ajustes");
     el("curl-hosts").value = ajustes.hosts_permitidos.join("\n");
@@ -560,11 +778,10 @@ async function renderCurls() {
   curlLlenarInsertar();
   el("curl-example").disabled = !curlNodos().some(n => n.kind === "repository");
   await renderCurlLista();
-  await renderCurlVariablesNodo();
   await renderCurlPlantillas();
 }
 
-// Catálogo de pruebas (omega/curls/plantillas): se elige qué cargar y en qué nodo.
+// Importar pruebas del catálogo (omega/curls/plantillas): se elige qué cargar y en qué nodo; después se editan desde la lista.
 let curlPlantillas = [];
 async function renderCurlPlantillas() {
   curlOpciones(el("curl-pl-node"), curlNodos());
@@ -591,22 +808,20 @@ function pintarCurlPlantilla() {
   const filas = p.pruebas.map(t => {
     const caja = node("input", "");
     caja.type = "checkbox"; caja.dataset.curlPl = t.nombre; caja.checked = !cargadas.has(t.nombre); caja.disabled = cargadas.has(t.nombre);
-    caja.setAttribute("aria-label", "Cargar " + t.nombre);
-    const editar = adminButton("Editar", () => curlEditarDePlantilla(t.nombre));
-    editar.setAttribute("aria-label", "Editar " + t.nombre);
-    return [caja, t.nombre, t.descripcion, t.severidad, cargadas.has(t.nombre) ? "Ya cargada" : "—", editar];
+    caja.setAttribute("aria-label", "Importar " + t.nombre);
+    return [caja, t.nombre, t.descripcion, CURL_SEVERIDAD[t.severidad] || t.severidad, cargadas.has(t.nombre) ? "Ya cargada" : "—"];
   });
-  el("curl-pl-lista").replaceChildren(table(["", "Prueba", "Qué consulta y cuándo cumple", "Severidad", "En este nodo", "Acciones"], filas));
+  el("curl-pl-lista").replaceChildren(table(["", "Prueba", "Qué consulta y cuándo cumple", "Severidad", "En este nodo"], filas));
 }
 
 el("curl-pl-select").onchange = pintarCurlPlantilla;
 el("curl-pl-node").onchange = pintarCurlPlantilla;
 // Carga las pruebas `nombres` de la plantilla elegida en el nodo elegido. Devuelve true si el servidor las aceptó.
-async function curlCargarPlantilla(nombres, editando) {
+async function curlCargarPlantilla(nombres) {
   const host = el("curl-pl-host").value.trim().toLowerCase();
   if (!el("curl-pl-node").value) { el("curl-pl-result").textContent = "Elegí un nodo del catálogo."; return false; }
   if (!nombres.length) { el("curl-pl-result").textContent = "Elegí al menos una prueba."; return false; }
-  if (!host) { el("curl-pl-result").textContent = editando ? "Para editar «" + editando + "» primero hay que cargarla: completá el host del servicio." : "Falta el host del servicio."; return false; }
+  if (!host) { el("curl-pl-result").textContent = "Falta el host del servicio."; return false; }
   try {
     const actuales = (await api("/api/curls/ajustes")).hosts_permitidos;
     const nuevo = !actuales.includes(host);
@@ -627,36 +842,6 @@ async function curlCargarPlantilla(nombres, editando) {
 el("curl-pl-cargar").onclick = () => curlCargarPlantilla(
   [...el("curl-pl-lista").querySelectorAll("input[data-curl-pl]")].filter(c => c.checked && !c.disabled).map(c => c.dataset.curlPl));
 
-// «Editar» en el catálogo: abre el formulario con esa prueba. Si ya está cargada en el nodo elegido, edita esa; si no,
-// abre la de la plantilla precargada para guardarla como prueba nueva en ese nodo (sin pedir el host antes).
-function curlEditarDePlantilla(nombre) {
-  const nodo = el("curl-pl-node").value;
-  const aviso = el("curl-pl-result");
-  if (!nodo) { aviso.textContent = "Elegí un nodo del catálogo."; aviso.scrollIntoView({ block: "center" }); return; }
-  const cargada = curlTodas.find(t => t.objeto === nodo && t.prueba.nombre === nombre);
-  if (cargada) { aviso.textContent = ""; editarCurl(cargada); return; }
-  const plantilla = curlPlantillas.find(x => x.id === el("curl-pl-select").value);
-  const base = plantilla?.pruebas.find(t => t.nombre === nombre)?.prueba;
-  if (!base) { aviso.textContent = "No se encontró «" + nombre + "» en la plantilla."; aviso.scrollIntoView({ block: "center" }); return; }
-  const host = el("curl-pl-host").value.trim().toLowerCase();
-  if (host && !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/.test(host)) {
-    aviso.textContent = "El host del servicio no es válido: usá solo letras, números, puntos y guiones (y :puerto), sin https://.";
-    aviso.scrollIntoView({ block: "center" });
-    return;
-  }
-  // Reemplazo sobre los textos del objeto (no sobre el JSON serializado), así ningún carácter del host altera la estructura.
-  const reemplazar = v => typeof v === "string" ? v.split(plantilla.marcador).join(host)
-    : Array.isArray(v) ? v.map(reemplazar)
-    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, reemplazar(x)])) : v;
-  const prueba = host ? reemplazar(base) : JSON.parse(JSON.stringify(base));
-  aviso.textContent = "";
-  editarCurl({ id: null, objeto: nodo, revision: 0, prueba });
-  curlMarcadorPendiente = host ? null : plantilla.marcador;
-  el("curl-form-title").textContent = (el("curl-form-title").textContent.includes("JSON") ? "Editar prueba (JSON)" : "Editar prueba") + " · nueva en " + curlAlcance(nodo);
-  el("curl-form-result").textContent = host ? "Todavía no está cargada en este nodo: al guardar se crea."
-    : "Todavía no está cargada en este nodo. Reemplazá " + plantilla.marcador + " por el host real del servicio (en el curl y en los hosts permitidos de la prueba) y guardá para crearla.";
-}
-
 async function renderCurlLista() {
   const salida = el("curl-list");
   if (!curlNodos().length) {
@@ -667,6 +852,12 @@ async function renderCurlLista() {
     const r = await api("/api/curls");
     curlTodas = r.pruebas;
     curlNombresCatalogo = r.variables_catalogo;
+    el("curl-avisos").replaceChildren(...(r.avisos_migracion || []).map(a => {
+      const p = node("p", a);
+      p.className = "aviso";
+      return p;
+    }));
+    if ((r.avisos_migracion || []).length) el("curl-avisos").prepend(node("strong", "Migración de variables manuales: revisá estas pruebas"));
     curlLlenarInsertar();
     pintarCurlLista();
   } catch (e) {
@@ -700,6 +891,12 @@ el("catalog-create").onsubmit = async e => {
   } catch (err) { result.textContent = err.message; }
 };
 
+// Cantidad de condiciones de verificación de una prueba (las hojas de los criterios de todos sus pasos).
+function curlContarCondiciones(prueba) {
+  const hojas = c => !c ? 0 : ["todas", "alguna", "ninguna"].includes(c.tipo) ? (c.de || []).reduce((n, x) => n + hojas(x), 0) : 1;
+  return prueba.pasos.reduce((n, p) => n + hojas(p.criterio), 0);
+}
+
 function pintarCurlLista() {
   const salida = el("curl-list");
   const q = el("curl-filter").value.trim().toLocaleLowerCase("es");
@@ -709,15 +906,21 @@ function pintarCurlLista() {
     acciones.className = "row";
     const editar = adminButton("Editar", () => editarCurl(p));
     editar.setAttribute("aria-label", "Editar " + p.prueba.nombre);
-    acciones.append(adminButton("Ejecutar", () => ejecutarCurl(p)), editar, adminButton("Borrar", () => borrarCurl(p), "mini danger"));
-    const catalogo = new Set(p.prueba.catalogo || []);
-    const vars = Object.keys(p.prueba.variables || {}).map(n => "${" + n + "}" + (catalogo.has(n) || n === "repo" ? " (catálogo)" : ""));
+    const ejecutar = adminButton("Ejecutar", () => ejecutarCurl(p));
+    ejecutar.setAttribute("aria-label", "Ejecutar " + p.prueba.nombre);
+    const borrar = adminButton("Borrar", () => borrarCurl(p), "mini danger");
+    borrar.setAttribute("aria-label", "Borrar " + p.prueba.nombre);
+    acciones.append(ejecutar, editar, borrar);
+    const condiciones = curlContarCondiciones(p.prueba);
+    const parametros = (CURL_SEVERIDAD[p.prueba.severidad || "media"] || p.prueba.severidad) + (p.prueba.bloqueante ? " · bloqueante" : "") +
+      (p.prueba.error_cuenta_incumplimiento ? " · el error cuenta" : "");
     const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
-    return [p.prueba.nombre, curlAlcance(p.objeto), vars.length ? vars.join(", ") : "—", resultado, acciones];
+    return [p.prueba.nombre, curlAlcance(p.objeto), parametros, condiciones ? condiciones + (condiciones === 1 ? " condición" : " condiciones") : "Sin verificación",
+      resultado, acciones];
   });
   salida.replaceChildren(curlTodas.length
-    ? (filas.length ? table(["Prueba", "Se aplica a", "Variables", "Último resultado", "Acciones"], filas) : node("p", "Ninguna prueba coincide con la búsqueda."))
-    : node("p", "Todavía no hay pruebas curl. Creá una con «Nueva prueba»."));
+    ? (filas.length ? table(["Prueba", "Se aplica a", "Severidad", "Verificación", "Último resultado", "Acciones"], filas) : node("p", "Ninguna prueba coincide con la búsqueda."))
+    : node("p", "Todavía no hay pruebas curl. Creá una con «Nueva prueba» o importala desde el catálogo."));
 }
 
 function curlAbrirFormulario() {
@@ -734,62 +937,29 @@ function curlCerrarFormulario() {
   el("curl-new").hidden = false;
 }
 
-function curlEditable(paso) {
-  const c = paso.criterio;
-  const combinada = c?.tipo === "todas";
-  // El editor arma `todas` con solo `de`: negar, descripcion u otra clave se perderían al guardar.
-  if (combinada && !(Object.keys(c).length === 2 && Array.isArray(c.de))) return false;
-  const lista = !c ? [] : combinada ? c.de : [c];
-  return !paso.extraer?.length && !paso.limpieza && Object.keys(paso).every(k => ["id", "curl", "criterio", "continuar_si_falla"].includes(k)) &&
-    (paso.continuar_si_falla ?? "omitir") === "omitir" && lista.every(x => curlCondicion(x));
-}
-
-// Pruebas de varios pasos o con criterios que el formulario simple no representa: se editan como JSON completo,
-// que la API valida al guardar. Así no se pierde ningún campo.
-function curlModoJson(activo) {
+// El JSON completo (pasos, criterios, variables fijas) es la opción avanzada; `puedeVolver` dice si el formulario lo representa.
+function curlModoJson(activo, puedeVolver = true) {
   curlJson = activo;
-  for (const x of document.querySelectorAll("#curl-form .curl-simple")) x.hidden = activo;
+  el("curl-simple").hidden = activo;
   el("curl-json-label").hidden = !activo;
+  el("curl-json-barra").hidden = !activo || !puedeVolver;
 }
 
 function editarCurl(p) {
-  curlMarcadorPendiente = null;
-  const completa = p.prueba.pasos.length === 1 && curlEditable(p.prueba.pasos[0]);
-  if (!completa) {
-    curlLimpiarFormulario();
-    curlEditando = p.id;
+  curlLimpiarFormulario();
+  curlEditando = p.id;
+  if (!curlRepresentable(p.prueba)) {
     el("curl-form-title").textContent = "Editar prueba (JSON) · revisión " + p.revision;
-    el("curl-name").value = p.prueba.nombre;
-    el("curl-text").value = p.prueba.pasos[0].curl;
     el("curl-repo").value = p.objeto;
+    el("curl-name").value = p.prueba.nombre;
     el("curl-json").value = JSON.stringify(p.prueba, null, 2);
-    curlModoJson(true);
+    curlModoJson(true, false);
     curlAbrirFormulario();
     return;
   }
-  curlModoJson(false);
-  curlEditando = p.id;
-  const paso = p.prueba.pasos[0];
-  curlIdPaso = paso.id;
-  const c = paso.criterio;
-  const lista = !c ? [] : c.tipo === "todas" ? c.de : [c];
   el("curl-form-title").textContent = "Editar prueba · revisión " + p.revision;
-  el("curl-name").value = p.prueba.nombre;
-  el("curl-desc").value = p.prueba.descripcion || "";
-  curlTlsInseguro = !!p.prueba.permitir_tls_inseguro;
-  el("curl-severity").value = p.prueba.severidad || "media";
-  el("curl-test-hosts").value = p.prueba.hosts_permitidos.join("\n");
-  el("curl-text").value = paso.curl;
   el("curl-repo").value = p.objeto;
-  const regex = lista.find(x => x.tipo === "cuerpo" && Object.keys(x).length === 2 && "regex" in x);
-  el("curl-regex").value = regex ? regex.regex : "";
-  curlValoresPorDefecto = { ...(p.prueba.variables || {}) };
-  const catalogo = new Set([...(p.prueba.catalogo || []), "repo"]);
-  curlOrigen = Object.fromEntries(Object.keys(p.prueba.variables || {}).map(n => [n, catalogo.has(n) ? "catalogo" : "fijo"]));
-  curlRenderVariables();
-  el("curl-analysis").replaceChildren();
-  el("curl-form-result").textContent = "";
-  el("curl-conditions").replaceChildren(...lista.filter(x => x !== regex).map(x => curlFilaCondicion(...curlCondicion(x))));
+  curlCargarEnFormulario(p.prueba);
   curlAbrirFormulario();
 }
 
@@ -808,7 +978,7 @@ async function ejecutarCurl(p, repositorio) {
   const salida = el("curl-run");
   const nodo = curlNodos().find(n => n.id === p.objeto);
   if (!repositorio && nodo?.kind !== "repository") {
-    // Prueba de un nodo superior: se elige contra qué repositorio corre (de ahí salen las variables del catálogo).
+    // Prueba de un nodo superior: se elige contra qué repositorio corre (de ahí salen las variables del sistema).
     const repos = curlReposDe(p.objeto);
     if (!repos.length) {
       el("curl-run-result").textContent = "«" + p.prueba.nombre + "» no tiene repositorios debajo para ejecutarse.";
@@ -863,9 +1033,11 @@ el("curl-hosts-form").onsubmit = async event => {
   }
 };
 
+
 el("curl-filter").oninput = pintarCurlLista;
 el("curl-new").onclick = () => { curlLimpiarFormulario(); curlAbrirFormulario(); };
-el("curl-text").addEventListener("input", curlRenderVariables);
+el("curl-add-paso").onclick = () => curlAgregarPaso().curl.focus();
+el("curl-repo").onchange = curlRefrescarSistemaForm;
 // Crea la prueba de ejemplo; si example.com no está entre los hosts permitidos, lo agrega (el botón lo dice).
 el("curl-example").onclick = async () => {
   try {
@@ -884,88 +1056,62 @@ el("curl-example").onclick = async () => {
     el("curl-run-result").textContent = e.message;
   }
 };
-el("curl-add-condition").onclick = () => el("curl-conditions").append(curlFilaCondicion());
 el("curl-cancel").onclick = curlCerrarFormulario;
 document.querySelector('#settings-sections [data-area="curls"]').addEventListener("click", () => { renderCurls(); });
 
-el("curl-analyze").onclick = async () => {
-  const salida = el("curl-analysis");
-  salida.replaceChildren();
+// Opción avanzada: la misma prueba como JSON completo. Al volver, el formulario la lee de nuevo si la representa.
+el("curl-json-abrir").onclick = () => {
   try {
-    const r = await post("/api/curls/analizar", { texto: el("curl-text").value });
-    if (r.error) {
-      salida.append(node("p", "No se puede usar este curl: " + r.error.mensaje));
-      return;
-    }
-    if (r.secretos_a_cargar.length && r.curl_tapado) {
-      el("curl-text").value = r.curl_tapado;  // el valor en claro no se queda en la pantalla
-      salida.append(node("p", "Se reemplazaron las credenciales por marcas ${SECRETO:nombre}: " +
-        r.secretos_a_cargar.map(s => s.nombre + " (" + s.origen + ")").join(", ") + "."));
-    }
-    for (const a of r.advertencias) salida.append(node("p", "Aviso · " + a.opcion + ": " + a.mensaje));
-    for (const p of r.pedidos) salida.append(node("p", "Pedido: " + p.metodo + " " + p.url));
+    el("curl-json").value = JSON.stringify(curlConstruir(), null, 2);
   } catch (e) {
-    salida.append(node("p", e.message));
+    el("curl-form-result").textContent = e.message;
+    return;
   }
+  el("curl-form-result").textContent = "";
+  curlModoJson(true);
 };
+el("curl-json-cerrar").onclick = () => {
+  let prueba;
+  try { prueba = JSON.parse(el("curl-json").value); } catch (e) { el("curl-form-result").textContent = "El JSON no es válido: " + e.message; return; }
+  if (!prueba || typeof prueba !== "object" || !curlRepresentable(prueba)) {
+    el("curl-form-result").textContent = "El formulario no representa algo de este JSON (criterios anidados, extracciones con grupo, etc.): guardalo desde acá.";
+    return;
+  }
+  el("curl-form-result").textContent = "";
+  curlCargarEnFormulario(prueba);
+  curlModoJson(false);
+};
+
+async function curlGuardar(nodo, prueba) {
+  const base = "/api/objetos/" + nodo + "/curls";
+  const guardada = await post(curlEditando ? base + "/" + curlEditando : base, { prueba });
+  curlCerrarFormulario();
+  el("curl-run-result").textContent = "Prueba «" + (prueba.nombre || "") + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
+  await renderCurlLista();
+}
 
 el("curl-form").onsubmit = async event => {
   event.preventDefault();
+  const resultado = el("curl-form-result");
   if (!el("curl-repo").value) {
-    el("curl-form-result").textContent = "Elegí un nodo del catálogo antes de guardar la prueba.";
+    resultado.textContent = "Elegí un nodo del catálogo antes de guardar la prueba.";
     return;
   }
-  if (curlJson) {
-    let prueba;
-    try { prueba = JSON.parse(el("curl-json").value); } catch (e) { el("curl-form-result").textContent = "El JSON no es válido: " + e.message; return; }
-  if (curlMarcadorPendiente && el("curl-json").value.includes(curlMarcadorPendiente)) {
-    el("curl-form-result").textContent = "Reemplazá " + curlMarcadorPendiente + " por el host real del servicio (en el curl y en los hosts permitidos) antes de guardar.";
-    return;
-  }
-    try {
-      const guardada = await post("/api/objetos/" + el("curl-repo").value + "/curls" + (curlEditando ? "/" + curlEditando : ""), { prueba });
-      curlCerrarFormulario();
-      el("curl-run-result").textContent = "Prueba «" + (prueba.nombre || "") + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
-      await renderCurlLista();
-    } catch (e) { el("curl-form-result").textContent = e.message; }
-    return;
-  }
-  const condiciones = [...el("curl-conditions").querySelectorAll("[data-curl-fila]")].map(f => f.leer());
-  const regex = el("curl-regex").value;
-  if (regex) condiciones.unshift({ tipo: "cuerpo", regex });
-  if (!condiciones.length) {
-    el("curl-form-result").textContent = "Escribí la regex que tiene que aparecer en la respuesta.";
-    return;
-  }
-  const paso = { id: curlIdPaso, curl: el("curl-text").value };
-  paso.criterio = condiciones.length === 1 ? condiciones[0] : { tipo: "todas", de: condiciones };
-  curlRenderVariables();
-  const variables = {}, catalogo = [];
-  for (const nombre of curlVariables(paso.curl)) {
-    const delCatalogo = curlOrigen[nombre] === "catalogo";
-    variables[nombre] = delCatalogo ? "" : (curlValoresPorDefecto[nombre] || "");
-    if (delCatalogo) catalogo.push(nombre);
-  }
-  let hosts = curlLineas(el("curl-test-hosts").value);
-  if (!hosts.length) hosts = [...new Set([...paso.curl.matchAll(/https?:\/\/([^\/\s'"?#]+)/g)].map(m => m[1].toLowerCase()))];
-  const prueba = { version: 1, nombre: el("curl-name").value.trim(), severidad: el("curl-severity").value,
-    hosts_permitidos: hosts, pasos: [paso] };
-  if (Object.keys(variables).length) prueba.variables = variables;
-  if (catalogo.length) prueba.catalogo = catalogo;
-  if (el("curl-desc").value.trim()) prueba.descripcion = el("curl-desc").value.trim();
-  if (curlTlsInseguro) prueba.permitir_tls_inseguro = true;
-  if (curlMarcadorPendiente && JSON.stringify(prueba).includes(curlMarcadorPendiente)) {
-    el("curl-form-result").textContent = "Reemplazá " + curlMarcadorPendiente + " por el host real del servicio (en el curl y en los hosts permitidos) antes de guardar.";
-    return;
-  }
-  const base = "/api/objetos/" + el("curl-repo").value + "/curls";
+  let prueba;
   try {
-    const guardada = await post(curlEditando ? base + "/" + curlEditando : base, { prueba });
-    curlCerrarFormulario();
-    el("curl-run-result").textContent = "Prueba «" + prueba.nombre + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
-    await renderCurlLista();
+    if (curlJson) {
+      try { prueba = JSON.parse(el("curl-json").value); } catch (e) { throw new Error("El JSON no es válido: " + e.message); }
+    } else {
+      prueba = curlConstruir();
+    }
+    const desconocida = curlVariableDesconocida(prueba);
+    if (desconocida) {
+      throw new Error("La variable " + desconocida + " no existe. Usá una del sistema (" + Object.keys(CURL_DEL_SISTEMA).join(", ") +
+        "), un valor extraído en un paso anterior, o escribí el valor literal (IP, host y puerto van directo en el curl).");
+    }
+    await curlGuardar(el("curl-repo").value, prueba);
   } catch (e) {
-    el("curl-form-result").textContent = e.message;
+    resultado.textContent = e.message;
   }
 };
 
@@ -1017,23 +1163,8 @@ async function renderPlatformStatus() {
   out.replaceChildren(resumen, table(["Tema", "Estado", ""], rows));
 }
 
-// Variables del catálogo: las propias de un nodo (por ejemplo la IP), que heredan sus repositorios.
-async function renderCurlVariablesNodo() {
-  const salida = el("curl-var-rows"), sistema = el("curl-var-sistema");
-  el("curl-var-result").textContent = "";
-  if (!el("curl-var-node").value) { salida.replaceChildren(); sistema.replaceChildren(); return; }
-  try {
-    const r = await api("/api/objetos/" + el("curl-var-node").value + "/curls-variables");
-    sistema.replaceChildren(curlTablaSistema(r.sistema || [], r.repositorios || []));
-    salida.replaceChildren(...Object.entries(r.variables).map(([n, v]) => curlFilaVariable(n, v)));
-    if (!salida.childElementCount) salida.append(node("p", "Este nodo no tiene variables propias."));
-  } catch (e) {
-    sistema.replaceChildren();
-    salida.replaceChildren(node("p", e.message));
-  }
-}
 
-// Variables que completa OMEGA: solo lectura. De un secreto solo se ve el alias, nunca el valor.
+// Variables que completa OMEGA: solo lectura, con el valor de ejemplo del último escaneo. De un secreto solo se ve el alias.
 // En un nodo superior se listan además los repositorios de abajo con los datos de su último escaneo.
 function curlTablaSistema(filas, repositorios = []) {
   const filasTabla = filas.map(f => {
@@ -1046,10 +1177,9 @@ function curlTablaSistema(filas, repositorios = []) {
   });
   const caja = node("div", "");
   caja.dataset.curlSistema = "1";
-  caja.append(node("p", "Variables del sistema (solo lectura)"), table(["Variable", "Tipo", "Origen", "Valor"], filasTabla));
+  caja.append(node("p", "Variables del sistema (solo lectura)"), table(["Variable", "Tipo", "Origen", "Valor de ejemplo"], filasTabla));
   if (repositorios.length) {
-    const delRepo = repositorios.map(r => [r.nombre, r.rama || "—", r.commit ? r.commit.slice(0, 12) : "—",
-      r.lenguaje || "—", r.url || "—"]);
+    const delRepo = repositorios.map(r => [r.nombre, r.rama || "—", r.commit ? r.commit.slice(0, 12) : "—", r.lenguaje || "—", r.url || "—"]);
     const lista = node("div", "");
     lista.dataset.curlSistemaRepos = "1";
     lista.append(node("p", "Repositorios bajo este nodo y su último escaneo"),
@@ -1059,50 +1189,19 @@ function curlTablaSistema(filas, repositorios = []) {
   return caja;
 }
 
-// Las mismas variables del sistema, en el editor de la prueba, según el nodo elegido en «Se aplica a».
+// Las variables del sistema en el editor de la prueba, según el nodo elegido en «Se aplica a».
 let curlSistemaPedido = 0;
 async function curlRefrescarSistemaForm() {
   const destino = el("curl-form-sistema"), nodoId = el("curl-repo").value, pedido = ++curlSistemaPedido;
   if (!nodoId) { destino.replaceChildren(); return; }
   try {
-    const r = await api("/api/objetos/" + nodoId + "/curls-variables");
-    if (pedido === curlSistemaPedido) destino.replaceChildren(node("p", "Variables del sistema disponibles para este nodo: escribí ${nombre} en el curl y OMEGA pone el valor al evaluar."),
-      curlTablaSistema(r.sistema || [], r.repositorios || []));
+    const r = await api("/api/objetos/" + nodoId + "/curls-sistema");
+    if (pedido === curlSistemaPedido) destino.replaceChildren(curlTablaSistema(r.sistema || [], r.repositorios || []));
   } catch (e) {
     if (pedido === curlSistemaPedido) destino.replaceChildren(node("p", e.message));
   }
 }
 
-function curlFilaVariable(nombre = "", valor = "") {
-  const fila = node("div", "");
-  fila.className = "row";
-  fila.dataset.curlVar = "1";
-  const n = node("input", ""), v = node("input", "");
-  n.value = nombre; n.placeholder = "ip"; n.maxLength = 32; n.setAttribute("aria-label", "Nombre de la variable");
-  v.value = valor; v.placeholder = "10.0.0.15"; v.maxLength = 1000; v.setAttribute("aria-label", "Valor");
-  fila.append(n, v, adminButton("Quitar", () => fila.remove(), "mini danger"));
-  fila.leer = () => [n.value.trim(), v.value];
-  return fila;
-}
-
-el("curl-var-node").onchange = renderCurlVariablesNodo;
-el("curl-repo").addEventListener("change", curlRefrescarSistemaForm);
-el("curl-var-add").onclick = () => {
-  el("curl-var-rows").querySelector("p")?.remove();
-  el("curl-var-rows").append(curlFilaVariable());
-};
-el("curl-var-save").onclick = async () => {
-  const variables = Object.fromEntries([...el("curl-var-rows").querySelectorAll("[data-curl-var]")].map(f => f.leer()).filter(([n]) => n));
-  try {
-    await post("/api/objetos/" + el("curl-var-node").value + "/curls-variables", { variables });
-    el("curl-var-result").textContent = "Variables guardadas.";
-    await renderCurlLista();
-  } catch (e) {
-    el("curl-var-result").textContent = e.message;
-  }
-};
-
-// Bóveda de secretos (especificación v1, §3): metadatos y acciones; el valor nunca vuelve del servidor.
 async function renderVault() {
   const out = el("vault-body");
   try {
