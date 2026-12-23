@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-119 operaciones, 1930 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+119 operaciones, 1944 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,8 +12,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 161 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 1038 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 310 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 1040 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 322 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 16 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -543,6 +543,20 @@ Acceso: Sesión con el permiso «ajustes» (roles: admin).
 | salida 200 | `plantillas[].pruebas[].descripcion` | string | configuracion | sí |
 | salida 200 | `plantillas[].pruebas[].severidad` | string | configuracion | sí |
 | salida 200 | `plantillas[].pruebas[].pasos` | integer | configuracion | sí |
+| salida 200 | `plantillas[].pruebas[].prueba.version` | integer | configuracion | sí |
+| salida 200 | `plantillas[].pruebas[].prueba.nombre` | string | configuracion | sí |
+| salida 200 | `plantillas[].pruebas[].prueba.descripcion` | string | configuracion | no |
+| salida 200 | `plantillas[].pruebas[].prueba.hosts_permitidos[]` | string | configuracion | sí |
+| salida 200 | `plantillas[].pruebas[].prueba.permitir_tls_inseguro` | boolean | configuracion | no |
+| salida 200 | `plantillas[].pruebas[].prueba.severidad` | string | operativo | no |
+| salida 200 | `plantillas[].pruebas[].prueba.variables.*` | string | configuracion | no |
+| salida 200 | `plantillas[].pruebas[].prueba.catalogo[]` | string | configuracion | no |
+| salida 200 | `plantillas[].pruebas[].prueba.pasos[].id` | string | operativo | sí |
+| salida 200 | `plantillas[].pruebas[].prueba.pasos[].curl` | string | configuracion | sí |
+| salida 200 | `plantillas[].pruebas[].prueba.pasos[].extraer[]` | object | configuracion | no |
+| salida 200 | `plantillas[].pruebas[].prueba.pasos[].criterio` | object | configuracion | no |
+| salida 200 | `plantillas[].pruebas[].prueba.pasos[].continuar_si_falla` | string | configuracion | no |
+| salida 200 | `plantillas[].pruebas[].prueba.pasos[].limpieza` | boolean | configuracion | no |
 
 ### `GET /api/evaluations`
 

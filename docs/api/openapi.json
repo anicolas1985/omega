@@ -7653,6 +7653,117 @@
                       "pasos": {
                         "type": "integer",
                         "x-omega-datos": "configuracion"
+                      },
+                      "prueba": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "x-omega-datos": "configuracion"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "maxLength": 120
+                          },
+                          "descripcion": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "maxLength": 1000
+                          },
+                          "hosts_permitidos": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "x-omega-datos": "configuracion"
+                            }
+                          },
+                          "permitir_tls_inseguro": {
+                            "type": "boolean",
+                            "x-omega-datos": "configuracion"
+                          },
+                          "severidad": {
+                            "type": "string",
+                            "x-omega-datos": "operativo",
+                            "enum": [
+                              "critica",
+                              "alta",
+                              "media",
+                              "baja",
+                              "info"
+                            ]
+                          },
+                          "variables": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "x-omega-datos": "configuracion"
+                            }
+                          },
+                          "catalogo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "x-omega-datos": "configuracion"
+                            },
+                            "description": "Variables cuyo valor sale del catálogo del repositorio."
+                          },
+                          "pasos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "x-omega-datos": "operativo"
+                                },
+                                "curl": {
+                                  "type": "string",
+                                  "x-omega-datos": "configuracion",
+                                  "maxLength": 16384
+                                },
+                                "extraer": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "x-omega-datos": "configuracion",
+                                    "additionalProperties": true
+                                  }
+                                },
+                                "criterio": {
+                                  "type": "object",
+                                  "x-omega-datos": "configuracion",
+                                  "additionalProperties": true
+                                },
+                                "continuar_si_falla": {
+                                  "type": "string",
+                                  "x-omega-datos": "configuracion",
+                                  "enum": [
+                                    "omitir",
+                                    "continuar",
+                                    "abortar"
+                                  ]
+                                },
+                                "limpieza": {
+                                  "type": "boolean",
+                                  "x-omega-datos": "configuracion"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "curl"
+                              ]
+                            }
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "version",
+                          "nombre",
+                          "hosts_permitidos",
+                          "pasos"
+                        ]
                       }
                     },
                     "additionalProperties": false,
@@ -7660,7 +7771,8 @@
                       "nombre",
                       "descripcion",
                       "severidad",
-                      "pasos"
+                      "pasos",
+                      "prueba"
                     ]
                   }
                 }
