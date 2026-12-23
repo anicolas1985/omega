@@ -14,12 +14,15 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from omega import analisis, api, reporting, auth, catalog, data, defectdojo, informes_guardados, respaldo, worker
-from omega.curls import almacen, evaluacion
+from omega import analisis, api, gate, reporting, auth, catalog, data, defectdojo, informes_guardados, respaldo, worker
+from omega.curls import almacen, cliente, evaluacion
 from omega.web import report, schedules
 from auth_apoyo import aceptar_clave_inicial
 from curls_servidor import ServidorBase, TOKEN
 from test_identidad_informes import ADMIN_PASSWORD, Client
+
+
+evaluar_gate = gate.evaluar  # el real: ServidorBase reemplaza omega.gate.evaluar en cada prueba
 
 
 def prueba(nombre, ruta, igual=200, host="", severidad="media", pasos=None):
@@ -159,6 +162,76 @@ class Evaluacion(ServidorBase):
         self.assertEqual(informe["risk_level"], "Bajo")
         resumen = report.render(reporting.report(self.eid, "tecnico")).decode()
         self.assertIn("Pruebas HTTP sin ejecutar", resumen)
+
+    def _sin_conexion(self, **extra):
+        return prueba("Sin conexión", "/x", host=self.host, severidad="alta", pasos=[
+            {"id": "uno", "curl": "curl http://127.0.0.1:1/x", "criterio": {"tipo": "estado", "igual": 200}}]) | extra
+
+    @staticmethod
+    def _sin_red(*_, **__):
+        raise cliente.ErrorCliente("red", "No se pudo completar el pedido al destino")
+
+    def _cerrar(self, eid):
+        with data.connect() as con:
+            con.execute("UPDATE evaluations SET state='succeeded' WHERE id=?", (eid,))
+
+    def test_error_que_no_cuenta_queda_informativo_aunque_sea_bloqueante(self):
+        # G10 por defecto: el error de conexión no es un veredicto sobre el sistema probado
+        self.cargar(self._sin_conexion(bloqueante=True))
+        evaluacion.ejecutar_evaluacion(self.eid)
+        (r,) = evaluacion.resultados(self.eid)
+        self.assertEqual((r["veredicto"], r["bloqueante"], r["error_cuenta"]), ("error", True, False))
+        self._cerrar(self.eid)
+        informe = analisis.analyze(self.eid, enrich=False)
+        (h,) = [f for f in informe["findings"] if f["engine"] == "curls"]
+        self.assertEqual((h["severity"], h.get("bloqueante")), ("informativa", None))
+        self.assertEqual(evaluar_gate(gate.manifiesto(informe, self.eid, "critica")), [])
+
+    def test_error_que_cuenta_es_incumplimiento_con_su_severidad_y_bloquea_el_gate(self):
+        self.cargar(self._sin_conexion(bloqueante=True, error_cuenta_incumplimiento=True))
+        resumen = evaluacion.ejecutar_evaluacion(self.eid, ejecutar_pedido=self._sin_red)
+        self.assertEqual((resumen["no_cumplen"], resumen["errores"]), (1, 0))
+        (r,) = evaluacion.resultados(self.eid)
+        self.assertEqual((r["veredicto"], r["severidad"], r["bloqueante"], r["error_cuenta"]), ("no_cumple", "alta", True, True))
+        self.assertEqual(r["pasos"][0]["veredicto"], "no_cumple")
+        self.assertTrue(r["pasos"][0]["asercion"] and r["pasos"][0]["obtenido"])
+        self._cerrar(self.eid)
+        informe = analisis.analyze(self.eid, enrich=False)
+        (h,) = [f for f in informe["findings"] if f["engine"] == "curls"]
+        self.assertEqual((h["severity"], h["bloqueante"]), ("alta", True))
+        self.assertEqual(informe["curls_no_ejecutadas"], 0, "el error contado es un resultado, no cobertura incompleta")
+        # el gate rechaza aunque el umbral no se alcance (umbral crítica, hallazgo alto)
+        motivos = evaluar_gate(gate.manifiesto(informe, self.eid, "critica"))
+        self.assertEqual(len(motivos), 1)
+        self.assertIn("prueba curl bloqueante no cumple", motivos[0])
+
+    def test_solo_cuentan_los_errores_de_conexion_no_los_de_politica(self):
+        self.cargar(self._sin_conexion(error_cuenta_incumplimiento=True))
+        evaluacion.ejecutar_evaluacion(self.eid, ejecutar_pedido=lambda *_, **__: (_ for _ in ()).throw(
+            cliente.ErrorCliente("politica", "Gate OPA: la URL debe usar https://")))
+        (r,) = evaluacion.resultados(self.eid)
+        self.assertEqual((r["veredicto"], r["error_cuenta"]), ("error", True))
+
+    def test_incumplimiento_no_bloqueante_sale_como_hallazgo_y_no_rechaza(self):
+        self.cargar(prueba("Falla", "/json", igual=500, host=self.host, severidad="critica"))
+        evaluacion.ejecutar_evaluacion(self.eid)
+        self._cerrar(self.eid)
+        informe = analisis.analyze(self.eid, enrich=False)
+        (h,) = [f for f in informe["findings"] if f["engine"] == "curls"]
+        self.assertEqual((h["severity"], h.get("bloqueante")), ("critica", None))
+        self.assertEqual(evaluar_gate(gate.manifiesto(informe, self.eid, "baja"))[0].split(" alcanza")[0][:8], "hallazgo")
+        self.assertFalse([m for m in evaluar_gate(gate.manifiesto(informe, self.eid, "")) if "bloqueante" in m])
+
+    def test_informe_html_y_pdf_muestran_severidad_y_marca_bloqueante(self):
+        self.cargar(prueba("Falla bloqueante", "/json", igual=500, host=self.host, severidad="alta") | {"bloqueante": True},
+                    prueba("Falla común", "/json", igual=500, host=self.host, severidad="baja"))
+        evaluacion.ejecutar_evaluacion(self.eid)
+        self._cerrar(self.eid)
+        item = reporting.report(self.eid, "tecnico")
+        html = report.render(item).decode()
+        self.assertIn("Alta · BLOQUEANTE", html)
+        self.assertIn("<td>Baja</td>", html)
+        self.assertIn(b"Alta \\267 BLOQUEANTE".replace(b"\\267", b"\xb7"), reporting.as_pdf(item).replace(b"\\267", b"\xb7"))
 
     def test_secreto_faltante_es_error_sin_abrir_red(self):
         self.cargar(prueba("Con secreto", "/perfil", host=self.host, pasos=[

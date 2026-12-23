@@ -39,7 +39,7 @@ class PlantillaSonarqube(unittest.TestCase):
     def test_el_catalogo_lista_la_plantilla_y_se_carga_solo_lo_elegido(self):
         sonar = next(p for p in importar.catalogo() if p["id"] == "sonarqube")
         self.assertEqual(len(sonar["pruebas"]), 18)
-        self.assertEqual({p["pasos"] for p in sonar["pruebas"]}, {1}, "una llamada a la API por prueba")
+        self.assertEqual({p["pasos"] for p in sonar["pruebas"]}, {1, 2}, "una llamada por prueba; 13, 15 y 17 antes obtienen la clave del perfil")
         elegidas = [sonar["pruebas"][0]["nombre"], sonar["pruebas"][5]["nombre"]]
         r = importar.importar("sonarqube", self.comp, "sonar.banco.test", True, elegidas)
         self.assertEqual(r["creadas"], 2)

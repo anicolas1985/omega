@@ -167,6 +167,13 @@ def _anexo(ident: str, titulo: str, contenido: str) -> str:
 # ------------------------------------------------------------------------------------------------- pruebas curl
 
 _VEREDICTO_CURL = {"cumple": "Cumple", "no_cumple": "No cumple", "error": "Error: no se pudo ejecutar"}
+_SEVERIDAD_CURL = {"critica": "Crítica", "alta": "Alta", "media": "Media", "baja": "Baja", "informativa": "Informativa"}
+
+
+def _severidad_curl(prueba: dict) -> str:
+    """Severidad declarada de la prueba y la marca BLOQUEANTE si el gate rechaza la evaluación cuando no cumple."""
+    return (_SEVERIDAD_CURL.get(prueba.get("severidad"), str(prueba.get("severidad") or "Media"))
+            + (" · BLOQUEANTE" if prueba.get("bloqueante") else ""))
 
 
 def _curls_html(curls) -> str:
@@ -181,7 +188,7 @@ def _curls_html(curls) -> str:
             criterio = paso.get("asercion") or paso.get("motivo") or "Todas las aserciones se cumplen"
             if paso.get("esperado") or paso.get("obtenido"):
                 criterio += f" · esperado: {paso.get('esperado') or '—'} · obtenido: {paso.get('obtenido') or '—'}"
-            filas.append(fila(e(prueba["nombre"]), e(paso["paso"]), e(criterio),
+            filas.append(fila(e(prueba["nombre"]), e(paso["paso"]), e(criterio), e(_severidad_curl(prueba)),
                               e(_VEREDICTO_CURL.get(paso["veredicto"], "Error"))))
         if prueba.get("svg"):
             capturas.append(f'<details class="tarjeta"><summary>Captura de «{e(prueba["nombre"])}» · {e(veredicto)}'
@@ -193,7 +200,7 @@ def _curls_html(curls) -> str:
              + ", ".join(e(p["nombre"]) for p in omitidas) + '.</p>') if omitidas else ""
     return ('<p class="nota">Pruebas HTTP que definió el equipo para este repositorio y que OMEGA ejecutó contra los '
             'hosts declarados. Los secretos, cookies y tokens salen tapados.</p>'
-            + aviso + tabla(["Prueba", "Paso", "Criterio", "Veredicto"], filas) + "".join(capturas))
+            + aviso + tabla(["Prueba", "Paso", "Criterio", "Severidad", "Veredicto"], filas) + "".join(capturas))
 
 
 # ------------------------------------------------------------------------------------------------- hallazgos

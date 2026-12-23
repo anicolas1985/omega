@@ -33,8 +33,6 @@ def initialize(con) -> None:
       creada TEXT NOT NULL, creada_por TEXT NOT NULL, borrada INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY(id, revision));
     CREATE INDEX IF NOT EXISTS ix_curl_pruebas_objeto ON curl_pruebas(objeto);
-    CREATE TABLE IF NOT EXISTS curl_variables(
-      objeto TEXT NOT NULL, nombre TEXT NOT NULL, valor TEXT NOT NULL, PRIMARY KEY(objeto, nombre));
     """)
 
 
@@ -169,10 +167,9 @@ def _linea(objeto: str) -> list[dict]:
 # Variables que OMEGA completa sola con el nombre del nodo del catálogo.
 DEL_SISTEMA = {"repo": "repository", "componente": "component", "producto": "product", "institucion": "institution"}
 # Variables que OMEGA completa con el escaneo: el de la evaluación en curso o, en una ejecución en seco, el último del repo.
-DEL_ESCANEO = ("rama", "commit", "lenguaje", "lenguaje_sonar")
+DEL_ESCANEO = variables.DEL_ESCANEO
 # Clave de lenguaje de SonarQube para cada lenguaje que detecta OMEGA (omega/web/deteccion.py).
 LENGUAJE_SONAR = {"python": "py", "javascript": "js", "typescript": "ts", "csharp": "cs", "golang": "go"}
-MAX_VARIABLES_NODO = 50
 
 
 @functools.lru_cache(maxsize=64)
@@ -189,59 +186,52 @@ def _lenguaje_de_entrada(input_id: str) -> str:
     return lenguajes[0] if lenguajes else ""
 
 
-def _valores_escaneo(input_id: str, rama: str, revision: str, ref: str) -> dict:
-    valores = {"rama": rama or ref or "", "commit": revision or "", "lenguaje": _lenguaje_de_entrada(input_id)}
+def _url_y_ruta(fuente: str) -> tuple[str, str]:
+    """URL de la fuente sin credenciales ni query, y su ruta sin barra inicial ni «.git» (vacías si no es una URL http)."""
+    from urllib.parse import urlsplit
+    try:
+        partes = urlsplit(fuente or "")
+        host = partes.hostname or ""
+        puerto = f":{partes.port}" if partes.port else ""
+    except ValueError:
+        return "", ""
+    if partes.scheme not in ("http", "https") or not host:
+        return "", ""
+    ruta = partes.path.strip("/")
+    ruta = ruta[:-4] if ruta.endswith(".git") else ruta
+    return f"{partes.scheme}://{host}{puerto}" + (f"/{ruta}" if ruta else ""), ruta
+
+
+def _valores_escaneo(input_id: str, rama: str, revision: str, ref: str, eid: str = "", creada: str = "",
+                     fuente: str = "") -> dict:
+    valores = {"rama": rama or ref or "", "commit": revision or "", "lenguaje": _lenguaje_de_entrada(input_id),
+               "evaluacion": eid or "", "fecha": (creada or "")[:10]}
+    valores["url"], valores["ruta"] = _url_y_ruta(fuente)
     valores["lenguaje_sonar"] = LENGUAJE_SONAR.get(valores["lenguaje"], valores["lenguaje"])
     return {k: v for k, v in valores.items() if v}
 
 
 def variables_escaneo(repo: str, eid: str | None = None) -> dict:
-    """rama, commit y lenguaje del escaneo `eid` o, si no se da, del último escaneo del repositorio."""
+    """Datos del escaneo `eid` o, si no se da, del último escaneo del repositorio (rama, commit, lenguaje, url, ruta,
+    evaluacion y fecha)."""
     with data.connect() as con:
         if eid:
-            ev = con.execute("SELECT id, input_id, branch FROM evaluation_display WHERE id=?", (eid,)).fetchone()
+            ev = con.execute("SELECT id, input_id, branch, created FROM evaluation_display WHERE id=?", (eid,)).fetchone()
         else:
-            ev = con.execute("SELECT id, input_id, branch FROM evaluation_display WHERE repository_id=? "
+            ev = con.execute("SELECT id, input_id, branch, created FROM evaluation_display WHERE repository_id=? "
                              "ORDER BY created DESC LIMIT 1", (repo,)).fetchone()
         if not ev:
             return {}
-        rev = con.execute("SELECT revision, requested_ref FROM input_revisions WHERE input_id=?",
+        rev = con.execute("SELECT revision, requested_ref, repository FROM input_revisions WHERE input_id=?",
                           (ev["input_id"],)).fetchone()
-    return _valores_escaneo(ev["input_id"], ev["branch"], rev["revision"] if rev else "", rev["requested_ref"] if rev else "")
-
-
-def variables_nodo(objeto: str) -> dict:
-    _objeto(objeto)
-    with data.connect() as con:
-        return {f["nombre"]: f["valor"] for f in
-                con.execute("SELECT nombre, valor FROM curl_variables WHERE objeto=? ORDER BY nombre", (objeto,))}
-
-
-def guardar_variables_nodo(objeto: str, valores) -> dict:
-    """Reemplaza las variables propias del nodo. Se heredan hacia abajo; el nodo más cercano al repositorio gana."""
-    _objeto(objeto)
-    if not isinstance(valores, dict) or len(valores) > MAX_VARIABLES_NODO:
-        raise EntradaInvalida(f"variables: objeto de hasta {MAX_VARIABLES_NODO} variables")
-    for k, v in valores.items():
-        if not variables._RE_NOMBRE.match(str(k)) or k in DEL_SISTEMA or k in DEL_ESCANEO:
-            raise EntradaInvalida(f"variables.{k}: nombre [a-z][a-z0-9_] que no sea {', '.join((*DEL_SISTEMA, *DEL_ESCANEO))}")
-        if not isinstance(v, str) or len(v.encode()) > variables.MAX_VALOR or any(ord(c) < 32 for c in v):
-            raise EntradaInvalida(f"variables.{k}: texto de una línea de hasta {variables.MAX_VALOR // 1024} KiB")
-    with data.connect() as con:
-        con.execute("DELETE FROM curl_variables WHERE objeto=?", (objeto,))
-        con.executemany("INSERT INTO curl_variables(objeto,nombre,valor) VALUES(?,?,?)",
-                        [(objeto, k, v) for k, v in valores.items()])
-    return variables_nodo(objeto)
+    return _valores_escaneo(ev["input_id"], ev["branch"], rev["revision"] if rev else "", rev["requested_ref"] if rev else "",
+                            ev["id"], ev["created"], rev["repository"] if rev else "")
 
 
 def variables_catalogo(repo: str, eid: str | None = None) -> dict:
-    """Lo que vale cada variable del catálogo para un repositorio: las del sistema, las del escaneo y las propias heredadas."""
+    """Lo que vale cada variable del sistema para un repositorio: las del catálogo y las del escaneo."""
     linea = _linea(repo)
     valores = {}
-    with data.connect() as con:
-        for nodo in reversed(linea):  # de la raíz al repositorio: el más cercano pisa
-            valores.update({f["nombre"]: f["valor"] for f in
-                            con.execute("SELECT nombre, valor FROM curl_variables WHERE objeto=?", (nodo["id"],))})
     valores.update({nombre: n["name"] for nombre, tipo in DEL_SISTEMA.items() for n in linea if n["kind"] == tipo})
     valores.update(variables_escaneo(repo, eid))
     return valores
@@ -274,8 +264,8 @@ def repositorios_con_escaneo(objeto: str) -> list[dict]:
         return []
     with data.connect() as con:
         filas = con.execute(
-            "SELECT repository_id, input_id, branch, revision, requested_ref, repository FROM ("
-            " SELECT e.repository_id, e.input_id, e.branch, r.revision, r.requested_ref, r.repository,"
+            "SELECT id, created, repository_id, input_id, branch, revision, requested_ref, repository FROM ("
+            " SELECT e.id, e.created, e.repository_id, e.input_id, e.branch, r.revision, r.requested_ref, r.repository,"
             "  ROW_NUMBER() OVER (PARTITION BY e.repository_id ORDER BY e.created DESC) AS n"
             " FROM evaluation_display e LEFT JOIN input_revisions r ON r.input_id=e.input_id"
             " WHERE e.repository_id IN (SELECT value FROM json_each(?))) WHERE n=1",
@@ -283,18 +273,19 @@ def repositorios_con_escaneo(objeto: str) -> list[dict]:
     ultimo = {f["repository_id"]: f for f in filas}
     for r in repos:
         f = ultimo.get(r["nodo"]["id"])
-        r["escaneo"] = _valores_escaneo(f["input_id"], f["branch"], f["revision"], f["requested_ref"]) if f else {}
-        r["url"] = (f["repository"] if f else "") or ""
+        r["escaneo"] = _valores_escaneo(f["input_id"], f["branch"], f["revision"], f["requested_ref"], f["id"],
+                                        f["created"], f["repository"]) if f else {}
+        r["url"] = r["escaneo"].get("url", "")
     return repos
 
 
 def repositorios_para_mostrar(repos: list[dict]) -> list[dict]:
-    return [{"id": r["nodo"]["id"], "nombre": r["nodo"]["name"], "url": r["url"],
-             **{k: r["escaneo"].get(k, "") for k in DEL_ESCANEO}} for r in repos]
+    return [{"id": r["nodo"]["id"], "nombre": r["nodo"]["name"], **{k: r["escaneo"].get(k, "") for k in DEL_ESCANEO}}
+            for r in repos]
 
 
 def variables_sistema(objeto: str, repos: list[dict] | None = None) -> list[dict]:
-    """Variables que OMEGA completa sola, de solo lectura, para mostrarlas junto a las manuales de un nodo.
+    """Variables que OMEGA completa sola, de solo lectura, con el valor de ejemplo del último escaneo del repositorio.
 
     Cada una lleva nombre, origen, valor (None si todavía no se conoce) y estado: «efectivo», «por_repositorio»
     (un nodo superior cuyos repositorios no coinciden o no tienen todos el dato) o «al_evaluar» (depende de la evaluación).
@@ -353,10 +344,8 @@ def secretos_disponibles() -> list[str]:
 
 
 def nombres_catalogo() -> list[str]:
-    """Nombres disponibles para elegir en una prueba: los del sistema y los cargados en algún nodo."""
-    with data.connect() as con:
-        propios = [f["nombre"] for f in con.execute("SELECT DISTINCT nombre FROM curl_variables ORDER BY nombre")]
-    return list(DEL_SISTEMA) + list(DEL_ESCANEO) + [n for n in propios if n not in DEL_SISTEMA and n not in DEL_ESCANEO]
+    """Nombres de las variables que OMEGA completa sola; son las únicas que una prueba puede usar sin declararlas."""
+    return list(variables.DEL_SISTEMA)
 
 
 def _validar(prueba) -> dict:
@@ -471,28 +460,34 @@ def puede_ejecutar(id_: str, ahora=None) -> bool:
 
 
 def _con_valores(prueba: dict, repo: str, valores, eid: str | None = None) -> dict:
-    """Copia de la prueba con los valores de sus variables: las del catálogo salen del repositorio (y sus ancestros),
-    las fijas quedan como están y quien ejecuta puede pisar una fija. Solo variables que la prueba declara."""
+    """Copia de la prueba con los valores de sus variables: las del sistema (catálogo y escaneo) salen del repositorio
+    y de la evaluación y no se declaran, las fijas quedan como están y quien ejecuta puede pisar una fija."""
     declaradas = prueba.get("variables") or {}
     if valores is None:
         valores = {}
     if not isinstance(valores, dict) or any(k not in declaradas or not isinstance(v, str) for k, v in valores.items()):
         raise EntradaInvalida("variables: solo valores de texto para las variables que declara la prueba")
     nuevas = dict(declaradas)
-    # «repo» siempre fue del catálogo, aunque la prueba sea anterior a la clave «catalogo».
-    del_catalogo = set(prueba.get("catalogo") or []) | ({"repo"} & set(declaradas))
-    if del_catalogo:
+    usadas = set()
+    for paso in prueba.get("pasos") or []:
+        for t in [paso.get("curl", "")] + list(variables._textos(paso.get("criterio"))):  # noqa: SLF001
+            usadas |= variables.usadas(t) if isinstance(t, str) else set()
+    # «repo» siempre fue del sistema, aunque la prueba sea anterior a la clave «catalogo».
+    # Una variable fija declarada con un nombre del sistema (pruebas anteriores) conserva su valor fijo.
+    del_sistema = (set(prueba.get("catalogo") or []) | ({"repo"} & set(declaradas))
+                   | ((usadas & set(variables.DEL_SISTEMA)) - set(declaradas)))
+    if del_sistema:
         catalogo = variables_catalogo(repo, eid)
-        faltan = sorted(n for n in del_catalogo if n not in catalogo)
+        faltan = sorted(n for n in del_sistema if n not in catalogo)
         if faltan:
             del_escaneo = [n for n in faltan if n in DEL_ESCANEO]
             if del_escaneo:
                 raise EntradaInvalida("Falta el valor de " + ", ".join("${" + n + "}" for n in del_escaneo) + ": sale del "
                                       "escaneo y " + catalog.one(repo)["name"] + " todavía no tiene uno que lo defina")
-            raise EntradaInvalida("Falta el valor de " + ", ".join("${" + n + "}" for n in faltan) + " en el catálogo de "
-                                  + catalog.one(repo)["name"] + " (Ajustes → Pruebas curl → Variables del catálogo)")
-        nuevas.update({n: catalogo[n] for n in del_catalogo})
-    nuevas.update({k: v for k, v in valores.items() if k not in del_catalogo})
+            raise EntradaInvalida("Falta el valor de " + ", ".join("${" + n + "}" for n in faltan) + ": no es una variable del "
+                                  "sistema. Escribí el valor literal en el curl.")
+        nuevas.update({n: catalogo[n] for n in del_sistema})
+    nuevas.update({k: v for k, v in valores.items() if k not in del_sistema})
     return {**prueba, "variables": nuevas}
 
 

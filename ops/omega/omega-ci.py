@@ -53,7 +53,7 @@ def manifest(report, eid, threshold, only_new=False):
     return {"kind": "run", "run_id": eid, "state": report["state"], "coverage": report["status"],
             "sourceType": report.get("source_type"), "secretAliasUsed": report.get("secret_alias_used"),
             "fail_on": threshold, "only_new": only_new, "previous_evaluation": bool(report.get("previous_evaluation")),
-            "findings": [{k: f[k] for k in ("severity", "rule", "excepcion", "nuevo") if f.get(k) is not None}
+            "findings": [{k: f[k] for k in ("severity", "rule", "excepcion", "nuevo", "bloqueante") if f.get(k) is not None}
                          for f in report["findings"]]}
 
 
