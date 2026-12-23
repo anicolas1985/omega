@@ -232,6 +232,10 @@ def run(base, host, ids, env):
         contexto.add_init_script(INICIO_CSP)
         page = contexto.new_page()
         instrumentar(page, errores, violaciones)
+        # Esperas con margen: el Chrome de CI es lento y #curl-hosts-result o la navegación a veces tardan.
+        expect.set_options(timeout=30_000)
+        page.set_default_timeout(30_000)
+        page.set_default_navigation_timeout(60_000)
 
         # La confirmación es el <dialog> propio de OMEGA: se anota su texto y se acepta.
         def dialogo(d):
@@ -420,7 +424,10 @@ def run(base, host, ids, env):
         expect(page.locator("#curl-pl-select")).to_contain_text("SonarQube")
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
         cajas = page.locator("#curl-pl-lista input[data-curl-pl]")
-        assert cajas.count() == 18, cajas.count()
+        total = cajas.count()
+        assert total == 18, total
+        nombre_diez = [t for t in json.loads(page.request.get(base + "/api/curls/plantillas").body())["plantillas"][0]["pruebas"]
+                       if t["nombre"].startswith("SonarQube 10")][0]["nombre"]
         for i in range(3, 18):
             cajas.nth(i).uncheck()
         page.locator("#curl-pl-host").fill("sonar.ejemplo.test")
@@ -430,14 +437,20 @@ def run(base, host, ids, env):
         assert "sonar.ejemplo.test" in dialogos[antes], dialogos[antes:]
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
         expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
+        # Editar desde el catálogo una prueba que aún no está en el nodo la carga y abre su formulario.
+        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre_diez, exact=True).click()
+        expect(page.locator("#curl-name")).to_have_value(nombre_diez)
+        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 1")
+        page.locator("#curl-cancel").click()
+        pendientes = page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").count()
         for caja in page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").all():
             caja.check()
         page.locator("#curl-pl-cargar").click()
-        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 15")
+        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas %d" % pendientes)
         sonar = page.locator("#curl-list tr").filter(has_text=re.compile(r"SonarQube \d{2}"))
         expect(sonar).to_have_count(18)
         for fila in sonar.all():
-            expect(fila.get_by_role("button", name="Editar", exact=True)).to_be_visible()
+            expect(fila.get_by_role("button", name=re.compile("^Editar"))).to_be_visible()
         # Cada prueba de la plantilla es una llamada y se edita en el formulario, sin perder la descripción.
         edicion = "SonarQube 03 · Edición del servidor"
         fila_de(page, edicion).get_by_role("button", name="Editar").click()
@@ -446,6 +459,47 @@ def run(base, host, ids, env):
         page.locator("#curl-name").fill(edicion + " (ajustada)")
         page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
         expect(page.locator("#curl-list")).to_contain_text(edicion + " (ajustada)")
+        # Las 18 filas tienen Editar, Ejecutar y Borrar; el catálogo también ofrece Editar en cada una de las 18.
+        for fila in sonar.all():
+            for boton in ("Editar", "Ejecutar", "Borrar"):
+                expect(fila.get_by_role("button", name=re.compile("^" + boton))).to_be_visible()
+        expect(page.locator("#curl-pl-lista").get_by_role("button", name=re.compile("^Editar SonarQube"))).to_have_count(18)
+        page.locator("#curl-pl-lista").get_by_role("button", name="Editar SonarQube 05 · Proyecto encontrado por repositorio").click()
+        expect(page.locator("#curl-form-title")).to_contain_text("Editar prueba")
+        expect(page.locator("#curl-name")).to_have_value("SonarQube 05 · Proyecto encontrado por repositorio")
+        page.locator("#curl-cancel").click()
+        # Una prueba de varios pasos se edita como JSON completo y la API valida lo que se guarda.
+        multi = {"version": 1, "nombre": "Login de dos pasos", "severidad": "media", "hosts_permitidos": [host],
+                 "pasos": [{"id": "uno", "curl": "curl -sS http://%s/json" % host, "criterio": {"tipo": "estado", "igual": 200}},
+                           {"id": "dos", "curl": "curl -sS http://%s/json" % host, "criterio": {"tipo": "estado", "igual": 200}}]}
+        r = page.request.post(base + "/api/objetos/" + ids["repo_c"] + "/curls", headers={"X-OMEGA-CSRF": "1"}, data={"prueba": multi})
+        assert r.status in (200, 201), (r.status, r.text())
+        id_multi = json.loads(r.body())["id"]
+        page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()  # recarga la lista
+        page.locator("#curl-filter").fill("Login de dos pasos")
+        page.locator("#curl-filter").dispatch_event("input")
+        fila_multi = fila_de(page, "Login de dos pasos")
+        expect(fila_multi.get_by_role("button", name=re.compile("^Editar"))).to_be_visible()
+        fila_multi.get_by_role("button", name=re.compile("^Editar")).click()
+        expect(page.locator("#curl-json")).to_be_visible()
+        expect(page.locator("#curl-text")).to_be_hidden()
+        editada = json.loads(page.locator("#curl-json").input_value())
+        assert [x["id"] for x in editada["pasos"]] == ["uno", "dos"], editada
+        editada["descripcion"] = "Dos pasos editados"
+        page.locator("#curl-json").fill(json.dumps(editada))
+        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+        expect(page.locator("#curl-run-result")).to_contain_text("Prueba «Login de dos pasos» guardada.")
+        fila_de(page, "Login de dos pasos").get_by_role("button", name=re.compile("^Editar")).click()
+        assert json.loads(page.locator("#curl-json").input_value())["descripcion"] == "Dos pasos editados"
+        page.locator("#curl-json").fill("{")
+        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+        expect(page.locator("#curl-form-result")).to_contain_text("El JSON no es válido")
+        page.locator("#curl-cancel").click()
+        # No se deja en el nodo: los pasos siguientes cuentan pruebas por nodo.
+        rb = page.request.post(base + "/api/objetos/" + ids["repo_c"] + "/curls/" + id_multi + "/borrar", headers={"X-OMEGA-CSRF": "1"}, data={})
+        assert rb.status in (200, 204), (rb.status, rb.text())
+        page.locator("#curl-filter").fill("")
+        page.locator("#curl-filter").dispatch_event("input")
         shot(page, "curls-06-catalogo-de-pruebas")
         page.goto("about:blank")  # salir de /v3#ajustes: ir a /v3 desde ahí no dispara una carga nueva
         logout_url = base + "/v3"
