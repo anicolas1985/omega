@@ -49,6 +49,51 @@ MEDIR = """() => {
 
 hallazgos = []
 
+DENSIDAD = """() => {
+  const alto = (s) => { const e = [...document.querySelectorAll(s)].find(x => x.getBoundingClientRect().height > 0); return e ? e.getBoundingClientRect().height : null; };
+  return {fuente: parseFloat(getComputedStyle(document.querySelector("#omega")).fontSize), barra: alto(".omega-bar"),
+          boton: alto("#omega main button"), casilla: alto("#omega main input[type=checkbox],#omega main input[type=radio]"), campo: alto("#omega main select, #omega main input:not([type=checkbox]):not([type=radio])")};
+}"""
+
+
+def densidad(browser, base, fino, ancho):
+    """Escritorio (puntero fino) es denso; con puntero grueso los controles miden al menos 44 px."""
+    ctx = browser.new_context(viewport={"width": ancho, "height": 1080}, has_touch=not fino)
+    page = ctx.new_page()
+    ui_e2e.login(page, base, "admin", ui_e2e.ADMIN_NUEVA)
+    # Casillas y radios viven en Nueva evaluación; campos de texto y selects, en Hallazgos.
+    page.goto(base + "/v3#nuevo")
+    page.reload()
+    page.wait_for_timeout(600)
+    casilla = page.evaluate(DENSIDAD)["casilla"]
+    page.goto(base + "/v3#hallazgos")
+    page.reload()
+    page.wait_for_timeout(600)
+    m = page.evaluate(DENSIDAD)
+    m["casilla"] = casilla
+    et = f"@{ancho}" if fino else f"táctil @{ancho}"
+    if page.evaluate("matchMedia('(pointer:coarse)').matches") == fino:
+        hallazgos.append(f"densidad {et}: emulación de puntero inesperada (fino={fino})")
+    elif fino:
+        if not 13 <= m["fuente"] <= 14:
+            hallazgos.append(f"densidad {et}: texto base {m['fuente']}px fuera de 13-14px")
+        if m["barra"] is None or m["barra"] > 52:
+            hallazgos.append(f"densidad {et}: barra {m['barra']}px > 52px")
+        for k in ("boton", "campo"):
+            if m[k] is None or not 30 <= m[k] <= 36:
+                hallazgos.append(f"densidad {et}: {k} {m[k]}px fuera de 30-36px")
+    else:
+        if m["fuente"] < 15:
+            hallazgos.append(f"densidad {et}: texto base {m['fuente']}px < 15px")
+        if m["barra"] is None or m["barra"] < 60:
+            hallazgos.append(f"densidad {et}: barra {m['barra']}px < 60px")
+        for k in ("boton", "campo"):
+            if m[k] is None or m[k] < 44:
+                hallazgos.append(f"densidad {et}: {k} {m[k]}px < 44px")
+    if m["casilla"] is not None and m["casilla"] > 26:
+        hallazgos.append(f"densidad {et}: casilla {m['casilla']}px > 26px")
+    ctx.close()
+
 
 def medir(page, nombre, ancho):
     # Deja que la vista termine de pintar (listas asíncronas, gráficos).
@@ -122,6 +167,9 @@ def main():
                                  new_password=ui_e2e.ADMIN_NUEVA if i == 0 else None)
                     vistas(page, base, eid, ancho, True)
                     ctx.close()
+                for ancho in (1440, 1920, 2560, 3840):
+                    densidad(browser, base, True, ancho)
+                densidad(browser, base, False, 1440)
                 browser.close()
         finally:
             server.terminate()
