@@ -994,8 +994,8 @@ async function renderCurls() {
   }
   curlLlenarInsertar();
   el("curl-example").disabled = !curlNodos().some(n => n.kind === "repository");
-  await renderCurlLista();
   await renderCurlPlantillas();
+  await renderCurlLista();
 }
 
 // Catálogo de pruebas (omega/curls/plantillas): se importan o se abren con «Editar» en el formulario, cargadas o no.
@@ -1007,37 +1007,13 @@ async function renderCurlPlantillas() {
     curlPlantillas = (await api("/api/curls/plantillas")).plantillas;
   } catch (e) {
     el("curl-pl-result").textContent = e.message;
-    return;
   }
-  const select = el("curl-pl-select"), actual = select.value;
-  select.replaceChildren(...curlPlantillas.map(p => {
-    const o = node("option", p.nombre + " · " + p.pruebas.length + " pruebas");
-    o.value = p.id; o.selected = p.id === actual;
-    return o;
-  }));
-  pintarCurlPlantilla();
+  // La lista se pinta en renderCurlLista, cuando ya están cargadas las pruebas (si no, todas saldrían «sin cargar»).
 }
 
-function pintarCurlPlantilla() {
-  el("curl-pl-cargar").disabled = !el("curl-pl-node").value;
-  const p = curlPlantillas.find(x => x.id === el("curl-pl-select").value);
-  const cargadas = new Set(curlTodas.filter(t => t.objeto === el("curl-pl-node").value).map(t => t.prueba.nombre));
-  if (!p) { el("curl-pl-lista").replaceChildren(node("p", "No hay plantillas.")); return; }
-  const filas = p.pruebas.map(t => {
-    const caja = node("input", "");
-    caja.type = "checkbox"; caja.dataset.curlPl = t.nombre; caja.checked = !cargadas.has(t.nombre); caja.disabled = cargadas.has(t.nombre);
-    caja.setAttribute("aria-label", "Importar " + t.nombre);
-    const editar = adminButton("Editar", () => curlEditarDePlantilla(t.nombre));
-    editar.setAttribute("aria-label", "Editar " + t.nombre);
-    return [caja, t.nombre, t.descripcion, CURL_SEVERIDAD[t.severidad] || t.severidad, cargadas.has(t.nombre) ? "Ya cargada" : "—", editar];
-  });
-  el("curl-pl-lista").replaceChildren(table(["", "Prueba", "Qué consulta y cuándo cumple", "Severidad", "En este nodo", "Acciones"], filas));
-}
-
-el("curl-pl-select").onchange = pintarCurlPlantilla;
-el("curl-pl-node").onchange = pintarCurlPlantilla;
+el("curl-pl-node").onchange = pintarCurlLista;
 // Carga las pruebas `nombres` de la plantilla elegida en el nodo elegido. Devuelve true si el servidor las aceptó.
-async function curlCargarPlantilla(nombres) {
+async function curlCargarPlantilla(plantilla, nombres) {
   const host = el("curl-pl-host").value.trim().toLowerCase();
   if (!el("curl-pl-node").value) { el("curl-pl-result").textContent = "Elegí un nodo del catálogo."; return false; }
   if (!nombres.length) { el("curl-pl-result").textContent = "Elegí al menos una prueba."; return false; }
@@ -1047,11 +1023,10 @@ async function curlCargarPlantilla(nombres) {
     const nuevo = !actuales.includes(host);
     if (nuevo && !await confirmar("El host " + host + " queda permitido para todas las pruebas curl.\n\n¿Confirmás agregarlo?", "Permitir host")) return false;
     const r = await post("/api/objetos/" + el("curl-pl-node").value + "/curls-plantilla",
-      { plantilla: el("curl-pl-select").value, host, nombres, confirmar_hosts_nuevos: nuevo ? [host] : [] });
+      { plantilla, host, nombres, confirmar_hosts_nuevos: nuevo ? [host] : [] });
     el("curl-pl-result").textContent = "Cargadas " + r.creadas + (r.salteadas ? ", ya existían " + r.salteadas : "") + "." + (r.aviso ? " " + r.aviso : "");
     await renderCurlLista();
     if (nuevo) el("curl-hosts").value = (await api("/api/curls/ajustes")).hosts_permitidos.join("\n");
-    pintarCurlPlantilla();
     return true;
   } catch (e) {
     el("curl-pl-result").textContent = e.message;
@@ -1059,18 +1034,20 @@ async function curlCargarPlantilla(nombres) {
   }
 }
 
-el("curl-pl-cargar").onclick = () => curlCargarPlantilla(
-  [...el("curl-pl-lista").querySelectorAll("input[data-curl-pl]")].filter(c => c.checked && !c.disabled).map(c => c.dataset.curlPl));
+el("curl-pl-cargar").onclick = async () => {
+  const marcadas = {};
+  for (const c of el("curl-list").querySelectorAll("input[data-curl-pl]")) if (c.checked) (marcadas[c.dataset.curlPlantilla] ??= []).push(c.dataset.curlPl);
+  const ids = Object.keys(marcadas);
+  if (!ids.length) { el("curl-pl-result").textContent = "Marcá al menos una prueba sin cargar."; return; }
+  for (const id of ids) if (!await curlCargarPlantilla(id, marcadas[id])) return;
+};
 
-// «Editar» en el catálogo: abre el formulario con esa prueba. Si ya está cargada en el nodo elegido, edita esa; si no,
-// abre la de la plantilla precargada (con su verificación) para guardarla como prueba nueva en ese nodo, sin pedir el host antes.
-function curlEditarDePlantilla(nombre) {
+// «Editar» en una fila «sin cargar»: abre la prueba de la plantilla precargada (con su verificación) para guardarla
+// como prueba nueva en el nodo elegido en «Se aplica a», sin pedir el host antes.
+function curlEditarDePlantilla(plantilla, nombre) {
   const nodo = el("curl-pl-node").value;
   const aviso = el("curl-pl-result");
   if (!nodo) { aviso.textContent = "Elegí un nodo del catálogo."; aviso.scrollIntoView({ block: "center" }); return; }
-  const cargada = curlTodas.find(t => t.objeto === nodo && t.prueba.nombre === nombre);
-  if (cargada) { aviso.textContent = ""; editarCurl(cargada); return; }
-  const plantilla = curlPlantillas.find(x => x.id === el("curl-pl-select").value);
   const base = plantilla?.pruebas.find(t => t.nombre === nombre)?.prueba;
   if (!base) { aviso.textContent = "No se encontró «" + nombre + "» en la plantilla."; aviso.scrollIntoView({ block: "center" }); return; }
   const host = el("curl-pl-host").value.trim().toLowerCase();
@@ -1147,30 +1124,76 @@ function curlContarCondiciones(prueba) {
   return prueba.pasos.reduce((n, p) => n + hojas(p.criterio), 0);
 }
 
+// Método y ruta del primer paso, para distinguir las pruebas a simple vista (por ejemplo «GET /api/authentication/validate»).
+function curlRutaCorta(prueba) {
+  const r = curlParsear(prueba.pasos?.[0]?.curl || "");
+  if (!r) return "—";
+  const ruta = r.url.replace(/^https?:\/\/[^/?#]*/i, "") || "/";
+  return (r.metodo || (r.cuerpo !== null ? "POST" : "GET")).toUpperCase() + " " + ruta;
+}
+
+const curlDesmarcadas = new Set(); // «plantilla/nombre» de las filas sin cargar que el usuario destildó (por defecto van tildadas)
+
+function curlFilaCargada(p) {
+  const acciones = node("div", "");
+  acciones.className = "row";
+  const editar = adminButton("Editar", () => editarCurl(p));
+  editar.setAttribute("aria-label", "Editar " + p.prueba.nombre);
+  const ejecutar = adminButton("Ejecutar", () => ejecutarCurl(p));
+  ejecutar.setAttribute("aria-label", "Ejecutar " + p.prueba.nombre);
+  const borrar = adminButton("Borrar", () => borrarCurl(p), "mini danger");
+  borrar.setAttribute("aria-label", "Borrar " + p.prueba.nombre);
+  acciones.append(ejecutar, editar, borrar);
+  const condiciones = curlContarCondiciones(p.prueba);
+  const parametros = (CURL_SEVERIDAD[p.prueba.severidad || "media"] || p.prueba.severidad) + (p.prueba.bloqueante ? " · bloqueante" : "") +
+    (p.prueba.error_cuenta_incumplimiento ? " · el error cuenta" : "");
+  const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
+  return ["", p.prueba.nombre, curlRutaCorta(p.prueba), "Cargada en " + curlAlcance(p.objeto), parametros,
+    condiciones ? condiciones + (condiciones === 1 ? " condición" : " condiciones") : "Sin verificación", resultado, acciones];
+}
+
+function curlFilaSinCargar(plantilla, t) {
+  const clave = plantilla.id + "/" + t.nombre;
+  const caja = node("input", "");
+  caja.type = "checkbox"; caja.dataset.curlPl = t.nombre; caja.dataset.curlPlantilla = plantilla.id; caja.checked = !curlDesmarcadas.has(clave);
+  caja.setAttribute("aria-label", "Importar " + t.nombre);
+  caja.onchange = () => { if (caja.checked) curlDesmarcadas.delete(clave); else curlDesmarcadas.add(clave); };
+  const editar = adminButton("Editar", () => curlEditarDePlantilla(plantilla, t.nombre));
+  editar.setAttribute("aria-label", "Editar " + t.nombre);
+  return [caja, t.nombre, curlRutaCorta(t.prueba), "Sin cargar", CURL_SEVERIDAD[t.severidad] || t.severidad, "—", "—", editar];
+}
+
+// Una sola lista, siempre visible y agrupada por origen. Cada prueba de plantilla es una fila propia: una por cada nodo donde
+// está cargada, o una sola «sin cargar» si no está en ninguno (se crea en el nodo de «Se aplica a»). Las propias van en su grupo.
 function pintarCurlLista() {
   const salida = el("curl-list");
+  if (!curlNodos().length) return;
   const q = el("curl-filter").value.trim().toLocaleLowerCase("es");
-  const visibles = curlTodas.filter(p => !q || (p.prueba.nombre + " " + curlAlcance(p.objeto)).toLocaleLowerCase("es").includes(q));
-  const filas = visibles.map(p => {
-    const acciones = node("div", "");
-    acciones.className = "row";
-    const editar = adminButton("Editar", () => editarCurl(p));
-    editar.setAttribute("aria-label", "Editar " + p.prueba.nombre);
-    const ejecutar = adminButton("Ejecutar", () => ejecutarCurl(p));
-    ejecutar.setAttribute("aria-label", "Ejecutar " + p.prueba.nombre);
-    const borrar = adminButton("Borrar", () => borrarCurl(p), "mini danger");
-    borrar.setAttribute("aria-label", "Borrar " + p.prueba.nombre);
-    acciones.append(ejecutar, editar, borrar);
-    const condiciones = curlContarCondiciones(p.prueba);
-    const parametros = (CURL_SEVERIDAD[p.prueba.severidad || "media"] || p.prueba.severidad) + (p.prueba.bloqueante ? " · bloqueante" : "") +
-      (p.prueba.error_cuenta_incumplimiento ? " · el error cuenta" : "");
-    const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
-    return [p.prueba.nombre, curlAlcance(p.objeto), parametros, condiciones ? condiciones + (condiciones === 1 ? " condición" : " condiciones") : "Sin verificación",
-      resultado, acciones];
+  const nombresPlantilla = new Set(curlPlantillas.flatMap(p => p.pruebas.map(t => t.nombre)));
+  const pasa = fila => !q || (fila[1] + " " + fila[2] + " " + fila[3]).toLocaleLowerCase("es").includes(q);
+  const grupos = curlPlantillas.map(plantilla => ({
+    titulo: plantilla.nombre.replace(/\s*\(.*\)\s*$/, ""), detalle: plantilla.nombre, total: plantilla.pruebas.length,
+    filas: plantilla.pruebas.flatMap(t => {
+      const cargadas = curlTodas.filter(p => p.prueba.nombre === t.nombre).map(curlFilaCargada);
+      if (!cargadas.length) cargadas.push(curlFilaSinCargar(plantilla, t));
+      return cargadas;
+    }),
+  }));
+  const propias = curlTodas.filter(p => !nombresPlantilla.has(p.prueba.nombre)).map(curlFilaCargada);
+  if (propias.length) grupos.push({ titulo: "Pruebas propias", total: propias.length, filas: propias });
+  const secciones = grupos.map(g => {
+    const filas = g.filas.filter(pasa);
+    const sec = node("section", "");
+    sec.className = "stack curl-grupo";
+    const nombres = new Set(filas.map(f => f[1]));
+    const titulo = node("h3", g.titulo + " (" + (q ? nombres.size + " de " + g.total : g.total) + ")");
+    if (g.detalle) titulo.title = g.detalle;
+    sec.append(titulo,
+      filas.length ? table(["Importar", "Prueba", "Curl", "Estado", "Severidad", "Verificación", "Último resultado", "Acciones"], filas)
+        : node("p", "Ninguna prueba coincide con la búsqueda."));
+    return sec;
   });
-  salida.replaceChildren(curlTodas.length
-    ? (filas.length ? table(["Prueba", "Se aplica a", "Severidad", "Verificación", "Último resultado", "Acciones"], filas) : node("p", "Ninguna prueba coincide con la búsqueda."))
-    : node("p", "Todavía no hay pruebas curl. Creá una con «Nueva prueba» o importala desde el catálogo."));
+  salida.replaceChildren(...(grupos.length ? secciones : [node("p", "Todavía no hay pruebas curl. Creá una con «Nueva prueba».")]));
 }
 
 function curlAbrirFormulario() {
