@@ -1,0 +1,54 @@
+name: "omega · imágenes: borrar las viejas de GHCR (manual)"
+# Borra solo lo listado en ops/omega/imagenes-a-borrar.txt. Lo que esté en uso en Git o en el clúster se conserva.
+on:
+  workflow_dispatch:
+    inputs:
+      borrar:
+        description: "Borrar de verdad (no se puede deshacer). Sin marcar, solo informa."
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  cluster:
+    # En el servidor: es el único lugar que sabe qué imágenes corren.
+    runs-on: [self-hosted, linux, omega]
+    timeout-minutes: 5
+    outputs:
+      digests: ${{ steps.uso.outputs.digests }}
+    steps:
+      - id: uso
+        run: |
+          set -Eeuo pipefail
+          kubectl get deployments,statefulsets,daemonsets,cronjobs,jobs,pods -A -o json > "$RUNNER_TEMP/uso.json"
+          digests="$(grep -oE 'omega-backend@sha256:[0-9a-f]{64}|omega-v2-[a-z-]+@sha256:[0-9a-f]{64}' "$RUNNER_TEMP/uso.json" | sort -u | tr '\n' ' ')"
+          [[ "$digests" == *omega-backend@* ]] || { echo "El clúster no informa el backend en uso" >&2; exit 2; }
+          echo "digests=$digests" >> "$GITHUB_OUTPUT"
+  limpiar:
+    needs: cluster
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Comprobar el uso y limpiar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLUSTER: ${{ needs.cluster.outputs.digests }}
+          BORRAR: ${{ inputs.borrar }}
+        run: |
+          set -Eeuo pipefail
+          uso="$RUNNER_TEMP/en-uso.txt"
+          printf '%s\n' "$CLUSTER" > "$uso"
+          for rama in desa main; do
+            git grep -hoE 'sha256:[0-9a-f]{64}' "origin/$rama" -- omega infra >> "$uso"
+          done
+          args=()
+          [[ "$BORRAR" != true ]] || args+=(--borrar)
+          python3 ops/omega/limpiar-imagenes.py "$GITHUB_REPOSITORY_OWNER" "${GITHUB_REPOSITORY#*/}" "$uso" "${args[@]}" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
