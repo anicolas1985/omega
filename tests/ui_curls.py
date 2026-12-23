@@ -214,6 +214,45 @@ def formulario_a_la_vista(page, nombre):
     expect(page.locator("#curl-form-title")).to_be_in_viewport()
 
 
+def hojas(criterio):
+    """Cantidad de condiciones (hojas) de un criterio, como las cuenta el formulario."""
+    if not criterio:
+        return 0
+    if criterio["tipo"] in ("todas", "alguna", "ninguna"):
+        return sum(hojas(x) for x in criterio["de"])
+    return 1
+
+
+def editar_de_plantilla(page, t, nueva, marcador=None):
+    """«Editar» del catálogo abre el formulario nuevo a la vista, con foco, los datos de la prueba y su verificación."""
+    page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + t["nombre"], exact=True).click()
+    formulario_a_la_vista(page, t["nombre"])
+    expect(page.locator("#curl-form-title")).to_contain_text("Editar prueba")
+    if nueva:
+        expect(page.locator("#curl-form-title")).to_contain_text("nueva en")
+    else:
+        expect(page.locator("#curl-form-title")).not_to_contain_text("nueva en")
+    p = t["prueba"]
+    expect(page.locator("#curl-desc")).to_have_value(p["descripcion"])
+    expect(page.locator("#curl-severity")).to_have_value(p["severidad"])
+    if p.get("bloqueante"):
+        expect(page.locator("#curl-bloqueante")).to_be_checked()
+    else:
+        expect(page.locator("#curl-bloqueante")).not_to_be_checked()
+    if p.get("error_cuenta_incumplimiento"):
+        expect(page.locator("#curl-error-cuenta")).to_be_checked()
+    else:
+        expect(page.locator("#curl-error-cuenta")).not_to_be_checked()
+    expect(page.locator("[data-curl-paso]")).to_have_count(len(p["pasos"]))
+    esperadas = sum(hojas(x["criterio"]) for x in p["pasos"])
+    assert esperadas > 0, t["nombre"]
+    expect(page.locator("#curl-form [data-curl-fila]")).to_have_count(esperadas)
+    expect(page.locator("#curl-form [data-curl-fila]").first).to_be_visible()
+    if marcador:
+        expect(page.locator("#curl-text")).to_have_value(re.compile(marcador))
+        expect(page.locator("#curl-form-result")).to_contain_text(marcador)
+
+
 def fila_de(page, nombre):
     return page.locator("#curl-list tr").filter(has=page.get_by_role("cell", name=nombre, exact=True))
 
@@ -491,13 +530,38 @@ def run(base, host, ids, env):
         cajas = page.locator("#curl-pl-lista input[data-curl-pl]")
         total = cajas.count()
         assert total == 18, total
-        expect(page.locator("#curl-pl-lista").get_by_role("button")).to_have_count(0)
+        # El catálogo importa y también edita: un Editar por cada una de las 18 pruebas.
+        expect(page.locator("#curl-pl-lista").get_by_role("button", name=re.compile("^Editar SonarQube"))).to_have_count(18)
+        plantilla_api = json.loads(page.request.get(base + "/api/curls/plantillas").body())["plantillas"][0]
+        pruebas_pl = plantilla_api["pruebas"]
+        assert len(pruebas_pl) == 18 and plantilla_api["marcador"] == "SONAR_HOST", pruebas_pl
+        # Caso «no cargada» y sin host: ninguna está en el nodo; cada Editar abre el formulario precargado con el marcador.
+        for t in pruebas_pl:
+            editar_de_plantilla(page, t, nueva=True, marcador="SONAR_HOST")
+            page.locator("#curl-cancel").click()
+        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + pruebas_pl[0]["nombre"], exact=True).click()
+        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+        expect(page.locator("#curl-form-result")).to_contain_text("Reemplazá SONAR_HOST")
+        expect(page.locator("#curl-form")).to_be_visible()
+        page.locator("#curl-cancel").click()
+        for malo in ('so"nar.test', "so\\nar.test"):
+            page.locator("#curl-pl-host").fill(malo)
+            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + pruebas_pl[0]["nombre"], exact=True).click()
+            expect(page.locator("#curl-pl-result")).to_contain_text("host del servicio no es válido")
+            expect(page.locator("#curl-form")).to_be_hidden()
+        page.locator("#curl-pl-host").fill("")
         for i in range(3, 18):
             cajas.nth(i).uncheck()
         page.locator("#curl-pl-host").fill("sonar.ejemplo.test")
         antes = len(dialogos)
         page.locator("#curl-pl-cargar").click()
         expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 3")
+        # Caso «no cargada» con host: el marcador se reemplaza y guardar crea la prueba en el nodo.
+        nueva_pl = pruebas_pl[10]
+        editar_de_plantilla(page, nueva_pl, nueva=True)
+        expect(page.locator("#curl-text")).to_have_value(re.compile("sonar.ejemplo.test"))
+        expect(page.locator("#curl-text")).not_to_have_value(re.compile("SONAR_HOST"))
+        page.locator("#curl-cancel").click()
         assert "sonar.ejemplo.test" in dialogos[antes], dialogos[antes:]
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
         expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
@@ -513,6 +577,11 @@ def run(base, host, ids, env):
             for boton in ("Editar", "Ejecutar", "Borrar"):
                 expect(fila.get_by_role("button", name=re.compile("^" + boton))).to_be_visible()
             expect(fila).to_contain_text(re.compile(r"\d+ condiciones"))
+        # Caso «ya cargada»: cada Editar del catálogo abre la prueba del nodo (no una nueva), con su verificación.
+        for t in pruebas_pl:
+            editar_de_plantilla(page, t, nueva=False)
+            expect(page.locator("#curl-form-title")).to_contain_text("revisión 1")
+            page.locator("#curl-cancel").click()
         # Editar abre el formulario de esa prueba, a la vista y con foco, con su curl y su verificación.
         for fila in sonar.all():
             fila.get_by_role("button", name=re.compile("^Editar")).click()
@@ -556,9 +625,15 @@ def run(base, host, ids, env):
         expect(page.locator("[data-curl-paso]")).to_have_count(2)
         assert page.locator("[data-curl-paso]").first.locator("[data-curl-extraccion]").count() == 1
         page.locator("#curl-cancel").click()
-        # Caso del usuario: el selector «Se aplica a» apunta a otro nodo. Importar no cambia lo ya cargado ni abre formularios.
+        # Caso del usuario: el selector «Se aplica a» apunta a otro nodo. Importar no cambia lo ya cargado ni abre formularios,
+        # y Editar en el catálogo abre la plantilla precargada para ese nodo.
         page.locator("#curl-pl-node").select_option(ids["producto_a"])
         expect(page.locator("#curl-form")).to_be_hidden()
+        page.locator("#curl-pl-host").fill("")
+        for t in pruebas_pl:
+            editar_de_plantilla(page, t, nueva=True, marcador="SONAR_HOST")
+            page.locator("#curl-cancel").click()
+        page.locator("#curl-pl-node").select_option(ids["repo_c"])
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
         # Una prueba de varios pasos se edita en el formulario; el JSON completo es la opción avanzada.
         multi = {"version": 1, "nombre": "Login de dos pasos", "severidad": "media", "hosts_permitidos": [host],
