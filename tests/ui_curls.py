@@ -169,7 +169,7 @@ def violaciones_csp(page, violaciones):
 def esperar_curls_listo(page):
     """renderCurls termina al pintar el catálogo de plantillas; antes de eso pisa #curl-hosts con lo que trae la API.
     Sin esta espera, el valor escrito por la prueba se perdía a veces en el Chrome lento de CI."""
-    expect(page.locator("#curl-pl-select option").first).to_be_attached()
+    expect(page.locator("#curl-pl-node option").first).to_be_attached()
     page.wait_for_load_state("networkidle")
 
 
@@ -351,7 +351,8 @@ def verificar_editor_peticion(page, base):
 
 def editar_de_plantilla(page, t, nueva, marcador=None, host=None):
     """«Editar» del catálogo abre el formulario nuevo a la vista, con foco, los datos de la prueba y su verificación."""
-    page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + t["nombre"], exact=True).click()
+    botones = page.locator("#curl-list").get_by_role("button", name="Editar " + t["nombre"], exact=True)
+    (botones.last if nueva else botones.first).click()
     formulario_a_la_vista(page, t["nombre"])
     expect(page.locator("#curl-form-title")).to_contain_text("Editar prueba")
     if nueva:
@@ -446,7 +447,9 @@ def run(base, host, ids, env):
             expect(page.locator("#catalog-list")).to_contain_text(path)
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
         expect(page.locator("#curl-pl-node")).to_contain_text("Repositorio alta UI")
-        expect(page.locator("#curl-list")).to_contain_text("Todavía no hay pruebas curl")
+        # Sin pruebas cargadas, la lista muestra igual las 18 de SonarQube como «sin cargar».
+        expect(page.locator("#curl-list h3").first).to_have_text("SonarQube (18)")
+        expect(page.locator("#curl-list").get_by_role("button", name=re.compile("^Editar SonarQube"))).to_have_count(18)
 
         # Hosts globales: la pantalla pide confirmar los nuevos y la API no acepta agregarlos sin confirmación.
         sin_confirmar = page.request.post(base + "/api/curls/ajustes", headers={"X-OMEGA-CSRF": "1"},
@@ -650,15 +653,23 @@ def run(base, host, ids, env):
         page.goto(base + "/v3#ajustes")
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
         esperar_curls_listo(page)
-        page.locator("#curl-plantillas summary").click()
         expect(page.locator("#curl-insert optgroup[label='Del escaneo'] option")).to_have_count(8)
-        expect(page.locator("#curl-pl-select")).to_contain_text("SonarQube")
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
-        cajas = page.locator("#curl-pl-lista input[data-curl-pl]")
+        # Sin abrir ni elegir nada: 18 filas separadas «SonarQube 01..18», cada una con su Editar y su curl corto.
+        expect(page.locator("#curl-list h3").first).to_have_text("SonarQube (18)")
+        filas_pl = page.locator("#curl-list tr").filter(has_text=re.compile(r"SonarQube \d{2} ·"))
+        expect(filas_pl).to_have_count(18)
+        for i in range(18):
+            fila = filas_pl.nth(i)
+            expect(fila.get_by_role("cell", name=re.compile("^SonarQube %02d · " % (i + 1)))).to_be_visible()
+            expect(fila.get_by_role("button", name=re.compile("^Editar SonarQube %02d" % (i + 1)))).to_be_visible()
+            expect(fila).to_contain_text("Sin cargar")
+            expect(fila).to_contain_text(re.compile(r"(GET|POST) /"))
+        expect(filas_pl.nth(0)).to_contain_text("GET /api/authentication/validate")
+        cajas = page.locator("#curl-list input[data-curl-pl]")
         total = cajas.count()
         assert total == 18, total
-        # El catálogo importa y también edita: un Editar por cada una de las 18 pruebas.
-        expect(page.locator("#curl-pl-lista").get_by_role("button", name=re.compile("^Editar SonarQube"))).to_have_count(18)
+        expect(page.locator("#curl-list").get_by_role("button", name=re.compile("^Editar SonarQube"))).to_have_count(18)
         plantilla_api = json.loads(page.request.get(base + "/api/curls/plantillas").body())["plantillas"][0]
         pruebas_pl = plantilla_api["pruebas"]
         assert len(pruebas_pl) == 18 and plantilla_api["marcador"] == "SONAR_HOST", pruebas_pl
@@ -666,14 +677,14 @@ def run(base, host, ids, env):
         for t in pruebas_pl:
             editar_de_plantilla(page, t, nueva=True, marcador="SONAR_HOST")
             page.locator("#curl-cancel").click()
-        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + pruebas_pl[0]["nombre"], exact=True).click()
+        page.locator("#curl-list").get_by_role("button", name="Editar " + pruebas_pl[0]["nombre"], exact=True).last.click()
         page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
         expect(page.locator("#curl-form-result")).to_contain_text("Reemplazá SONAR_HOST")
         expect(page.locator("#curl-form")).to_be_visible()
         page.locator("#curl-cancel").click()
         for malo in ('so"nar.test', "so\\nar.test"):
             page.locator("#curl-pl-host").fill(malo)
-            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + pruebas_pl[0]["nombre"], exact=True).click()
+            page.locator("#curl-list").get_by_role("button", name="Editar " + pruebas_pl[0]["nombre"], exact=True).last.click()
             expect(page.locator("#curl-pl-result")).to_contain_text("host del servicio no es válido")
             expect(page.locator("#curl-form")).to_be_hidden()
         page.locator("#curl-pl-host").fill("")
@@ -691,9 +702,9 @@ def run(base, host, ids, env):
         page.locator("#curl-cancel").click()
         assert "sonar.ejemplo.test" in dialogos[antes], dialogos[antes:]
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
-        expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
-        pendientes = page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").count()
-        for caja in page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").all():
+        expect(page.locator("#curl-list")).to_contain_text("Cargada en")
+        pendientes = page.locator("#curl-list input[data-curl-pl]:not(:disabled)").count()
+        for caja in page.locator("#curl-list input[data-curl-pl]:not(:disabled)").all():
             caja.check()
         page.locator("#curl-pl-cargar").click()
         expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas %d" % pendientes)
@@ -752,13 +763,15 @@ def run(base, host, ids, env):
         expect(page.locator("[data-curl-paso]")).to_have_count(2)
         assert page.locator("[data-curl-paso]").first.locator("[data-curl-extraccion]").count() == 1
         page.locator("#curl-cancel").click()
-        # Caso del usuario: el selector «Se aplica a» apunta a otro nodo. Importar no cambia lo ya cargado ni abre formularios,
-        # y Editar en el catálogo abre la plantilla precargada para ese nodo.
+        # El selector «Se aplica a» apunta a otro nodo: no cambia lo ya cargado ni abre formularios. Las 18 siguen siendo 18 filas
+        # (una por prueba cargada, sin duplicar las «sin cargar») y cada Editar abre la prueba cargada. La 03 se renombró arriba:
+        # deja de ser la de la plantilla, por eso vuelve a salir «sin cargar» y la renombrada queda entre las propias.
         page.locator("#curl-pl-node").select_option(ids["producto_a"])
         expect(page.locator("#curl-form")).to_be_hidden()
-        page.locator("#curl-pl-host").fill("")
-        for t in pruebas_pl:
-            editar_de_plantilla(page, t, nueva=True, marcador="SONAR_HOST")
+        expect(page.locator("#curl-list tr").filter(has_text=re.compile(r"SonarQube \d{2} ·"))).to_have_count(19)
+        expect(page.locator("#curl-list tr").filter(has_text="Sin cargar")).to_have_count(1)
+        for t in pruebas_pl[:2] + pruebas_pl[3:]:
+            editar_de_plantilla(page, t, nueva=False, host="sonar.ejemplo.test")
             page.locator("#curl-cancel").click()
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
         page.locator("#curl-pl-node").select_option(ids["repo_c"])

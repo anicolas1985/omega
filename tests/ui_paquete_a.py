@@ -178,7 +178,7 @@ def ejecutar(base, ids, datadir):
         page.goto(base + "/v3#ajustes")
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
         page.locator("#curl-hosts-form").locator("xpath=ancestor::details[1]").locator("summary").first.click()
-        expect(page.locator("#curl-pl-select option").first).to_be_attached()  # renderCurls terminó: ya no pisa #curl-hosts
+        expect(page.locator("#curl-pl-node option").first).to_be_attached()  # renderCurls terminó: ya no pisa #curl-hosts
         page.locator("#curl-hosts").fill("servicio.ejemplo.test")
         expect(page.locator("#curl-hosts")).to_have_value("servicio.ejemplo.test")
         page.locator("#curl-hosts-form button").click()

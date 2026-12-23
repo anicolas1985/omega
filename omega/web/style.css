@@ -417,9 +417,12 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega #run-outcome>button{align-self:flex-start}
 #omega .curl-barra{align-items:flex-end}
 #omega .curl-barra .grow{flex:1 1 16rem}
-#omega [data-setting="curls"] #curl-pl-lista td:last-child{width:1%;white-space:nowrap}
 #omega [data-setting="curls"] #curl-list td:last-child{width:1%;white-space:nowrap}
 #omega [data-setting="curls"] #curl-list td:last-child .row{flex-wrap:nowrap}
+#omega .curl-grupo h3{margin:var(--gap) 0 0}
+#omega .curl-grupo td:nth-child(3){font-family:ui-monospace,Menlo,Consolas,monospace}
+#omega .curl-grupo :is(th,td):first-child{width:1%}#omega .curl-grupo th,#omega .curl-grupo td:is(:first-child,:nth-child(n+5)){white-space:nowrap}#omega .curl-grupo td:nth-child(4):not(:has(*)){min-width:7rem}
+@media(max-width:780px){#omega .curl-grupo thead{display:none}#omega .curl-grupo :is(table,tbody,tr,td){display:block;width:auto}#omega .curl-grupo tr{border-bottom:1px solid var(--stroke);padding:4px 0}#omega .curl-grupo td{border:0;padding:2px 8px;width:auto!important;white-space:normal!important}#omega .curl-grupo td:last-child .row{flex-wrap:wrap!important}}
 #omega [data-setting="curls"] :is(input,select,textarea){max-width:100%;box-sizing:border-box}
 #omega .curl-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,21rem);gap:var(--gap-lg);align-items:start}
 #omega #curl-form :is(.stack,label,fieldset,div,aside){min-width:0}
