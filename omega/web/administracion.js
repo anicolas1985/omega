@@ -625,12 +625,24 @@ async function curlCargarPlantilla(nombres, editando) {
 el("curl-pl-cargar").onclick = () => curlCargarPlantilla(
   [...el("curl-pl-lista").querySelectorAll("input[data-curl-pl]")].filter(c => c.checked && !c.disabled).map(c => c.dataset.curlPl));
 
-// «Editar» en el catálogo: abre el formulario con esa prueba; si todavía no está en el nodo, la carga primero.
-async function curlEditarDePlantilla(nombre) {
-  const buscar = () => curlTodas.find(t => t.objeto === el("curl-pl-node").value && t.prueba.nombre === nombre);
-  if (!buscar() && !(await curlCargarPlantilla([nombre], nombre))) return;
-  const p = buscar();
-  if (p) editarCurl(p);
+// «Editar» en el catálogo: abre el formulario con esa prueba. Si ya está cargada en el nodo elegido, edita esa; si no,
+// abre la de la plantilla precargada para guardarla como prueba nueva en ese nodo (sin pedir el host antes).
+function curlEditarDePlantilla(nombre) {
+  const nodo = el("curl-pl-node").value;
+  const aviso = el("curl-pl-result");
+  if (!nodo) { aviso.textContent = "Elegí un nodo del catálogo."; aviso.scrollIntoView({ block: "center" }); return; }
+  const cargada = curlTodas.find(t => t.objeto === nodo && t.prueba.nombre === nombre);
+  if (cargada) { aviso.textContent = ""; editarCurl(cargada); return; }
+  const plantilla = curlPlantillas.find(x => x.id === el("curl-pl-select").value);
+  const base = plantilla?.pruebas.find(t => t.nombre === nombre)?.prueba;
+  if (!base) { aviso.textContent = "No se encontró «" + nombre + "» en la plantilla."; aviso.scrollIntoView({ block: "center" }); return; }
+  const host = el("curl-pl-host").value.trim().toLowerCase();
+  const prueba = JSON.parse(host ? JSON.stringify(base).split(plantilla.marcador).join(host) : JSON.stringify(base));
+  aviso.textContent = "";
+  editarCurl({ id: null, objeto: nodo, revision: 0, prueba });
+  el("curl-form-title").textContent = (el("curl-form-title").textContent.includes("JSON") ? "Editar prueba (JSON)" : "Editar prueba") + " · nueva en " + curlAlcance(nodo);
+  el("curl-form-result").textContent = host ? "Todavía no está cargada en este nodo: al guardar se crea."
+    : "Todavía no está cargada en este nodo. Reemplazá " + plantilla.marcador + " por el host real del servicio (en el curl y en los hosts permitidos de la prueba) y guardá para crearla.";
 }
 
 async function renderCurlLista() {
@@ -893,7 +905,7 @@ el("curl-form").onsubmit = async event => {
     let prueba;
     try { prueba = JSON.parse(el("curl-json").value); } catch (e) { el("curl-form-result").textContent = "El JSON no es válido: " + e.message; return; }
     try {
-      const guardada = await post("/api/objetos/" + el("curl-repo").value + "/curls/" + curlEditando, { prueba });
+      const guardada = await post("/api/objetos/" + el("curl-repo").value + "/curls" + (curlEditando ? "/" + curlEditando : ""), { prueba });
       curlCerrarFormulario();
       el("curl-run-result").textContent = "Prueba «" + (prueba.nombre || "") + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
       await renderCurlLista();

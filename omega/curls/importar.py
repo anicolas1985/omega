@@ -27,13 +27,14 @@ def _leer(plantilla: str) -> dict:
 
 
 def catalogo() -> list[dict]:
-    """Las plantillas disponibles, con el nombre, la descripción y la severidad de cada prueba."""
+    """Las plantillas disponibles, con el nombre, la descripción y la severidad de cada prueba, y la prueba completa
+    (con el marcador del host sin reemplazar) para poder abrirla en el editor sin cargarla antes."""
     salida = []
     for archivo in sorted(PLANTILLAS.glob("*.json")):
         p = _leer(archivo.stem)
         salida.append({"id": archivo.stem, "nombre": p["nombre"], "marcador": p["marcador"],
                        "pruebas": [{"nombre": x["nombre"], "descripcion": x.get("descripcion", ""),
-                                    "severidad": x.get("severidad", "media"), "pasos": len(x["pasos"])}
+                                    "severidad": x.get("severidad", "media"), "pasos": len(x["pasos"]), "prueba": x}
                                    for x in p["pruebas"]]})
     return salida
 
