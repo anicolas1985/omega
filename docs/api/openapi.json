@@ -11424,11 +11424,51 @@
               "x-omega-datos": "configuracion"
             },
             "description": "Nombre a valor; se heredan hacia abajo."
+          },
+          "sistema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "origen": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "valor": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "nullable": true,
+                  "description": "Nunca el valor de un secreto."
+                },
+                "estado": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "enum": [
+                    "efectivo",
+                    "al_evaluar",
+                    "secreto"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "nombre",
+                "origen",
+                "valor",
+                "estado"
+              ]
+            },
+            "description": "Variables que completa OMEGA, de solo lectura."
           }
         },
         "additionalProperties": false,
         "required": [
-          "variables"
+          "variables",
+          "sistema"
         ]
       },
       "Get_api_oidc_statusSalida200": {
