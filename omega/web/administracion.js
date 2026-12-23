@@ -1007,9 +1007,8 @@ async function renderCurlPlantillas() {
     curlPlantillas = (await api("/api/curls/plantillas")).plantillas;
   } catch (e) {
     el("curl-pl-result").textContent = e.message;
-    return;
   }
-  pintarCurlLista();
+  // La lista se pinta en renderCurlLista, cuando ya están cargadas las pruebas (si no, todas saldrían «sin cargar»).
 }
 
 el("curl-pl-node").onchange = pintarCurlLista;
