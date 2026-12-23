@@ -878,7 +878,7 @@
     "/api/curls": {
       "get": {
         "operationId": "get_api_curls",
-        "summary": "Todas las pruebas curl y los nombres de variables del catálogo",
+        "summary": "Todas las pruebas curl, las variables del sistema y los avisos de la migración de variables",
         "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
         "tags": [
           "Estado y pantallas"
@@ -2527,10 +2527,10 @@
         }
       }
     },
-    "/api/objetos/{repositorio}/curls-variables": {
+    "/api/objetos/{repositorio}/curls-sistema": {
       "get": {
-        "operationId": "get_api_objetos_repositorio_curls_variables",
-        "summary": "Variables del catálogo de un nodo",
+        "operationId": "get_api_objetos_repositorio_curls_sistema",
+        "summary": "Variables que OMEGA completa sola en las pruebas curl de un nodo",
         "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
         "tags": [
           "Estado y pantallas"
@@ -2546,7 +2546,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Get_api_objetos_repositorio_curls_variablesSalida200"
+                  "$ref": "#/components/schemas/Get_api_objetos_repositorio_curls_sistemaSalida200"
                 }
               }
             }
@@ -2579,69 +2579,6 @@
             }
           }
         ]
-      },
-      "post": {
-        "operationId": "post_api_objetos_repositorio_curls_variables",
-        "summary": "Reemplazar las variables del catálogo de un nodo",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
-        "tags": [
-          "Estado y pantallas"
-        ],
-        "security": [
-          {
-            "sesion": [],
-            "csrf": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "x-omega-acceso": "ajustes",
-        "parameters": [
-          {
-            "name": "repositorio",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^cat-[a-f0-9]{20}$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesEntrada"
-              }
-            }
-          }
-        }
       }
     },
     "/api/objetos/{repositorio}/curls/{prueba}": {
@@ -7479,7 +7416,18 @@
                         "media",
                         "baja",
                         "info"
-                      ]
+                      ],
+                      "description": "Severidad del hallazgo si no cumple (por defecto media)."
+                    },
+                    "bloqueante": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+                    },
+                    "error_cuenta_incumplimiento": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
                     },
                     "variables": {
                       "type": "object",
@@ -7580,12 +7528,21 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "avisos_migracion": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Variables manuales por nodo que la migración no pudo escribir sola en una prueba, o que nadie usaba."
           }
         },
         "additionalProperties": false,
         "required": [
           "pruebas",
-          "variables_catalogo"
+          "variables_catalogo",
+          "avisos_migracion"
         ]
       },
       "Get_api_curls_ajustesSalida200": {
@@ -7691,7 +7648,18 @@
                               "media",
                               "baja",
                               "info"
-                            ]
+                            ],
+                            "description": "Severidad del hallazgo si no cumple (por defecto media)."
+                          },
+                          "bloqueante": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+                          },
+                          "error_cuenta_incumplimiento": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
                           },
                           "variables": {
                             "type": "object",
@@ -8266,6 +8234,16 @@
                     "informativa"
                   ]
                 },
+                "bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                },
+                "error_cuenta": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
+                },
                 "pasos": {
                   "type": "array",
                   "items": {
@@ -8340,6 +8318,16 @@
                           "baja",
                           "informativa"
                         ]
+                      },
+                      "bloqueante": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                      },
+                      "error_cuenta": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
                       }
                     },
                     "additionalProperties": false,
@@ -8357,7 +8345,9 @@
                       "inicio",
                       "duracion_ms",
                       "captura_hash",
-                      "severidad"
+                      "severidad",
+                      "bloqueante",
+                      "error_cuenta"
                     ]
                   }
                 }
@@ -8378,6 +8368,8 @@
                 "duracion_ms",
                 "captura_hash",
                 "severidad",
+                "bloqueante",
+                "error_cuenta",
                 "pasos"
               ]
             }
@@ -10735,6 +10727,16 @@
                     "informativa"
                   ]
                 },
+                "bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                },
+                "error_cuenta": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
+                },
                 "pasos": {
                   "type": "array",
                   "items": {
@@ -10809,6 +10811,16 @@
                           "baja",
                           "informativa"
                         ]
+                      },
+                      "bloqueante": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                      },
+                      "error_cuenta": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
                       }
                     },
                     "additionalProperties": false,
@@ -10826,7 +10838,9 @@
                       "inicio",
                       "duracion_ms",
                       "captura_hash",
-                      "severidad"
+                      "severidad",
+                      "bloqueante",
+                      "error_cuenta"
                     ]
                   }
                 }
@@ -10847,6 +10861,8 @@
                 "duracion_ms",
                 "captura_hash",
                 "severidad",
+                "bloqueante",
+                "error_cuenta",
                 "pasos"
               ]
             },
@@ -11270,7 +11286,18 @@
                         "media",
                         "baja",
                         "info"
-                      ]
+                      ],
+                      "description": "Severidad del hallazgo si no cumple (por defecto media)."
+                    },
+                    "bloqueante": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+                    },
+                    "error_cuenta_incumplimiento": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
                     },
                     "variables": {
                       "type": "object",
@@ -11432,7 +11459,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -11526,17 +11564,9 @@
           "secretos_requeridos"
         ]
       },
-      "Get_api_objetos_repositorio_curls_variablesSalida200": {
+      "Get_api_objetos_repositorio_curls_sistemaSalida200": {
         "type": "object",
         "properties": {
-          "variables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "x-omega-datos": "configuracion"
-            },
-            "description": "Nombre a valor; se heredan hacia abajo."
-          },
           "sistema": {
             "type": "array",
             "items": {
@@ -11554,7 +11584,7 @@
                   "type": "string",
                   "x-omega-datos": "configuracion",
                   "nullable": true,
-                  "description": "Nunca el valor de un secreto."
+                  "description": "Valor de ejemplo del último escaneo; nunca el de un secreto."
                 },
                 "estado": {
                   "type": "string",
@@ -11594,6 +11624,10 @@
                   "type": "string",
                   "x-omega-datos": "configuracion"
                 },
+                "ruta": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
                 "rama": {
                   "type": "string",
                   "x-omega-datos": "configuracion"
@@ -11609,6 +11643,14 @@
                 "lenguaje_sonar": {
                   "type": "string",
                   "x-omega-datos": "configuracion"
+                },
+                "evaluacion": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "fecha": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
                 }
               },
               "additionalProperties": false,
@@ -11616,10 +11658,13 @@
                 "id",
                 "nombre",
                 "url",
+                "ruta",
                 "rama",
                 "commit",
                 "lenguaje",
-                "lenguaje_sonar"
+                "lenguaje_sonar",
+                "evaluacion",
+                "fecha"
               ]
             },
             "description": "Repositorios bajo el nodo con los datos de su último escaneo."
@@ -11627,7 +11672,6 @@
         },
         "additionalProperties": false,
         "required": [
-          "variables",
           "sistema",
           "repositorios"
         ]
@@ -12850,6 +12894,16 @@
                         "informativa"
                       ]
                     },
+                    "bloqueante": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                    },
+                    "error_cuenta": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
+                    },
                     "pasos": {
                       "type": "array",
                       "items": {
@@ -12924,6 +12978,16 @@
                               "baja",
                               "informativa"
                             ]
+                          },
+                          "bloqueante": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                          },
+                          "error_cuenta": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
                           }
                         },
                         "additionalProperties": false,
@@ -12941,7 +13005,9 @@
                           "inicio",
                           "duracion_ms",
                           "captura_hash",
-                          "severidad"
+                          "severidad",
+                          "bloqueante",
+                          "error_cuenta"
                         ]
                       }
                     }
@@ -12962,6 +13028,8 @@
                     "duracion_ms",
                     "captura_hash",
                     "severidad",
+                    "bloqueante",
+                    "error_cuenta",
                     "pasos"
                   ]
                 },
@@ -17736,7 +17804,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -17877,7 +17956,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -18078,7 +18168,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -18219,7 +18320,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -18378,6 +18490,16 @@
                   "type": "string",
                   "x-omega-datos": "hallazgo"
                 },
+                "error_tipo": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "description": "Código del error de conexión, si lo hubo."
+                },
+                "error_contado": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "El error se contó como incumplimiento."
+                },
                 "http_estado": {
                   "type": "integer",
                   "x-omega-datos": "operativo",
@@ -18419,6 +18541,8 @@
                 "id",
                 "estado",
                 "motivo",
+                "error_tipo",
+                "error_contado",
                 "http_estado",
                 "duracion_ms",
                 "aserciones",
@@ -18452,40 +18576,6 @@
           "advertencias",
           "resultado",
           "captura_hash"
-        ]
-      },
-      "Post_api_objetos_repositorio_curls_variablesEntrada": {
-        "type": "object",
-        "properties": {
-          "variables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "x-omega-datos": "configuracion"
-            },
-            "description": "Nombre a valor; se heredan hacia abajo."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "variables"
-        ]
-      },
-      "Post_api_objetos_repositorio_curls_variablesSalida200": {
-        "type": "object",
-        "properties": {
-          "variables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "x-omega-datos": "configuracion"
-            },
-            "description": "Nombre a valor; se heredan hacia abajo."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "variables"
         ]
       },
       "Post_api_opa_simularEntrada": {

@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.inventario_bd` desde el esquema real de la base SQLite: crea una base vacía con los inicializadores de cada módulo y lee `sqlite_master` y los `PRAGMA`, así que no puede quedar desfasado del código. No lee datos de ninguna base real. La clasificación y los metadatos de cada tabla salen de `omega/inventario_bd_registro.py` y usan el mismo vocabulario que el inventario de la API ([inventario-datos-api.md](inventario-datos-api.md)). No se edita a mano: `tests/test_inventario_bd.py` falla si se desvía.
 
-52 tablas, 289 columnas, 1 vista y 5 triggers. Versión del esquema (`PRAGMA user_version`): 9. Para regenerar este inventario y el de la API: `python3 -m omega.inventario_bd` y `python3 -m omega.openapi inventario`.
+51 tablas, 288 columnas, 1 vista y 5 triggers. Versión del esquema (`PRAGMA user_version`): 10. Para regenerar este inventario y el de la API: `python3 -m omega.inventario_bd` y `python3 -m omega.openapi inventario`.
 
 ## Resumen por clasificación
 
@@ -12,8 +12,8 @@ Generado con `python3 -m omega.inventario_bd` desde el esquema real de la base S
 | personal | 26 | 16 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 19 | 12 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 21 | 6 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 175 | 51 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 37 | 20 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 176 | 50 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 35 | 19 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 0 | 0 | Información que el Core publica sin sesión. |
 
 ### Credenciales: dónde están
@@ -74,43 +74,37 @@ Datos sensibles en claro o sin plazo de conservación que surgieron al clasifica
 - Qué se vio: Sin identidad age montada (Docker local) `users.totp_secret` queda en base32 en claro. El Core lo avisa al arrancar; con identidad se cifra al primer ingreso (`omega/totp_secreto.py`).
 - Recomendación: Montar la identidad age en todo entorno que no sea de prueba. Ya figura como P1 en `docs/seguridad/README.md`.
 
-### H4. Valores de variables curl sin control de secretos
-
-- Tablas: curl_variables
-- Qué se vio: `curl_variables.valor` guarda texto plano y la validación solo revisa nombre, largo y saltos de línea. Los secretos deberían ir a la bóveda con `${SECRETO:alias}`, pero nada impide pegar uno como valor de variable.
-- Recomendación: Aplicar al valor la misma detección de secretos que usa el analizador de curl, o avisar en la interfaz que son valores visibles.
-
-### H5. Respuestas de sistemas probados sin plazo de vencimiento propio
+### H4. Respuestas de sistemas probados sin plazo de vencimiento propio
 
 - Tablas: curl_resultados
 - Qué se vio: `obtenido`, `esperado`, `motivo` y `captura_svg` guardan fragmentos de respuestas HTTP y una captura SVG de hasta 2 MB por prueba. Salen tapados por patrones, que pueden no cubrir todo dato personal o secreto. Solo se borran con la evaluación o al repetir la corrida.
 - Recomendación: Definir un plazo de conservación para las capturas y registrar qué patrones de tapado se aplican.
 
-### H6. Datos personales sin plazo de conservación
+### H5. Datos personales sin plazo de conservación
 
 - Tablas: audit_log, users, report_versions
 - Qué se vio: `audit_log` (usuario, dirección de red y texto libre) es de solo agregado y no vence; `users` no se borra, solo se desactiva; `report_versions` es inmutable y bloquea el borrado de su evaluación. No hay un plazo ni un procedimiento de supresión.
 - Recomendación: Definir con el área legal el plazo de cada una y, si hace falta, un procedimiento de seudonimización que respete los triggers de inmutabilidad.
 
-### H7. Filas que sobreviven al borrado de la evaluación
+### H6. Filas que sobreviven al borrado de la evaluación
 
 - Tablas: avisos_criticos, defectdojo_sends, scan_members, input_versions, input_sources, input_revisions
 - Qué se vio: `data.delete_evaluation` no las limpia, y la purga de fuentes (`prune_inputs`) borra solo `inputs`. Contienen identificadores, nombres de repositorio y ramas, y el nombre del usuario que pidió el envío.
 - Recomendación: Agregarlas a la lista de tablas que borra `delete_evaluation` y a `prune_inputs`, o documentar por qué se conservan.
 
-### H8. Retención indefinida de tablas históricas
+### H7. Retención indefinida de tablas históricas
 
 - Tablas: bases_actualizaciones, defectdojo_sends, curl_pruebas, excepciones_hallazgo
 - Qué se vio: Nada las poda. Crecen sin límite y guardan nombres de usuario.
 - Recomendación: Definir un plazo o una purga por antigüedad.
 
-### H9. Estado de un login SSO abandonado
+### H8. Estado de un login SSO abandonado
 
 - Tablas: oidc_pending
 - Qué se vio: `state`, `nonce` y el verificador PKCE están en claro. Los pendientes viejos se purgan solo cuando alguien inicia otro login.
 - Recomendación: Purgarlos también en el hilo de retención. El riesgo es bajo: vencen a los 10 minutos y son de un solo uso.
 
-### H10. El respaldo contiene todo en claro
+### H9. El respaldo contiene todo en claro
 
 - Tablas: todas
 - Qué se vio: `omega/respaldo.py` escribe un `tar.gz` sin cifrar con toda la base: hashes de contraseñas, `evaluations.token`, la URL del webhook y, en modo local, secretos TOTP en claro.
@@ -146,7 +140,6 @@ La base no declara claves foráneas (`PRAGMA foreign_key_list` vacío en todas l
 - `curl_resultados.evaluation_id` → `evaluations.id`
 - `curl_resultados.prueba_id` → `curl_pruebas.id`
 - `curl_pruebas.objeto` → `catalog_nodes.id`
-- `curl_variables.objeto` → `catalog_nodes.id`
 - `report_versions.evaluation_id` → `evaluations.id`
 - `catalog_nodes.parent_id` → `catalog_nodes.id`
 - `portfolio_members.group_id` → `portfolio_groups.id`
@@ -371,7 +364,7 @@ Pruebas HTTP ad-hoc por objeto del catálogo, con todas sus revisiones. El curl 
 
 Endpoints:
 
-- Lee: `GET /api/curls`, `GET /api/objetos/{repositorio}/curls`, `GET /api/objetos/{repositorio}/curls/{prueba}`
+- Lee: `GET /api/curls`, `GET /api/objetos/{repositorio}/curls`, `GET /api/objetos/{repositorio}/curls/{prueba}`, `GET /api/objetos/{repositorio}/curls-sistema`
 - Escribe: `POST /api/objetos/{repositorio}/curls`, `POST /api/objetos/{repositorio}/curls/{prueba}`, `POST /api/objetos/{repositorio}/curls/{prueba}/borrar`, `POST /api/objetos/{repositorio}/curls-plantilla`
 
 | Columna | Tipo | Nulo | Clave | Clasificación | Notas |
@@ -415,25 +408,8 @@ Endpoints:
 | `captura_hash` | TEXT | no |  | operativo | Nombre parecido a un secreto: Huella SHA-256 de integridad de la captura, no un secreto. |
 | `captura_svg` | TEXT | no |  | hallazgo | Captura de la respuesta HTTP en SVG. |
 | `severidad` | TEXT | no |  | hallazgo |  |
-
-### `curl_variables`
-
-Variables de las pruebas curl por nodo del catálogo (se heredan hacia abajo).
-
-- Retención y borrado: Se reemplazan enteras al guardar. No se borran al borrar el nodo.
-- Respaldo: Sí: `omega/respaldo.py` copia toda la base con la API de backup de SQLite.
-- Protección en reposo: Texto plano en SQLite, sin cifrado de campo. Los secretos deben ir a la bóveda con `${SECRETO:alias}`; la base no impide guardar uno acá.
-
-Endpoints:
-
-- Lee: `GET /api/objetos/{repositorio}/curls-variables`
-- Escribe: `POST /api/objetos/{repositorio}/curls-variables`
-
-| Columna | Tipo | Nulo | Clave | Clasificación | Notas |
-|---|---|---|---|---|---|
-| `objeto` | TEXT | no | PK1 | operativo |  |
-| `nombre` | TEXT | no | PK2 | configuracion |  |
-| `valor` | TEXT | no |  | configuracion | Texto de una línea de hasta 4 KiB; no se valida que no sea un secreto. |
+| `bloqueante` | INTEGER | no |  | operativo |  |
+| `error_cuenta` | INTEGER | no |  | operativo |  |
 
 ### `dast_historial`
 
