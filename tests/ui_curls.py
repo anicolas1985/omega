@@ -270,6 +270,28 @@ def run(base, host, ids, env):
         assert host in dialogos[-1] and "todas las pruebas curl" in dialogos[-1], dialogos
         assert json.loads(page.request.get(base + "/api/curls/ajustes").body())["hosts_permitidos"] == [host]
 
+        # Variables del catálogo: las manuales siguen editables y las del sistema se ven de solo lectura, sin valores de secretos.
+        page.locator("#curl-vars-catalogo > summary").click()
+        page.locator("#curl-var-node").select_option(value=page.locator("#curl-var-node option", has_text="Repositorio alta UI").first.get_attribute("value"))
+        sistema = page.locator("#curl-var-sistema")
+        expect(sistema).to_contain_text("Variables del sistema (solo lectura)")
+        fila_repo = sistema.locator("tr", has=page.get_by_text("institucion", exact=True))
+        expect(fila_repo).to_contain_text("sistema")
+        expect(fila_repo).to_contain_text("Institución alta UI")
+        expect(sistema.locator("tr", has=page.get_by_text("rama", exact=True))).to_contain_text("Se completa al evaluar")
+        expect(sistema.locator("input")).to_have_count(0)
+        expect(page.locator("#curl-var-rows [data-curl-var]")).to_have_count(0)
+        page.locator("#curl-var-add").click()
+        expect(page.locator("#curl-var-rows [data-curl-var]")).to_have_count(1)
+        if len(sys.argv) > 1:
+            Path(sys.argv[1]).mkdir(parents=True, exist_ok=True)
+            page.locator("#curl-vars-catalogo").screenshot(path=str(Path(sys.argv[1]) / "variables-sistema.png"))
+        page.locator("#curl-var-rows [data-curl-var]").first.get_by_role("button", name="Quitar").click()
+        vista = json.loads(page.request.get(base + "/api/objetos/" + page.locator("#curl-var-node").input_value() + "/curls-variables").body())
+        assert {f["nombre"] for f in vista["sistema"]} >= {"repo", "componente", "producto", "institucion", "rama", "commit", "lenguaje", "lenguaje_sonar"}, vista
+        assert all(f["valor"] is None for f in vista["sistema"] if f["estado"] == "secreto"), vista
+        page.locator("#curl-vars-catalogo > summary").click()
+
         # Un curl con opciones o sintaxis prohibidas se rechaza al analizarlo y dice por qué.
         page.locator("#curl-new").click()
         page.locator("#curl-text").fill(f"curl http://{host}/json?branch=${{rama}}")

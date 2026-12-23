@@ -93,6 +93,33 @@ class VariablesDelEscaneo(unittest.TestCase):
                          ("abc123", "python", "py", "Pagos", "api"))
         self.assertEqual(v["rama"], "main")
 
+    @staticmethod
+    def _zip(nombre):
+        import io
+        import zipfile
+        blob = io.BytesIO()
+        with zipfile.ZipFile(blob, "w") as z:
+            z.writestr(nombre, "texto")
+        return blob.getvalue()
+
+    def test_variables_del_sistema_muestran_el_escaneo_efectivo_y_nunca_un_vacio(self):
+        entrada = data.store_input(self._zip("LEEME.txt"))
+        with data.connect() as con:
+            con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)", (entrada, "repo", "abc123", "main"))
+        data.create(entrada, "normal", self.repo, branch="main")
+        v = {f["nombre"]: f for f in almacen.variables_sistema(self.repo)}
+        self.assertEqual((v["rama"]["valor"], v["rama"]["origen"], v["rama"]["estado"]), ("main", "Último escaneo", "efectivo"))
+        self.assertEqual((v["commit"]["valor"], v["commit"]["estado"]), ("abc123", "efectivo"))
+        # el ZIP no tiene código: sin lenguaje, la variable queda pendiente y no "efectiva" con ""
+        self.assertEqual((v["lenguaje"]["valor"], v["lenguaje"]["estado"]), (None, "al_evaluar"))
+        otra = data.store_input(self._zip("OTRO.txt"))
+        with data.connect() as con:
+            con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)", (otra, "repo", "", ""))
+        data.create(otra, "normal", self.repo)
+        v = {f["nombre"]: f for f in almacen.variables_sistema(self.repo)}
+        for nombre in ("rama", "commit"):
+            self.assertEqual((v[nombre]["valor"], v[nombre]["estado"]), (None, "al_evaluar"), nombre)
+
     def test_sin_escaneo_la_variable_falta_con_un_mensaje_claro(self):
         almacen.guardar_hosts_globales(["api.ejemplo.test"])
         p = almacen.guardar(self.repo, {"version": 1, "nombre": "x", "hosts_permitidos": ["api.ejemplo.test"],

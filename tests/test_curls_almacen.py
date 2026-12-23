@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -175,6 +177,42 @@ class Almacen(unittest.TestCase):
                 almacen.guardar_variables_nodo(self.repo, malo)
         self.assertEqual(almacen.guardar_variables_nodo(self.repo, {"ip": "10.1.1.1"}), {"ip": "10.1.1.1"})
         self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "rama", "commit", "lenguaje", "lenguaje_sonar", "ip"])
+
+    def test_variables_del_sistema_de_solo_lectura(self):
+        from unittest import mock
+        with mock.patch.object(almacen, "secretos_disponibles", return_value=["token_api"]):
+            de_repo = {f["nombre"]: f for f in almacen.variables_sistema(self.repo)}
+            inst = almacen._linea(self.repo)[3]["id"]
+            de_inst = {f["nombre"]: f for f in almacen.variables_sistema(inst)}
+        self.assertEqual((de_repo["repo"]["valor"], de_repo["repo"]["estado"]), ("repo", "efectivo"))
+        self.assertEqual(de_repo["institucion"]["valor"], "Banco")
+        self.assertEqual((de_repo["rama"]["valor"], de_repo["rama"]["estado"]), (None, "al_evaluar"))
+        self.assertEqual((de_inst["repo"]["valor"], de_inst["repo"]["estado"]), (None, "al_evaluar"))
+        for n in (*almacen.DEL_SISTEMA, *almacen.DEL_ESCANEO):
+            self.assertIn(n, de_repo)
+        secreto = de_repo["${SECRETO:token_api}"]
+        self.assertEqual((secreto["valor"], secreto["estado"], secreto["origen"]), (None, "secreto", "Bóveda de secretos"))
+
+    @unittest.skipUnless(shutil.which(os.environ.get("OMEGA_AGE", "age")) and
+                         shutil.which(os.environ.get("OMEGA_AGE_KEYGEN", "age-keygen")), "age no instalado")
+    def test_variables_del_sistema_con_la_boveda_real_no_exponen_el_valor(self):
+        import subprocess
+        from unittest import mock
+        from omega import boveda, config
+        tmp = Path(self.temporal.name)
+        (tmp / "pvc").mkdir()
+        subprocess.run([boveda.AGE_KEYGEN, "-o", str(tmp / "identidad")], check=True, capture_output=True)
+        valor = "valor-super-secreto-0123456789"
+        with mock.patch.object(boveda, "DIRECTORIO", tmp / "pvc"), \
+                mock.patch.object(boveda, "IDENTIDAD", tmp / "identidad"), \
+                mock.patch.object(config, "ENTORNO", "desa"), \
+                mock.patch("omega.auth.audit", lambda *a: None):
+            boveda.definir("admin", {"alias": "token_api", "kind": "header_token", "value": valor,
+                                     "source_match": "curl"})
+            filas = almacen.variables_sistema(self.repo)
+        fila = next(f for f in filas if f["nombre"] == "${SECRETO:token_api}")
+        self.assertEqual((fila["valor"], fila["estado"]), (None, "secreto"))
+        self.assertNotIn(valor, json.dumps(filas))
 
     def test_catalogo_solo_nombra_variables_declaradas(self):
         with self.assertRaises(EntradaInvalida):
