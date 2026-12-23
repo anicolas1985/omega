@@ -1666,6 +1666,11 @@ def _curls() -> dict:
     ajustes_entrada = objeto({"hosts_permitidos": lista(cadena("configuracion")),
                               "confirmar_hosts_nuevos": lista(cadena("configuracion"))})
     variables_nodo = objeto({"variables": mapa(cadena("configuracion"), description="Nombre a valor; se heredan hacia abajo.")})
+    variables_nodo_ver = objeto({**variables_nodo["properties"], "sistema": lista(objeto({
+        "nombre": cadena("configuracion"), "origen": cadena("configuracion"),
+        "valor": anulable(cadena("configuracion"), description="Nunca el valor de un secreto."),
+        "estado": cadena("configuracion", enum=["efectivo", "al_evaluar", "secreto"])}),
+        description="Variables que completa OMEGA, de solo lectura.")})
     ok = objeto({"ok": booleano("operativo")})
     base = "/api/objetos/{repositorio}/curls"
     return {
@@ -1693,7 +1698,7 @@ def _curls() -> dict:
             "resultados": lista(_resultado_evaluacion(paso_resultado=True))})}},
         ("GET", "/api/curls"): {"entrada": entrada(), "salida": {"200": objeto({
             "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion"))})}},
-        ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},
+        ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo_ver}},
         ("POST", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(variables_nodo),
                                                                  "salida": {"200": variables_nodo}},
         ("GET", "/api/curls/plantillas"): {"entrada": entrada(), "salida": {"200": objeto({"plantillas": lista(objeto({

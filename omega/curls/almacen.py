@@ -244,6 +244,27 @@ def variables_catalogo(repo: str, eid: str | None = None) -> dict:
     return valores
 
 
+def variables_sistema(objeto: str) -> list[dict]:
+    """Variables que OMEGA completa sola, de solo lectura, para mostrarlas junto a las manuales de un nodo.
+
+    Cada una lleva nombre, origen, valor (None si todavía no se conoce) y estado: «efectivo» o «al_evaluar».
+    De la bóveda solo se informa el alias (estado «secreto», sin valor): el valor nunca sale de aquí.
+    """
+    linea = _linea(objeto)
+    filas = []
+    for nombre, tipo in DEL_SISTEMA.items():
+        nodo = next((n for n in linea if n["kind"] == tipo), None)
+        filas.append({"nombre": nombre, "origen": f"Catálogo ({tipo})", "valor": nodo["name"] if nodo else None,
+                      "estado": "efectivo" if nodo else "al_evaluar"})
+    escaneo = variables_escaneo(objeto) if linea and linea[0]["kind"] == "repository" else {}
+    for nombre in DEL_ESCANEO:
+        filas.append({"nombre": nombre, "origen": "Último escaneo" if nombre in escaneo else "Escaneo de la evaluación",
+                      "valor": escaneo.get(nombre), "estado": "efectivo" if nombre in escaneo else "al_evaluar"})
+    filas.extend({"nombre": "${SECRETO:" + alias + "}", "origen": "Bóveda de secretos", "valor": None, "estado": "secreto"}
+                 for alias in secretos_disponibles())
+    return filas
+
+
 def secretos_disponibles() -> list[str]:
     """Alias de la bóveda que una prueba puede usar como ${SECRETO:alias}. Solo nombres, nunca valores."""
     from .. import boveda

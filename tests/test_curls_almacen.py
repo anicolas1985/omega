@@ -176,6 +176,21 @@ class Almacen(unittest.TestCase):
         self.assertEqual(almacen.guardar_variables_nodo(self.repo, {"ip": "10.1.1.1"}), {"ip": "10.1.1.1"})
         self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "rama", "commit", "lenguaje", "lenguaje_sonar", "ip"])
 
+    def test_variables_del_sistema_de_solo_lectura(self):
+        from unittest import mock
+        with mock.patch.object(almacen, "secretos_disponibles", return_value=["token_api"]):
+            de_repo = {f["nombre"]: f for f in almacen.variables_sistema(self.repo)}
+            inst = almacen._linea(self.repo)[3]["id"]
+            de_inst = {f["nombre"]: f for f in almacen.variables_sistema(inst)}
+        self.assertEqual((de_repo["repo"]["valor"], de_repo["repo"]["estado"]), ("repo", "efectivo"))
+        self.assertEqual(de_repo["institucion"]["valor"], "Banco")
+        self.assertEqual((de_repo["rama"]["valor"], de_repo["rama"]["estado"]), (None, "al_evaluar"))
+        self.assertEqual((de_inst["repo"]["valor"], de_inst["repo"]["estado"]), (None, "al_evaluar"))
+        for n in (*almacen.DEL_SISTEMA, *almacen.DEL_ESCANEO):
+            self.assertIn(n, de_repo)
+        secreto = de_repo["${SECRETO:token_api}"]
+        self.assertEqual((secreto["valor"], secreto["estado"], secreto["origen"]), (None, "secreto", "Bóveda de secretos"))
+
     def test_catalogo_solo_nombra_variables_declaradas(self):
         with self.assertRaises(EntradaInvalida):
             almacen.guardar(self.repo, prueba(catalogo=["ip"]), "ana")

@@ -936,16 +936,33 @@ async function renderPlatformStatus() {
 
 // Variables del catálogo: las propias de un nodo (por ejemplo la IP), que heredan sus repositorios.
 async function renderCurlVariablesNodo() {
-  const salida = el("curl-var-rows");
+  const salida = el("curl-var-rows"), sistema = el("curl-var-sistema");
   el("curl-var-result").textContent = "";
-  if (!el("curl-var-node").value) { salida.replaceChildren(); return; }
+  if (!el("curl-var-node").value) { salida.replaceChildren(); sistema.replaceChildren(); return; }
   try {
     const r = await api("/api/objetos/" + el("curl-var-node").value + "/curls-variables");
+    sistema.replaceChildren(curlTablaSistema(r.sistema || []));
     salida.replaceChildren(...Object.entries(r.variables).map(([n, v]) => curlFilaVariable(n, v)));
     if (!salida.childElementCount) salida.append(node("p", "Este nodo no tiene variables propias."));
   } catch (e) {
+    sistema.replaceChildren();
     salida.replaceChildren(node("p", e.message));
   }
+}
+
+// Variables que completa OMEGA: solo lectura. De un secreto solo se ve el alias, nunca el valor.
+function curlTablaSistema(filas) {
+  const filasTabla = filas.map(f => {
+    const chip = node("span", "sistema");
+    chip.className = "run-badge";
+    chip.dataset.state = "succeeded";
+    const valor = f.estado === "secreto" ? "Se usa al ejecutar" : f.valor || "Se completa al evaluar";
+    return [f.nombre, chip, f.origen, valor];
+  });
+  const caja = node("div", "");
+  caja.dataset.curlSistema = "1";
+  caja.append(node("p", "Variables del sistema (solo lectura)"), table(["Variable", "Tipo", "Origen", "Valor"], filasTabla));
+  return caja;
 }
 
 function curlFilaVariable(nombre = "", valor = "") {
