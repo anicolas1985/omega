@@ -47,8 +47,8 @@ EID = "ev-" + "a" * 20
 REG = os.environ.get("OMEGA_REGISTRY") or next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
 BACK = REG + "/omega-backend@sha256:" + "c" * 64
 # Trivy corre con la imagen oficial fijada por digest (omega/engine_lock.json); la política la declara literal.
-from omega.engines import TRIVY_NATIVE_IMAGE as TRIVY, SEMGREP_NATIVE_IMAGE as SEMGREP
-IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
+from omega.engines import TRIVY_NATIVE_IMAGE as TRIVY, SEMGREP_NATIVE_IMAGE as SEMGREP, CDXGEN_NATIVE_IMAGE as CDXGEN
+IMG = {"cdxgen": CDXGEN,
        "semgrep": SEMGREP,
        "trivy": TRIVY,
        "trivy-fs": TRIVY,
@@ -113,6 +113,12 @@ variant("semgrep-oficial-con-etiqueta", "semgrep", "scan", lambda j, p: c0(p).up
 variant("semgrep-oficial-shell", "semgrep", "scan", lambda j, p: c0(p).update(command=["sh", "-c", "id"]))
 variant("semgrep-oficial-con-comando-de-trivy", "semgrep", "scan", lambda j, p: c0(p).update(command=["trivy", "fs", "/"]))
 variant("trivy-con-imagen-oficial-de-semgrep", "trivy", "scan", lambda j, p: c0(p).update(image=SEMGREP))
+variant("cdxgen-oficial-otro-digest", "cdxgen", "scan", lambda j, p: c0(p).update(image="ghcr.io/cyclonedx/cdxgen@sha256:" + "9" * 64))
+variant("cdxgen-otra-organizacion", "cdxgen", "scan", lambda j, p: c0(p).update(image="ghcr.io/evil/cdxgen@sha256:" + CDXGEN.split(":")[1]))
+variant("cdxgen-oficial-con-etiqueta", "cdxgen", "scan", lambda j, p: c0(p).update(image="ghcr.io/cyclonedx/cdxgen:v12.8"))
+variant("cdxgen-oficial-shell", "cdxgen", "scan", lambda j, p: c0(p).update(command=["sh", "-c", "id"]))
+variant("cdxgen-oficial-con-comando-de-semgrep", "cdxgen", "scan", lambda j, p: c0(p).update(command=["semgrep", "scan", "/repo"]))
+variant("semgrep-con-imagen-oficial-de-cdxgen", "semgrep", "scan", lambda j, p: c0(p).update(image=CDXGEN))
 variant("scanner-imagen-backend", "trivy", "scan", lambda j, p: c0(p).update(image=BACK))
 variant("scanner-con-secreto", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))
 variant("scanner-proyectado", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "projected": {"sources": [{"secret": {"name": "x"}}]}}))

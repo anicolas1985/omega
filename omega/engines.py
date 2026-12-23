@@ -14,9 +14,10 @@ from pathlib import Path
 
 CHECKOV_NATIVE_IMAGE = "ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566"
 
-BASE_IMAGES = {
-    "cdxgen": "omega-registry.invalid/omega/omega-v2-cdxgen@sha256:3671a1a1fa87e6b01794447d3652ccc5a25609428c71b7bab73aaee60e18dbdc",
-}
+# cdxgen corre con la imagen oficial de CycloneDX fijada por digest (v12.8.5, la última versión publicada con tag
+# de release). Los Jobs la ejecutan sin red, con sistema de archivos de solo lectura y `--no-install-deps`.
+CDXGEN_NATIVE_IMAGE = "ghcr.io/cyclonedx/cdxgen@sha256:bab06a4290a757082fc450a890dd9e0a8e21042401031f08374d340c0d1b0ffd"
+CDXGEN_NATIVE_PATTERN = re.compile(r"ghcr\.io/cyclonedx/cdxgen@sha256:[0-9a-f]{64}")
 # Semgrep corre con la imagen oficial fijada por digest (variante nonroot, 1.184.0). Sus reglas las escribe el Job de
 # transferencia en /salida (omega/transfer.py), porque la imagen oficial no las trae.
 SEMGREP_NATIVE_IMAGE = "docker.io/semgrep/semgrep@sha256:f62960e8bc7c3d6bf2f5acebdb8e25add95e1efbc93a479c3ed3d5366619ac24"
@@ -101,8 +102,7 @@ def manifest() -> dict:
 
 
 def enabled_images() -> dict[str, str]:
-    result = {name: config.registro_imagen(image) for name, image in BASE_IMAGES.items()}
-    result["semgrep"] = SEMGREP_NATIVE_IMAGE
+    result = {"cdxgen": CDXGEN_NATIVE_IMAGE, "semgrep": SEMGREP_NATIVE_IMAGE}
     trivy = manifest().get("trivy")
     if isinstance(trivy, dict):
         image = config.registro_imagen(trivy.get("image")) if isinstance(trivy.get("image"), str) else None
@@ -144,7 +144,7 @@ def release_manifest() -> dict:
         raise ValueError("Faltan imágenes para los contratos: " + ", ".join(sorted(missing)))
     for name in images:
         contract = CONTRACTS[name]
-        if not (IMAGE_PATTERN.fullmatch(images[name]) or (name.startswith("trivy") and TRIVY_NATIVE_PATTERN.fullmatch(images[name])) or (name == "semgrep" and SEMGREP_NATIVE_PATTERN.fullmatch(images[name]))):
+        if not (IMAGE_PATTERN.fullmatch(images[name]) or (name.startswith("trivy") and TRIVY_NATIVE_PATTERN.fullmatch(images[name])) or (name == "semgrep" and SEMGREP_NATIVE_PATTERN.fullmatch(images[name])) or (name == "cdxgen" and CDXGEN_NATIVE_PATTERN.fullmatch(images[name]))):
             raise ValueError("Imagen sin digest permitido: " + name)
         if set(contract["depends"]) - images.keys():
             raise ValueError("Dependencias sin imagen: " + name)

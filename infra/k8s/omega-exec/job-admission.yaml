@@ -52,6 +52,9 @@ spec:
     # Semgrep oficial fijado por digest (omega/engines.py). Sus reglas llegan por el volumen de la evaluación.
     - name: nativeSemgrep
       expression: "'docker.io/semgrep/semgrep@sha256:f62960e8bc7c3d6bf2f5acebdb8e25add95e1efbc93a479c3ed3d5366619ac24'"
+    # cdxgen oficial de CycloneDX fijado por digest (omega/engines.py).
+    - name: nativeCdxgen
+      expression: "'ghcr.io/cyclonedx/cdxgen@sha256:bab06a4290a757082fc450a890dd9e0a8e21042401031f08374d340c0d1b0ffd'"
     - name: checkovCmd
       expression: >-
         ['checkov', '-d', '/repo', '--soft-fail', '--quiet', '--compact', '--skip-download',
@@ -85,7 +88,7 @@ spec:
     - expression: >-
         variables.pod.containers.size() == 1 &&
         variables.pod.containers.all(c,
-          (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
+          (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || c.image == variables.nativeCdxgen || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
           c.securityContext.allowPrivilegeEscalation == false &&
           c.securityContext.readOnlyRootFilesystem == true &&
           c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -97,7 +100,7 @@ spec:
            (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')))) ||
         (variables.role == 'scanner' &&
          variables.pod.containers.all(c,
-           (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
+           (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || c.image == variables.nativeCdxgen || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
         (variables.role == 'dependencias' &&
          variables.pod.containers.all(c,
            (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(dast|dotnet)@sha256:[a-f0-9]{64}$'))))
@@ -118,7 +121,7 @@ spec:
     - expression: >-
         variables.role != 'scanner' ||
         variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
-          ((c.image.startsWith(variables.imgPrefix + 'cdxgen@') && c.command[0] == 'cdxgen') ||
+          (((c.image == variables.nativeCdxgen || c.image.startsWith(variables.imgPrefix + 'cdxgen@')) && c.command[0] == 'cdxgen') ||
            ((c.image == variables.nativeSemgrep || c.image.startsWith(variables.imgPrefix + 'semgrep@')) && c.command[0] == 'semgrep') ||
            (c.image.startsWith(variables.imgPrefix + 'opengrep@') && c.command[0] == 'opengrep') ||
            ((c.image == variables.nativeTrivy || c.image.startsWith(variables.imgPrefix + 'trivy-offline@')) && c.command[0] == 'trivy') ||

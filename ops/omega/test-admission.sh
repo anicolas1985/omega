@@ -40,7 +40,7 @@ REGISTRY="$(k get validatingadmissionpolicy omega-worker-jobs -o jsonpath='{.spe
 [[ "$BACKEND" == "$REGISTRY"/omega-backend@sha256:* && "${BACKEND##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || exit 2
 # La imagen que el Core usa de verdad: la verificación Cosign (omega-propias) rechaza un digest sin firma.
 SCANNER="$(k -n omega-system exec deploy/omega-core -- python3 -c 'from omega import engines; print(engines.enabled_images()["cdxgen"])')"
-[[ "$SCANNER" == "$REGISTRY"/omega-v2-cdxgen@sha256:* && "${SCANNER##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || {
+[[ "$SCANNER" == ghcr.io/cyclonedx/cdxgen@sha256:* && "${SCANNER##*@sha256:}" =~ ^[a-f0-9]{64}$ ]] || {
   echo "El Core no informa una imagen de cdxgen válida: $SCANNER" >&2; exit 2; }
 EV=ev-aaaaaaaaaaaaaaaaaaaa
 SUFFIX="${EV#ev-}"
