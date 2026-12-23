@@ -974,7 +974,8 @@ class Handler(BaseHTTPRequestHandler):
             auth.audit(p.usuario["username"], "curls.variables", objeto, ",".join(valores))
         else:
             valores = almacen.variables_nodo(objeto)
-            return self.json(200, {"variables": valores, "sistema": almacen.variables_sistema(objeto)})
+            return self.json(200, {"variables": valores, "sistema": almacen.variables_sistema(objeto),
+                                  "repositorios": almacen.repositorios_con_escaneo(objeto)})
         return self.json(200, {"variables": valores})
 
     def _curl_pruebas(self, p: Pedido):

@@ -699,6 +699,7 @@ function pintarCurlLista() {
 function curlAbrirFormulario() {
   el("curl-form").hidden = false;
   el("curl-new").hidden = true;
+  curlRefrescarSistemaForm();
   el("curl-form").scrollIntoView({ block: "start" });
   el("curl-name").focus({ preventScroll: true });
 }
@@ -990,7 +991,7 @@ async function renderCurlVariablesNodo() {
   if (!el("curl-var-node").value) { salida.replaceChildren(); sistema.replaceChildren(); return; }
   try {
     const r = await api("/api/objetos/" + el("curl-var-node").value + "/curls-variables");
-    sistema.replaceChildren(curlTablaSistema(r.sistema || []));
+    sistema.replaceChildren(curlTablaSistema(r.sistema || [], r.repositorios || []));
     salida.replaceChildren(...Object.entries(r.variables).map(([n, v]) => curlFilaVariable(n, v)));
     if (!salida.childElementCount) salida.append(node("p", "Este nodo no tiene variables propias."));
   } catch (e) {
@@ -1000,18 +1001,43 @@ async function renderCurlVariablesNodo() {
 }
 
 // Variables que completa OMEGA: solo lectura. De un secreto solo se ve el alias, nunca el valor.
-function curlTablaSistema(filas) {
+// En un nodo superior se listan además los repositorios de abajo con los datos de su último escaneo.
+function curlTablaSistema(filas, repositorios = []) {
   const filasTabla = filas.map(f => {
     const chip = node("span", "sistema");
     chip.className = "run-badge";
     chip.dataset.state = "succeeded";
-    const valor = f.estado === "secreto" ? "Se usa al ejecutar" : f.valor || "Se completa al evaluar";
+    const valor = f.estado === "secreto" ? "Se usa al ejecutar"
+      : f.estado === "por_repositorio" ? "Varía según el repositorio (ver abajo)" : f.valor || "Se completa al evaluar";
     return [f.nombre, chip, f.origen, valor];
   });
   const caja = node("div", "");
   caja.dataset.curlSistema = "1";
   caja.append(node("p", "Variables del sistema (solo lectura)"), table(["Variable", "Tipo", "Origen", "Valor"], filasTabla));
+  if (repositorios.length) {
+    const delRepo = repositorios.map(r => [r.nombre, r.rama || "—", r.commit ? r.commit.slice(0, 12) : "—",
+      r.lenguaje || "—", r.url || "—"]);
+    const lista = node("div", "");
+    lista.dataset.curlSistemaRepos = "1";
+    lista.append(node("p", "Repositorios bajo este nodo y su último escaneo"),
+      table(["Repositorio", "Rama", "Commit", "Lenguaje", "Fuente"], delRepo));
+    caja.append(lista);
+  }
   return caja;
+}
+
+// Las mismas variables del sistema, en el editor de la prueba, según el nodo elegido en «Se aplica a».
+let curlSistemaPedido = 0;
+async function curlRefrescarSistemaForm() {
+  const destino = el("curl-form-sistema"), nodoId = el("curl-repo").value, pedido = ++curlSistemaPedido;
+  if (!nodoId) { destino.replaceChildren(); return; }
+  try {
+    const r = await api("/api/objetos/" + nodoId + "/curls-variables");
+    if (pedido === curlSistemaPedido) destino.replaceChildren(node("p", "Variables del sistema disponibles para este nodo: escribí ${nombre} en el curl y OMEGA pone el valor al evaluar."),
+      curlTablaSistema(r.sistema || [], r.repositorios || []));
+  } catch (e) {
+    if (pedido === curlSistemaPedido) destino.replaceChildren(node("p", e.message));
+  }
 }
 
 function curlFilaVariable(nombre = "", valor = "") {
@@ -1027,6 +1053,7 @@ function curlFilaVariable(nombre = "", valor = "") {
 }
 
 el("curl-var-node").onchange = renderCurlVariablesNodo;
+el("curl-repo").addEventListener("change", curlRefrescarSistemaForm);
 el("curl-var-add").onclick = () => {
   el("curl-var-rows").querySelector("p")?.remove();
   el("curl-var-rows").append(curlFilaVariable());

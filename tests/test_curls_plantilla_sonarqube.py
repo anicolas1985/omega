@@ -120,6 +120,21 @@ class VariablesDelEscaneo(unittest.TestCase):
         for nombre in ("rama", "commit"):
             self.assertEqual((v[nombre]["valor"], v[nombre]["estado"]), (None, "al_evaluar"), nombre)
 
+    def test_nodos_superiores_muestran_el_ultimo_escaneo_de_sus_repositorios(self):
+        entrada = data.store_input(self._zip("LEEME.txt"))
+        with data.connect() as con:
+            con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)",
+                        (entrada, "https://github.com/banco/repo", "abc123", "main"))
+        data.create(entrada, "normal", self.repo, branch="main")
+        for nodo in almacen._linea(self.repo):
+            v = {f["nombre"]: f for f in almacen.variables_sistema(nodo["id"])}
+            self.assertEqual((v["rama"]["valor"], v["rama"]["estado"]), ("main", "efectivo"), nodo["kind"])
+            self.assertEqual((v["commit"]["valor"], v["commit"]["estado"]), ("abc123", "efectivo"), nodo["kind"])
+            self.assertEqual(v["repo"]["valor"], "api", nodo["kind"])
+            repos = almacen.repositorios_con_escaneo(nodo["id"])
+            self.assertEqual([(r["nombre"], r["rama"], r["commit"], r["url"]) for r in repos],
+                             [("api", "main", "abc123", "https://github.com/banco/repo")], nodo["kind"])
+
     def test_sin_escaneo_la_variable_falta_con_un_mensaje_claro(self):
         almacen.guardar_hosts_globales(["api.ejemplo.test"])
         p = almacen.guardar(self.repo, {"version": 1, "nombre": "x", "hosts_permitidos": ["api.ejemplo.test"],
