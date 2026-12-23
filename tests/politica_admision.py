@@ -47,9 +47,9 @@ EID = "ev-" + "a" * 20
 REG = os.environ.get("OMEGA_REGISTRY") or next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
 BACK = REG + "/omega-backend@sha256:" + "c" * 64
 # Trivy corre con la imagen oficial fijada por digest (omega/engine_lock.json); la política la declara literal.
-from omega.engines import TRIVY_NATIVE_IMAGE as TRIVY
+from omega.engines import TRIVY_NATIVE_IMAGE as TRIVY, SEMGREP_NATIVE_IMAGE as SEMGREP
 IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
-       "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,
+       "semgrep": SEMGREP,
        "trivy": TRIVY,
        "trivy-fs": TRIVY,
        "trivy-image": TRIVY}
@@ -107,6 +107,12 @@ variant("trivy-oficial-con-etiqueta", "trivy", "scan", lambda j, p: c0(p).update
 variant("trivy-oficial-shell", "trivy", "scan", lambda j, p: c0(p).update(command=["sh", "-c", "id"]))
 variant("trivy-oficial-comando-de-cdxgen", "trivy", "scan", lambda j, p: c0(p).update(command=["cdxgen", "/repo"]))
 variant("cdxgen-con-imagen-oficial-de-trivy", "cdxgen", "scan", lambda j, p: c0(p).update(image=TRIVY))
+variant("semgrep-oficial-otro-digest", "semgrep", "scan", lambda j, p: c0(p).update(image="docker.io/semgrep/semgrep@sha256:" + "9" * 64))
+variant("semgrep-otra-organizacion", "semgrep", "scan", lambda j, p: c0(p).update(image="docker.io/evil/semgrep@sha256:" + SEMGREP.split(":")[1]))
+variant("semgrep-oficial-con-etiqueta", "semgrep", "scan", lambda j, p: c0(p).update(image="docker.io/semgrep/semgrep:1.184.0"))
+variant("semgrep-oficial-shell", "semgrep", "scan", lambda j, p: c0(p).update(command=["sh", "-c", "id"]))
+variant("semgrep-oficial-con-comando-de-trivy", "semgrep", "scan", lambda j, p: c0(p).update(command=["trivy", "fs", "/"]))
+variant("trivy-con-imagen-oficial-de-semgrep", "trivy", "scan", lambda j, p: c0(p).update(image=SEMGREP))
 variant("scanner-imagen-backend", "trivy", "scan", lambda j, p: c0(p).update(image=BACK))
 variant("scanner-con-secreto", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))
 variant("scanner-proyectado", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "projected": {"sources": [{"secret": {"name": "x"}}]}}))

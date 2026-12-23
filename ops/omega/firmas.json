@@ -11,6 +11,7 @@
     "docker.io/library/node",
     "docker.io/aquasec/trivy",
     "ghcr.io/aquasecurity/trivy",
+    "docker.io/semgrep/semgrep",
     "ghcr.io/bridgecrewio/checkov",
     "mcr.microsoft.com/dotnet/sdk"
   ]

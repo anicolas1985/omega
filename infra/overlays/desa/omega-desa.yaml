@@ -932,7 +932,7 @@ spec:
   - expression: |-
       variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
 
-        (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
+        (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
         c.securityContext.allowPrivilegeEscalation == false &&
         c.securityContext.readOnlyRootFilesystem == true &&
         c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -946,7 +946,7 @@ spec:
       (variables.role == 'scanner' &&
 
        variables.pod.containers.all(c,
-         (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
+         (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
       (variables.role == 'dependencias' &&
 
        variables.pod.containers.all(c,
@@ -971,7 +971,7 @@ spec:
       variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
 
         ((c.image.startsWith(variables.imgPrefix + 'cdxgen@') && c.command[0] == 'cdxgen') ||
-         (c.image.startsWith(variables.imgPrefix + 'semgrep@') && c.command[0] == 'semgrep') ||
+         ((c.image == variables.nativeSemgrep || c.image.startsWith(variables.imgPrefix + 'semgrep@')) && c.command[0] == 'semgrep') ||
          (c.image.startsWith(variables.imgPrefix + 'opengrep@') && c.command[0] == 'opengrep') ||
          ((c.image == variables.nativeTrivy || c.image.startsWith(variables.imgPrefix + 'trivy-offline@')) && c.command[0] == 'trivy') ||
          ((c.image == variables.nativeCheckov || c.image.startsWith(variables.imgPrefix + 'checkov@')) &&
@@ -1062,6 +1062,8 @@ spec:
     name: nativeCheckov
   - expression: '''ghcr.io/aquasecurity/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb'''
     name: nativeTrivy
+  - expression: '''docker.io/semgrep/semgrep@sha256:f62960e8bc7c3d6bf2f5acebdb8e25add95e1efbc93a479c3ed3d5366619ac24'''
+    name: nativeSemgrep
   - expression: |-
       ['checkov', '-d', '/repo', '--soft-fail', '--quiet', '--compact', '--skip-download',
 

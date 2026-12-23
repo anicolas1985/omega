@@ -59,7 +59,7 @@ Las regex de `metavariable-regex` se rechazan si no compilan, si tienen cuantifi
 
 **Es un modo de mayor ruido.** Las reglas normales parten de la solicitud HTTP. Esta parte de los parámetros de cualquier método público, aunque el valor ya haya sido validado por quien lo llama, así que genera más falsos positivos. Todas llevan `confidence: LOW`, `modo: ruidoso` y severidad `WARNING`. El análisis es intra-función. Sirve para auditorías y revisiones dirigidas, no para bloquear un pipeline.
 
-Se activa con `OMEGA_TAINT_RUIDOSO=1` en el Core y el Worker, y solo si el control SAST está seleccionado. Sin esa variable, `scan_command` no agrega `--config /reglas/omega-ruidoso.yml`. El archivo viaja en la imagen del motor (`motores/semgrep/Dockerfile`), así que usar esta opción exige reconstruir la imagen y actualizar su digest (`BASE_IMAGES["semgrep"]` en `omega/engines.py`); con la imagen anterior, que no tiene el archivo, Semgrep falla por el `--config` ausente.
+Se activa con `OMEGA_TAINT_RUIDOSO=1` en el Core y el Worker, y solo si el control SAST está seleccionado. Sin esa variable, `scan_command` no agrega `--config /salida/reglas_ruidosas.yml`. El archivo viaja en la imagen del backend (`motores/semgrep/reglas-ruidosas.yml`) y el Job de transferencia lo escribe en el volumen de la evaluación, así que usar esta opción no requiere cambiar la imagen de Semgrep, pero sí desplegar un backend que lo incluya.
 
 ## Verificación
 
