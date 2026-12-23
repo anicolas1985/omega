@@ -94,6 +94,11 @@ def vistas(page, base, eid, ancho):
     captura(page, "hallazgos", ancho)
 
     # Foco visible en un botón recorrido con el teclado.
+    for vista in ("historial", "hallazgos", ""):  # el tope de 1440 px rige en todas las vistas, no solo en Arquitectura
+        page.goto(base + "/v3#" + vista)
+        page.reload()
+        caja = page.evaluate("document.querySelector('#omega .contenido').getBoundingClientRect().width")
+        comprobar(caja <= 1440 + 1, f"@{ancho}: el contenido de «{vista or 'panel'}» mide {caja:.0f}px (> 1440)")
     page.goto(base + "/v3#historial")
     page.reload()
     page.keyboard.press("Tab")

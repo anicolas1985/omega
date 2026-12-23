@@ -161,9 +161,11 @@ def build(blocks: list[tuple[str, object]], footer: str) -> bytes:
             if cabecera:
                 pages[-1].append(f"0.93 g {MARGIN} {y - alto} {util} {alto} re f 0 g")
             x = float(MARGIN)
-            for ancho, contenido in zip(anchos, parte):
+            rotulos = encabezado[0][1] if encabezado else ()
+            for n, (ancho, contenido) in enumerate(zip(anchos, parte)):
+                es_severidad = not cabecera and n < len(rotulos) and rotulos[n] == "Severidad"
                 for i, linea in enumerate(contenido):
-                    color = SEV_COLOR.get(linea) if not cabecera else None  # la severidad lleva color y texto
+                    color = SEV_COLOR.get(linea) if es_severidad else None  # la severidad lleva color y texto
                     pages[-1].append((f"{_rgb(color)} rg " if color else "")
                                      + f"BT /{'F2' if color else fuente} {FILA_SIZE} Tf "
                                      + f"{int(x) + 3} {int(y - 9 - i * FILA_LEADING)} Td ({_escape(linea)}) Tj ET"

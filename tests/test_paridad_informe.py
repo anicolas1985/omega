@@ -37,6 +37,15 @@ def titulos_pdf(contenido: bytes) -> list[str]:
 
 
 class Secciones(unittest.TestCase):
+    def test_pruebas_http_van_antes_de_los_hallazgos_en_html_y_pdf(self):
+        prueba = {"nombre": "login", "veredicto": "passed", "pasos": []}
+        base = {**tecnico(), "curls": [prueba]}
+        orden = ["Pruebas HTTP ad-hoc", "Hallazgos por prioridad"]
+        html = reporting.as_html(base).decode()
+        self.assertLess(html.index("<h2>" + orden[0]), html.index(orden[1]))
+        titulos = [l[4] for p in paginas(reporting.as_pdf(base)) for l in p if l[0] == "F2" and l[1] == 12 and l[4] in orden]
+        self.assertEqual(titulos, orden)
+
     def test_html_y_pdf_tienen_las_mismas_secciones_en_el_mismo_orden(self):
         base = tecnico()
         en_html = titulos_html(reporting.as_html(base).decode())
@@ -81,6 +90,19 @@ class Severidad(unittest.TestCase):
         contenido = reporting.as_pdf(tecnico()).decode("latin-1")
         rgb = pdf._rgb(pdf.SEV_COLOR["Alta"])
         self.assertRegex(contenido, re.escape(rgb) + r" rg BT /F2 8 Tf \d+ \d+ Td \(Alta\) Tj ET 0 g")
+
+    def test_la_consola_declara_los_mismos_colores_que_el_pdf(self):
+        css = (Path(reporting.__file__).parent / "web/style.css").read_text(encoding="utf-8")
+        claro = css[css.index(":root{"):css.index(':root[data-theme="dark"]')]
+        variable = {"Crítica": "critica", "Alta": "alta", "Media": "media", "Baja": "ok", "Info": "info"}
+        for etiqueta, color in pdf.SEV_COLOR.items():
+            self.assertIn("--sev-" + variable[etiqueta] + ":" + color, claro)
+
+    def test_solo_la_columna_severidad_se_pinta_en_el_pdf(self):
+        hallazgo = {**SAST[0], "title": "Media", "severity": "baja"}
+        contenido = reporting.as_pdf(item("tecnico", [hallazgo], source_inventory=INVENTARIO)).decode("latin-1")
+        self.assertNotRegex(contenido, re.escape(pdf._rgb(pdf.SEV_COLOR["Media"])) + r" rg BT /F2 8 Tf \d+ \d+ Td \(Media\)")
+        self.assertRegex(contenido, re.escape(pdf._rgb(pdf.SEV_COLOR["Baja"])) + r" rg BT /F2 8 Tf \d+ \d+ Td \(Baja\)")
 
 
 class Fecha(unittest.TestCase):
