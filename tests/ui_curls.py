@@ -297,6 +297,12 @@ def verificar_editor_peticion(page, base):
     page.locator("#curl-timeout").fill("9")
     expect(page.locator("#curl-text")).to_have_value(re.compile(r"-X PUT 'https://b.test/otra\?z=1'.* -m 9$"))
     assert "--data-raw '{\"k\":\"v it'\\''s\"}'" in page.locator("#curl-text").input_value()
+    # Cuerpo en la vista previa: variables resueltas y secretos enmascarados.
+    page.locator("#curl-cuerpo").fill('{"t":"${SECRETO:tok}","r":"${repo}"}')
+    expect(page.locator("#curl-preview")).to_contain_text("Cuerpo:")
+    expect(page.locator("#curl-preview")).to_contain_text('{"t":"••••"')
+    assert "tok}" not in page.locator("#curl-preview").inner_text()
+    page.locator("#curl-cuerpo").fill('{"k":"v it\'s"}')
     # Variable desconocida: se marca al escribir y sigue sin dejar guardar.
     page.locator("#curl-url").fill("https://b.test/${noexiste}")
     expect(page.locator("#curl-url")).to_have_class(re.compile("curl-desconocida"))
@@ -314,6 +320,20 @@ def verificar_editor_peticion(page, base):
     page.locator("#curl-text").fill("curl -sS https://b.test/")
     expect(page.locator("#curl-url")).to_be_enabled()
     expect(page.locator("#curl-url")).to_have_value("https://b.test/")
+    # Formas de quoting que no se pueden reescribir con seguridad: $'..' y $".." deshabilitan los campos.
+    for raro in ("curl -sS https://b.test/ -d $'{\"a\":\"b\\n\"}'", 'curl -sS https://b.test/ -d $"x"'):
+        page.locator("#curl-text").fill(raro)
+        expect(page.locator("#curl-url")).to_be_disabled()
+        assert page.locator("#curl-text").input_value() == raro
+    # Cuerpo vacío: editar otro campo conserva -d '' (sigue siendo POST).
+    page.locator("#curl-text").fill("curl -sS https://b.test/ --data-raw ''")
+    expect(page.locator("#curl-url")).to_be_enabled()
+    page.locator("#curl-timeout").fill("7")
+    expect(page.locator("#curl-text")).to_have_value("curl -sS 'https://b.test/' --data-raw '' -m 7")
+    expect(page.locator("#curl-preview")).to_contain_text("POST https://b.test/")
+    page.locator("[data-curl-paso]").first.get_by_role("button", name="Analizar curl").click()
+    expect(page.locator("[data-curl-paso]").first).to_contain_text("Pedido: POST https://b.test/")
+    page.locator("#curl-text").fill("curl -sS https://b.test/")
     # Celular: sin scroll horizontal y el panel de variables debajo del editor.
     page.set_viewport_size({"width": 390, "height": 844})
     page.wait_for_timeout(300)

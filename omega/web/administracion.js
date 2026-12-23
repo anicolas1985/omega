@@ -420,7 +420,7 @@ function curlTokenizar(texto) {
       if (actual !== null) tokens.push(actual);
       actual = null;
       i++;
-    } else if ("|;&<>`".includes(c) || (c === "$" && texto[i + 1] === "(")) {
+    } else if ("|;&<>`".includes(c) || (c === "$" && "('\"".includes(texto[i + 1] ?? ""))) {
       return null;
     } else {
       actual = (actual ?? "") + c;
@@ -459,7 +459,7 @@ function curlGenerar(r) {
   if (r.metodo) p.push("-X", curlArg(r.metodo));
   if (r.url) p.push(curlComillas(r.url));
   for (const h of r.headers) p.push("-H", curlComillas(h));
-  if (r.cuerpo !== null && r.cuerpo !== "") p.push(r.datoFlag, curlComillas(r.cuerpo));
+  if (r.cuerpo !== null) p.push(r.datoFlag, curlComillas(r.cuerpo));
   if (r.timeout) p.push("-m", curlArg(r.timeout));
   return p.join(" ");
 }
@@ -713,7 +713,9 @@ function curlBloquePaso(paso, primero) {
   const vista = (conocidas = curlConocidas()) => {
     const lineas = [];
     if (parseado) {
-      lineas.push((metodo.value || (cuerpo.value ? "POST" : "GET")) + " " + curlResolver(url.value.trim()), ...curlLineas(headers.value).map(curlResolver));
+      lineas.push((metodo.value || (cuerpo.value || parseado.cuerpo === "" ? "POST" : "GET")) + " " + curlResolver(url.value.trim()), ...curlLineas(headers.value).map(curlResolver));
+      if (cuerpo.value) lineas.push("", "Cuerpo:", curlResolver(cuerpo.value));
+      if (timeout.value.trim()) lineas.push("", "Timeout: " + timeout.value.trim() + " s");
     } else {
       lineas.push("Se completa cuando el curl se puede separar en campos.");
     }
@@ -748,7 +750,7 @@ function curlBloquePaso(paso, primero) {
   const desdeCampos = () => {
     if (!parseado) return;
     parseado = { ...parseado, metodo: metodo.value, url: url.value.trim(), headers: curlLineas(headers.value),
-      cuerpo: cuerpo.value === "" ? null : cuerpo.value, timeout: timeout.value.trim() };
+      cuerpo: cuerpo.value === "" ? (parseado.cuerpo === "" ? "" : null) : cuerpo.value, timeout: timeout.value.trim() };
     curl.value = curlGenerar(parseado);
     vista();
   };
@@ -764,7 +766,7 @@ function curlBloquePaso(paso, primero) {
   finos.append(curlEtiqueta("Cuerpo (opcional)", cuerpo), curlEtiqueta("Timeout (s)", timeout));
   const vistaCaja = document.createElement("div");
   vistaCaja.className = "stack";
-  vistaCaja.append(node("strong", "Vista previa resuelta (con los valores de ejemplo del panel; los secretos se enmascaran)"), salidaVista, desconocidas);
+  vistaCaja.append(node("strong", "Vista previa resuelta: método, URL, headers, cuerpo y timeout (con los valores de ejemplo del panel; los secretos se enmascaran)"), salidaVista, desconocidas);
   const analisis = node("div", "");
   analisis.className = "stack";
   analisis.setAttribute("role", "status");
