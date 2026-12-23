@@ -250,6 +250,7 @@ jobs:
           "$RUNNER_TEMP/ui/bin/python" tests/ui_paquete_a.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
           "$RUNNER_TEMP/ui/bin/python" tests/ui_curls.py "$RUNNER_TEMP/ui-capturas"
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_resolucion.py "$RUNNER_TEMP/ui-capturas"
       - name: Capturas de la E2E de interfaz
         if: ${{ github.event_name != 'push' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

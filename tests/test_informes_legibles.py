@@ -126,7 +126,7 @@ class CssTablas(unittest.TestCase):
         self.assertIn("overflow-wrap:break-word", self.regla("td"))
 
     def test_movil_desplaza_la_tabla_sin_ensanchar_la_pagina(self):
-        movil = self.css.split("@media (max-width:600px){", 1)[1]
+        movil = self.css.split("@media (max-width:820px){", 1)[1]
         self.assertIn("overflow-x:auto", movil)
         self.assertIn("display:block", movil)
 
