@@ -48,9 +48,6 @@ spec:
             # Entorno que muestra la interfaz: prod (por defecto) o desa (overlay de desarrollo).
             - name: OMEGA_ENTORNO
               value: prod
-            # Ruta de la consola en el host compartido (especificación v1, §2); el overlay de desa usa /desa/omega.
-            - name: OMEGA_PREFIJO
-              value: /omega
             # Promoción desa → main desde la pestaña Imágenes: el token de GitHub (pull-requests: write) se guarda en
             # la bóveda con este alias. Sin el alias en la bóveda la pestaña lo avisa y no abre nada. El repositorio GitOps
             # sale de OMEGA_PROMOCION_REPO (por defecto, el de config.py).

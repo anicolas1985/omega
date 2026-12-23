@@ -1758,9 +1758,13 @@ const scriptsListos=new Promise(listo=>document.readyState==="complete"?listo():
 Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).catch(e=>{if(el("login").hidden)error(e);});
 // La revisión GitOps cambia también cuando solo se modifica la infraestructura.
 function actualizarVersion(){fetch("/api/version",{cache:"no-store"}).then(r=>r.json()).then(v=>{
-  const ruta=v.entorno==="desa"?"/desa/omega":"/omega";
-  document.getElementById("git-branch").textContent="Entorno: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
-  for(const a of document.querySelectorAll(".rutas a"))if(a.getAttribute("href")===ruta)a.setAttribute("aria-current","page");
+  // Un solo punto de acceso por entorno: prod en https://<host>/ y desa en https://<host>:8443/.
+  const actual=v.entorno==="desa"?"desa":"prod";
+  document.getElementById("git-branch").textContent="Entorno: "+actual;
+  for(const a of document.querySelectorAll(".rutas a[data-entorno]")){
+    a.href=location.protocol+"//"+location.hostname+(a.dataset.entorno==="desa"?":8443":"")+"/";
+    if(a.dataset.entorno===actual)a.setAttribute("aria-current","page");
+  }
   const el=document.getElementById("release");
   if(!el)return;
   const g=v.gitops;

@@ -1,4 +1,4 @@
-"""Consola v1 (§2): OMEGA bajo /omega o /desa/omega en el host compartido."""
+"""Soporte opcional de OMEGA_PREFIJO (overlay corporativo que comparte host). Prod y desa no lo configuran."""
 import threading
 import unittest
 import urllib.request

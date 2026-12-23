@@ -1,5 +1,5 @@
 # GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
-# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443) y en /desa/omega del host de prod.
+# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado solo por el entrypoint "desa" (https://<host>:8443/), sin prefijo de ruta.
 # Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-system-desa.
 apiVersion: v1
 kind: ResourceQuota
@@ -200,8 +200,6 @@ spec:
           value: omega-exec-desa
         - name: OMEGA_ENTORNO
           value: desa
-        - name: OMEGA_PREFIJO
-          value: /desa/omega
         - name: OMEGA_PROMOCION_ALIAS
           value: promocion_github
         - name: OMEGA_REGISTRY
@@ -597,13 +595,6 @@ spec:
             port:
               number: 8080
         path: /api
-        pathType: Prefix
-      - backend:
-          service:
-            name: omega-core
-            port:
-              number: 8080
-        path: /desa/omega
         pathType: Prefix
   tls:
   - secretName: omega-tls
@@ -1218,24 +1209,3 @@ spec:
       omega-role: transfer
   policyTypes:
   - Egress
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: omega-ruta-compartida
-  namespace: omega-system-desa
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-spec:
-  tls:
-  - secretName: omega-tls
-  rules:
-  - http:
-      paths:
-      - backend:
-          service:
-            name: omega-core
-            port:
-              number: 8080
-        path: /desa/omega
-        pathType: Prefix

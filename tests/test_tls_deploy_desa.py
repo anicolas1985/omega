@@ -27,7 +27,7 @@ spec:
   tls:
   - secretName: omega-tls
 """
-BASE = DIRECTO + overlay.RUTA_COMPARTIDA
+BASE = DIRECTO
 CONFIG = {"host": "omega-desa.pruebas.empresa.net", "cluster_issuer": "letsencrypt-dns",
           "activar_en_ingress": False}
 
@@ -41,9 +41,8 @@ class TLSDesa(unittest.TestCase):
 
     def test_emite_sin_cambiar_ingress_hasta_activacion(self):
         resultado = overlay.configurar_acme(BASE, CONFIG)
-        directo, compartido, cert = list(yaml.safe_load_all(resultado))
+        directo, cert = list(yaml.safe_load_all(resultado))
         self.assertEqual(directo, yaml.safe_load(DIRECTO))
-        self.assertEqual(compartido, yaml.safe_load(overlay.RUTA_COMPARTIDA))
         self.assertEqual(cert["kind"], "Certificate")
         self.assertEqual(cert["metadata"]["namespace"], "omega-system-desa")
         self.assertEqual(cert["spec"]["secretName"], "omega-tls-acme")
@@ -54,15 +53,14 @@ class TLSDesa(unittest.TestCase):
 
     def test_activa_solo_el_ingress_directo(self):
         config = dict(CONFIG, activar_en_ingress=True)
-        directo, compartido, cert = list(yaml.safe_load_all(overlay.configurar_acme(BASE, config)))
-        self.assertEqual(compartido, yaml.safe_load(overlay.RUTA_COMPARTIDA))
+        directo, cert = list(yaml.safe_load_all(overlay.configurar_acme(BASE, config)))
         self.assertEqual(directo["metadata"], yaml.safe_load(DIRECTO)["metadata"])
         self.assertEqual(directo["spec"]["rules"][0], {"host": CONFIG["host"], "http": {"paths": []}})
         self.assertEqual(directo["spec"]["tls"], [{"hosts": [CONFIG["host"]], "secretName": cert["spec"]["secretName"]}])
 
     def test_no_aplica_si_el_ingress_esperado_no_existe(self):
         with self.assertRaisesRegex(ValueError, "exactamente un Ingress"):
-            overlay.configurar_acme(overlay.RUTA_COMPARTIDA, dict(CONFIG, activar_en_ingress=True))
+            overlay.configurar_acme("kind: ConfigMap\n", dict(CONFIG, activar_en_ingress=True))
 
     def test_valida_fqdn_issuer_y_modo_antes_de_generar(self):
         with tempfile.TemporaryDirectory() as tmp:
