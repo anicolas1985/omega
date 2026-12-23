@@ -313,6 +313,7 @@ const CURL_CONDICIONES = {
   tiempo_maximo: { texto: "Responde en menos de (ms)", campos: ["valor"], ejemplo: "1000" },
 };
 let curlEditando = null;
+let curlJson = false;
 let curlTlsInseguro = false;  // se conserva al editar: el formulario no lo muestra
 let curlIdPaso = "paso1";
 let curlValoresPorDefecto = {};
@@ -503,6 +504,8 @@ function curlLineas(texto) {
 }
 
 function curlLimpiarFormulario() {
+  curlModoJson(false);
+  el("curl-json").value = "";
   curlEditando = null;
   curlIdPaso = "paso1";
   el("curl-form-title").textContent = "Nueva prueba";
@@ -587,33 +590,48 @@ function pintarCurlPlantilla() {
     const caja = node("input", "");
     caja.type = "checkbox"; caja.dataset.curlPl = t.nombre; caja.checked = !cargadas.has(t.nombre); caja.disabled = cargadas.has(t.nombre);
     caja.setAttribute("aria-label", "Cargar " + t.nombre);
-    return [caja, t.nombre, t.descripcion, t.severidad, cargadas.has(t.nombre) ? "Ya cargada" : "—"];
+    const editar = adminButton("Editar", () => curlEditarDePlantilla(t.nombre));
+    editar.setAttribute("aria-label", "Editar " + t.nombre);
+    return [caja, t.nombre, t.descripcion, t.severidad, cargadas.has(t.nombre) ? "Ya cargada" : "—", editar];
   });
-  el("curl-pl-lista").replaceChildren(table(["", "Prueba", "Qué consulta y cuándo cumple", "Severidad", "En este nodo"], filas));
+  el("curl-pl-lista").replaceChildren(table(["", "Prueba", "Qué consulta y cuándo cumple", "Severidad", "En este nodo", "Acciones"], filas));
 }
 
 el("curl-pl-select").onchange = pintarCurlPlantilla;
 el("curl-pl-node").onchange = pintarCurlPlantilla;
-el("curl-pl-cargar").onclick = async () => {
-  if (!el("curl-pl-node").value) { el("curl-pl-result").textContent = "Elegí un nodo del catálogo."; return; }
-  const nombres = [...el("curl-pl-lista").querySelectorAll("input[data-curl-pl]")].filter(c => c.checked && !c.disabled).map(c => c.dataset.curlPl);
+// Carga las pruebas `nombres` de la plantilla elegida en el nodo elegido. Devuelve true si el servidor las aceptó.
+async function curlCargarPlantilla(nombres) {
   const host = el("curl-pl-host").value.trim().toLowerCase();
-  if (!nombres.length) { el("curl-pl-result").textContent = "Elegí al menos una prueba."; return; }
-  if (!host) { el("curl-pl-result").textContent = "Falta el host del servicio."; return; }
+  if (!el("curl-pl-node").value) { el("curl-pl-result").textContent = "Elegí un nodo del catálogo."; return false; }
+  if (!nombres.length) { el("curl-pl-result").textContent = "Elegí al menos una prueba."; return false; }
+  if (!host) { el("curl-pl-result").textContent = "Falta el host del servicio."; return false; }
   try {
     const actuales = (await api("/api/curls/ajustes")).hosts_permitidos;
     const nuevo = !actuales.includes(host);
-    if (nuevo && !await confirmar("El host " + host + " queda permitido para todas las pruebas curl.\n\n¿Confirmás agregarlo?", "Permitir host")) return;
+    if (nuevo && !await confirmar("El host " + host + " queda permitido para todas las pruebas curl.\n\n¿Confirmás agregarlo?", "Permitir host")) return false;
     const r = await post("/api/objetos/" + el("curl-pl-node").value + "/curls-plantilla",
       { plantilla: el("curl-pl-select").value, host, nombres, confirmar_hosts_nuevos: nuevo ? [host] : [] });
     el("curl-pl-result").textContent = "Cargadas " + r.creadas + (r.salteadas ? ", ya existían " + r.salteadas : "") + "." + (r.aviso ? " " + r.aviso : "");
     await renderCurlLista();
     if (nuevo) el("curl-hosts").value = (await api("/api/curls/ajustes")).hosts_permitidos.join("\n");
     pintarCurlPlantilla();
+    return true;
   } catch (e) {
     el("curl-pl-result").textContent = e.message;
+    return false;
   }
-};
+}
+
+el("curl-pl-cargar").onclick = () => curlCargarPlantilla(
+  [...el("curl-pl-lista").querySelectorAll("input[data-curl-pl]")].filter(c => c.checked && !c.disabled).map(c => c.dataset.curlPl));
+
+// «Editar» en el catálogo: abre el formulario con esa prueba; si todavía no está en el nodo, la carga primero.
+async function curlEditarDePlantilla(nombre) {
+  const buscar = () => curlTodas.find(t => t.objeto === el("curl-pl-node").value && t.prueba.nombre === nombre);
+  if (!buscar() && !(await curlCargarPlantilla([nombre]))) return;
+  const p = buscar();
+  if (p) editarCurl(p);
+}
 
 async function renderCurlLista() {
   const salida = el("curl-list");
@@ -665,11 +683,9 @@ function pintarCurlLista() {
   const filas = visibles.map(p => {
     const acciones = node("div", "");
     acciones.className = "row";
-    const editable = p.prueba.pasos.length === 1 && curlEditable(p.prueba.pasos[0]);
-    acciones.append(
-      adminButton("Ejecutar", () => ejecutarCurl(p)),
-      ...(editable ? [adminButton("Editar", () => editarCurl(p))] : []),
-      adminButton("Borrar", () => borrarCurl(p), "mini danger"));
+    const editar = adminButton("Editar", () => editarCurl(p));
+    editar.setAttribute("aria-label", "Editar " + p.prueba.nombre);
+    acciones.append(adminButton("Ejecutar", () => ejecutarCurl(p)), editar, adminButton("Borrar", () => borrarCurl(p), "mini danger"));
     const catalogo = new Set(p.prueba.catalogo || []);
     const vars = Object.keys(p.prueba.variables || {}).map(n => "${" + n + "}" + (catalogo.has(n) || n === "repo" ? " (catálogo)" : ""));
     const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
@@ -703,7 +719,29 @@ function curlEditable(paso) {
     (paso.continuar_si_falla ?? "omitir") === "omitir" && lista.every(x => curlCondicion(x));
 }
 
+// Pruebas de varios pasos o con criterios que el formulario simple no representa: se editan como JSON completo,
+// que la API valida al guardar. Así no se pierde ningún campo.
+function curlModoJson(activo) {
+  curlJson = activo;
+  for (const x of document.querySelectorAll("#curl-form .curl-simple")) x.hidden = activo;
+  el("curl-json-label").hidden = !activo;
+}
+
 function editarCurl(p) {
+  const completa = p.prueba.pasos.length === 1 && curlEditable(p.prueba.pasos[0]);
+  if (!completa) {
+    curlLimpiarFormulario();
+    curlEditando = p.id;
+    el("curl-form-title").textContent = "Editar prueba (JSON) · revisión " + p.revision;
+    el("curl-name").value = p.prueba.nombre;
+    el("curl-text").value = p.prueba.pasos[0].curl;
+    el("curl-repo").value = p.objeto;
+    el("curl-json").value = JSON.stringify(p.prueba, null, 2);
+    curlModoJson(true);
+    curlAbrirFormulario();
+    return;
+  }
+  curlModoJson(false);
   curlEditando = p.id;
   const paso = p.prueba.pasos[0];
   curlIdPaso = paso.id;
@@ -849,6 +887,17 @@ el("curl-form").onsubmit = async event => {
   event.preventDefault();
   if (!el("curl-repo").value) {
     el("curl-form-result").textContent = "Elegí un nodo del catálogo antes de guardar la prueba.";
+    return;
+  }
+  if (curlJson) {
+    let prueba;
+    try { prueba = JSON.parse(el("curl-json").value); } catch (e) { el("curl-form-result").textContent = "El JSON no es válido: " + e.message; return; }
+    try {
+      const guardada = await post("/api/objetos/" + el("curl-repo").value + "/curls/" + curlEditando, { prueba });
+      curlCerrarFormulario();
+      el("curl-run-result").textContent = "Prueba «" + (prueba.nombre || "") + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
+      await renderCurlLista();
+    } catch (e) { el("curl-form-result").textContent = e.message; }
     return;
   }
   const condiciones = [...el("curl-conditions").querySelectorAll("[data-curl-fila]")].map(f => f.leer());
