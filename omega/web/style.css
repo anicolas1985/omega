@@ -417,6 +417,7 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega #run-outcome>button{align-self:flex-start}
 #omega .curl-barra{align-items:flex-end}
 #omega .curl-barra .grow{flex:1 1 16rem}
+#omega [data-setting="curls"] #curl-pl-lista td:last-child{width:1%;white-space:nowrap}
 #omega [data-setting="curls"] #curl-list td:last-child{width:1%;white-space:nowrap}
 #omega [data-setting="curls"] #curl-list td:last-child .row{flex-wrap:nowrap}
 #omega [data-setting="curls"] :is(input,select,textarea){max-width:100%;box-sizing:border-box}

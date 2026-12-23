@@ -1704,7 +1704,8 @@ def _curls() -> dict:
         ("GET", "/api/curls/plantillas"): {"entrada": entrada(), "salida": {"200": objeto({"plantillas": lista(objeto({
             "id": cadena("configuracion"), "nombre": cadena("configuracion"), "marcador": cadena("configuracion"),
             "pruebas": lista(objeto({"nombre": cadena("configuracion"), "descripcion": cadena("configuracion"),
-                                     "severidad": cadena("configuracion"), "pasos": entero("configuracion")}))}))})}},
+                                     "severidad": cadena("configuracion"), "pasos": entero("configuracion"),
+                                     "prueba": prueba("configuracion")}))}))})}},
         ("POST", "/api/objetos/{repositorio}/curls-plantilla"): {"entrada": entrada(objeto({
             "plantilla": cadena("configuracion"), "host": cadena("configuracion"),
             "nombres": lista(cadena("configuracion")), "confirmar_hosts_nuevos": lista(cadena("configuracion"))},

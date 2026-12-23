@@ -191,6 +191,16 @@ def crear_prueba(page, nombre, repo, curl, condiciones, severidad="media"):
     expect(page.locator("#curl-run-result")).to_contain_text("Prueba «" + nombre + "» guardada.")
 
 
+def formulario_a_la_vista(page, nombre):
+    """El formulario de edición aparece dentro de la pantalla, con foco en el nombre y la prueba precargada."""
+    expect(page.locator("#curl-form")).to_be_visible()
+    expect(page.locator("#curl-name")).to_have_value(nombre)
+    expect(page.locator("#curl-name")).to_be_focused()
+    expect(page.locator("#curl-text")).not_to_have_value("")
+    # El scroll es suave en algunos navegadores: se espera a que el título quede dentro del alto de la ventana.
+    expect(page.locator("#curl-form-title")).to_be_in_viewport()
+
+
 def fila_de(page, nombre):
     return page.locator("#curl-list tr").filter(has=page.get_by_role("cell", name=nombre, exact=True))
 
@@ -459,10 +469,14 @@ def run(base, host, ids, env):
         assert "sonar.ejemplo.test" in dialogos[antes], dialogos[antes:]
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
         expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
-        # Editar desde el catálogo una prueba que aún no está en el nodo la carga y abre su formulario.
+        # Editar una prueba que aún no está en el nodo abre su formulario precargado desde la plantilla (con el host
+        # elegido) y no la carga: se guarda como prueba nueva.
         page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre_diez, exact=True).click()
-        expect(page.locator("#curl-name")).to_have_value(nombre_diez)
-        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 1")
+        formulario_a_la_vista(page, nombre_diez)
+        expect(page.locator("#curl-form-title")).to_contain_text("nueva en")
+        expect(page.locator("#curl-text")).to_have_value(re.compile("sonar\\.ejemplo\\.test"))
+        expect(page.locator("#curl-pl-result")).not_to_contain_text("Cargadas 1")
+        expect(page.locator("#curl-list")).not_to_contain_text(nombre_diez)
         page.locator("#curl-cancel").click()
         pendientes = page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").count()
         for caja in page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").all():
@@ -486,10 +500,56 @@ def run(base, host, ids, env):
             for boton in ("Editar", "Ejecutar", "Borrar"):
                 expect(fila.get_by_role("button", name=re.compile("^" + boton))).to_be_visible()
         expect(page.locator("#curl-pl-lista").get_by_role("button", name=re.compile("^Editar SonarQube"))).to_have_count(18)
-        page.locator("#curl-pl-lista").get_by_role("button", name="Editar SonarQube 05 · Proyecto encontrado por repositorio").click()
-        expect(page.locator("#curl-form-title")).to_contain_text("Editar prueba")
-        expect(page.locator("#curl-name")).to_have_value("SonarQube 05 · Proyecto encontrado por repositorio")
+        # Con las 18 cargadas en el nodo, cada «Editar» del catálogo deja el formulario a la vista, con foco y datos.
+        nombres_pl = [t["nombre"] for t in json.loads(page.request.get(base + "/api/curls/plantillas").body())["plantillas"][0]["pruebas"]]
+        assert len(nombres_pl) == 18, nombres_pl
+        for nombre in nombres_pl:
+            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre, exact=True).click()
+            formulario_a_la_vista(page, nombre)
+            expect(page.locator("#curl-form-title")).to_contain_text("Editar prueba")
+            if nombre == edicion:  # la renombré arriba: ya no está cargada con ese nombre, se abre la de la plantilla
+                expect(page.locator("#curl-form-title")).to_contain_text("nueva en")
+            else:
+                expect(page.locator("#curl-form-title")).not_to_contain_text("nueva en")
+            page.locator("#curl-cancel").click()
+        # Ídem desde la lista de pruebas cargadas.
+        for fila in sonar.all():
+            fila.get_by_role("button", name=re.compile("^Editar")).click()
+            expect(page.locator("#curl-form")).to_be_visible()
+            expect(page.locator("#curl-name")).to_be_focused()
+            expect(page.locator("#curl-text")).not_to_have_value("")
+            page.locator("#curl-cancel").click()
+        # Caso del usuario: las pruebas están cargadas en otro nodo y el selector «Se aplica a» apunta a uno sin ellas,
+        # sin host escrito. Editar abre igual el formulario precargado (con el aviso de completar el host dentro del formulario).
+        page.locator("#curl-pl-node").select_option(ids["producto_a"])
+        page.locator("#curl-pl-host").fill("")
+        page.evaluate("() => window.scrollTo(0, 0)")
+        for nombre in nombres_pl:
+            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre, exact=True).click()
+            formulario_a_la_vista(page, nombre)
+            expect(page.locator("#curl-form-title")).to_contain_text("nueva en")
+            expect(page.locator("#curl-text")).to_have_value(re.compile("SONAR_HOST"))
+            expect(page.locator("#curl-form-result")).to_contain_text("SONAR_HOST")
+            page.locator("#curl-cancel").click()
+        # Guardar sin reemplazar el marcador se bloquea con un aviso y no crea nada.
+        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).click()
+        formulario_a_la_vista(page, nombres_pl[0])
+        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+        expect(page.locator("#curl-form-result")).to_contain_text("Reemplazá SONAR_HOST")
+        expect(page.locator("#curl-form")).to_be_visible()
         page.locator("#curl-cancel").click()
+        # Un host con comillas o barras no rompe el clic: se avisa y el formulario no se abre.
+        for malo in ('so"nar.test', "so\\nar.test"):
+            page.locator("#curl-pl-host").fill(malo)
+            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).click()
+            expect(page.locator("#curl-pl-result")).to_contain_text("host del servicio no es válido")
+            expect(page.locator("#curl-form")).to_be_hidden()
+        page.locator("#curl-pl-host").fill("")
+        shot(page, "curls-06b-editar-no-cargada")
+        # El botón no se parte en dos líneas aunque la columna sea angosta.
+        alto = page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).evaluate("b => b.getBoundingClientRect().height")
+        assert alto < 45, alto
+        page.locator("#curl-pl-node").select_option(ids["repo_c"])
         # Una prueba de varios pasos se edita como JSON completo y la API valida lo que se guarda.
         multi = {"version": 1, "nombre": "Login de dos pasos", "severidad": "media", "hosts_permitidos": [host],
                  "pasos": [{"id": "uno", "curl": "curl -sS http://%s/json" % host, "criterio": {"tipo": "estado", "igual": 200}},
