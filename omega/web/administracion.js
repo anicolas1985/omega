@@ -313,6 +313,7 @@ const CURL_CONDICIONES = {
   tiempo_maximo: { texto: "Responde en menos de (ms)", campos: ["valor"], ejemplo: "1000" },
 };
 let curlEditando = null;
+let curlMarcadorPendiente = null; // marcador de host de la plantilla abierta en el editor; no se puede guardar mientras siga ahí
 let curlJson = false;
 let curlTlsInseguro = false;  // se conserva al editar: el formulario no lo muestra
 let curlIdPaso = "paso1";
@@ -507,6 +508,7 @@ function curlLimpiarFormulario() {
   curlModoJson(false);
   el("curl-json").value = "";
   curlEditando = null;
+  curlMarcadorPendiente = null;
   curlIdPaso = "paso1";
   el("curl-form-title").textContent = "Nueva prueba";
   el("curl-name").value = "";
@@ -637,9 +639,19 @@ function curlEditarDePlantilla(nombre) {
   const base = plantilla?.pruebas.find(t => t.nombre === nombre)?.prueba;
   if (!base) { aviso.textContent = "No se encontró «" + nombre + "» en la plantilla."; aviso.scrollIntoView({ block: "center" }); return; }
   const host = el("curl-pl-host").value.trim().toLowerCase();
-  const prueba = JSON.parse(host ? JSON.stringify(base).split(plantilla.marcador).join(host) : JSON.stringify(base));
+  if (host && !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/.test(host)) {
+    aviso.textContent = "El host del servicio no es válido: usá solo letras, números, puntos y guiones (y :puerto), sin https://.";
+    aviso.scrollIntoView({ block: "center" });
+    return;
+  }
+  // Reemplazo sobre los textos del objeto (no sobre el JSON serializado), así ningún carácter del host altera la estructura.
+  const reemplazar = v => typeof v === "string" ? v.split(plantilla.marcador).join(host)
+    : Array.isArray(v) ? v.map(reemplazar)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, reemplazar(x)])) : v;
+  const prueba = host ? reemplazar(base) : JSON.parse(JSON.stringify(base));
   aviso.textContent = "";
   editarCurl({ id: null, objeto: nodo, revision: 0, prueba });
+  curlMarcadorPendiente = host ? null : plantilla.marcador;
   el("curl-form-title").textContent = (el("curl-form-title").textContent.includes("JSON") ? "Editar prueba (JSON)" : "Editar prueba") + " · nueva en " + curlAlcance(nodo);
   el("curl-form-result").textContent = host ? "Todavía no está cargada en este nodo: al guardar se crea."
     : "Todavía no está cargada en este nodo. Reemplazá " + plantilla.marcador + " por el host real del servicio (en el curl y en los hosts permitidos de la prueba) y guardá para crearla.";
@@ -740,6 +752,7 @@ function curlModoJson(activo) {
 }
 
 function editarCurl(p) {
+  curlMarcadorPendiente = null;
   const completa = p.prueba.pasos.length === 1 && curlEditable(p.prueba.pasos[0]);
   if (!completa) {
     curlLimpiarFormulario();
@@ -904,6 +917,10 @@ el("curl-form").onsubmit = async event => {
   if (curlJson) {
     let prueba;
     try { prueba = JSON.parse(el("curl-json").value); } catch (e) { el("curl-form-result").textContent = "El JSON no es válido: " + e.message; return; }
+  if (curlMarcadorPendiente && el("curl-json").value.includes(curlMarcadorPendiente)) {
+    el("curl-form-result").textContent = "Reemplazá " + curlMarcadorPendiente + " por el host real del servicio (en el curl y en los hosts permitidos) antes de guardar.";
+    return;
+  }
     try {
       const guardada = await post("/api/objetos/" + el("curl-repo").value + "/curls" + (curlEditando ? "/" + curlEditando : ""), { prueba });
       curlCerrarFormulario();
@@ -936,6 +953,10 @@ el("curl-form").onsubmit = async event => {
   if (catalogo.length) prueba.catalogo = catalogo;
   if (el("curl-desc").value.trim()) prueba.descripcion = el("curl-desc").value.trim();
   if (curlTlsInseguro) prueba.permitir_tls_inseguro = true;
+  if (curlMarcadorPendiente && JSON.stringify(prueba).includes(curlMarcadorPendiente)) {
+    el("curl-form-result").textContent = "Reemplazá " + curlMarcadorPendiente + " por el host real del servicio (en el curl y en los hosts permitidos) antes de guardar.";
+    return;
+  }
   const base = "/api/objetos/" + el("curl-repo").value + "/curls";
   try {
     const guardada = await post(curlEditando ? base + "/" + curlEditando : base, { prueba });

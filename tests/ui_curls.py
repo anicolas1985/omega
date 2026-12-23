@@ -531,6 +531,20 @@ def run(base, host, ids, env):
             expect(page.locator("#curl-text")).to_have_value(re.compile("SONAR_HOST"))
             expect(page.locator("#curl-form-result")).to_contain_text("SONAR_HOST")
             page.locator("#curl-cancel").click()
+        # Guardar sin reemplazar el marcador se bloquea con un aviso y no crea nada.
+        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).click()
+        formulario_a_la_vista(page, nombres_pl[0])
+        page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
+        expect(page.locator("#curl-form-result")).to_contain_text("Reemplazá SONAR_HOST")
+        expect(page.locator("#curl-form")).to_be_visible()
+        page.locator("#curl-cancel").click()
+        # Un host con comillas o barras no rompe el clic: se avisa y el formulario no se abre.
+        for malo in ('so"nar.test', "so\\nar.test"):
+            page.locator("#curl-pl-host").fill(malo)
+            page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).click()
+            expect(page.locator("#curl-pl-result")).to_contain_text("host del servicio no es válido")
+            expect(page.locator("#curl-form")).to_be_hidden()
+        page.locator("#curl-pl-host").fill("")
         shot(page, "curls-06b-editar-no-cargada")
         # El botón no se parte en dos líneas aunque la columna sea angosta.
         alto = page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombres_pl[0], exact=True).evaluate("b => b.getBoundingClientRect().height")
