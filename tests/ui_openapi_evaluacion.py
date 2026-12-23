@@ -36,6 +36,8 @@ def run(base, eid, _datadir, _historica):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROME_BIN', '/usr/bin/google-chrome'), headless=True)
         page = browser.new_page()
+        errores = []  # un error de JavaScript sin atrapar corta el render: la prueba tiene que fallar
+        page.on('pageerror', lambda e: errores.append(str(e)))
         ui_e2e.login(page, base, 'admin', ui_e2e.ADMIN, 'clave-nueva-swagger-prueba')
         requests = []
         page.on('request', lambda r: requests.append(r.url))
@@ -56,6 +58,7 @@ def run(base, eid, _datadir, _historica):
         assert page.get_by_role('button', name='Try it out').count() == 0
         page.goto(base + '/v3/api?evaluacion=invalida')
         expect(page.locator('#swagger')).to_have_text('Identificador de evaluación inválido')
+        assert not errores, errores
         browser.close()
 
 

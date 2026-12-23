@@ -40,7 +40,7 @@ class PrefijoTest(unittest.TestCase):
         with patch.object(config, "PREFIJO", "/desa/omega"):
             for ruta in ("/desa/omega", "/desa/omega/v3", "/v3"):
                 with urllib.request.urlopen(base + ruta, timeout=5) as r:
-                    self.assertIn(b'href="/desa/omega/v3/style.css"', r.read())
+                    self.assertIn(b'href="/desa/omega/v3/style.css?v=', r.read())
             with urllib.request.urlopen(base + "/desa/omega/v3/app.js", timeout=5) as r:
                 self.assertIn(b'"/desa/omega/api/session"', r.read())
 

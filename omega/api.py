@@ -103,6 +103,11 @@ def marcar_desa(html: str) -> str:
     return html
 
 
+def version_activos() -> str:
+    """Versión para el `?v=` de los archivos de la interfaz: solo caracteres seguros dentro de un atributo HTML."""
+    return re.sub(r"[^A-Za-z0-9._-]", "", str(config.RELEASE or ""))[:64] or "dev"
+
+
 def con_prefijo(valor):
     """Antepone OMEGA_PREFIJO a las rutas absolutas /api, /v3 y /salud de una URL o de un archivo estático.
 
@@ -447,8 +452,11 @@ class Handler(BaseHTTPRequestHandler):
     def _estatico(self, p: Pedido):
         name, mime = ESTATICOS[p.ruta]
         contenido = (HERE / "web" / name).read_bytes()
-        if p.ruta == "/v3" and config.ENTORNO == "desa":
-            contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
+        if p.ruta == "/v3":
+            # Cache-busting: cada versión desplegada pide sus propios app.js, administracion.js y style.css.
+            contenido = contenido.replace(b"@@RELEASE@@", version_activos().encode())
+            if config.ENTORNO == "desa":
+                contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
         return self.reply(200, con_prefijo(contenido), mime + "; charset=utf-8")
 
     def _swagger(self, p: Pedido):

@@ -48,6 +48,7 @@ MEDIR = """() => {
 }"""
 
 hallazgos = []
+errores_js = []  # excepciones de JavaScript sin atrapar en cualquier página
 
 DENSIDAD = """() => {
   const alto = (s) => { const e = [...document.querySelectorAll(s)].find(x => x.getBoundingClientRect().height > 0); return e ? e.getBoundingClientRect().height : null; };
@@ -60,6 +61,7 @@ def densidad(browser, base, fino, ancho):
     """Escritorio (puntero fino) es denso; con puntero grueso los controles miden al menos 44 px."""
     ctx = browser.new_context(viewport={"width": ancho, "height": 1080}, has_touch=not fino)
     page = ctx.new_page()
+    page.on("pageerror", lambda e: errores_js.append(str(e)))
     ui_e2e.login(page, base, "admin", ui_e2e.ADMIN_NUEVA)
     # Casillas y radios viven en Nueva evaluación; campos de texto y selects, en Hallazgos.
     page.goto(base + "/v3#nuevo")
@@ -160,6 +162,7 @@ def main():
                 for i, (ancho, alto) in enumerate(RESOLUCIONES):
                     ctx = browser.new_context(viewport={"width": ancho, "height": alto})
                     page = ctx.new_page()
+                    page.on("pageerror", lambda e: errores_js.append(str(e)))  # JS sin atrapar: falla la prueba
                     page.goto(base + "/v3", wait_until="domcontentloaded")
                     expect(page.locator("#login")).to_be_visible()
                     medir(page, "01-login", ancho)
@@ -174,6 +177,7 @@ def main():
         finally:
             server.terminate()
             server.wait(10)
+    assert not errores_js, "Errores de JavaScript: " + "; ".join(errores_js[:5])
     assert not hallazgos, "Desbordes horizontales:\n" + "\n".join(hallazgos)
     print("UI resolución: sin scroll horizontal en", ", ".join(f"{a}x{b}" for a, b in RESOLUCIONES))
 
