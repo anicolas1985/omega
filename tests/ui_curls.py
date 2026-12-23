@@ -430,6 +430,14 @@ def run(base, host, ids, env):
         assert "sonar.ejemplo.test" in dialogos[antes], dialogos[antes:]
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
         expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
+        for caja in page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").all():
+            caja.check()
+        page.locator("#curl-pl-cargar").click()
+        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 15")
+        sonar = page.locator("#curl-list tr").filter(has_text=re.compile(r"SonarQube \d{2}"))
+        expect(sonar).to_have_count(18)
+        for fila in sonar.all():
+            expect(fila.get_by_role("button", name="Editar", exact=True)).to_be_visible()
         # Cada prueba de la plantilla es una llamada y se edita en el formulario, sin perder la descripción.
         edicion = "SonarQube 03 · Edición del servidor"
         fila_de(page, edicion).get_by_role("button", name="Editar").click()
