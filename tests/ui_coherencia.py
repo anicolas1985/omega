@@ -20,6 +20,7 @@ ROOT = ui_e2e.ROOT
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 RESOLUCIONES = [(390, 844), (1920, 1080), (2560, 1440)]
 fallos = []
+errores_js = []  # excepciones de JavaScript sin atrapar en cualquier página
 
 LIENZO = """() => {
   const svg = document.querySelector('#arch-canvas svg'), caja = document.querySelector('#arch-canvas');
@@ -136,6 +137,7 @@ def main():
                 for i, (ancho, alto) in enumerate(RESOLUCIONES):
                     ctx = browser.new_context(viewport={"width": ancho, "height": alto})
                     page = ctx.new_page()
+                    page.on("pageerror", lambda e: errores_js.append(str(e)))  # JS sin atrapar: falla la prueba
                     page.goto(base + "/v3", wait_until="domcontentloaded")
                     ui_e2e.login(page, base, "admin", ui_e2e.ADMIN if i == 0 else ui_e2e.ADMIN_NUEVA,
                                  new_password=ui_e2e.ADMIN_NUEVA if i == 0 else None)
@@ -145,6 +147,7 @@ def main():
         finally:
             server.terminate()
             server.wait(10)
+    assert not errores_js, "Errores de JavaScript: " + "; ".join(errores_js[:5])
     assert not fallos, "Coherencia visual:\n" + "\n".join(fallos)
     print("UI coherencia: lienzo, ancho legible, foco e insignias de severidad correctos en",
           ", ".join(f"{a}x{b}" for a, b in RESOLUCIONES))

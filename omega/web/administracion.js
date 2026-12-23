@@ -337,6 +337,7 @@ let curlSecretos = [];
 const curlUltimo = {};  // id de prueba -> último resultado (1 o 0) de esta sesión
 const CURL_EJEMPLO = { version: 1, nombre: "Ejemplo: example.com responde", hosts_permitidos: ["example.com"], severidad: "baja",
   pasos: [{ id: "paso1", curl: "curl -sS https://example.com/", criterio: { tipo: "cuerpo", regex: "Example Domain" } }] };
+const CURL_MAX_POR_NODO = 50; // igual que MAX_PRUEBAS_POR_OBJETO en omega/curls/almacen.py
 const CURL_SEVERIDAD = { critica: "Crítica", alta: "Alta", media: "Media", baja: "Baja", info: "Informativa" };
 
 function curlLlenarInsertar() {
@@ -644,8 +645,34 @@ function curlEditable(paso) {
     ["omitir", "continuar", "abortar"].includes(paso.continuar_si_falla ?? "omitir") && (paso.extraer || []).every(curlExtraccionEditable) &&
     lista.every(x => curlCondicion(x));
 }
-const curlRepresentable = p => Array.isArray(p.pasos) && p.pasos.length > 0 && p.pasos.every(curlEditable) &&
-  Object.keys(p).every(k => CURL_PROPIAS_EDITOR.includes(k) || ["variables", "catalogo", "permitir_tls_inseguro"].includes(k));
+const curlRepresentable = p => {
+  try {
+    return !!p && typeof p === "object" && Array.isArray(p.pasos) && p.pasos.length > 0 &&
+      p.pasos.every(x => x && typeof x === "object" && typeof x.id === "string" && typeof x.curl === "string" && curlEditable(x)) &&
+      Object.keys(p).every(k => CURL_PROPIAS_EDITOR.includes(k) || ["variables", "catalogo", "permitir_tls_inseguro"].includes(k));
+  } catch (e) {
+    return false;
+  }
+};
+
+// Pruebas guardadas por versiones viejas pueden venir sin id de paso, con pasos que no son objetos o sin campos nuevos:
+// se completan en una copia (nunca se escribe nada hasta que la persona guarda) para que el formulario las pueda abrir.
+function curlNormalizar(prueba) {
+  const base = prueba && typeof prueba === "object" && !Array.isArray(prueba) ? JSON.parse(JSON.stringify(prueba)) : {};
+  if (!Array.isArray(base.pasos)) return base;
+  const usados = new Set(base.pasos.filter(x => x && typeof x.id === "string").map(x => x.id));
+  let n = 0;
+  base.pasos = base.pasos.filter(x => x && typeof x === "object" && !Array.isArray(x)).map(x => {
+    if (typeof x.id !== "string" || !x.id) {
+      do { n++; } while (usados.has("paso" + n));
+      x.id = "paso" + n;
+      usados.add(x.id);
+    }
+    if (typeof x.curl !== "string") x.curl = x.curl == null ? "" : String(x.curl);
+    return x;
+  });
+  return base;
+}
 
 const curlEtiqueta = (texto, campo) => { const l = node("label", texto); l.append(campo); return l; };
 
@@ -1120,13 +1147,14 @@ el("catalog-create").onsubmit = async e => {
 
 // Cantidad de condiciones de verificación de una prueba (las hojas de los criterios de todos sus pasos).
 function curlContarCondiciones(prueba) {
-  const hojas = c => !c ? 0 : ["todas", "alguna", "ninguna"].includes(c.tipo) ? (c.de || []).reduce((n, x) => n + hojas(x), 0) : 1;
-  return prueba.pasos.reduce((n, p) => n + hojas(p.criterio), 0);
+  const hojas = c => !c || typeof c !== "object" ? 0 : ["todas", "alguna", "ninguna"].includes(c.tipo) ? (Array.isArray(c.de) ? c.de : []).reduce((n, x) => n + hojas(x), 0) : 1;
+  return (Array.isArray(prueba.pasos) ? prueba.pasos : []).reduce((n, p) => n + hojas(p?.criterio), 0);
 }
 
 // Método y ruta del primer paso, para distinguir las pruebas a simple vista (por ejemplo «GET /api/authentication/validate»).
 function curlRutaCorta(prueba) {
-  const r = curlParsear(prueba.pasos?.[0]?.curl || "");
+  let r = null;
+  try { r = curlParsear(String(Array.isArray(prueba.pasos) ? prueba.pasos[0]?.curl || "" : "")); } catch (e) { r = null; }
   if (!r) return "—";
   const ruta = r.url.replace(/^https?:\/\/[^/?#]*/i, "") || "/";
   return (r.metodo || (r.cuerpo !== null ? "POST" : "GET")).toUpperCase() + " " + ruta;
@@ -1134,7 +1162,24 @@ function curlRutaCorta(prueba) {
 
 const curlDesmarcadas = new Set(); // «plantilla/nombre» de las filas sin cargar que el usuario destildó (por defecto van tildadas)
 
+// Una prueba con datos raros no puede tumbar la lista: esa fila muestra un aviso y deja «Editar» y «Borrar» para arreglarla.
 function curlFilaCargada(p) {
+  try {
+    return curlFilaCargadaSegura(p);
+  } catch (e) {
+    const nombre = String(p?.prueba?.nombre ?? p?.id ?? "?");
+    const acciones = node("div", "");
+    acciones.className = "row";
+    const editar = adminButton("Editar", () => editarCurl(p));
+    editar.setAttribute("aria-label", "Editar " + nombre);
+    const borrar = adminButton("Borrar", () => borrarCurl(p), "mini danger");
+    borrar.setAttribute("aria-label", "Borrar " + nombre);
+    acciones.append(editar, borrar);
+    return ["", nombre, "—", "Cargada en " + curlAlcance(p?.objeto), "—", "Datos no válidos: revisala con «Editar»", "—", acciones];
+  }
+}
+
+function curlFilaCargadaSegura(p) {
   const acciones = node("div", "");
   acciones.className = "row";
   const editar = adminButton("Editar", () => editarCurl(p));
@@ -1145,7 +1190,7 @@ function curlFilaCargada(p) {
   borrar.setAttribute("aria-label", "Borrar " + p.prueba.nombre);
   acciones.append(ejecutar, editar, borrar);
   const condiciones = curlContarCondiciones(p.prueba);
-  const parametros = (CURL_SEVERIDAD[p.prueba.severidad || "media"] || p.prueba.severidad) + (p.prueba.bloqueante ? " · bloqueante" : "") +
+  const parametros = (CURL_SEVERIDAD[p.prueba.severidad || "media"] || String(p.prueba.severidad)) + (p.prueba.bloqueante ? " · bloqueante" : "") +
     (p.prueba.error_cuenta_incumplimiento ? " · el error cuenta" : "");
   const resultado = p.id in curlUltimo ? (curlUltimo[p.id] ? "1 (bien)" : "0 (mal)") : "—";
   return ["", p.prueba.nombre, curlRutaCorta(p.prueba), "Cargada en " + curlAlcance(p.objeto), parametros,
@@ -1170,16 +1215,16 @@ function pintarCurlLista() {
   if (!curlNodos().length) return;
   const q = el("curl-filter").value.trim().toLocaleLowerCase("es");
   const nombresPlantilla = new Set(curlPlantillas.flatMap(p => p.pruebas.map(t => t.nombre)));
-  const pasa = fila => !q || (fila[1] + " " + fila[2] + " " + fila[3]).toLocaleLowerCase("es").includes(q);
+  const pasa = fila => !q || (String(fila[1]) + " " + fila[2] + " " + fila[3]).toLocaleLowerCase("es").includes(q);
   const grupos = curlPlantillas.map(plantilla => ({
     titulo: plantilla.nombre.replace(/\s*\(.*\)\s*$/, ""), detalle: plantilla.nombre, total: plantilla.pruebas.length,
     filas: plantilla.pruebas.flatMap(t => {
-      const cargadas = curlTodas.filter(p => p.prueba.nombre === t.nombre).map(curlFilaCargada);
+      const cargadas = curlTodas.filter(p => p?.prueba?.nombre === t.nombre).map(curlFilaCargada);
       if (!cargadas.length) cargadas.push(curlFilaSinCargar(plantilla, t));
       return cargadas;
     }),
   }));
-  const propias = curlTodas.filter(p => !nombresPlantilla.has(p.prueba.nombre)).map(curlFilaCargada);
+  const propias = curlTodas.filter(p => p && !nombresPlantilla.has(p.prueba?.nombre)).map(curlFilaCargada);
   if (propias.length) grupos.push({ titulo: "Pruebas propias", total: propias.length, filas: propias });
   const secciones = grupos.map(g => {
     const filas = g.filas.filter(pasa);
@@ -1218,13 +1263,14 @@ function curlModoJson(activo, puedeVolver = true) {
   el("curl-json-barra").hidden = !activo || !puedeVolver;
 }
 
-function editarCurl(p) {
+function editarCurl(original) {
+  const p = { ...original, prueba: curlNormalizar(original.prueba) };
   curlLimpiarFormulario();
   curlEditando = p.id;
   if (!curlRepresentable(p.prueba)) {
     el("curl-form-title").textContent = "Editar prueba (JSON) · revisión " + p.revision;
     el("curl-repo").value = p.objeto;
-    el("curl-name").value = p.prueba.nombre;
+    el("curl-name").value = String(p.prueba.nombre ?? "");
     el("curl-json").value = JSON.stringify(p.prueba, null, 2);
     curlModoJson(true, false);
     curlAbrirFormulario();
@@ -1314,9 +1360,21 @@ el("curl-repo").onchange = curlRefrescarSistemaForm;
 el("curl-pasos").addEventListener("input", curlActualizarVistas);
 // Crea la prueba de ejemplo; si example.com no está entre los hosts permitidos, lo agrega (el botón lo dice).
 el("curl-example").onclick = async () => {
+  const salida = el("curl-run-result");
+  // La lista puede tener cientos de filas: el resultado se muestra siempre a la vista, no al pie de la pantalla.
+  const avisar = texto => { salida.textContent = texto; salida.scrollIntoView({ block: "center" }); };
   try {
-    const repo = curlNodos().find(n => n.kind === "repository");
-    if (!repo) throw new Error("Primero creá un repositorio en el catálogo.");
+    // En el repositorio elegido en «Se aplica a» si lo es; si no, en el primero que todavía tenga lugar (el tope es de 50 por nodo).
+    const lugar = n => curlTodas.filter(x => x?.objeto === n.id).length < CURL_MAX_POR_NODO;
+    const repos = curlNodos().filter(n => n.kind === "repository");
+    if (!repos.length) throw new Error("Primero creá un repositorio en el catálogo.");
+    const elegido = repos.find(n => n.id === el("curl-pl-node").value);
+    const repo = [elegido, ...repos].find(n => n && lugar(n));
+    if (!repo) throw new Error("Todos los repositorios llegaron al tope de " + CURL_MAX_POR_NODO + " pruebas: borrá alguna antes de crear el ejemplo.");
+    if (curlTodas.some(x => x?.objeto === repo.id && x.prueba?.nombre === CURL_EJEMPLO.nombre)) {
+      avisar("«" + CURL_EJEMPLO.nombre + "» ya está cargada en " + curlAlcance(repo.id) + ".");
+      return;
+    }
     const { hosts_permitidos } = await api("/api/curls/ajustes");
     if (!hosts_permitidos.includes("example.com")) {
       if (!await confirmar("Para crear el ejemplo hay que permitir el host example.com en todas las pruebas. ¿Lo agrego?", "Permitir example.com")) return;
@@ -1325,9 +1383,9 @@ el("curl-example").onclick = async () => {
     }
     const creada = await post("/api/objetos/" + repo.id + "/curls", { prueba: CURL_EJEMPLO });
     await renderCurlLista();
-    if (creada.aviso) el("curl-run-result").textContent = creada.aviso;
+    avisar("Creada «" + CURL_EJEMPLO.nombre + "» en " + curlAlcance(repo.id) + "." + (creada.aviso ? " " + creada.aviso : ""));
   } catch (e) {
-    el("curl-run-result").textContent = e.message;
+    avisar(e.message);
   }
 };
 el("curl-cancel").onclick = curlCerrarFormulario;

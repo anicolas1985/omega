@@ -391,7 +391,10 @@ def _validar_paso(paso, ruta, ids, definidas, tls, hosts) -> list[str]:
 def secretos_requeridos(prueba: dict) -> set[str]:
     """Nombres de los ${SECRETO:...} que usa la prueba, para avisar cuáles faltan cargar."""
     nombres = set()
-    for paso in prueba.get("pasos", []):
+    pasos = prueba.get("pasos") if isinstance(prueba, dict) else None
+    for paso in pasos if isinstance(pasos, list) else []:
+        if not isinstance(paso, dict):  # datos de una versión vieja: se ignora el paso, no se rompe el listado
+            continue
         for t in [paso.get("curl", "")] + list(_textos(paso.get("criterio"))):
             nombres |= secretos_usados(t) if isinstance(t, str) else set()
     return nombres
