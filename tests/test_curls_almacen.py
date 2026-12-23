@@ -205,8 +205,8 @@ class Almacen(unittest.TestCase):
             v = {f["nombre"]: f for f in almacen.variables_sistema(nodo)}
             self.assertEqual((v["repo"]["valor"], v["repo"]["estado"]), (None, "por_repositorio"))
             self.assertEqual((v["componente"]["valor"], v["producto"]["valor"]), ("Componente", "Producto"))
-            self.assertEqual([r["nombre"] for r in almacen.repositorios_con_escaneo(nodo)], ["otro", "repo"])
-        self.assertEqual(almacen.repositorios_con_escaneo(otro)[0]["id"], otro)
+            self.assertEqual([r["nombre"] for r in almacen.repositorios_para_mostrar(almacen.repositorios_con_escaneo(nodo))], ["otro", "repo"])
+        self.assertEqual(almacen.repositorios_para_mostrar(almacen.repositorios_con_escaneo(otro))[0]["id"], otro)
 
     @unittest.skipUnless(shutil.which(os.environ.get("OMEGA_AGE", "age")) and
                          shutil.which(os.environ.get("OMEGA_AGE_KEYGEN", "age-keygen")), "age no instalado")

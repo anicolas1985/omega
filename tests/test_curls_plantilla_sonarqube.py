@@ -131,9 +131,41 @@ class VariablesDelEscaneo(unittest.TestCase):
             self.assertEqual((v["rama"]["valor"], v["rama"]["estado"]), ("main", "efectivo"), nodo["kind"])
             self.assertEqual((v["commit"]["valor"], v["commit"]["estado"]), ("abc123", "efectivo"), nodo["kind"])
             self.assertEqual(v["repo"]["valor"], "api", nodo["kind"])
-            repos = almacen.repositorios_con_escaneo(nodo["id"])
+            repos = almacen.repositorios_para_mostrar(almacen.repositorios_con_escaneo(nodo["id"]))
             self.assertEqual([(r["nombre"], r["rama"], r["commit"], r["url"]) for r in repos],
                              [("api", "main", "abc123", "https://github.com/banco/repo")], nodo["kind"])
+
+    def test_un_repositorio_escaneado_entre_varios_no_se_presenta_como_efectivo(self):
+        comp = almacen._linea(self.repo)[1]["id"]
+        catalog.add("repository", "hermano", comp)  # sin escaneo
+        entrada = data.store_input(self._zip("LEEME.txt"))
+        with data.connect() as con:
+            con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)", (entrada, "https://github.com/banco/repo", "abc123", "main"))
+        data.create(entrada, "normal", self.repo, branch="main")
+        v = {f["nombre"]: f for f in almacen.variables_sistema(comp)}
+        for nombre in ("rama", "commit"):
+            self.assertEqual((v[nombre]["valor"], v[nombre]["estado"]), (None, "por_repositorio"), nombre)
+            self.assertIn("1 de 2", v[nombre]["origen"])
+        # el repositorio escaneado sigue mostrando su valor
+        r = {f["nombre"]: f for f in almacen.variables_sistema(self.repo)}
+        self.assertEqual((r["rama"]["valor"], r["rama"]["estado"]), ("main", "efectivo"))
+
+    def test_el_escaneo_se_resuelve_una_vez_por_request(self):
+        from unittest import mock
+        comp = almacen._linea(self.repo)[1]["id"]
+        for n in ("rep-a", "rep-b", "rep-c"):
+            catalog.add("repository", n, comp)
+        entrada = data.store_input(self._zip("LEEME.txt"))
+        with data.connect() as con:
+            con.execute("INSERT INTO input_revisions VALUES(?,?,?,?)", (entrada, "https://github.com/banco/repo", "abc123", "main"))
+        data.create(entrada, "normal", self.repo, branch="main")
+        almacen._lenguaje_de_entrada.cache_clear()
+        with mock.patch("omega.web.source.profile_archive", side_effect=Exception("x")) as perfil, \
+                mock.patch.object(almacen, "variables_escaneo", side_effect=AssertionError("consulta por repositorio")):
+            repos = almacen.repositorios_con_escaneo(comp)
+            almacen.variables_sistema(comp, repos)
+            almacen.repositorios_para_mostrar(repos)
+        self.assertEqual(perfil.call_count, 1)  # un perfilado por entrada escaneada, no por función ni por repositorio
 
     def test_sin_escaneo_la_variable_falta_con_un_mensaje_claro(self):
         almacen.guardar_hosts_globales(["api.ejemplo.test"])
