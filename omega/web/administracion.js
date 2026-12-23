@@ -600,11 +600,11 @@ function pintarCurlPlantilla() {
 el("curl-pl-select").onchange = pintarCurlPlantilla;
 el("curl-pl-node").onchange = pintarCurlPlantilla;
 // Carga las pruebas `nombres` de la plantilla elegida en el nodo elegido. Devuelve true si el servidor las aceptó.
-async function curlCargarPlantilla(nombres) {
+async function curlCargarPlantilla(nombres, editando) {
   const host = el("curl-pl-host").value.trim().toLowerCase();
   if (!el("curl-pl-node").value) { el("curl-pl-result").textContent = "Elegí un nodo del catálogo."; return false; }
   if (!nombres.length) { el("curl-pl-result").textContent = "Elegí al menos una prueba."; return false; }
-  if (!host) { el("curl-pl-result").textContent = "Falta el host del servicio."; return false; }
+  if (!host) { el("curl-pl-result").textContent = editando ? "Para editar «" + editando + "» primero hay que cargarla: completá el host del servicio." : "Falta el host del servicio."; return false; }
   try {
     const actuales = (await api("/api/curls/ajustes")).hosts_permitidos;
     const nuevo = !actuales.includes(host);
@@ -628,7 +628,7 @@ el("curl-pl-cargar").onclick = () => curlCargarPlantilla(
 // «Editar» en el catálogo: abre el formulario con esa prueba; si todavía no está en el nodo, la carga primero.
 async function curlEditarDePlantilla(nombre) {
   const buscar = () => curlTodas.find(t => t.objeto === el("curl-pl-node").value && t.prueba.nombre === nombre);
-  if (!buscar() && !(await curlCargarPlantilla([nombre]))) return;
+  if (!buscar() && !(await curlCargarPlantilla([nombre], nombre))) return;
   const p = buscar();
   if (p) editarCurl(p);
 }

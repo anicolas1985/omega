@@ -424,7 +424,10 @@ def run(base, host, ids, env):
         expect(page.locator("#curl-pl-select")).to_contain_text("SonarQube")
         page.locator("#curl-pl-node").select_option(ids["repo_c"])
         cajas = page.locator("#curl-pl-lista input[data-curl-pl]")
-        assert cajas.count() == 18, cajas.count()
+        total = cajas.count()
+        assert total == 18, total
+        nombre_diez = [t for t in json.loads(page.request.get(base + "/api/curls/plantillas").body())["plantillas"][0]["pruebas"]
+                       if t["nombre"].startswith("SonarQube 10")][0]["nombre"]
         for i in range(3, 18):
             cajas.nth(i).uncheck()
         page.locator("#curl-pl-host").fill("sonar.ejemplo.test")
@@ -435,14 +438,15 @@ def run(base, host, ids, env):
         expect(page.locator("#curl-list")).to_contain_text("SonarQube 01 · Token válido")
         expect(page.locator("#curl-pl-lista")).to_contain_text("Ya cargada")
         # Editar desde el catálogo una prueba que aún no está en el nodo la carga y abre su formulario.
-        page.locator("#curl-pl-lista").get_by_role("button", name="Editar SonarQube 10 · Sin vulnerabilidades abiertas (SonarQube sin modelo MQR)").click()
-        expect(page.locator("#curl-name")).to_have_value("SonarQube 10 · Sin vulnerabilidades abiertas (SonarQube sin modelo MQR)")
+        page.locator("#curl-pl-lista").get_by_role("button", name="Editar " + nombre_diez, exact=True).click()
+        expect(page.locator("#curl-name")).to_have_value(nombre_diez)
         expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 1")
         page.locator("#curl-cancel").click()
+        pendientes = page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").count()
         for caja in page.locator("#curl-pl-lista input[data-curl-pl]:not(:disabled)").all():
             caja.check()
         page.locator("#curl-pl-cargar").click()
-        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas 14")
+        expect(page.locator("#curl-pl-result")).to_contain_text("Cargadas %d" % pendientes)
         sonar = page.locator("#curl-list tr").filter(has_text=re.compile(r"SonarQube \d{2}"))
         expect(sonar).to_have_count(18)
         for fila in sonar.all():
@@ -470,6 +474,7 @@ def run(base, host, ids, env):
                            {"id": "dos", "curl": "curl -sS http://%s/json" % host, "criterio": {"tipo": "estado", "igual": 200}}]}
         r = page.request.post(base + "/api/objetos/" + ids["repo_c"] + "/curls", headers={"X-OMEGA-CSRF": "1"}, data={"prueba": multi})
         assert r.status in (200, 201), (r.status, r.text())
+        id_multi = json.loads(r.body())["id"]
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()  # recarga la lista
         page.locator("#curl-filter").fill("Login de dos pasos")
         page.locator("#curl-filter").dispatch_event("input")
@@ -490,6 +495,9 @@ def run(base, host, ids, env):
         page.locator("#curl-form").get_by_role("button", name="Guardar prueba").click()
         expect(page.locator("#curl-form-result")).to_contain_text("El JSON no es válido")
         page.locator("#curl-cancel").click()
+        # No se deja en el nodo: los pasos siguientes cuentan pruebas por nodo.
+        rb = page.request.post(base + "/api/objetos/" + ids["repo_c"] + "/curls/" + id_multi + "/borrar", headers={"X-OMEGA-CSRF": "1"}, data={})
+        assert rb.status in (200, 204), (rb.status, rb.text())
         page.locator("#curl-filter").fill("")
         page.locator("#curl-filter").dispatch_event("input")
         shot(page, "curls-06-catalogo-de-pruebas")
