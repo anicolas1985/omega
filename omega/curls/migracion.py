@@ -64,6 +64,11 @@ def _sustituir(valor, nombre: str, literal: str):
     return valor
 
 
+def manuales_catalogo(prueba: dict) -> list:
+    catalogo = prueba.get("catalogo")
+    return catalogo if isinstance(catalogo, list) else []
+
+
 def _linea(padres: dict, objeto: str) -> list[str]:
     linea = []
     while objeto and len(linea) < 8:
@@ -88,8 +93,14 @@ def migrar_variables_manuales(con) -> None:
         "GROUP BY id) u ON u.id=p.id AND u.r=p.revision WHERE p.borrada=0").fetchall() if con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='curl_pruebas'").fetchone() else []
     for id_, revision, objeto, texto in pruebas:
-        prueba = json.loads(texto)
-        manuales = set(prueba.get("catalogo") or [])
+        try:
+            prueba = json.loads(texto)
+        except ValueError:
+            prueba = None
+        if not isinstance(prueba, dict):  # fila ilegible de una versión vieja: no se toca, y no debe impedir arrancar
+            continue
+        catalogo = prueba.get("catalogo")
+        manuales = {n for n in catalogo if isinstance(n, str)} if isinstance(catalogo, list) else set()
         for t in _textos(prueba):
             manuales |= variables.usadas(t) if isinstance(t, str) else set()
         manuales -= set(variables.DEL_CATALOGO) | _ESCANEO_ANTERIOR  # esos nombres nunca pudieron ser manuales
@@ -108,7 +119,7 @@ def migrar_variables_manuales(con) -> None:
                 for clave in ("variables",):
                     if isinstance(prueba.get(clave), dict):
                         prueba[clave].pop(nombre, None)
-                prueba["catalogo"] = [n for n in prueba.get("catalogo") or [] if n != nombre]
+                prueba["catalogo"] = [n for n in manuales_catalogo(prueba) if n != nombre]
                 cambio = True
                 continue
             abajo = {n: v for (n, nom), v in valores.items() if nom == nombre}
@@ -121,8 +132,9 @@ def migrar_variables_manuales(con) -> None:
                                     f"existe y {razon}. Escribí el valor literal en el curl. "
                                     f"Nodos y valores que tenía: {detalle or 'ninguno en los nodos de la prueba'}."})
         if cambio:
+            hosts = prueba.get("hosts_permitidos")
             permitidos = {str(h).lower().rsplit(":", 1)[0] if str(h).count(":") == 1 else str(h).lower()
-                          for h in prueba.get("hosts_permitidos") or []}
+                          for h in (hosts if isinstance(hosts, list) else [])}
             fuera = sorted({h.lower() for t in _textos(prueba) if isinstance(t, str) for h in _URL_HOST.findall(t)
                             if "${" not in h and h.lower() not in permitidos})
             if fuera:

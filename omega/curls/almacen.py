@@ -366,7 +366,12 @@ def _puerto(host: str) -> int | None:
 
 
 def _fila(f) -> dict:
-    prueba = json.loads(f["prueba"])
+    try:
+        prueba = json.loads(f["prueba"])
+    except ValueError:
+        prueba = None
+    if not isinstance(prueba, dict):  # fila ilegible: se muestra como prueba vacía en vez de romper todo el listado
+        prueba = {"nombre": "(prueba ilegible " + f["id"] + ")", "pasos": []}
     return {"id": f["id"], "objeto": f["objeto"], "revision": f["revision"], "creada": f["creada"],
             "creada_por": f["creada_por"], "prueba": prueba,
             "secretos_requeridos": sorted(variables.secretos_requeridos(prueba))}
