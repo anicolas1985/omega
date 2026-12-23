@@ -46,11 +46,13 @@ EID = "ev-" + "a" * 20
 # la propia política. Con un valor distinto al de la política, los Jobs reales deben quedar denegados.
 REG = os.environ.get("OMEGA_REGISTRY") or next(v["expression"] for v in policy["variables"] if v["name"] == "registry").strip("'")
 BACK = REG + "/omega-backend@sha256:" + "c" * 64
+# Trivy corre con la imagen oficial fijada por digest (omega/engine_lock.json); la política la declara literal.
+from omega.engines import TRIVY_NATIVE_IMAGE as TRIVY
 IMG = {"cdxgen": REG + "/omega-v2-cdxgen@sha256:" + "1" * 64,
        "semgrep": REG + "/omega-v2-semgrep@sha256:" + "2" * 64,
-       "trivy": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
-       "trivy-fs": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64,
-       "trivy-image": REG + "/omega-v2-trivy-offline@sha256:" + "3" * 64}
+       "trivy": TRIVY,
+       "trivy-fs": TRIVY,
+       "trivy-image": TRIVY}
 from omega.extended import CATALOG
 IMG.update({n:REG + "/omega-v2-"+n+"@sha256:"+"a"*64 for n in CATALOG})
 IMG["dast"] = REG + "/omega-v2-dast@sha256:" + "d" * 64
@@ -99,6 +101,12 @@ variant("transfer-otra-evaluacion", "cdxgen", "prepare", lambda j, p: c0(p)["com
 variant("transfer-args-extra", "cdxgen", "collect", lambda j, p: c0(p).update(args=["--x"]))
 variant("transfer-secreto-ajeno", "semgrep", "prepare", lambda j, p: [v for v in p["volumes"] if v["name"] == "credential"][0]["secret"].update(secretName="omega-cred-" + "b" * 20))
 variant("transfer-pvc-ajeno", "semgrep", "collect", lambda j, p: p["volumes"][0]["persistentVolumeClaim"].update(claimName="omega-" + "b" * 20 + "-semgrep"))
+variant("trivy-oficial-otro-digest", "trivy", "scan", lambda j, p: c0(p).update(image="ghcr.io/aquasecurity/trivy@sha256:" + "9" * 64))
+variant("trivy-otra-organizacion", "trivy", "scan", lambda j, p: c0(p).update(image="ghcr.io/evil/trivy@sha256:" + TRIVY.split(":")[1]))
+variant("trivy-oficial-con-etiqueta", "trivy", "scan", lambda j, p: c0(p).update(image="ghcr.io/aquasecurity/trivy:0.76.2"))
+variant("trivy-oficial-shell", "trivy", "scan", lambda j, p: c0(p).update(command=["sh", "-c", "id"]))
+variant("trivy-oficial-comando-de-cdxgen", "trivy", "scan", lambda j, p: c0(p).update(command=["cdxgen", "/repo"]))
+variant("cdxgen-con-imagen-oficial-de-trivy", "cdxgen", "scan", lambda j, p: c0(p).update(image=TRIVY))
 variant("scanner-imagen-backend", "trivy", "scan", lambda j, p: c0(p).update(image=BACK))
 variant("scanner-con-secreto", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "secret": {"secretName": "omega-cred-" + "a" * 20}}))
 variant("scanner-proyectado", "trivy", "scan", lambda j, p: p["volumes"].append({"name": "s", "projected": {"sources": [{"secret": {"name": "x"}}]}}))

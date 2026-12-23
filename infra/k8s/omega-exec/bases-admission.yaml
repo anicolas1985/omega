@@ -29,6 +29,9 @@ spec:
       expression: "variables.registry + '/omega-v2-'"
     - name: backendPrefix
       expression: "variables.registry + '/omega-backend@'"
+    # Trivy oficial de Aqua Security, fijado por digest (omega/engine_lock.json).
+    - name: nativeTrivy
+      expression: "'ghcr.io/aquasecurity/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb'"
     - name: role
       expression: "object.metadata.labels['omega-role']"
     - name: pedido
@@ -39,7 +42,7 @@ spec:
       expression: "object.spec.template.spec.containers[0]"
     - name: motor
       expression: >-
-        variables.c.image.startsWith(variables.imgPrefix + 'trivy-offline@') ? 'trivy' :
+        (variables.c.image == variables.nativeTrivy || variables.c.image.startsWith(variables.imgPrefix + 'trivy-offline@')) ? 'trivy' :
         variables.c.image.startsWith(variables.imgPrefix + 'grype@') ? 'grype' :
         variables.c.image.startsWith(variables.imgPrefix + 'osv@') ? 'osv' : ''
   validations:

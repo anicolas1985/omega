@@ -13,7 +13,7 @@ Este procedimiento apunta al nodo del laboratorio que aloja Docker, el runner y 
 sudo install -d -o "$(id -un)" -g "$(id -gn)" -m 0755 /var/lib/omega/bases
 # No hagas `source` de ~/.config/omega/registry.env: además de OMEGA_REGISTRY carga REGISTRY_USER y
 # REGISTRY_PASSWORD (credenciales de publicación que dejó ops/instalar.sh) en tu sesión.
-export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega   # trivy-offline, grype y osv son públicos: no hace falta docker login
+export OMEGA_REGISTRY=ghcr.io/anicolas1985/omega   # grype y osv son públicos: no hace falta docker login
 bash ops/omega/actualizar-bases.sh
 ```
 
@@ -78,4 +78,4 @@ Las imágenes están en GHCR (`ghcr.io/anicolas1985/omega`, ver [MIGRAR_REGISTRO
 
 Los workflows alojados (`ubuntu-24.04`) se autentican con `GITHUB_TOKEN` y no descargan bases por sí mismos. Los jobs que dependen del lote persistente del nodo siguen en el runner `omega`: `omega-bases` (smoke con las bases de Trivy) y Grype y OSV en `omega-engine-contracts` y `omega-motores-adicionales`. Si el lote no está inicializado, fallan con «Inicializá las bases en el servidor». Para pasarlos a runners alojados hay que medir el tamaño de las bases de OSV y agregar un paso de descarga con red, separado del scanner, que corre sin red.
 
-`omega-bases.yml` solo construye el binario de Trivy bajo solicitud manual y comprueba su lectura de la base local. Los builds de Grype y OSV también usan la base local para probar el motor sin empaquetarla. Los workflows de imágenes entregan digests para revisión. El CI habitual usa la base del nodo si está instalada y admite las imágenes históricas durante la migración. Ningún workflow de imágenes o despliegue actualiza las bases.
+`omega-bases.yml` no construye nada: baja la base de Trivy dentro del job y comprueba, bajo solicitud manual, que la imagen oficial `ghcr.io/aquasecurity/trivy` fijada por digest la lee en solo lectura y sin red. Los builds de Grype y OSV también usan la base local para probar el motor sin empaquetarla. Los workflows de imágenes entregan digests para revisión. El CI habitual usa la base del nodo si está instalada y admite las imágenes históricas durante la migración. Ningún workflow de imágenes o despliegue actualiza las bases.
