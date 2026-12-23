@@ -848,6 +848,17 @@ class Handler(BaseHTTPRequestHandler):
                                            "cosign": estados.get(i.rsplit("@", 1)[-1], "sin_verificar")}
                                           for m, i in sorted(engines.enabled_images().items())]})
 
+    def _novedades(self, p: Pedido):
+        # Lo escribe CI (ops/omega/generar_novedades.py) al construir la imagen; sin el archivo la consola lo avisa.
+        archivo = Path(__file__).with_name("novedades.json")
+        try:
+            datos = json.loads(archivo.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return self.json(200, {"disponible": False, "release": config.RELEASE, "entorno": config.ENTORNO, "cambios": []})
+        return self.json(200, {"disponible": True, "release": config.RELEASE, "entorno": config.ENTORNO,
+                               "commit": datos.get("commit"), "generado": datos.get("generado"),
+                               "cambios": datos.get("cambios", [])})
+
     def _promocion_ver(self, p: Pedido):
         from . import promocion
         base = {"configurada": promocion.configurada(), "repo": config.PROMOCION_REPO,
@@ -1414,6 +1425,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta, "Resultado de la compuerta para el pipeline"),
     Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
     Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
+    Ruta("GET", "/v3/novedades.json", "leer", H._novedades, "Últimos PRs incluidos en la versión desplegada"),
     Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
     Ruta("GET", "/api/admin/promocion", "ajustes", H._promocion_ver, "PR de promoción desa → main abiertos"),
     Ruta("POST", "/api/admin/promocion", "ajustes", H._promocion_abrir, "Abrir el PR de promoción desa → main"),

@@ -285,10 +285,10 @@ async function pintarBases(){
   else if(el("bases-result").textContent.endsWith("pedida."))el("bases-result").textContent="";
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura",novedades:"Novedades"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["novedades","aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",publicaciones:"aprobaciones",revision:"aprobaciones"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
@@ -308,6 +308,7 @@ function showView(){
   for(const b of document.querySelectorAll(".modo button"))b.setAttribute("aria-pressed",String(b.dataset.modo===modo));
   const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
+  if(view==="novedades")loadNovedades().catch(error);
   if(view==="aprobaciones")loadApprovals().catch(error);
   if(view==="arquitectura")openArchitecture().catch(error);
   else archRoute="";
@@ -816,6 +817,19 @@ function pedir(o){
 }
 function avisar(texto){const o=el("run-notice");o.textContent=texto;o.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>{o.hidden=true;},8000);}
 // Al cambiar de vista: título de la pestaña y foco en el h1, para que lo anuncie un lector de pantalla.
+async function loadNovedades(){
+  const r=await api("/v3/novedades.json"),lista=el("novedades-lista"),aviso=el("novedades-aviso");
+  lista.replaceChildren();
+  el("novedades-version").textContent="Entorno "+r.entorno+" · versión "+String(r.commit||r.release||"?").slice(0,7)+(r.generado?" · generado "+r.generado:"")+". Estos son los últimos PRs incluidos en esta versión: si el tuyo no figura, todavía no llegó acá.";
+  aviso.hidden=r.disponible;
+  if(!r.disponible){aviso.textContent="No hay lista de novedades en esta versión (se genera al construir la imagen). La versión desplegada sigue siendo la indicada arriba.";return;}
+  if(!r.cambios.length){aviso.hidden=false;aviso.textContent="Esta versión no incluye PRs mergeados.";return;}
+  for(const c of r.cambios){
+    const li=document.createElement("li");
+    li.append(node("strong","#"+c.pr),node("span"," "+c.titulo+" "),node("small",String(c.fecha||"").slice(0,10)));
+    lista.append(li);
+  }
+}
 function anunciarVista(mover){
   const h=[...document.querySelectorAll("main h1")].find(x=>x.offsetParent&&x.textContent.trim());
   if(!h)return;document.title=h.textContent.trim()+" · OMEGA";
@@ -1764,6 +1778,12 @@ function actualizarVersion(){fetch("/api/version",{cache:"no-store"}).then(r=>r.
   for(const a of document.querySelectorAll(".rutas a[data-entorno]")){
     a.href=location.protocol+"//"+location.hostname+(a.dataset.entorno==="desa"?":8443":"")+"/";
     if(a.dataset.entorno===actual)a.setAttribute("aria-current","page");
+  }
+  const pie=document.getElementById("pie-version");
+  if(pie){
+    document.getElementById("pie-entorno").textContent="Entorno: "+actual;
+    document.getElementById("pie-release").textContent="versión "+String(v.release||"?").slice(0,7);
+    pie.hidden=false;
   }
   const el=document.getElementById("release");
   if(!el)return;

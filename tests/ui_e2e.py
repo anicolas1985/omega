@@ -165,6 +165,16 @@ def run(base, eid, datadir, historica):
         expect(page.locator("#api-docs")).to_be_hidden()
         assert page.request.get(base + "/v3/api").status == 403
         assert page.request.get(base + "/api/openapi.json").status == 403
+        # Versión y entorno visibles en el pie; «Novedades» degrada con aviso claro si CI no generó la lista.
+        page.goto(base + "/v3#resumen")
+        expect(page.locator("#pie-version")).to_contain_text("Entorno: prod")
+        expect(page.locator("#pie-version")).to_contain_text("versión")
+        page.locator("#pie-version").get_by_role("link", name="Novedades").click()
+        expect(page.locator("#novedades h1")).to_be_visible()
+        if (ROOT / "omega" / "novedades.json").exists():
+            expect(page.locator("#novedades-lista li").first).to_be_visible()
+        else:
+            expect(page.locator("#novedades-aviso")).to_contain_text("No hay lista de novedades")
         page.goto(base + "/v3#live/" + eid)
         expect(page.locator("#live")).to_contain_text("pagos-api")
         # Resumen: primero el resultado (veredicto del informe ejecutivo); el detalle por herramienta, plegado.

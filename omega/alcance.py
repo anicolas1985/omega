@@ -15,7 +15,7 @@ from . import auth, catalog, data
 # escrito en la consulta o en otro tramo no puede hacer pasar por permitido un listado o una vista agregada.
 EVALUACION = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})(?:/|$)")
 INFORME = re.compile(r"^/api/reports/(inf-[a-f0-9]{20})(?:/|$)")
-LIBRES = ("/api/session", "/api/oidc/status")
+LIBRES = ("/api/session", "/api/oidc/status", "/v3/novedades.json")
 
 
 class AlcanceError(ValueError):
