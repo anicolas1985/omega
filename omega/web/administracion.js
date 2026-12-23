@@ -323,7 +323,8 @@ let curlEditando = null;
 let curlJson = false;
 let curlExtras = {};  // lo que la prueba trae y el formulario no muestra (variables fijas, TLS inseguro...): se conserva al guardar
 let curlTodas = [];
-let curlUltimoCurl = null;  // el último curl con foco: ahí se inserta la variable elegida
+let curlUltimoCampo = null;  // el último campo del formulario con foco (URL, headers, cuerpo, curl, condiciones): ahí se inserta la variable elegida
+let curlValores = {};  // variable del sistema -> valor de ejemplo del último escaneo del repositorio elegido (null si todavía no se conoce)
 let curlNombresCatalogo = ["repo", "componente", "producto", "institucion"];
 const CURL_DEL_CATALOGO = { repo: "Nombre del repositorio", componente: "Nombre del componente", producto: "Nombre del producto", institucion: "Nombre de la institución" };
 const CURL_DEL_ESCANEO = {
@@ -367,18 +368,122 @@ function curlLlenarInsertar() {
   select.replaceChildren(primera, grupo("Del catálogo", Object.keys(CURL_DEL_CATALOGO)), grupo("Del escaneo", Object.keys(CURL_DEL_ESCANEO)), boveda);
 }
 
+// Inserta ${nombre} o ${SECRETO:alias} en la posición del cursor del último campo enfocado y avisa con `input` para que todo se sincronice.
+function curlInsertar(marca) {
+  const campo = curlUltimoCampo && curlUltimoCampo.isConnected && !curlUltimoCampo.disabled ? curlUltimoCampo
+    : el("curl-pasos").querySelector("[data-curl-url]:not(:disabled), [data-curl-insertable]:not(:disabled)");
+  if (!campo) return;
+  const ini = campo.selectionStart ?? campo.value.length, fin = campo.selectionEnd ?? ini;
+  campo.value = campo.value.slice(0, ini) + marca + campo.value.slice(fin);
+  campo.focus();
+  campo.selectionStart = campo.selectionEnd = ini + marca.length;
+  campo.dispatchEvent(new Event("input", { bubbles: true }));
+  curlUltimoCampo = campo;
+}
+
 el("curl-insert").onchange = () => {
   const nombre = el("curl-insert").value;
   el("curl-insert").value = "";
-  if (!nombre) return;
-  const area = curlUltimoCurl && curlUltimoCurl.isConnected ? curlUltimoCurl : el("curl-pasos").querySelector("textarea");
-  if (!area) return;
-  const marca = nombre.startsWith("secreto:") ? "${SECRETO:" + nombre.slice(8) + "}" : "${" + nombre + "}";
-  const pos = area.selectionStart ?? area.value.length;
-  area.value = area.value.slice(0, pos) + marca + area.value.slice(area.selectionEnd ?? pos);
-  area.focus();
-  area.selectionStart = area.selectionEnd = pos + marca.length;
+  if (nombre) curlInsertar(nombre.startsWith("secreto:") ? "${SECRETO:" + nombre.slice(8) + "}" : "${" + nombre + "}");
 };
+el("curl-form").addEventListener("focusin", e => { if (e.target.dataset && e.target.dataset.curlInsertable) curlUltimoCampo = e.target; });
+
+// Separa un comando curl en método, URL, headers, cuerpo y timeout, y lo vuelve a armar. Devuelve null si no se puede
+// hacerlo con seguridad (comillas sin cerrar, pipes, sustituciones, opciones que no tienen campo): entonces solo se edita el curl.
+function curlTokenizar(texto) {
+  const tokens = [], n = texto.length;
+  let actual = null, i = 0;
+  while (i < n) {
+    const c = texto[i];
+    if (c === "'") {
+      const f = texto.indexOf("'", i + 1);
+      if (f < 0) return null;
+      actual = (actual ?? "") + texto.slice(i + 1, f);
+      i = f + 1;
+    } else if (c === '"') {
+      let j = i + 1, s = "";
+      while (j < n && texto[j] !== '"') {
+        if (texto[j] === "\\" && j + 1 < n && '"\\$`'.includes(texto[j + 1])) { s += texto[j + 1]; j += 2; }
+        else if (texto[j] === "\\" && texto[j + 1] === "\n") j += 2;
+        else if (texto[j] === "`" || (texto[j] === "$" && texto[j + 1] === "(")) return null;
+        else s += texto[j++];
+      }
+      if (j >= n) return null;
+      actual = (actual ?? "") + s;
+      i = j + 1;
+    } else if (c === "\\") {
+      if (i + 1 >= n) return null;
+      if (texto[i + 1] === "\n") i += 2;
+      else if (texto[i + 1] === "\r" && texto[i + 2] === "\n") i += 3;
+      else { actual = (actual ?? "") + texto[i + 1]; i += 2; }
+    } else if (/\s/.test(c)) {
+      if (actual !== null) tokens.push(actual);
+      actual = null;
+      i++;
+    } else if ("|;&<>`".includes(c) || (c === "$" && "('\"".includes(texto[i + 1] ?? ""))) {
+      return null;
+    } else {
+      actual = (actual ?? "") + c;
+      i++;
+    }
+  }
+  if (actual !== null) tokens.push(actual);
+  return tokens;
+}
+
+const CURL_FLAGS_SUELTOS = new Set(["--silent", "--show-error", "--location", "--insecure", "--include", "--fail", "--compressed", "--verbose", "--globoff", "--http1.1"]);
+function curlParsear(texto) {
+  const t = curlTokenizar(texto.trim());
+  if (!t || t[0] !== "curl") return null;
+  const r = { metodo: "", url: "", headers: [], cuerpo: null, datoFlag: "-d", timeout: "", flags: [] };
+  for (let i = 1; i < t.length; i++) {
+    const a = t[i];
+    const valor = () => (i + 1 < t.length ? t[++i] : undefined);
+    let v;
+    if (a === "-X" || a === "--request") { v = valor(); if (v === undefined || r.metodo) return null; r.metodo = v; }
+    else if (a === "-H" || a === "--header") { v = valor(); if (v === undefined) return null; r.headers.push(v); }
+    else if (["-d", "--data", "--data-raw", "--data-binary"].includes(a)) { v = valor(); if (v === undefined || r.cuerpo !== null) return null; r.cuerpo = v; r.datoFlag = a; }
+    else if (a === "-m" || a === "--max-time") { v = valor(); if (v === undefined || r.timeout) return null; r.timeout = v; }
+    else if (a === "--url") { v = valor(); if (v === undefined || r.url) return null; r.url = v; }
+    else if (/^-[sSLkifv]+$/.test(a) || CURL_FLAGS_SUELTOS.has(a)) r.flags.push(a);
+    else if (a.startsWith("-")) return null;
+    else { if (r.url) return null; r.url = a; }
+  }
+  return r.url ? r : null;
+}
+
+const curlComillas = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+const curlArg = s => (/^[A-Za-z0-9_.\/:=@%+,-]+$/.test(s) ? s : curlComillas(s));
+function curlGenerar(r) {
+  const p = ["curl", ...r.flags];
+  if (r.metodo) p.push("-X", curlArg(r.metodo));
+  if (r.url) p.push(curlComillas(r.url));
+  for (const h of r.headers) p.push("-H", curlComillas(h));
+  if (r.cuerpo !== null) p.push(r.datoFlag, curlComillas(r.cuerpo));
+  if (r.timeout) p.push("-m", curlArg(r.timeout));
+  return p.join(" ");
+}
+
+// Reemplaza las variables por los valores de ejemplo del panel; los secretos se enmascaran y lo que no tiene valor queda como ${nombre}.
+function curlResolver(texto) {
+  return texto.replace(/\$\{(SECRETO:[^}\s]+|[a-z][a-z0-9_]{0,31})\}/g, (m, n) => {
+    if (n.startsWith("SECRETO:")) return "••••";
+    const v = curlValores[n];
+    return typeof v === "string" && v !== "" ? v : m;
+  });
+}
+
+// Nombres que el guardado acepta: los del sistema, las variables fijas de la prueba y lo que cualquier paso extrae.
+function curlConocidas() {
+  const conocidas = new Set([...Object.keys(CURL_DEL_SISTEMA), ...Object.keys(curlExtras.variables || {})]);
+  for (const c of el("curl-pasos").querySelectorAll('[data-curl-extraccion] input[aria-label^="Guardar como"]')) conocidas.add(c.value.trim());
+  return conocidas;
+}
+
+function curlActualizarVistas() {
+  const conocidas = curlConocidas();
+  for (const b of curlBloques()) b.vista(conocidas);
+}
 
 // El valor de «igual», «distinto» y «contiene» es JSON (200, "texto", true, null) para que editar y guardar no cambie su tipo.
 function curlValorJson(texto) {
@@ -461,6 +566,7 @@ function curlFilaCondicion(tipo = "estado_igual", nombre = "", valor = "") {
   campoValor.setAttribute("aria-label", "Valor");
   campoValor.maxLength = 500;
   campoValor.value = valor;
+  campoNombre.dataset.curlInsertable = campoValor.dataset.curlInsertable = "1";
   const ajustar = () => {
     const d = CURL_CONDICIONES[select.value];
     campoNombre.hidden = !d.campos.includes("nombre");
@@ -563,7 +669,104 @@ function curlBloquePaso(paso, primero) {
   curl.required = true;
   curl.placeholder = "curl -sS https://example.com/";
   curl.value = paso.curl;
-  curl.addEventListener("focus", () => { curlUltimoCurl = curl; });
+  curl.dataset.curlInsertable = "1";
+  // La petición por campos: el curl de abajo es lo que se guarda; los campos lo leen y lo reescriben (en los dos sentidos).
+  const metodo = node("select", "");
+  for (const [v, t] of [["", "Según el curl"], ...["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].map(m => [m, m])]) {
+    const o = node("option", t);
+    o.value = v;
+    metodo.append(o);
+  }
+  const url = node("input", "");
+  url.maxLength = 4096;
+  url.spellcheck = false;
+  url.autocomplete = "off";
+  url.placeholder = "https://host:puerto/ruta?clave=${repo}";
+  url.dataset.curlUrl = "1";
+  const headers = node("textarea", "");
+  headers.rows = 3;
+  headers.maxLength = 8192;
+  headers.spellcheck = false;
+  headers.autocomplete = "off";
+  headers.placeholder = "Authorization: Bearer ${SECRETO:alias}";
+  const cuerpo = node("textarea", "");
+  cuerpo.rows = 2;
+  cuerpo.maxLength = 16384;
+  cuerpo.spellcheck = false;
+  cuerpo.autocomplete = "off";
+  const timeout = node("input", "");
+  timeout.maxLength = 8;
+  timeout.inputMode = "decimal";
+  timeout.placeholder = "10";
+  for (const c of [url, headers, cuerpo]) c.dataset.curlInsertable = "1";
+  const campos = [metodo, url, headers, cuerpo, timeout];
+  const aviso = node("p", "No se puede separar este curl en campos (comillas sin cerrar, pipes u opciones sin campo): editalo directo en «Como comando curl».");
+  aviso.className = "aviso";
+  aviso.hidden = true;
+  const desconocidas = node("p", "");
+  desconocidas.className = "aviso";
+  desconocidas.hidden = true;
+  const salidaVista = node("pre", "");
+  salidaVista.className = "curl-vista";
+  salidaVista.dataset.curlVista = "1";
+  let parseado = null;
+  const vista = (conocidas = curlConocidas()) => {
+    const lineas = [];
+    if (parseado) {
+      lineas.push((metodo.value || (cuerpo.value || parseado.cuerpo === "" ? "POST" : "GET")) + " " + curlResolver(url.value.trim()), ...curlLineas(headers.value).map(curlResolver));
+      if (cuerpo.value) lineas.push("", "Cuerpo:", curlResolver(cuerpo.value));
+      if (timeout.value.trim()) lineas.push("", "Timeout: " + timeout.value.trim() + " s");
+    } else {
+      lineas.push("Se completa cuando el curl se puede separar en campos.");
+    }
+    salidaVista.textContent = lineas.join("\n");
+    const faltan = new Set();
+    for (const c of [url, headers, cuerpo, curl]) {
+      const propias = [...c.value.matchAll(/\$\{([a-z][a-z0-9_]{0,31})\}/g)].map(m => m[1]).filter(n => !conocidas.has(n));
+      c.classList.toggle("curl-desconocida", propias.length > 0);
+      propias.forEach(n => faltan.add("${" + n + "}"));
+    }
+    desconocidas.hidden = !faltan.size;
+    desconocidas.textContent = faltan.size ? "Variable desconocida: " + [...faltan].join(", ") + ". Usá una del panel de variables o un valor extraído en un paso anterior; si no, no se puede guardar." : "";
+  };
+  const desdeCurl = () => {
+    parseado = curlParsear(curl.value);
+    for (const c of campos) c.disabled = !parseado;
+    aviso.hidden = !!parseado;
+    if (parseado) {
+      if (![...metodo.options].some(o => o.value === parseado.metodo)) {
+        const o = node("option", parseado.metodo);
+        o.value = parseado.metodo;
+        metodo.append(o);
+      }
+      metodo.value = parseado.metodo;
+      url.value = parseado.url;
+      headers.value = parseado.headers.join("\n");
+      cuerpo.value = parseado.cuerpo ?? "";
+      timeout.value = parseado.timeout;
+    }
+    vista();
+  };
+  const desdeCampos = () => {
+    if (!parseado) return;
+    parseado = { ...parseado, metodo: metodo.value, url: url.value.trim(), headers: curlLineas(headers.value),
+      cuerpo: cuerpo.value === "" ? (parseado.cuerpo === "" ? "" : null) : cuerpo.value, timeout: timeout.value.trim() };
+    curl.value = curlGenerar(parseado);
+    vista();
+  };
+  curl.addEventListener("input", desdeCurl);
+  for (const c of campos) c.addEventListener("input", desdeCampos);
+  metodo.addEventListener("change", desdeCampos);
+  metodo.setAttribute("aria-label", "Método HTTP");
+  const linea = document.createElement("div");
+  linea.className = "curl-linea";
+  linea.append(curlEtiqueta("Método", metodo), curlEtiqueta("URL completa (esquema, host o marcador, puerto, ruta y query)", url));
+  const finos = document.createElement("div");
+  finos.className = "curl-linea curl-fino";
+  finos.append(curlEtiqueta("Cuerpo (opcional)", cuerpo), curlEtiqueta("Timeout (s)", timeout));
+  const vistaCaja = document.createElement("div");
+  vistaCaja.className = "stack";
+  vistaCaja.append(node("strong", "Vista previa resuelta: método, URL, headers, cuerpo y timeout (con los valores de ejemplo del panel; los secretos se enmascaran)"), salidaVista, desconocidas);
   const analisis = node("div", "");
   analisis.className = "stack";
   analisis.setAttribute("role", "status");
@@ -577,6 +780,7 @@ function curlBloquePaso(paso, primero) {
       }
       if (r.secretos_a_cargar.length && r.curl_tapado) {
         curl.value = r.curl_tapado;  // el valor en claro no se queda en la pantalla
+        desdeCurl();
         analisis.append(node("p", "Se reemplazaron las credenciales por marcas ${SECRETO:nombre}: " +
           r.secretos_a_cargar.map(s => s.nombre + " (" + s.origen + ")").join(", ") + "."));
       }
@@ -621,8 +825,18 @@ function curlBloquePaso(paso, primero) {
   const fila = document.createElement("div");
   fila.className = "row";
   fila.append(curlEtiqueta("Identificador", id), quitar);
-  caja.append(fila, curlEtiqueta("Comando curl (método, URL, cabeceras y cuerpo)", curl), analizar, analisis, verificacion, opciones);
+  const peticion = document.createElement("div");
+  peticion.className = "stack curl-peticion";
+  peticion.append(linea, curlEtiqueta("Headers (uno por línea, Nombre: valor)", headers), finos, aviso,
+    curlEtiqueta("Como comando curl (método, URL, cabeceras y cuerpo)", curl), analizar, analisis, vistaCaja);
+  caja.append(fila, peticion, verificacion, opciones);
   if (primero) {
+    url.id = "curl-url";
+    metodo.id = "curl-metodo";
+    headers.id = "curl-headers";
+    cuerpo.id = "curl-cuerpo";
+    timeout.id = "curl-timeout";
+    salidaVista.id = "curl-preview";
     curl.id = "curl-text";
     condiciones.id = "curl-conditions";
     agregar.id = "curl-add-condition";
@@ -632,6 +846,8 @@ function curlBloquePaso(paso, primero) {
   caja.leyenda = leyenda;
   caja.quitar = quitar;
   caja.curl = curl;
+  caja.vista = vista;
+  desdeCurl();
   caja.leer = () => {
     const p = { id: id.value.trim(), curl: curl.value };
     const conds = [...condiciones.querySelectorAll("[data-curl-fila]")].map(f => f.leer());
@@ -698,7 +914,7 @@ function curlLimpiarFormulario() {
   curlEditando = null;
   curlMarcadorPendiente = null;
   curlExtras = {};
-  curlUltimoCurl = null;
+  curlUltimoCampo = null;
   el("curl-form-title").textContent = "Nueva prueba";
   el("curl-pasos").replaceChildren();
   curlCargarEnFormulario({ nombre: "", severidad: "media", hosts_permitidos: [],
@@ -1072,6 +1288,7 @@ el("curl-filter").oninput = pintarCurlLista;
 el("curl-new").onclick = () => { curlLimpiarFormulario(); curlAbrirFormulario(); };
 el("curl-add-paso").onclick = () => curlAgregarPaso().curl.focus();
 el("curl-repo").onchange = curlRefrescarSistemaForm;
+el("curl-pasos").addEventListener("input", curlActualizarVistas);
 // Crea la prueba de ejemplo; si example.com no está entre los hosts permitidos, lo agrega (el botón lo dice).
 el("curl-example").onclick = async () => {
   try {
@@ -1201,26 +1418,52 @@ async function renderPlatformStatus() {
 }
 
 
-// Variables que completa OMEGA: solo lectura, con el valor de ejemplo del último escaneo. De un secreto solo se ve el alias.
-// En un nodo superior se listan además los repositorios de abajo con los datos de su último escaneo.
+// Panel de variables: cada nombre es un botón que inserta ${nombre} en el último campo enfocado. Se ve el valor de ejemplo del último
+// escaneo (o «Se completa al evaluar»); de un secreto solo existe el alias. En un nodo superior se listan además los repositorios de abajo.
+function curlBotonVariable(texto, marca, ayuda) {
+  const b = adminButton(texto, () => curlInsertar(marca), "mini");
+  b.title = ayuda + " · inserta " + marca;
+  return b;
+}
+
 function curlTablaSistema(filas, repositorios = []) {
-  const filasTabla = filas.map(f => {
-    const chip = node("span", "sistema");
-    chip.className = "run-badge";
-    chip.dataset.state = "succeeded";
-    const valor = f.estado === "secreto" ? "Se usa al ejecutar"
-      : f.estado === "por_repositorio" ? "Varía según el repositorio (ver abajo)" : f.valor || "Se completa al evaluar";
-    return [f.nombre, chip, f.origen, valor];
+  const filasTabla = filas.filter(f => f.estado !== "secreto").map(f => {
+    const valor = f.estado === "por_repositorio" ? "Varía según el repositorio (ver abajo)" : f.valor || "Se completa al evaluar";
+    return [curlBotonVariable(f.nombre, "${" + f.nombre + "}", f.origen), valor];
   });
   const caja = node("div", "");
   caja.dataset.curlSistema = "1";
-  caja.append(node("p", "Variables del sistema (solo lectura)"), table(["Variable", "Tipo", "Origen", "Valor de ejemplo"], filasTabla));
+  caja.append(table(["Variable", "Valor de ejemplo"], filasTabla));
+  const boveda = node("div", "");
+  boveda.className = "stack";
+  boveda.id = "curl-secretos";
+  boveda.append(node("strong", "Secretos de la bóveda (solo el alias)"));
+  if (curlSecretos.length) {
+    const fila = node("div", "");
+    fila.className = "row";
+    for (const alias of curlSecretos) fila.append(curlBotonVariable(alias, "${SECRETO:" + alias + "}", "Secreto de la bóveda"));
+    boveda.append(fila);
+  } else {
+    boveda.append(node("p", "No hay secretos habilitados para cURL en la bóveda."));
+  }
+  caja.append(boveda);
   if (repositorios.length) {
-    const delRepo = repositorios.map(r => [r.nombre, r.rama || "—", r.commit ? r.commit.slice(0, 12) : "—", r.lenguaje || "—", r.url || "—"]);
+    const tarjetas = node("div", "");
+    tarjetas.className = "curl-repos";
+    for (const r of repositorios) {
+      const t = node("div", "");
+      t.className = "curl-repo-card";
+      const dl = node("dl", "");
+      for (const [k, v] of [["Rama", r.rama || "—"], ["Commit", r.commit ? r.commit.slice(0, 12) : "—"], ["Lenguaje", r.lenguaje || "—"], ["Fuente", r.url || "—"]]) {
+        dl.append(node("dt", k), node("dd", v));
+      }
+      t.append(node("strong", r.nombre), dl);
+      tarjetas.append(t);
+    }
     const lista = node("div", "");
     lista.dataset.curlSistemaRepos = "1";
     lista.append(node("p", "Repositorios bajo este nodo y su último escaneo"),
-      table(["Repositorio", "Rama", "Commit", "Lenguaje", "Fuente"], delRepo));
+      tarjetas);
     caja.append(lista);
   }
   return caja;
@@ -1230,13 +1473,18 @@ function curlTablaSistema(filas, repositorios = []) {
 let curlSistemaPedido = 0;
 async function curlRefrescarSistemaForm() {
   const destino = el("curl-form-sistema"), nodoId = el("curl-repo").value, pedido = ++curlSistemaPedido;
-  if (!nodoId) { destino.replaceChildren(); return; }
+  if (!nodoId) { curlValores = {}; destino.replaceChildren(); curlActualizarVistas(); return; }
   try {
     const r = await api("/api/objetos/" + nodoId + "/curls-sistema");
-    if (pedido === curlSistemaPedido) destino.replaceChildren(curlTablaSistema(r.sistema || [], r.repositorios || []));
+    if (pedido !== curlSistemaPedido) return;
+    curlValores = Object.fromEntries((r.sistema || []).filter(f => f.estado !== "secreto" && f.estado !== "por_repositorio").map(f => [f.nombre, f.valor]));
+    destino.replaceChildren(curlTablaSistema(r.sistema || [], r.repositorios || []));
   } catch (e) {
-    if (pedido === curlSistemaPedido) destino.replaceChildren(node("p", e.message));
+    if (pedido !== curlSistemaPedido) return;
+    curlValores = {};
+    destino.replaceChildren(node("p", e.message));
   }
+  curlActualizarVistas();
 }
 
 async function renderVault() {
