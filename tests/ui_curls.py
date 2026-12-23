@@ -240,7 +240,19 @@ def run(base, host, ids, env):
         page.add_locator_handler(page.locator("dialog.confirmar"), dialogo)
         login(page, base, "admin", ADMIN, new_password=ADMIN_NUEVA)
         page.goto(base + "/v3#ajustes")
+        page.locator("#settings-sections").get_by_role("button", name="Catálogo de repositorios", exact=True).click()
+        path = ""
+        for kind, name in (("institution", "Institución alta UI"), ("product", "Producto alta UI"),
+                           ("component", "Componente alta UI"), ("repository", "Repositorio alta UI")):
+            page.locator("#catalog-kind").select_option(kind)
+            if kind != "institution":
+                page.locator("#catalog-parent").select_option(label=path)
+            page.locator("#catalog-name").fill(name)
+            page.locator("#catalog-save").click()
+            path = name if kind == "institution" else path + " / " + name
+            expect(page.locator("#catalog-list")).to_contain_text(path)
         page.locator("#settings-sections").get_by_role("button", name="Pruebas cURL y OPA", exact=True).click()
+        expect(page.locator("#curl-pl-node")).to_contain_text("Repositorio alta UI")
         expect(page.locator("#curl-list")).to_contain_text("Todavía no hay pruebas curl")
 
         # Hosts globales: la pantalla pide confirmar los nuevos y la API no acepta agregarlos sin confirmación.

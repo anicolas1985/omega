@@ -15,6 +15,7 @@ async function loadAdministration(permissions) {
     block.hidden = !permissions.includes(block.dataset.perm);
   }
   await reloadAdministration();
+  if (permissions.includes("catalogo")) renderCatalogAdmin();
   if (permissions.includes("ajustes")) {
     // Quien administra entra a Ajustes por el estado de la plataforma.
     if (settingsArea === "controls") selectSettings("overview");
@@ -608,7 +609,7 @@ el("curl-pl-cargar").onclick = async () => {
 async function renderCurlLista() {
   const salida = el("curl-list");
   if (!curlNodos().length) {
-    salida.replaceChildren(node("p", "Primero creá un repositorio en el catálogo."));
+    salida.replaceChildren(node("p", "Primero creá un repositorio en el catálogo."), action("Abrir catálogo de repositorios", () => selectSettings("catalog")));
     return;
   }
   try {
@@ -621,6 +622,32 @@ async function renderCurlLista() {
     salida.replaceChildren(node("p", e.message));
   }
 }
+
+const CATALOG_PARENTS = {institution: null, product: "institution", component: "product", repository: "component"};
+function renderCatalogAdmin() {
+  const parentKind = CATALOG_PARENTS[el("catalog-kind").value];
+  const parents = catalogData.nodes.filter(n => n.kind === parentKind);
+  el("catalog-parent-label").hidden = !parentKind;
+  el("catalog-parent").required = !!parentKind;
+  setOptions("catalog-parent", parents.map(n => [fullName(n.id), n.id]));
+  el("catalog-save").disabled = !!parentKind && !parents.length;
+  el("catalog-list").replaceChildren(...catalogData.nodes.map(n => node("p", fullName(n.id))));
+}
+el("catalog-kind").onchange = renderCatalogAdmin;
+el("catalog-create").onsubmit = async e => {
+  e.preventDefault();
+  const kind = el("catalog-kind").value;
+  const parent_id = CATALOG_PARENTS[kind] ? el("catalog-parent").value : null;
+  const result = el("catalog-result");
+  try {
+    await post("/api/catalog", {kind, name: el("catalog-name").value, parent_id});
+    await loadCatalog();
+    el("catalog-name").value = "";
+    renderCatalogAdmin();
+    if (adminPermissions.includes("ajustes")) await renderCurls();
+    result.textContent = "Agregado al catálogo.";
+  } catch (err) { result.textContent = err.message; }
+};
 
 function pintarCurlLista() {
   const salida = el("curl-list");
