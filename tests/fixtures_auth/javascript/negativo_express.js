@@ -33,3 +33,12 @@ app.post('/rest/user/login', (req, res) => res.json({}));
 
 // ok: omega-auth-javascript-express-ruta-sin-autenticacion
 router.get('/health', (req, res) => res.sendStatus(200));
+
+// ok: omega-auth-javascript-express-ruta-sin-autenticacion
+app.get('/admin', security.isAdmin(), authorsController.list);
+
+// ok: omega-auth-javascript-express-ruta-sin-autenticacion
+app.get('/cuenta', express.json(), requireAuth, accountController.show);
+
+// ok: omega-auth-javascript-express-ruta-sin-autenticacion
+router.get('/articulos', auth.optional, async (req, res) => res.json([]));
