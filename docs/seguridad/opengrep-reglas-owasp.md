@@ -19,7 +19,7 @@ Regenerar: `python3 motores/opengrep/reglas-owasp/generar.py [--origen DIR] [--v
 
 - Lenguajes: C#, Java, JavaScript, TypeScript y Python. Se descartan reglas `generic`, `regex`, `yaml` y Kotlin que viven en esos directorios (35).
 - Categorías OWASP Top 10 2021: A01, A02, A03, A05, A07, A08 y A10, más path traversal (CWE-22/23/36) y open redirect (CWE-601). Se descartan 203 reglas de otras categorías.
-- Sin archivos de prueba ni fixtures (solo `*.yaml` de reglas). Las 527 reglas pasan `opengrep scan --validate` una por una y en conjunto (exit 0), con Opengrep 2.2.0.
+- Sin archivos de prueba ni fixtures (solo `*.yaml` de reglas). Las 527 reglas cargan sin errores con `opengrep scan --error --json` sobre un directorio vacio (exit 0, `errors` vacio; `--validate` no sirve sin red), con Opengrep 2.2.0.
 - Metadata normalizada por regla: `owasp` (`A03:2021`), `cwe` (`CWE-89`), `lenguaje`, `omega_severidad` (original), `omega_confianza`, `omega_fuente` (`opengrep-rules@f1d2b562b414`), `omega_estado: informativa`, `omega_taint`.
 - Ids con prefijo `ogr-<lenguaje>-`, distinto de `omega-*` y de los ids de Semgrep.
 - Modo informativo: `severity: INFO` (SARIF `note`, que OMEGA lee como severidad informativa). La severidad original queda en `omega_severidad`. Al calibrar una regla se vuelve a subir su `severity` y se cambia `omega_estado`.
@@ -59,7 +59,7 @@ Los hallazgos con CWE se unen con los de Semgrep por ruta, línea y CWE (`omega/
 
 El digest de `omega/extended_lock.json` apunta a la imagen sin estas reglas. Si el comando del contrato apuntara a `/reglas/owasp` hoy, el Job fallaría. Por eso este PR **no** modifica `CONTRACTS["opengrep"]` en `omega/engines.py`.
 
-1. Merge de este PR a `desa`. El Dockerfile copia las reglas a `/reglas/owasp/` y el workflow `omega-opengrep-imagen.yml` valida ese directorio con `scan --validate` antes de publicar.
+1. Merge de este PR a `desa`. El Dockerfile copia las reglas a `/reglas/owasp/` y el workflow `omega-opengrep-imagen.yml` valida esas reglas sin red (`scan --error --json` sobre un directorio vacio) antes de publicar.
 2. El CI publica la imagen nueva (`omega-v2-opengrep`) y la firma.
 3. PR atómico que fija el digest nuevo en `omega/extended_lock.json` y agrega `--config /reglas/owasp` al comando de `omega/engines.py` (y a `tests/test_opengrep_paralelo.py`), como en #416 y #418/#424.
 4. Calibración: subir la severidad regla por regla (`omega_estado`) según falsos positivos medidos.

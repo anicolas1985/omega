@@ -1,5 +1,6 @@
 """Reglas OWASP de Opengrep (motores/opengrep/reglas-owasp): metadata, licencias, lenguajes, ids y correlacion."""
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -92,6 +93,11 @@ class ReglasOwasp(unittest.TestCase):
         from omega import engines
         self.assertNotIn("/reglas/owasp", " ".join(engines.scan_command("opengrep")))
 
+    def test_el_workflow_valida_sin_red_y_sin_validate(self):
+        wf = (RAIZ / ".github/workflows/omega-opengrep-imagen.yml").read_text()
+        self.assertNotIn("--validate", wf)  # --validate baja p/semgrep-rule-lints del registro
+        self.assertIn("--config /reglas/owasp --config /reglas/omega-flujos.yml --error --json", wf)
+
     def test_dockerfile_copia_las_reglas(self):
         self.assertIn("/reglas/owasp/", (RAIZ / "motores/opengrep/Dockerfile").read_text())
 
@@ -104,8 +110,20 @@ class ConOpengrep(Base):
         return subprocess.run(cmd, cwd=objetivo, capture_output=True, text=True, timeout=600)
 
     def test_el_conjunto_completo_valida_y_sale_con_cero(self):
-        p = subprocess.run([OPENGREP, "scan", "--validate", "--config", str(DIR)], capture_output=True, text=True, timeout=300)
-        self.assertEqual(p.returncode, 0, p.stderr[-500:])
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self.scan(DIR, RAIZ / "motores/opengrep/reglas-flujos.yml", objetivo=Path(tmp), extra=("--error", "--json"))
+            self.assertEqual(p.returncode, 0, p.stderr[-500:])
+            self.assertEqual(json.loads(p.stdout)["errors"], [])
+
+    def test_una_regla_rota_falla_la_validacion_sin_red(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rota = Path(tmp) / "rota.yml"
+            rota.write_text('rules:\n- id: rota\n  message: x\n  severity: ERROR\n  languages: [python]\n  pattern: "foo("\n')
+            vacio = Path(tmp) / "vacio"
+            vacio.mkdir()
+            p = self.scan(rota, objetivo=vacio, extra=("--error", "--json"))
+            self.assertNotEqual(p.returncode, 0)
+            self.assertTrue(json.loads(p.stdout)["errors"])
 
     def test_hallazgo_positivo_y_sin_duplicados_con_semgrep(self):
         with tempfile.TemporaryDirectory() as tmp:
