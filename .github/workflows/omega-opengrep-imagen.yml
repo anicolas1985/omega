@@ -71,6 +71,8 @@ jobs:
           assert esperado in ids, (sys.argv[2], ids)
           PY
           done
+          # Las reglas OWASP viajan en /reglas/owasp: deben ser validas para el binario de la imagen.
+          docker run --rm --network none "$tag" scan --validate --config /reglas/owasp
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
           bash ops/omega/firmar-imagen.sh "$digest"
