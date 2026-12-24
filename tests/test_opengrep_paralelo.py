@@ -12,7 +12,7 @@ from omega import analisis, config, data, engines, extended, worker
 RAIZ = Path(__file__).resolve().parent.parent
 DIGEST = config.REGISTRY + "/omega-v2-opengrep@sha256:" + "e" * 64  # Digest falso para aislar el contrato.
 COMANDO = ["opengrep", "scan", "--config", "/reglas/omega-flujos.yml", "--config", "/reglas/owasp",
-           "--config", "/reglas/llm", "--enable-interfile", "--jobs", "2", "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]
+           "--config", "/reglas/llm", "--config", "/reglas/auth", "--enable-interfile", "--jobs", "2", "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]
 
 
 def con_digest():
@@ -31,10 +31,10 @@ class ContratoOpengrep(unittest.TestCase):
         self.assertEqual(engines.CONTRACTS["semgrep"]["command"][0], "semgrep")
         self.assertEqual(engines.capabilities_for("opengrep", ["opengrep"]), ["Flujo de datos"])
 
-    def test_comando_carga_flujos_owasp_y_llm(self):
+    def test_comando_carga_flujos_owasp_llm_y_auth(self):
         comando = engines.scan_command("opengrep")
         configs = [comando[i + 1] for i, a in enumerate(comando) if a == "--config"]
-        self.assertEqual(configs, ["/reglas/omega-flujos.yml", "/reglas/owasp", "/reglas/llm"])
+        self.assertEqual(configs, ["/reglas/omega-flujos.yml", "/reglas/owasp", "/reglas/llm", "/reglas/auth"])
 
     def test_el_control_tiene_etiqueta_propia(self):
         etiqueta, motor = engines.CHECKS["opengrep"]

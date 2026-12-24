@@ -89,7 +89,7 @@ for name,(label,capability) in extended.CATALOG.items():
 CONTRACTS["opengrep"].update({
     "capabilities": ["Flujo de datos"], "output": "opengrep.sarif",
     "command": ["opengrep", "scan", "--config", "/reglas/omega-flujos.yml", "--config", "/reglas/owasp",
-                "--config", "/reglas/llm", "--enable-interfile", "--jobs", "2", "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]})
+                "--config", "/reglas/llm", "--config", "/reglas/auth", "--enable-interfile", "--jobs", "2", "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]})
 
 
 def manifest() -> dict:

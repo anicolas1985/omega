@@ -111,10 +111,11 @@ class ReglasAuth(unittest.TestCase):
                     self.assertIn(("ok", r["id"]), marcas)
             self.assertFalse({i for _, i in marcas} - {r["id"] for r in reglas(lenguaje)}, "anotacion de una regla inexistente")
 
-    def test_la_activacion_no_forma_parte_de_este_cambio(self):
-        # Se activa en un PR posterior: primero la imagen con las reglas, luego el digest y --config /reglas/auth en omega/engines.py.
+    def test_el_contrato_usa_las_reglas_auth(self):
         from omega import engines
-        self.assertNotIn("/reglas/auth", " ".join(engines.scan_command("opengrep")))
+        comando = engines.scan_command("opengrep")
+        self.assertIn("/reglas/auth", comando)
+        self.assertEqual(comando[comando.index("/reglas/auth") - 1], "--config")
 
     def test_dockerfile_copia_las_reglas(self):
         dockerfile = (RAIZ / "motores/opengrep/Dockerfile").read_text()
