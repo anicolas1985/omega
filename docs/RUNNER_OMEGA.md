@@ -86,8 +86,10 @@ Cada digest propuesto que siga sin verde se prueba con:
 ```bash
 gh workflow run omega-smoke-efimero.yml --ref desa -f digest=sha256:<64 hex>
 ```
-El digest tiene que haber sido introducido por un commit de desa en `infra/k8s/omega-system/deployment.yaml` (`git log -S<digest>`). Obtenerlos con `git log --format='%h %s' -S'omega-backend@' -- infra/k8s/omega-system/deployment.yaml`. Con la variable activa, el siguiente push a desa los promueve.
+El digest tiene que haber sido introducido por un commit de desa en `infra/k8s/omega-system/deployment.yaml` (`git log -S<digest>`). Obtenerlos con `git log --format='%h %s' -S'omega-backend@' -- infra/k8s/omega-system/deployment.yaml`. Con la variable activa, el siguiente push a desa los ve como aprobados (`publicar` marca `promoted=true` y no vuelve a lanzar `smoke-desa`).
+
+Hoy ningún control de main exige un smoke verde: `pass-to-main.yml` solo informa en el PR qué smoke aprobó el digest. Si se quiere una compuerta real, bastaría que ese paso falle cuando `registro-smoke.sh verde` devuelve 3 (no se hizo en este cambio).
 
 ### Recomendación para `desplegar` y `cadena` (no implementada)
 - `cadena` (Trivy offline sobre omega-backend y Swagger UI) usa las bases de `/var/lib/omega/bases/current`. Puede pasar a `ubuntu-24.04` con `ops/omega/bases-temporales.sh`, como ya hacen grype y osv en `omega-engine-contracts.yml`, sin perder el control.
-- `desplegar` solo sincroniza Argo CD, valida la admisión y corre el smoke sobre producción. Argo despliega desde Git igual, y el digest llega a main solo si pasó por desa con smoke verde. Propuesta: dejarlo como verificación posterior que **no bloquea** si no hay runner (un vigía como `smoke-desa-vigia` que avise sin cancelar), manteniendo el digest aprobado como único control previo. Se pierde la comprobación inmediata de producción, no la de la imagen.
+- `desplegar` solo sincroniza Argo CD, valida la admisión y corre el smoke sobre producción. Argo despliega desde Git igual, y el digest llega a main desde desa con *pass to main*. Propuesta: dejarlo como verificación posterior que **no bloquea** si no hay runner (un vigía como `smoke-desa-vigia` que avise sin cancelar), manteniendo el digest aprobado como único control previo. Se pierde la comprobación inmediata de producción, no la de la imagen.

@@ -49,9 +49,9 @@ jobs:
           # Qué smoke aprobó el digest que viaja a main (omega/smoke-desa u omega/smoke-efimero), para que quien revisa el PR lo vea.
           digest="$(grep -oE 'sha256:[0-9a-f]{64}' infra/k8s/omega-system/deployment.yaml | sort -u || true)"
           aprobacion="No se pudo determinar qué smoke aprobó el digest (informativo, no bloquea)."
-          if [[ "$(wc -l <<< "$digest")" == 1 ]] && salida="$(GH_TOKEN="$LECTURA" bash ops/omega/registro-smoke.sh verde "$GH_REPO" "$digest" 2>/dev/null)"; then
+          if [[ -n "$digest" && "$digest" != *$'\n'* ]] && salida="$(GH_TOKEN="$LECTURA" bash ops/omega/registro-smoke.sh verde "$GH_REPO" "$digest" 2>/dev/null)"; then
             aprobacion="Digest $digest aprobado por el smoke \`${salida##*aprobado-por: }\`."
-          elif [[ "$(wc -l <<< "$digest")" == 1 ]]; then
+          elif [[ -n "$digest" && "$digest" != *$'\n'* ]]; then
             aprobacion="Digest $digest SIN smoke verde registrado (omega/smoke-desa${OMEGA_SMOKE_ALTERNATIVO:+ ni omega/smoke-$OMEGA_SMOKE_ALTERNATIVO})."
           fi
           echo "$aprobacion" | tee -a "$GITHUB_STEP_SUMMARY"
