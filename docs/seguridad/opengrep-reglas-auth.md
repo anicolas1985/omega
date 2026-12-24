@@ -1,6 +1,6 @@
 # Reglas Opengrep de endpoints sin autenticación
 
-Reglas propias de OMEGA, escritas a mano, en `motores/opengrep/reglas-auth/<lenguaje>.yml`. Marcan endpoints HTTP que no muestran ningún control de autenticación o autorización en el código: ASP.NET Core, Spring, Express, FastAPI, Flask y Django REST framework. Estado: **informativas**; el motor todavía no las ejecuta (ver "Secuencia de activación").
+Reglas propias de OMEGA, escritas a mano, en `motores/opengrep/reglas-auth/<lenguaje>.yml`. Marcan endpoints HTTP que no muestran ningún control de autenticación o autorización en el código: ASP.NET Core, Spring, Express, FastAPI, Flask y Django REST framework. Estado: **informativas**; el motor las ejecuta desde el PR de activación (ver "Secuencia de activación").
 
 Es análisis estático archivo por archivo. Un hallazgo significa "este endpoint no muestra autenticación en su archivo", no "este endpoint es público": la autenticación suele configurarse en otro archivo.
 
@@ -102,12 +102,12 @@ Falsos positivos corregidos durante la medición:
 
 ## Secuencia de activación
 
-Este PR solo agrega las reglas, los fixtures, los tests, el empaquetado en la imagen (`/reglas/auth/`) y la validación offline en el workflow. No cambia `omega/engines.py` ni `omega/extended_lock.json`: el motor no las ejecuta.
+El primer PR agregó las reglas, los fixtures, los tests, el empaquetado en la imagen (`/reglas/auth/`) y la validación offline en el workflow. El PR de activación fijó el digest y el comando, y el motor las ejecuta.
 
-1. PR con las reglas (este cambio). El workflow de la imagen valida `--config /reglas/auth` junto a owasp, llm y flujos.
-2. Se publica la imagen del motor con `/reglas/auth/`.
-3. PR de activación: fija el digest nuevo en `omega/extended_lock.json` y agrega `--config /reglas/auth` al comando de `omega/engines.py`. Decidir ahí qué hacer con `java-controlador-sin-autorizacion` en proyectos con `SecurityFilterChain`, y registrar el cambio de contrato en `docs/seguridad/opengrep-integracion.md`.
+1. PR con las reglas (hecho, #517). El workflow de la imagen valida `--config /reglas/auth` junto a owasp, llm y flujos.
+2. Se publica la imagen del motor con `/reglas/auth/` (hecho).
+3. PR de activación (hecho): fija el digest nuevo en `omega/extended_lock.json` y agrega `--config /reglas/auth` al comando de `omega/engines.py`. Decidir ahí qué hacer con `java-controlador-sin-autorizacion` en proyectos con `SecurityFilterChain`, y registrar el cambio de contrato en `docs/seguridad/opengrep-integracion.md`.
 
 ## Tests
 
-`tests/test_opengrep_reglas_auth.py`: metadata completa, `severity: INFO`, ids únicos y sin solape, un fixture positivo y uno negativo por regla (`tests/fixtures_auth/<lenguaje>/`, anotaciones `ruleid:`/`ok:`), validación con el binario local (se omiten si no está instalado), empaquetado en el `Dockerfile` y en el workflow, y que la activación no forma parte del cambio.
+`tests/test_opengrep_reglas_auth.py`: metadata completa, `severity: INFO`, ids únicos y sin solape, un fixture positivo y uno negativo por regla (`tests/fixtures_auth/<lenguaje>/`, anotaciones `ruleid:`/`ok:`), validación con el binario local (se omiten si no está instalado), empaquetado en el `Dockerfile` y en el workflow, y que el comando del motor las carga.
