@@ -1,0 +1,450 @@
+# Reglas propias de OMEGA para aplicaciones con LLM (OWASP Top 10 for LLM Applications 2025), Python.
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-llm.md y tests/fixtures_llm/python/.
+# Decision sobre secretos: el formato de claves (sk-, sk-ant-, etc.) ya lo cubre gitleaks (motores/adicionales); aqui solo se
+# marca el uso estructural en el SDK (api_key con literal), sin repetir patrones de formato de clave.
+rules:
+- id: omega-llm-python-inventario
+  languages: [python]
+  severity: INFO
+  message: Llamada a un modelo de lenguaje (inventario de uso de IA). Revisar que el prompt, la salida y las herramientas esten controlados.
+  pattern-either:
+  - pattern: $C.chat.completions.create(...)
+  - pattern: $C.responses.create(...)
+  - pattern: $C.messages.create(...)
+  - pattern: $C.invoke_model(..., modelId=..., ...)
+  - pattern: $C.converse(..., modelId=..., ...)
+  - pattern: $M.generate_content(...)
+  - pattern: ollama.chat(...)
+  - pattern: ollama.generate(...)
+  - pattern: ChatOpenAI(...)
+  - pattern: AzureChatOpenAI(...)
+  - pattern: ChatAnthropic(...)
+  - pattern: ChatOllama(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-1357
+    owasp:
+    - LLM03:2025 Supply Chain
+    lenguaje: python
+    omega_severidad: baja
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    - anthropic
+    - bedrock
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-inyeccion-prompt
+  languages: [python]
+  severity: INFO
+  message: Dato controlado por el usuario llega al prompt de un modelo sin validar (inyeccion de prompt).
+  mode: taint
+  pattern-sources:
+  - pattern: request.args.get(...)
+  - pattern: request.args[...]
+  - pattern: request.form.get(...)
+  - pattern: request.form[...]
+  - pattern: request.get_json(...)
+  - pattern: request.json
+  - pattern: request.GET.get(...)
+  - pattern: request.GET[...]
+  - pattern: request.POST.get(...)
+  - pattern: request.POST[...]
+  - patterns:
+    - pattern-inside: |
+        @$APP.$VERBO(...)
+        def $F(..., $X: $T, ...):
+          ...
+    - focus-metavariable: $X
+  pattern-sanitizers:
+  - pattern: int(...)
+  - pattern: float(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: '$C.chat.completions.create(..., messages=[..., {..., "content": $P, ...}, ...], ...)'
+      - pattern: '$C.messages.create(..., messages=[..., {..., "content": $P, ...}, ...], ...)'
+      - pattern: $C.messages.create(..., system=$P, ...)
+      - pattern: $C.responses.create(..., input=$P, ...)
+      - pattern: $M.generate_content($P, ...)
+      - pattern: ollama.generate(..., prompt=$P, ...)
+      - pattern: 'ollama.chat(..., messages=[..., {..., "content": $P, ...}, ...], ...)'
+      - pattern: HumanMessage(content=$P)
+      - pattern: SystemMessage(content=$P)
+      - pattern: $L.invoke($P)
+    - focus-metavariable: $P
+  metadata:
+    category: security
+    cwe:
+    - CWE-77
+    - CWE-1427
+    owasp:
+    - LLM01:2025 Prompt Injection
+    lenguaje: python
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-salida-ejecucion
+  languages: [python]
+  severity: INFO
+  message: La salida del modelo se ejecuta como codigo o comando sin validar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generate_content(...).text
+  - pattern: $L.invoke(...).content
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: shlex.quote(...)
+  - pattern: int(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: eval($X, ...)
+      - pattern: exec($X, ...)
+      - pattern: os.system($X)
+      - pattern: subprocess.$F($X, ...)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-94
+    - CWE-78
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: python
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-salida-sql
+  languages: [python]
+  severity: INFO
+  message: La salida del modelo llega a una consulta SQL sin parametrizar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generate_content(...).text
+  - pattern: $L.invoke(...).content
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: int(...)
+  pattern-sinks:
+  - patterns:
+    - pattern: $CUR.execute($Q, ...)
+    - focus-metavariable: $Q
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: python
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-salida-html
+  languages: [python]
+  severity: INFO
+  message: La salida del modelo se devuelve como HTML o plantilla sin escapar (XSS o inyeccion de plantilla).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generate_content(...).text
+  - pattern: $L.invoke(...).content
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: html.escape(...)
+  - pattern: markupsafe.escape(...)
+  - pattern: escape(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: render_template_string($X, ...)
+      - pattern: Markup($X)
+      - pattern: mark_safe($X)
+      - pattern: HTMLResponse($X, ...)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-79
+    - CWE-1336
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: python
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-salida-deserializacion
+  languages: [python]
+  severity: INFO
+  message: La salida del modelo se deserializa con un formato que ejecuta codigo (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generate_content(...).text
+  - pattern: $L.invoke(...).content
+  - pattern: ollama.chat(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: pickle.loads($X, ...)
+      - pattern: yaml.load($X, ...)
+      - pattern: marshal.loads($X)
+    - pattern-not: yaml.load($X, Loader=yaml.SafeLoader)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: python
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-salida-ruta-url
+  languages: [python]
+  severity: INFO
+  message: La salida del modelo se usa como ruta de archivo o URL sin validar (recorrido de rutas o SSRF).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generate_content(...).text
+  - pattern: $L.invoke(...).content
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: os.path.basename(...)
+  - pattern: secure_filename(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: open($X, ...)
+      - pattern: requests.$M($X, ...)
+      - pattern: urllib.request.urlopen($X, ...)
+      - pattern: httpx.$M($X, ...)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-22
+    - CWE-918
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: python
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-herramienta-peligrosa
+  languages: [python]
+  severity: INFO
+  message: Herramienta expuesta al modelo que ejecuta comandos, SQL, codigo o abre archivos con datos que el modelo controla (agencia excesiva).
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        @tool
+        def $F(...):
+          ...
+    - pattern-inside: |
+        @tool(...)
+        def $F(...):
+          ...
+    - pattern-inside: |
+        @$O.tool
+        def $F(...):
+          ...
+    - pattern-inside: |
+        @$O.tool(...)
+        def $F(...):
+          ...
+  - pattern-either:
+    - pattern: subprocess.$M($X, ...)
+    - pattern: os.system($X)
+    - pattern: eval($X)
+    - pattern: exec($X)
+    - pattern: $CUR.execute($Q, ...)
+    - pattern: open($X, ...)
+  - pattern-not: open("...", ...)
+  - pattern-not: subprocess.$M([..., ...], ...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-250
+    - CWE-78
+    - CWE-89
+    owasp:
+    - LLM06:2025 Excessive Agency
+    lenguaje: python
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - langchain
+    - mcp
+    familia: ia-prompts
+- id: omega-llm-python-secreto-en-system-prompt
+  languages: [python]
+  severity: INFO
+  message: El system prompt contiene una credencial, token o cadena de conexion. El modelo puede revelarla (fuga de informacion sensible y del system prompt).
+  patterns:
+  - pattern-either:
+    - pattern: '{..., "role": "system", "content": $C, ...}'
+    - pattern: '{..., "content": $C, "role": "system", ...}'
+    - pattern: SystemMessage(content=$C)
+    - pattern: SystemMessage($C)
+    - pattern: $F(..., system=$C, ...)
+  - metavariable-regex:
+      metavariable: $C
+      regex: (?is)^.{0,2000}?(password|passwd|pwd|secret|api[_ -]?key|token|bearer|connection[_ -]?string)\s{0,3}(is|=|:)\s{0,3}['"]?[A-Za-z0-9_\-/+.@]{6,}
+  metadata:
+    category: security
+    cwe:
+    - CWE-200
+    - CWE-798
+    - CWE-522
+    owasp:
+    - LLM02:2025 Sensitive Information Disclosure
+    - LLM07:2025 System Prompt Leakage
+    lenguaje: python
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    - anthropic
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-clave-api-literal
+  languages: [python]
+  severity: INFO
+  message: Clave de API de un proveedor de LLM escrita en el codigo. Leerla de una variable de entorno o de un gestor de secretos.
+  patterns:
+  - pattern-either:
+    - pattern: OpenAI(..., api_key=$K, ...)
+    - pattern: AsyncOpenAI(..., api_key=$K, ...)
+    - pattern: AzureOpenAI(..., api_key=$K, ...)
+    - pattern: Anthropic(..., api_key=$K, ...)
+    - pattern: AsyncAnthropic(..., api_key=$K, ...)
+    - pattern: ChatOpenAI(..., api_key=$K, ...)
+    - pattern: ChatOpenAI(..., openai_api_key=$K, ...)
+    - pattern: ChatAnthropic(..., api_key=$K, ...)
+    - pattern: genai.configure(..., api_key=$K, ...)
+  - metavariable-regex:
+      metavariable: $K
+      regex: ^(['"])[^'"\s]{8,}\1$
+  - focus-metavariable: $K
+  metadata:
+    category: security
+    cwe:
+    - CWE-798
+    owasp:
+    - LLM02:2025 Sensitive Information Disclosure
+    lenguaje: python
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-python-sin-limite-tokens
+  languages: [python]
+  severity: INFO
+  message: Llamada al modelo sin limite de tokens de salida. Un prompt largo o repetido puede disparar el consumo y el costo (consumo sin limite).
+  patterns:
+  - pattern-either:
+    - pattern: $C.chat.completions.create(...)
+    - pattern: $C.responses.create(...)
+  - pattern-not: $C.chat.completions.create(..., max_tokens=$N, ...)
+  - pattern-not: $C.chat.completions.create(..., max_completion_tokens=$N, ...)
+  - pattern-not: $C.responses.create(..., max_output_tokens=$N, ...)
+  - pattern-not: $C.$A.$B.create(..., **$KW)
+  - pattern-not: $C.$A.create(..., **$KW)
+  metadata:
+    category: security
+    cwe:
+    - CWE-770
+    owasp:
+    - LLM10:2025 Unbounded Consumption
+    lenguaje: python
+    omega_severidad: baja
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    familia: ia-prompts

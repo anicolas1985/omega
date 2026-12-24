@@ -1,0 +1,397 @@
+# Reglas propias de OMEGA para aplicaciones con LLM (OWASP Top 10 for LLM Applications 2025), JavaScript y TypeScript.
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-llm.md y tests/fixtures_llm/javascript/.
+# Decision sobre secretos: el formato de claves (sk-, sk-ant-, etc.) ya lo cubre gitleaks (motores/adicionales); aqui solo se
+# marca el uso estructural en el SDK (apiKey con literal), sin repetir patrones de formato de clave.
+rules:
+- id: omega-llm-javascript-inventario
+  languages: [javascript, typescript]
+  severity: INFO
+  message: Llamada a un modelo de lenguaje (inventario de uso de IA). Revisar que el prompt, la salida y las herramientas esten controlados.
+  pattern-either:
+  - pattern: $C.chat.completions.create(...)
+  - pattern: $C.responses.create(...)
+  - pattern: $C.messages.create(...)
+  - pattern: $M.generateContent(...)
+  - pattern: ollama.chat(...)
+  - pattern: ollama.generate(...)
+  - pattern: new InvokeModelCommand(...)
+  - pattern: new ConverseCommand(...)
+  - pattern: new ChatOpenAI(...)
+  - pattern: new ChatAnthropic(...)
+  - pattern: new ChatOllama(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-1357
+    owasp:
+    - LLM03:2025 Supply Chain
+    lenguaje: javascript
+    omega_severidad: baja
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - bedrock
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-inyeccion-prompt
+  languages: [javascript, typescript]
+  severity: INFO
+  message: Dato controlado por el usuario llega al prompt de un modelo sin validar (inyeccion de prompt).
+  mode: taint
+  pattern-sources:
+  - pattern: req.query
+  - pattern: req.body
+  - pattern: req.params
+  - pattern: req.headers
+  pattern-sanitizers:
+  - pattern: parseInt(...)
+  - pattern: Number(...)
+  - pattern: parseFloat(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: '$C.chat.completions.create({..., messages: [..., {..., content: $P, ...}, ...], ...})'
+      - pattern: '$C.messages.create({..., messages: [..., {..., content: $P, ...}, ...], ...})'
+      - pattern: '$C.messages.create({..., system: $P, ...})'
+      - pattern: '$C.responses.create({..., input: $P, ...})'
+      - pattern: $M.generateContent($P)
+      - pattern: 'ollama.generate({..., prompt: $P, ...})'
+      - pattern: 'ollama.chat({..., messages: [..., {..., content: $P, ...}, ...], ...})'
+      - pattern: new HumanMessage($P)
+      - pattern: new SystemMessage($P)
+      - pattern: $L.invoke($P)
+    - focus-metavariable: $P
+  metadata:
+    category: security
+    cwe:
+    - CWE-77
+    - CWE-1427
+    owasp:
+    - LLM01:2025 Prompt Injection
+    lenguaje: javascript
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-salida-ejecucion
+  languages: [javascript, typescript]
+  severity: INFO
+  message: La salida del modelo se ejecuta como codigo o comando sin validar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generateContent(...)
+  - pattern: $L.invoke(...)
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: parseInt(...)
+  - pattern: Number(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: eval($X)
+      - pattern: new Function(..., $X)
+      - pattern: $CP.exec($X, ...)
+      - pattern: $CP.execSync($X, ...)
+      - pattern: exec($X, ...)
+      - pattern: execSync($X, ...)
+      - pattern: vm.runInNewContext($X, ...)
+      - pattern: vm.runInThisContext($X, ...)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-94
+    - CWE-78
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: javascript
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-salida-sql
+  languages: [javascript, typescript]
+  severity: INFO
+  message: La salida del modelo llega a una consulta SQL sin parametrizar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generateContent(...)
+  - pattern: $L.invoke(...)
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: parseInt(...)
+  - pattern: Number(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: $DB.query($Q, ...)
+      - pattern: $DB.execute($Q, ...)
+    - focus-metavariable: $Q
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: javascript
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-salida-html
+  languages: [javascript, typescript]
+  severity: INFO
+  message: La salida del modelo se inserta como HTML sin escapar (XSS).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generateContent(...)
+  - pattern: $L.invoke(...)
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: DOMPurify.sanitize(...)
+  - pattern: escapeHtml(...)
+  - pattern: sanitizeHtml(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: $E.innerHTML = $X
+      - pattern: $E.outerHTML = $X
+      - pattern: document.write($X)
+      - pattern: '<$T dangerouslySetInnerHTML={{__html: $X}} />'
+      - pattern: $RES.send($X)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-79
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: javascript
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-salida-ruta-url
+  languages: [javascript, typescript]
+  severity: INFO
+  message: La salida del modelo se usa como ruta de archivo o URL sin validar (recorrido de rutas o SSRF).
+  mode: taint
+  pattern-sources:
+  - pattern: $R.choices[0].message.content
+  - pattern: $R.content[0].text
+  - pattern: $M.generateContent(...)
+  - pattern: $L.invoke(...)
+  - pattern: ollama.chat(...)
+  pattern-sanitizers:
+  - pattern: path.basename(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: fs.readFileSync($X, ...)
+      - pattern: fs.readFile($X, ...)
+      - pattern: fs.writeFileSync($X, ...)
+      - pattern: fs.writeFile($X, ...)
+      - pattern: fs.createReadStream($X, ...)
+      - pattern: fetch($X, ...)
+      - pattern: axios.get($X, ...)
+      - pattern: axios.post($X, ...)
+      - pattern: axios($X, ...)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-22
+    - CWE-918
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: javascript
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - ollama
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-herramienta-peligrosa
+  languages: [javascript, typescript]
+  severity: INFO
+  message: Herramienta expuesta al modelo que ejecuta comandos, SQL, codigo o accede a archivos con datos que el modelo controla (agencia excesiva).
+  patterns:
+  - pattern-either:
+    - pattern-inside: tool($FN, ...)
+    - pattern-inside: 'new DynamicTool({..., func: $FN, ...})'
+    - pattern-inside: 'new DynamicStructuredTool({..., func: $FN, ...})'
+  - pattern-either:
+    - pattern: exec($X, ...)
+    - pattern: execSync($X, ...)
+    - pattern: $CP.exec($X, ...)
+    - pattern: $CP.execSync($X, ...)
+    - pattern: $CP.spawn($X, ...)
+    - pattern: eval($X)
+    - pattern: $DB.query($Q, ...)
+    - pattern: fs.$M($X, ...)
+  - pattern-not: fs.$M("...", ...)
+  - pattern-not: exec("...", ...)
+  - pattern-not: execSync("...", ...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-250
+    - CWE-78
+    - CWE-89
+    owasp:
+    - LLM06:2025 Excessive Agency
+    lenguaje: javascript
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - langchain
+    - openai
+    familia: ia-prompts
+- id: omega-llm-javascript-secreto-en-system-prompt
+  languages: [javascript, typescript]
+  severity: INFO
+  message: El system prompt contiene una credencial, token o cadena de conexion. El modelo puede revelarla (fuga de informacion sensible y del system prompt).
+  patterns:
+  - pattern-either:
+    - pattern: '{..., role: "system", content: $C, ...}'
+    - pattern: '{..., content: $C, role: "system", ...}'
+    - pattern: new SystemMessage($C)
+    - pattern: '$F({..., system: $C, ...})'
+  - metavariable-regex:
+      metavariable: $C
+      regex: (?is)^.{0,2000}?(password|passwd|pwd|secret|api[_ -]?key|token|bearer|connection[_ -]?string)\s{0,3}(is|=|:)\s{0,3}['"]?[A-Za-z0-9_\-/+.@]{6,}
+  metadata:
+    category: security
+    cwe:
+    - CWE-200
+    - CWE-798
+    - CWE-522
+    owasp:
+    - LLM02:2025 Sensitive Information Disclosure
+    - LLM07:2025 System Prompt Leakage
+    lenguaje: javascript
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    - anthropic
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-clave-api-literal
+  languages: [javascript, typescript]
+  severity: INFO
+  message: Clave de API de un proveedor de LLM escrita en el codigo. Leerla de una variable de entorno o de un gestor de secretos.
+  patterns:
+  - pattern-either:
+    - pattern: 'new OpenAI({..., apiKey: $K, ...})'
+    - pattern: 'new Anthropic({..., apiKey: $K, ...})'
+    - pattern: new GoogleGenerativeAI($K)
+    - pattern: 'new ChatOpenAI({..., apiKey: $K, ...})'
+    - pattern: 'new ChatOpenAI({..., openAIApiKey: $K, ...})'
+    - pattern: 'new ChatAnthropic({..., apiKey: $K, ...})'
+  - metavariable-regex:
+      metavariable: $K
+      regex: ^(['"`])[^'"`\s$]{8,}\1$
+  - focus-metavariable: $K
+  metadata:
+    category: security
+    cwe:
+    - CWE-798
+    owasp:
+    - LLM02:2025 Sensitive Information Disclosure
+    lenguaje: javascript
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    - anthropic
+    - gemini
+    - langchain
+    familia: ia-prompts
+- id: omega-llm-javascript-sin-limite-tokens
+  languages: [javascript, typescript]
+  severity: INFO
+  message: Llamada al modelo sin limite de tokens de salida. Un prompt largo o repetido puede disparar el consumo y el costo (consumo sin limite).
+  patterns:
+  - pattern-either:
+    - pattern: $C.chat.completions.create({...})
+    - pattern: $C.responses.create({...})
+  - pattern-not: '$C.chat.completions.create({..., max_tokens: $N, ...})'
+  - pattern-not: '$C.chat.completions.create({..., max_completion_tokens: $N, ...})'
+  - pattern-not: '$C.responses.create({..., max_output_tokens: $N, ...})'
+  - pattern-not: $C.$A.$B.create({..., ...$KW, ...})
+  - pattern-not: $C.$A.create({..., ...$KW, ...})
+  metadata:
+    category: security
+    cwe:
+    - CWE-770
+    owasp:
+    - LLM10:2025 Unbounded Consumption
+    lenguaje: javascript
+    omega_severidad: baja
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - openai
+    familia: ia-prompts
