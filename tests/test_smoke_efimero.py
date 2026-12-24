@@ -81,8 +81,12 @@ class Cableado(unittest.TestCase):
 
     def test_no_registra_si_el_smoke_no_llego_a_correr_y_siempre_deja_diagnostico(self):
         pasos = {p.get("name"): p for p in flujo("omega-smoke-efimero.yml")["jobs"]["smoke"]["steps"]}
-        self.assertIn("steps.smoke.outcome == 'success'", pasos["Registrar el resultado en omega/smoke-efimero"]["if"])
-        self.assertNotIn("always()", pasos["Registrar el resultado en omega/smoke-efimero"]["if"])
+        condicion = pasos["Registrar el resultado en omega/smoke-efimero"]["if"]
+        # Sin always() GitHub antepone success(): un smoke rojo no dejaría su `failure`.
+        self.assertIn("always()", condicion)
+        self.assertIn("steps.smoke.outcome == 'success'", condicion)
+        self.assertIn("steps.smoke.outcome == 'failure'", condicion)
+        self.assertNotIn("cancelled", condicion)
         self.assertIn("always()", pasos["Publicar diagnóstico"]["if"])
         self.assertIn("always()", pasos["Diagnóstico del clúster"]["if"])
 

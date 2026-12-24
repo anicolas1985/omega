@@ -91,7 +91,7 @@ jobs:
           if-no-files-found: ignore
       # Solo registra si el smoke llegó a correr (éxito o fallo). Un job cancelado o roto antes no deja registro verde.
       - name: Registrar el resultado en omega/smoke-efimero
-        if: ${{ steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure' }}
+        if: ${{ always() && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure') }}
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ steps.digest.outputs.commit }}
