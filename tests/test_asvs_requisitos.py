@@ -129,9 +129,9 @@ class Controles(unittest.TestCase):
             with self.assertRaises(auth.AuthError):
                 auth._check_password(clave)
 
-    def test_solo_get_y_post(self):
+    def test_solo_get_post_y_patch(self):
         metodos = {m for m in dir(api.Handler) if m.startswith("do_")}
-        self.assertEqual(metodos, {"do_GET", "do_POST"})  # TRACE y el resto responden 501
+        self.assertEqual(metodos, {"do_GET", "do_POST", "do_PATCH"})  # TRACE y el resto responden 501
 
     def test_salir_limpia_cache_y_almacenamiento(self):
         with tempfile.TemporaryDirectory() as tmp:

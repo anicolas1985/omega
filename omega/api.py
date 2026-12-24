@@ -344,6 +344,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self._atender("POST")
 
+    def do_PATCH(self) -> None:
+        self._atender("PATCH")
+
     def send_response(self, code: int, message: str | None = None) -> None:
         self._enviado = True
         super().send_response(code, message)
@@ -396,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
         if config.PREFIJO and (partes.path == config.PREFIJO or partes.path.startswith(config.PREFIJO + "/")):
             partes = partes._replace(path=partes.path[len(config.PREFIJO):] or "/v3")
         ruta, m = buscar(metodo, partes.path)
-        if metodo == "POST" and (ruta is None or ruta.acceso != INTERNO) and not self.browser_request():
+        if metodo in ("POST", "PATCH") and (ruta is None or ruta.acceso != INTERNO) and not self.browser_request():
             return
         if ruta is None:
             # En GET, quien no tiene sesión recibe 401 y no puede distinguir qué rutas existen.
@@ -929,6 +932,26 @@ class Handler(BaseHTTPRequestHandler):
         auth.audit(p.usuario["username"], "ajustes.controles", ",".join(selected))
         return self.json(200, {"controls": result})
 
+    def _reglas_ver(self, p: Pedido):
+        from . import reglas_estado
+        filtros = {k: p.query.get(k, [""])[0] for k in ("motor", "lenguaje", "owasp", "estado", "q", "limit", "offset")}
+        try:
+            return self.json(200, reglas_estado.consultar(filtros))
+        except reglas_estado.EstadoInvalido as exc:
+            return self.fail(400, str(exc))
+
+    def _reglas_cambiar(self, p: Pedido):
+        from . import reglas_estado
+        obj = self.json_body(2048)
+        actor = p.usuario["username"]
+        try:
+            antes, despues = reglas_estado.modificar(actor, obj.get("ambito"), obj.get("clave"),
+                                                     obj.get("estado"), obj.get("severidad"))
+        except reglas_estado.EstadoInvalido as exc:
+            return self.fail(400, str(exc))
+        auth.audit(actor, "ajustes.reglas", f"{obj['ambito']}:{obj['clave']}:{antes}->{despues}")
+        return self.json(200, {"ambito": obj["ambito"], "clave": obj["clave"], "antes": antes, "despues": despues})
+
     def _control_comando(self, p: Pedido):
         control, action = p.m.groups()
         user = p.usuario
@@ -1445,6 +1468,9 @@ RUTAS: tuple[Ruta, ...] = (
           "priority", "product=producto_hallazgo", "repo", "engine", "kev", "group")),
     Ruta("GET", "/api/v3/controls", "leer", H._controles_ver, "Biblioteca de controles", ("product",)),
     Ruta("POST", "/api/v3/controls", "ajustes", H._controles_guardar, "Guardar los controles por defecto"),
+    Ruta("GET", "/api/controles/reglas", "leer", H._reglas_ver, "Catálogo de reglas SAST con su estado efectivo",
+         ("motor=motor_regla", "lenguaje", "owasp", "estado=estado_regla", "q", "limit", "offset")),
+    Ruta("PATCH", "/api/controles/reglas", "ajustes", H._reglas_cambiar, "Cambiar el estado de una regla SAST o de una categoría OWASP"),
     Ruta("POST", PATH_CONTROL_TEST, "evaluar", H._control_comando, "Probar el comando editado de un control"),
     Ruta("POST", PATH_CONTROL_COMMAND, "ajustes", H._control_comando, "Guardar el comando editado de un control"),
     Ruta("POST", "/api/curls/analizar", "ajustes", H._curl_analizar, "Analizar un curl pegado, sin guardarlo ni ejecutarlo"),

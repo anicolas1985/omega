@@ -73,12 +73,12 @@ class PoliticaAccesoAPI(unittest.TestCase):
                     handler.denegar.assert_called_once_with(403, ANY, "rol_sin_permiso", rol)
 
     def test_post_de_navegador_rechaza_otro_origen_aun_con_cabecera_csrf(self):
-        for path in rutas_muestra.POST:
-            ruta, _ = api.buscar("POST", path)
+        for metodo, path in [("POST", p) for p in rutas_muestra.POST] + [("PATCH", p) for p in rutas_muestra.PATCH]:
+            ruta, _ = api.buscar(metodo, path)
             if not ruta or ruta.acceso == api.INTERNO:
                 continue
-            with self.subTest(path=path):
+            with self.subTest(metodo=metodo, path=path):
                 handler = solicitud(path)
                 handler.headers.update({"Host": "core.test", "Origin": "https://otro.test"})
-                handler._despachar("POST")
+                handler._despachar(metodo)
                 handler.denegar.assert_called_once_with(403, "Origen no autorizado", "origen")

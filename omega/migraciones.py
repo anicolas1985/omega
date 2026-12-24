@@ -50,6 +50,7 @@ def _2_users_origen(con: sqlite3.Connection) -> None:
 # debe figurar acá; `tests/test_migraciones.py` falla si aparece una tabla nueva sin registrarla.
 TABLAS = frozenset({
     "evaluation_contracts",
+    "evaluacion_reglas_estado",
     "alcance_lector",
     "validaciones_dinamicas",
     "architecture_revisions",
@@ -84,6 +85,7 @@ TABLAS = frozenset({
     "portfolio_members",
     "product_check_defaults",
     "production_branches",
+    "regla_estados",
     "report_versions",
     "run_checks",
     "run_commands",
@@ -188,6 +190,13 @@ def _10_curls_verificacion(con: sqlite3.Connection) -> None:
     migracion.migrar_variables_manuales(con)
 
 
+def _11_reglas_estado(con: sqlite3.Connection) -> None:
+    # Biblioteca de reglas SAST: estados configurados y foto congelada por evaluación. Las evaluaciones anteriores no
+    # tienen foto y se analizan con los estados por defecto del catálogo (su veredicto no cambia).
+    from . import reglas_estado
+    reglas_estado.crear_tablas(con)
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
@@ -201,6 +210,7 @@ MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("users: cambio obligatorio de contraseña y verificación en dos pasos (TOTP)", _9_users_endurecimiento),
     ("curls: bloqueante y error que cuenta en los resultados; se eliminan las variables manuales por nodo",
      _10_curls_verificacion),
+    ("reglas SAST: estado por regla y categoría, y foto congelada por evaluación", _11_reglas_estado),
 ]
 
 

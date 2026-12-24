@@ -16,7 +16,7 @@ class TablaDeRutas(unittest.TestCase):
         permisos = set().union(*auth.PERMISSIONS.values())
         for r in api.RUTAS:
             self.assertIn(r.acceso, permisos | {api.PUBLICO, api.INTERNO, api.CI_O_LEER}, r)
-            self.assertIn(r.metodo, ("GET", "POST"), r)
+            self.assertIn(r.metodo, ("GET", "POST", "PATCH"), r)
 
     def test_toda_ruta_tiene_muestra_y_cada_muestra_una_sola_ruta(self):
         cubiertas = set()
