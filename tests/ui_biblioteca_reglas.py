@@ -158,8 +158,15 @@ def run(base, heredada):
         fila = filas(page).first
         fila.get_by_label("Severidad de " + regla).select_option("critica")
         expect(page.locator("#reglas-aviso")).to_contain_text("bloqueante")
+        # Con latencia en la red, los permisos llegan después del clic en la sección y no deben cambiarla.
+        red_lenta = page.context.new_cdp_session(page)
+        red_lenta.send("Network.enable")
+        red_lenta.send("Network.emulateNetworkConditions", {"offline": False, "latency": 300, "downloadThroughput": -1, "uploadThroughput": -1})
         page.reload()
         abrir(page, base)
+        page.wait_for_timeout(1500)
+        expect(page.locator("#reglas-sast")).to_be_visible()
+        red_lenta.send("Network.emulateNetworkConditions", {"offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1})
         page.select_option("#reglas-estado", "bloqueante")
         expect(filas(page)).to_have_count(1)
         assert filas(page).first.locator("code").inner_text() == regla

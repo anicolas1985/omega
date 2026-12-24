@@ -17,8 +17,8 @@ async function loadAdministration(permissions) {
   await reloadAdministration();
   if (permissions.includes("catalogo")) renderCatalogAdmin();
   if (permissions.includes("ajustes")) {
-    // Quien administra entra a Ajustes por el estado de la plataforma.
-    if (settingsArea === "controls") selectSettings("overview");
+    // Quien administra entra a Ajustes por el estado de la plataforma, salvo que ya haya elegido una sección.
+    if (!settingsChosen) selectSettings("overview");
     await renderSso();
     await renderVault();
     await renderIntel();

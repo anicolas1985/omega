@@ -1732,9 +1732,9 @@ if(/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector("#global-se
 el("search-input").oninput=search;
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!el("global-search").hidden){e.preventDefault();el("search-input").focus();}if(e.key==="Escape")closeSearch();});
 
-let settingsArea="controls";
+let settingsArea="controls",settingsChosen=false;
 function selectSettings(area){
-  settingsArea=area;
+  settingsArea=area;settingsChosen=true;
   el("setting-query").value="";
   filterSettings();
 }
