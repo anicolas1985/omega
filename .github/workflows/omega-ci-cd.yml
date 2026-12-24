@@ -87,7 +87,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
-        run: bash ops/omega/sin-generados-en-pr.sh "$BASE"
+          HEAD_REF: ${{ github.head_ref }}
+        run: bash ops/omega/sin-generados-en-pr.sh "$BASE" "$HEAD_REF"
       - name: Validar referencias GitOps por digest
         run: |
           set -Eeuo pipefail

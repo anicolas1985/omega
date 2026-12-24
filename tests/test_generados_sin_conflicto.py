@@ -35,8 +35,9 @@ class Base(unittest.TestCase):
 
 
 class SinGeneradosEnPr(Base):
-    def correr(self):
-        return subprocess.run(["bash", str(RAIZ / "ops/omega/sin-generados-en-pr.sh"), "desa"], cwd=self.repo,
+    def correr(self, base="desa", origen=None):
+        args = [base] + ([origen] if origen else [])
+        return subprocess.run(["bash", str(RAIZ / "ops/omega/sin-generados-en-pr.sh"), *args], cwd=self.repo,
                               capture_output=True, text=True, env=ENTORNO)
 
     def test_pr_que_solo_cambia_codigo_pasa(self):
@@ -52,6 +53,37 @@ class SinGeneradosEnPr(Base):
         r = self.correr()
         self.assertEqual(r.returncode, 1)
         self.assertIn(GENERADOS[0], r.stderr)
+
+    def _rama_con_generado_cambiado(self):
+        git(self.repo, "checkout", "-q", "-b", "rama")
+        (self.repo / GENERADOS[0]).write_text("v2\n")
+        git(self.repo, "commit", "-qam", "api")
+
+    def test_pase_desa_a_main_se_saltea_y_explica_por_que(self):
+        git(self.repo, "branch", "main")
+        git(self.repo, "push", "-q", "origin", "main")
+        git(self.repo, "checkout", "-q", "-b", "pase")
+        (self.repo / GENERADOS[0]).write_text("v2\n")
+        git(self.repo, "commit", "-qam", "api")
+        r = self.correr("main", "desa")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("pase desa -> main", r.stdout)
+
+    def test_pr_a_desa_con_generados_falla_aunque_se_pase_el_origen(self):
+        self._rama_con_generado_cambiado()
+        r = self.correr("desa", "rama")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn(GENERADOS[0], r.stderr)
+
+    def test_pr_a_main_desde_otra_rama_sigue_fallando(self):
+        git(self.repo, "branch", "main")
+        git(self.repo, "push", "-q", "origin", "main")
+        git(self.repo, "checkout", "-q", "-b", "rama")
+        (self.repo / GENERADOS[0]).write_text("v2\n")
+        git(self.repo, "commit", "-qam", "api")
+        r = self.correr("main", "rama")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("origin/main", r.stderr)
 
     def test_lo_que_trae_desa_al_unirlo_no_cuenta_como_cambio_del_pr(self):
         git(self.repo, "checkout", "-q", "-b", "rama")
@@ -114,6 +146,14 @@ class Flujo(unittest.TestCase):
         self.assertEqual(con("sin-generados-en-pr.sh"), ["probar"])
         self.assertEqual(con("regenerar-generados.sh"), ["publicar"])
         self.assertEqual(jobs["publicar"]["permissions"]["contents"], "write")
+
+    def test_el_paso_recibe_base_y_origen_del_pr(self):
+        import yaml
+        pasos = yaml.safe_load((RAIZ / ".github/workflows/omega-ci-cd.yml").read_text())["jobs"]["probar"]["steps"]
+        paso = next(p for p in pasos if "sin-generados-en-pr.sh" in p.get("run", ""))
+        self.assertEqual(paso["env"]["BASE"], "${{ github.base_ref }}")
+        self.assertEqual(paso["env"]["HEAD_REF"], "${{ github.head_ref }}")
+        self.assertIn('"$BASE" "$HEAD_REF"', paso["run"])
 
 
 if __name__ == "__main__":
