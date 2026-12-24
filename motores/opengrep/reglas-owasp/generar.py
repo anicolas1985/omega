@@ -8,7 +8,8 @@ Uso:  python3 motores/opengrep/reglas-owasp/generar.py [--origen DIR_EXTRAIDO] [
   mas path traversal (CWE-22/23/36) y open redirect (CWE-601).
 - Excluye reglas con licencia propietaria (Semgrep Rules License), archivos de prueba y reglas que Opengrep no parsea.
 - Normaliza la metadata y deja las reglas en modo informativo (severidad INFO) hasta calibrarlas.
-- Requiere PyYAML (ya presente en tests/CI). Salida determinista: un .yml por lenguaje junto a este script.
+- Requiere PyYAML (ya presente en tests/CI). Salida determinista: un .yml por lenguaje junto a este script
+  y MANIFIESTO.sha256 con el SHA-256 de cada .yml (lo verifica tests/test_opengrep_reglas_owasp.py).
 """
 import argparse
 import hashlib
@@ -38,6 +39,7 @@ SEVERIDADES = {"ERROR": "alta", "WARNING": "media", "INFO": "baja"}
 # Reglas que Opengrep 2.2.0 no acepta (se detectan con --validar). Se listan para que la salida sea reproducible sin binario.
 NO_PARSEAN: set[str] = set()
 DESTINO = Path(__file__).resolve().parent
+MANIFIESTO = "MANIFIESTO.sha256"
 
 
 def bajar() -> Path:
@@ -161,6 +163,7 @@ def main() -> None:
     ap.add_argument("--origen", type=Path)
     ap.add_argument("--validar", action="store_true", help="comprueba cada regla con el binario de Opengrep")
     ap.add_argument("--binario", default="opengrep")
+    ap.add_argument("--destino", type=Path, default=DESTINO, help="directorio de salida (por defecto, junto al script)")
     args = ap.parse_args()
     raiz = args.origen or bajar()
     reglas, stats = recolectar(raiz)
@@ -171,13 +174,17 @@ def main() -> None:
         if malas:
             sys.exit(1)
     ids_unicos(reglas)
-    for ruta in DESTINO.glob("*.yml"):
+    destino = args.destino
+    destino.mkdir(parents=True, exist_ok=True)
+    for ruta in destino.glob("*.yml"):
         ruta.unlink()
     for lenguaje, items in reglas.items():
         cuerpo = yaml.dump({"rules": [r for _, r in items]}, Dumper=_Dumper, sort_keys=False, allow_unicode=True,
                            width=120)
-        (DESTINO / f"{lenguaje}.yml").write_text(CABECERA + cuerpo, encoding="utf-8")
+        (destino / f"{lenguaje}.yml").write_text(CABECERA + cuerpo, encoding="utf-8")
         print(lenguaje, len(items))
+    lineas = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in sorted(destino.glob("*.yml"))]
+    (destino / MANIFIESTO).write_text("".join(lineas), encoding="utf-8")
     print("propietarias excluidas:", sorted(set(stats["propietarias"])), "| sin categoria objetivo:", stats["no_owasp"],
           "| otro lenguaje:", stats.get("otro_lenguaje", 0))
 

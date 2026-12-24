@@ -1,6 +1,9 @@
 """Reglas OWASP de Opengrep (motores/opengrep/reglas-owasp): metadata, licencias, lenguajes, ids y correlacion."""
+import hashlib
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +29,23 @@ def ids(ruta: str) -> set:
 
 
 class ReglasOwasp(unittest.TestCase):
+    def test_manifiesto_sha256_coincide_con_los_yml_versionados(self):
+        filas = [l.split() for l in (DIR / "MANIFIESTO.sha256").read_text().splitlines() if l.strip()]
+        self.assertEqual({n for _, n in filas}, {f.name for f in DIR.glob("*.yml")})
+        for h, nombre in filas:
+            with self.subTest(archivo=nombre):
+                self.assertEqual(hashlib.sha256((DIR / nombre).read_bytes()).hexdigest(), h)
+
+    @unittest.skipUnless(os.environ.get("OGR_ORIGEN") and Path(os.environ.get("OGR_ORIGEN", "")).is_dir(),
+                         "definir OGR_ORIGEN con el tarball extraido de opengrep-rules para regenerar")
+    def test_generar_reproduce_los_yml_versionados(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, str(DIR / "generar.py"), "--origen", os.environ["OGR_ORIGEN"],
+                            "--destino", tmp], check=True, capture_output=True)
+            for f in sorted(DIR.glob("*.yml")) + [DIR / "MANIFIESTO.sha256"]:
+                with self.subTest(archivo=f.name):
+                    self.assertEqual((Path(tmp) / f.name).read_bytes(), f.read_bytes())
+
     def test_hay_reglas_para_los_cuatro_lenguajes(self):
         por_dir = {f.stem: len(yaml.safe_load(f.read_text())["rules"]) for f in DIR.glob("*.yml")}
         self.assertEqual(set(por_dir), LENGUAJES)

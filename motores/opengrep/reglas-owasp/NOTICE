@@ -4,7 +4,7 @@ Fuente:   https://github.com/opengrep/opengrep-rules
 Commit:   f1d2b562b414783763fd02a6ed2736eaed622efa
 Tarball:  https://codeload.github.com/opengrep/opengrep-rules/tar.gz/f1d2b562b414783763fd02a6ed2736eaed622efa
 SHA-256:  9a5f1cd5c625418cc1c776120123e2d4371df9bb66e099426b17c3488e13619d
-Licencia: GNU LGPL-2.1 con "Commons Clause" License Condition v1.0 (texto en LICENSE). La condicion prohibe vender
+Licencia: GNU LGPL-2.1 con "Commons Clause" License Condition v1.0 (texto en LICENSE: la Commons Clause tal como esta en el origen, que no trae el texto LGPL, mas el texto oficial de la LGPL-2.1 tomado de gnu.org). La condicion prohibe vender
           el software a terceros. OMEGA las empaqueta solo para uso interno, dentro de su imagen de escaneo; no se
           redistribuyen ni se venden por separado.
 
