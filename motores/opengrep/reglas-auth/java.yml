@@ -1,0 +1,107 @@
+# Reglas propias de OMEGA para endpoints sin autenticacion, Java (Spring).
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-auth.md y tests/fixtures_auth/java/.
+# Limite: Opengrep analiza archivo por archivo. Si el proyecto declara un SecurityFilterChain (o WebSecurityConfigurerAdapter) en otra clase,
+# la regla de controladores no lo ve. csrf().disable() ya lo cubre ogr-java-spring-csrf-disabled (reglas-owasp/java.yml) y no se duplica.
+rules:
+- id: omega-auth-java-controlador-sin-autorizacion
+  languages: [java]
+  severity: INFO
+  message: Endpoint de un controlador Spring sin @PreAuthorize, @Secured ni @RolesAllowed (ni en la clase). Revisar si el SecurityFilterChain del proyecto lo protege.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        @RestController
+        class $C { ... }
+    - pattern-inside: |
+        @Controller
+        class $C { ... }
+  - pattern-not-inside: |
+      @PreAuthorize(...)
+      class $C { ... }
+  - pattern-not-inside: |
+      @Secured(...)
+      class $C { ... }
+  - pattern-not-inside: |
+      @RolesAllowed(...)
+      class $C { ... }
+  - pattern-not-inside: |
+      @PermitAll
+      class $C { ... }
+  - pattern-either:
+    - pattern: |
+        @GetMapping $RET $M(...) {...}
+    - pattern: |
+        @GetMapping(...) $RET $M(...) {...}
+    - pattern: |
+        @PostMapping $RET $M(...) {...}
+    - pattern: |
+        @PostMapping(...) $RET $M(...) {...}
+    - pattern: |
+        @PutMapping $RET $M(...) {...}
+    - pattern: |
+        @PutMapping(...) $RET $M(...) {...}
+    - pattern: |
+        @DeleteMapping $RET $M(...) {...}
+    - pattern: |
+        @DeleteMapping(...) $RET $M(...) {...}
+    - pattern: |
+        @PatchMapping $RET $M(...) {...}
+    - pattern: |
+        @PatchMapping(...) $RET $M(...) {...}
+    - pattern: |
+        @RequestMapping(...) $RET $M(...) {...}
+  - pattern-not: |
+      @PreAuthorize(...) $RET $M(...) {...}
+  - pattern-not: |
+      @Secured(...) $RET $M(...) {...}
+  - pattern-not: |
+      @RolesAllowed(...) $RET $M(...) {...}
+  - pattern-not: |
+      @PermitAll $RET $M(...) {...}
+  metadata:
+    category: security
+    cwe:
+    - CWE-862
+    - CWE-306
+    owasp:
+    - A01:2021 Broken Access Control
+    lenguaje: java
+    confidence: LOW
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring
+- id: omega-auth-java-permitall-amplio
+  languages: [java]
+  severity: INFO
+  message: Spring Security deja sin autenticacion todas las peticiones (anyRequest().permitAll()) o un patron amplio (/**). Restringir a las rutas publicas necesarias.
+  pattern-either:
+  - pattern: $A.anyRequest().permitAll()
+  - patterns:
+    - pattern-either:
+      - pattern: $A.$M("/**").permitAll()
+      - pattern: $A.$M("/*").permitAll()
+      - pattern: $A.$M("/**", ...).permitAll()
+    - metavariable-regex:
+        metavariable: $M
+        regex: ^(antMatchers|mvcMatchers|requestMatchers|regexMatchers)$
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    - CWE-285
+    owasp:
+    - A01:2021 Broken Access Control
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: java
+    confidence: MEDIUM
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring-security
