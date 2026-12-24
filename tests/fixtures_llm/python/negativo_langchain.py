@@ -23,3 +23,7 @@ def leer_manual() -> str:
 def no_es_herramienta(comando):
     # ok: omega-llm-python-herramienta-peligrosa
     return subprocess.check_output(comando, shell=True)
+
+# Placeholder de modelos locales: no es una clave real.
+# ok: omega-llm-python-clave-api-literal
+llm_local = ChatOpenAI(model="llama3", base_url="http://localhost:11434/v1", api_key="fake-key")

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import yaml
 
+from tests.test_sast_dos_motores import Base, filas_sast
+
 RAIZ = Path(__file__).resolve().parent.parent
 DIR = RAIZ / "motores/opengrep/reglas-llm"
 FIXTURES = RAIZ / "tests/fixtures_llm"
@@ -116,6 +118,32 @@ class ReglasLlm(unittest.TestCase):
         wf = (RAIZ / ".github/workflows/omega-opengrep-imagen.yml").read_text()
         self.assertIn("--config /reglas/llm", wf)
         self.assertNotIn("--validate", wf)
+
+
+def sarif(*resultados: tuple) -> bytes:
+    """SARIF minimo: (regla, linea, cwe, nivel)."""
+    reglas_ = [{"id": r, "properties": {"cwe": [c]}} for r, _, c, _ in resultados]
+    items = [{"ruleId": r, "level": n, "message": {"text": "m"},
+              "locations": [{"physicalLocation": {"artifactLocation": {"uri": "app/a.py"}, "region": {"startLine": ln, "startColumn": 1}}}]}
+             for r, ln, _, n in resultados]
+    return json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "x", "rules": reglas_}}, "results": items}]}).encode()
+
+
+class FamiliaEnElInforme(Base):
+    def test_regla_llm_lleva_familia_y_otra_regla_no(self):
+        informe = self.analizar(opengrep=sarif(("omega-llm-python-inyeccion-prompt", 5, "CWE-77", "note"),
+                                               ("ogr-python-x", 9, "CWE-89", "note")))
+        por_regla = {f["rule"]: f for f in informe["findings"]}
+        self.assertEqual(por_regla["omega-llm-python-inyeccion-prompt"]["familia"], "IA / Prompts")
+        self.assertNotIn("familia", por_regla["ogr-python-x"])
+
+    def test_coincidencia_con_semgrep_en_la_misma_ruta_linea_y_cwe_es_una_fila_con_familia(self):
+        informe = self.analizar(opengrep=sarif(("omega-llm-python-inyeccion-prompt", 5, "CWE-77", "note")),
+                                semgrep=sarif(("python.otra.regla", 5, "CWE-77", "error")))
+        filas = filas_sast(informe)
+        self.assertEqual(len(filas), 1)
+        self.assertEqual(filas[0]["familia"], "IA / Prompts")
+        self.assertEqual(filas[0]["motores"], ["opengrep", "semgrep"])
 
 
 @lru_cache(maxsize=None)

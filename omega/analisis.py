@@ -15,6 +15,9 @@ SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
 
 
+FAMILIA_LLM = "IA / Prompts"
+
+
 def _capacidad_semgrep(rule: str) -> str:
     """Capacidad de un hallazgo de Semgrep según el id de su regla."""
     if "banco." in rule:
@@ -142,6 +145,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                         finding["confianza"] = "baja"  # Solo se agrega cuando la regla es una heurística.
                     if rule in rules_cwe:
                         finding["cwe"] = rules_cwe[rule]
+                    if "omega-llm-" in rule:
+                        finding["familia"] = FAMILIA_LLM  # Reglas de aplicaciones con LLM (motores/opengrep/reglas-llm).
                     findings.append(finding)
         elif motor in ("trivy", "trivy-image"):
             capability = "SCA" if motor == "trivy" else "Imagen"
@@ -657,6 +662,8 @@ def unir_sast(findings: list) -> list:
         if clave[3] == "0":  # El formato anterior unía todo en una fila: solo la primera hereda su id.
             fila["_id_anterior"] = _hash_clave("sast", clave[:3])
         fila["cwe"] = clave[2]
+        if any(m.get("familia") for m in miembros):
+            fila["familia"] = FAMILIA_LLM  # La fila unida conserva la familia aunque el representativo sea otro motor.
         if any(m.get("capability") == "Flujo de datos" for m in miembros):
             fila["capability"] = "Flujo de datos"
         unidos.append(fila)

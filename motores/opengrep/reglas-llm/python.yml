@@ -401,6 +401,9 @@ rules:
   - metavariable-regex:
       metavariable: $K
       regex: ^(['"])[^'"\s]{8,}\1$
+  - metavariable-regex:
+      metavariable: $K
+      regex: ^(?!['"](?i:.*(fake|dummy|placeholder|changeme|your[-_]?|xxx|ollama|lm-?studio|not-?needed|none)))
   - focus-metavariable: $K
   metadata:
     category: security
