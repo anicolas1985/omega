@@ -17,7 +17,7 @@ SESION_PROPIA = {
 PUBLICAS = {("GET", path) for path in (
     "/salud", "/api/version", "/", "/v2", "^/v2/.*$", "/v3", "/v3/app.js",
     "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/dast.js",
-    "/v3/arquitectura.js", "/v3/administracion.js", "/v3/diagramas.css",
+    "/v3/arquitectura.js", "/v3/administracion.js", "/v3/reglas.js", "/v3/diagramas.css",
     "/api/oidc/status", "/api/oidc/login", "/api/oidc/callback",
 )} | {("POST", "/api/session"), ("POST", "/api/session/logout")}
 

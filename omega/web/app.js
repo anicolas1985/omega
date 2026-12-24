@@ -1689,6 +1689,7 @@ async function loadControls(){
   }
   el("library-view").onchange=render;render();
   el("save-controls").hidden=!canConfigure;el("save-controls").disabled=false;
+  if(generation===libraryGeneration)loadReglas().catch(error);
 }
 el("control-product").onchange=()=>{el("control-result").textContent="";loadControls().catch(error);};
 el("controls-form").onsubmit=async e=>{

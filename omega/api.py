@@ -78,6 +78,7 @@ ESTATICOS = {
     "/v3/dast.js": ("dast.js", "text/javascript"),
     "/v3/arquitectura.js": ("arquitectura.js", "text/javascript"),
     "/v3/administracion.js": ("administracion.js", "text/javascript"),
+    "/v3/reglas.js": ("reglas.js", "text/javascript"),
 }
 
 # Panel de la API con Swagger UI (solo administradores): ruta -> (archivo en omega/web, tipo).
