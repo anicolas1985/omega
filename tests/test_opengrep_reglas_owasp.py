@@ -88,10 +88,10 @@ class ReglasOwasp(unittest.TestCase):
         self.assertIn("Commons Clause", aviso)
         self.assertTrue((DIR / "LICENSE").is_file())
 
-    def test_el_contrato_aun_no_usa_las_reglas_nuevas(self):
-        # Se activan en un PR atomico junto con el nuevo digest de la imagen (docs/seguridad/opengrep-reglas-owasp.md).
+    def test_el_contrato_usa_las_reglas_owasp(self):
+        # Activadas junto con el digest de la imagen que las empaqueta (docs/seguridad/opengrep-reglas-owasp.md).
         from omega import engines
-        self.assertNotIn("/reglas/owasp", " ".join(engines.scan_command("opengrep")))
+        self.assertIn("/reglas/owasp", " ".join(engines.scan_command("opengrep")))
 
     def test_el_workflow_valida_sin_red_y_sin_validate(self):
         wf = (RAIZ / ".github/workflows/omega-opengrep-imagen.yml").read_text()
