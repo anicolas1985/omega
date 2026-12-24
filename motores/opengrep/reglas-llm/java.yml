@@ -176,6 +176,14 @@ rules:
     - pattern: $S.execute($Q)
   - pattern-not: Runtime.getRuntime().exec("...")
   - pattern-not: $S.executeQuery("...")
+  - pattern-not: $S.executeUpdate("...")
+  - pattern-not: $S.execute("...")
+  - pattern-not: Runtime.getRuntime().exec(new String[]{"..."})
+  - pattern-not: Runtime.getRuntime().exec(new String[]{"...", "..."})
+  - pattern-not: Runtime.getRuntime().exec(new String[]{"...", "...", "..."})
+  - pattern-not: new ProcessBuilder("...")
+  - pattern-not: new ProcessBuilder("...", "...")
+  - pattern-not: new ProcessBuilder("...", "...", "...")
   metadata:
     category: security
     cwe:

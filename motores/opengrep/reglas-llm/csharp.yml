@@ -186,6 +186,8 @@ rules:
     - pattern: File.$OP($X, ...)
   - pattern-not: Process.Start("...", ...)
   - pattern-not: File.$OP("...", ...)
+  - pattern-not: new SqlCommand("...", ...)
+  - pattern-not: $CMD.CommandText = "..."
   metadata:
     category: security
     cwe:

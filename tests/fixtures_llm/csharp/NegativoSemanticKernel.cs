@@ -55,4 +55,25 @@ public class NegativoController : ControllerBase
         // ok: omega-llm-csharp-inventario
         otro.ToString();
     }
+
+    [HttpGet("saneado")]
+    public async Task Saneado()
+    {
+        var c = (await _chat.GetChatMessageContentAsync("dame un numero")).Content;
+        // ok: omega-llm-csharp-salida-sql
+        var cmd = new SqlCommand("SELECT * FROM t WHERE n = " + int.Parse(c));
+        // ok: omega-llm-csharp-salida-sql
+        var cmd2 = new SqlCommand("SELECT * FROM t WHERE n = " + long.Parse(c));
+    }
+
+    [KernelFunction]
+    public void Constantes()
+    {
+        // ok: omega-llm-csharp-herramienta-peligrosa
+        var cmd = new SqlCommand("SELECT 1", null);
+        // ok: omega-llm-csharp-herramienta-peligrosa
+        cmd.CommandText = "SELECT 2";
+        // ok: omega-llm-csharp-herramienta-peligrosa
+        File.ReadAllText("config.txt");
+    }
 }

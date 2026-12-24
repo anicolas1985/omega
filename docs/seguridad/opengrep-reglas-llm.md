@@ -14,7 +14,7 @@ Ids `omega-llm-<lenguaje>-<tema>`. Metadata por regla: `category`, `cwe`, `owasp
 | `inyeccion-prompt` | LLM01 | CWE-77, CWE-1427 | py, js, java, cs | Taint: dato de una petición HTTP llega al prompt o a los mensajes del modelo. |
 | `salida-ejecucion` | LLM05 | CWE-78, CWE-94 | py, js, java, cs | Taint: salida del modelo llega a `eval`, `exec` o a un proceso. |
 | `salida-sql` | LLM05 | CWE-89 | py, js, java, cs | Taint: salida del modelo concatenada en una consulta SQL. |
-| `salida-html` | LLM05 | CWE-79 | py, js | Taint: salida del modelo escrita como HTML sin escapar. |
+| `salida-html` | LLM05 | CWE-79 (py agrega CWE-1336, inyección de plantilla) | py, js | Taint: salida del modelo escrita como HTML sin escapar. |
 | `salida-ruta-url` | LLM05 | CWE-22, CWE-918 | py, js | Taint: salida del modelo usada como ruta de archivo o URL. |
 | `salida-deserializacion` | LLM05 | CWE-502 | py | Taint: salida del modelo a `pickle`, `yaml.load` y similares. |
 | `herramienta-peligrosa` | LLM06 | CWE-250, CWE-78, CWE-89 | py, js, java, cs | Herramienta o función expuesta al modelo que ejecuta comandos o SQL. |
@@ -52,6 +52,11 @@ Una regla puede llevar dos categorías (`secreto-en-system-prompt` es LLM02 y LL
 - `sin-limite-tokens` marca llamadas donde el límite se fija por configuración global o en otra capa (por ejemplo `responses.create` en scripts de evaluación).
 - `inyeccion-prompt` marca el flujo aunque el dato esté validado por una función propia que la regla no conoce. Que un dato del usuario llegue al prompt es esperado en un chat; la regla pide revisar la validación y el aislamiento del rol de usuario.
 - `herramienta-peligrosa` marca la función por su contenido, no por haberse registrado realmente como herramienta del modelo en todos los frameworks.
+- `herramienta-peligrosa` excluye las llamadas con argumentos literales (por ejemplo `exec("date")`, `executeUpdate("...")`, `new ProcessBuilder("ls", "-l")`, `new SqlCommand("...")`) en todos los lenguajes, igual que la versión de Python.
+
+## Pendiente para el PR de activación
+
+- La metadata `omega_confianza` y `omega_estado` es declarativa: `omega/analisis.py` solo baja la confianza con la etiqueta SARIF `LOW CONFIDENCE`, que viene de `metadata.confidence: LOW`. Hoy `herramienta-peligrosa` y `sin-limite-tokens` (LOW) no llegan al informe como `confianza: baja` ni P3. Las reglas OWASP vendorizadas se comportan igual. Conviene resolverlo al activar las reglas (leer `omega_confianza` o agregar `confidence` a la metadata), no en este cambio.
 
 ## Cómo se ve en el informe
 

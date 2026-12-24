@@ -45,3 +45,31 @@ async function sinModelo(client) {
   // ok: omega-llm-javascript-inventario
   return client.models.list();
 }
+
+async function saneadores(client, db, el, DOMPurify) {
+  const r = await client.chat.completions.create({ model: "gpt-4o", messages: [], max_tokens: 50 });
+  const t = r.choices[0].message.content;
+  // ok: omega-llm-javascript-salida-ejecucion
+  exec("echo " + Number(t));
+  // ok: omega-llm-javascript-salida-ejecucion
+  exec("echo " + parseInt(t, 10));
+  // ok: omega-llm-javascript-salida-sql
+  db.query("SELECT * FROM t WHERE n = " + Number(t));
+  // ok: omega-llm-javascript-salida-html
+  el.innerHTML = DOMPurify.sanitize(t);
+  // ok: omega-llm-javascript-salida-html
+  el.innerHTML = escapeHtml(t);
+  // ok: omega-llm-javascript-salida-html
+  el.innerHTML = sanitizeHtml(t);
+}
+
+async function limitesAlternativos(client, extra) {
+  // ok: omega-llm-javascript-sin-limite-tokens
+  await client.chat.completions.create({ model: "gpt-4o", messages: [], max_completion_tokens: 50 });
+  // ok: omega-llm-javascript-sin-limite-tokens
+  await client.responses.create({ model: "gpt-4o", input: "hola", max_output_tokens: 50 });
+  // ok: omega-llm-javascript-sin-limite-tokens
+  await client.chat.completions.create({ model: "gpt-4o", messages: [], ...extra });
+  // ok: omega-llm-javascript-sin-limite-tokens
+  await client.responses.create({ model: "gpt-4o", input: "hola", ...extra });
+}

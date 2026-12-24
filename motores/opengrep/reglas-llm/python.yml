@@ -238,6 +238,9 @@ rules:
       - pattern: yaml.load($X, ...)
       - pattern: marshal.loads($X)
     - pattern-not: yaml.load($X, Loader=yaml.SafeLoader)
+    - pattern-not: yaml.load($X, Loader=yaml.CSafeLoader)
+    - pattern-not: yaml.load($X, yaml.SafeLoader)
+    - pattern-not: yaml.load($X, yaml.CSafeLoader)
     - focus-metavariable: $X
   metadata:
     category: security

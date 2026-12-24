@@ -282,6 +282,10 @@ rules:
   - pattern-not: fs.$M("...", ...)
   - pattern-not: exec("...", ...)
   - pattern-not: execSync("...", ...)
+  - pattern-not: $CP.exec("...", ...)
+  - pattern-not: $CP.execSync("...", ...)
+  - pattern-not: $CP.spawn("...", ...)
+  - pattern-not: $DB.query("...", ...)
   metadata:
     category: security
     cwe:

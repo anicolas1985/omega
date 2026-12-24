@@ -50,4 +50,36 @@ public class NegativoSpringAi {
         // ok: omega-llm-java-inventario
         otro.toString();
     }
+
+    @GetMapping("/chat3")
+    public String chat3() throws Exception {
+        String r = chatClient.prompt("dame un numero").call().content();
+        // ok: omega-llm-java-salida-sql
+        stmt.executeQuery("SELECT * FROM t WHERE n = " + Integer.parseInt(r));
+        // ok: omega-llm-java-salida-sql
+        stmt.executeQuery("SELECT * FROM t WHERE n = " + Long.parseLong(r));
+        return r;
+    }
+
+    @Tool(description = "Constantes")
+    public void constantes() throws Exception {
+        // ok: omega-llm-java-herramienta-peligrosa
+        stmt.executeQuery("SELECT 1");
+        // ok: omega-llm-java-herramienta-peligrosa
+        stmt.executeUpdate("DELETE FROM cache");
+        // ok: omega-llm-java-herramienta-peligrosa
+        stmt.execute("select 1");
+        // ok: omega-llm-java-herramienta-peligrosa
+        Runtime.getRuntime().exec(new String[]{"ls", "-l"});
+        // ok: omega-llm-java-herramienta-peligrosa
+        new ProcessBuilder("ls").start();
+        // ok: omega-llm-java-herramienta-peligrosa
+        new ProcessBuilder("ls", "-l").start();
+        // ok: omega-llm-java-herramienta-peligrosa
+        new ProcessBuilder("sh", "-c", "date").start();
+        // ok: omega-llm-java-herramienta-peligrosa
+        Runtime.getRuntime().exec(new String[]{"ls"});
+        // ok: omega-llm-java-herramienta-peligrosa
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "date"});
+    }
 }

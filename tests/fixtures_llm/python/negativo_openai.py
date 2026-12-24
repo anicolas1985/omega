@@ -3,7 +3,10 @@ import html
 import shlex
 import sqlite3
 import subprocess
+import markupsafe
 import yaml
+from markupsafe import escape
+from yaml import SafeLoader
 from flask import Flask, request, render_template_string
 from openai import OpenAI
 
@@ -61,3 +64,41 @@ def kwargs(client, **kw):
 def otro(client):
     # ok: omega-llm-python-inventario
     return client.chat.completions.list()
+
+
+def saneadores(client):
+    r = client.chat.completions.create(model="gpt-4o", messages=[], max_tokens=100)
+    texto = r.choices[0].message.content
+    cur = sqlite3.connect("x.db").cursor()
+    # ok: omega-llm-python-salida-sql
+    cur.execute(f"SELECT * FROM t WHERE n = {int(texto)}")
+    # ok: omega-llm-python-salida-html
+    render_template_string(escape(texto))
+    # ok: omega-llm-python-salida-html
+    render_template_string(markupsafe.escape(texto))
+
+
+def yaml_con_loader_seguro(client):
+    r = client.chat.completions.create(model="gpt-4o", messages=[], max_tokens=100)
+    texto = r.choices[0].message.content
+    # ok: omega-llm-python-salida-deserializacion
+    yaml.load(texto, Loader=yaml.SafeLoader)
+    # ok: omega-llm-python-salida-deserializacion
+    yaml.load(texto, yaml.SafeLoader)
+    # ok: omega-llm-python-salida-deserializacion
+    yaml.load(texto, Loader=SafeLoader)
+    # ok: omega-llm-python-salida-deserializacion
+    yaml.load(texto, SafeLoader)
+    # ok: omega-llm-python-salida-deserializacion
+    yaml.load(texto, Loader=yaml.CSafeLoader)
+    # ok: omega-llm-python-salida-deserializacion
+    yaml.load(texto, yaml.CSafeLoader)
+
+
+def limites_alternativos(client, **kw):
+    # ok: omega-llm-python-sin-limite-tokens
+    client.chat.completions.create(model="gpt-4o", messages=[], max_completion_tokens=100)
+    # ok: omega-llm-python-sin-limite-tokens
+    client.responses.create(model="gpt-4o", input="hola", max_output_tokens=100)
+    # ok: omega-llm-python-sin-limite-tokens
+    client.responses.create(model="gpt-4o", input="hola", **kw)

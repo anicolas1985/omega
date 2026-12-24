@@ -185,16 +185,14 @@ class ConOpengrep(unittest.TestCase):
                         else:
                             self.assertNotIn((archivo, linea, regla), hallazgos)
 
-    def test_los_negativos_no_disparan_la_regla_en_lineas_sin_anotar_que_la_excluyan(self):
-        # Cada regla de los archivos negativo_* solo puede disparar en lineas que tambien lo hacen los positivos, salvo inventario
-        # (los negativos llaman al modelo a proposito para ejercitar las demas reglas).
+    def test_los_archivos_negativo_no_disparan_ninguna_regla_salvo_inventario(self):
+        # Los negativos llaman al modelo a proposito para ejercitar las demas reglas, asi que el inventario si dispara.
         for lenguaje in ARCHIVOS:
-            marcas = anotaciones(lenguaje)
             for archivo, linea, regla in escanear(lenguaje):
                 if not Path(archivo).name.lower().startswith("negativo") or regla.endswith("-inventario"):
                     continue
                 with self.subTest(archivo=archivo, linea=linea, regla=regla):
-                    self.assertNotIn(("ok", regla), marcas.get((archivo, linea), []))
+                    self.fail("una regla dispara en un archivo negativo")
 
 
 if __name__ == "__main__":
