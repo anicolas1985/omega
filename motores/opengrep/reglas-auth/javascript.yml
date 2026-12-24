@@ -1,0 +1,63 @@
+# Reglas propias de OMEGA para endpoints sin autenticacion, JavaScript y TypeScript (Express).
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-auth.md y tests/fixtures_auth/javascript/.
+# Limite: una ruta se considera protegida si lleva un middleware de autenticacion conocido entre sus argumentos o si el archivo registra
+# antes (en el mismo bloque) app.use(<auth>) / router.use(<auth>). Un app.use(auth) en otro archivo no se ve.
+rules:
+- id: omega-auth-javascript-express-ruta-sin-autenticacion
+  languages: [javascript, typescript]
+  severity: INFO
+  message: Ruta Express sin middleware de autenticacion conocido (passport.authenticate, requireAuth, isAuthenticated, ensureLoggedIn, jwt, expressjwt, auth) ni app.use/router.use previo de uno.
+  patterns:
+  - pattern: $APP.$M("...", $FIRST, ...)
+  - metavariable-regex:
+      metavariable: $APP
+      regex: ^(app|router|server|api|routes?|[A-Za-z]+Router|[A-Za-z]+Routes?)$
+  - metavariable-regex:
+      metavariable: $M
+      regex: ^(get|post|put|delete|patch)$
+  - pattern-not:
+      patterns:
+      - pattern: $APP.$M($PATH, ...)
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i).*(login|logout|signin|signup|register|health|ping|forgot|recover|reset|password).*
+  - pattern-not:
+      patterns:
+      - pattern: $APP.$M("...", ..., $MW, ...)
+      - metavariable-regex:
+          metavariable: $MW
+          regex: (?i).*(auth|jwt|loggedin|protect|verifytoken|guard|passport|session|deny|isadmin|isaccounting|isCustomer|role).*
+  - pattern-not-inside:
+      patterns:
+      - pattern: |
+          $X.use($MW);
+          ...
+      - metavariable-regex:
+          metavariable: $MW
+          regex: (?i).*(auth|jwt|loggedin|protect|verifytoken|guard|passport|session|deny|isadmin|isaccounting|isCustomer|role).*
+  - pattern-not-inside:
+      patterns:
+      - pattern: |
+          $X.use("...", $MW);
+          ...
+      - metavariable-regex:
+          metavariable: $MW
+          regex: (?i).*(auth|jwt|loggedin|protect|verifytoken|guard|passport|session|deny|isadmin|isaccounting|isCustomer|role).*
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    - CWE-862
+    owasp:
+    - A01:2021 Broken Access Control
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: javascript
+    confidence: LOW
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - express
+    - nodejs

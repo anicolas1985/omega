@@ -1,0 +1,149 @@
+# Reglas propias de OMEGA para endpoints sin autenticacion, C# (ASP.NET Core).
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-auth.md y tests/fixtures_auth/csharp/.
+# Limite: Opengrep analiza archivo por archivo. Una FallbackPolicy (o [Authorize] en una clase base) declarada en otro archivo no se ve.
+rules:
+- id: omega-auth-csharp-controlador-sin-autorizacion
+  languages: [csharp]
+  severity: INFO
+  message: Accion publica de un controlador sin [Authorize] ni [AllowAnonymous] (ni en la clase). Si no hay una FallbackPolicy global, el endpoint es anonimo.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        [ApiController]
+        class $C { ... }
+    - pattern-inside: |
+        [Route(...)]
+        class $C { ... }
+  - pattern-not-inside: |
+      [Authorize]
+      class $C { ... }
+  - pattern-not-inside: |
+      [Authorize(...)]
+      class $C { ... }
+  - pattern-not-inside: |
+      [AllowAnonymous]
+      class $C { ... }
+  - pattern-not-inside:
+      patterns:
+      - pattern: |
+          class $C : $BASE { ... }
+      - metavariable-regex:
+          metavariable: $BASE
+          regex: (?i).*(Authori[sz]ed|Autorizad|Authenticated|Autenticad|Secure|Protected|Protegid)
+  - pattern-either:
+    - pattern: |
+        [HttpGet] public $R $M(...) {...}
+    - pattern: |
+        [HttpGet(...)] public $R $M(...) {...}
+    - pattern: |
+        [HttpPost] public $R $M(...) {...}
+    - pattern: |
+        [HttpPost(...)] public $R $M(...) {...}
+    - pattern: |
+        [HttpPut] public $R $M(...) {...}
+    - pattern: |
+        [HttpPut(...)] public $R $M(...) {...}
+    - pattern: |
+        [HttpDelete] public $R $M(...) {...}
+    - pattern: |
+        [HttpDelete(...)] public $R $M(...) {...}
+    - pattern: |
+        [HttpPatch] public $R $M(...) {...}
+    - pattern: |
+        [HttpPatch(...)] public $R $M(...) {...}
+  - pattern-not: |
+      [Authorize] public $R $M(...) {...}
+  - pattern-not: |
+      [Authorize(...)] public $R $M(...) {...}
+  - pattern-not: |
+      [AllowAnonymous] public $R $M(...) {...}
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    - CWE-862
+    owasp:
+    - A01:2021 Broken Access Control
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: csharp
+    confidence: LOW
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - aspnet-core
+- id: omega-auth-csharp-allowanonymous
+  languages: [csharp]
+  severity: INFO
+  message: Endpoint con [AllowAnonymous] explicito (inventario de endpoints publicos). Revisar que deba ser anonimo.
+  pattern-either:
+  - pattern: |
+      [AllowAnonymous] public $R $M(...) {...}
+  - pattern: |
+      [AllowAnonymous] class $C { ... }
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    owasp:
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: csharp
+    confidence: LOW
+    omega_severidad: baja
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - aspnet-core
+- id: omega-auth-csharp-minimal-api-sin-autorizacion
+  languages: [csharp]
+  severity: INFO
+  message: Minimal API sin .RequireAuthorization() en la cadena ni en un MapGroup. Silenciada si el archivo declara una FallbackPolicy que exige autenticacion.
+  patterns:
+  - pattern: $APP.$MAP(...)
+  - metavariable-regex:
+      metavariable: $MAP
+      regex: ^Map(Get|Post|Put|Delete|Patch)$
+  - pattern-not-inside: $E.RequireAuthorization(...)
+  - pattern-not: $E.RequireAuthorization(...).$M(...)
+  - pattern-not-regex: '(?s)\[Authorize\b'
+  - pattern-not-inside: |
+      var $G = <... $X.RequireAuthorization(...) ...>;
+      ...
+      $G.$MAP(...);
+  - pattern-not-inside: |
+      var $G = $X.MapGroup(...);
+      ...
+      $G.RequireAuthorization(...);
+      ...
+      $G.$MAP(...);
+  - pattern-not-inside: |
+      $S.AddAuthorization(<... $O.FallbackPolicy ...>);
+      ...
+  - pattern-not-inside: |
+      $S.AddAuthorization($O => { ... $O.FallbackPolicy = ...; ... });
+      ...
+  - pattern-not-inside: |
+      $S.SetFallbackPolicy(...);
+      ...
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    - CWE-862
+    owasp:
+    - A01:2021 Broken Access Control
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: csharp
+    confidence: LOW
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - aspnet-core
+    - minimal-api

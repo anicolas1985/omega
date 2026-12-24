@@ -13,7 +13,9 @@ COPY motores/opengrep/reglas-flujos.yml /reglas/omega-flujos.yml
 COPY motores/opengrep/reglas-owasp/*.yml motores/opengrep/reglas-owasp/LICENSE motores/opengrep/reglas-owasp/NOTICE /reglas/owasp/
 # Reglas propias para aplicaciones con LLM (OWASP Top 10 for LLM 2025, modo informativo). Aun no las usa el comando del contrato.
 COPY motores/opengrep/reglas-llm/*.yml /reglas/llm/
-RUN useradd -u 10001 -M -d /tmp -s /usr/sbin/nologin scanner && chmod 755 /reglas/owasp /reglas/llm && chmod 644 /reglas/omega-flujos.yml /reglas/owasp/* /reglas/llm/*
+# Reglas propias de endpoints sin autenticacion (modo informativo). Se activan en un PR posterior (--config /reglas/auth); ver docs/seguridad/opengrep-reglas-auth.md.
+COPY motores/opengrep/reglas-auth/*.yml /reglas/auth/
+RUN useradd -u 10001 -M -d /tmp -s /usr/sbin/nologin scanner && chmod 755 /reglas/owasp /reglas/llm /reglas/auth && chmod 644 /reglas/omega-flujos.yml /reglas/owasp/* /reglas/llm/* /reglas/auth/*
 USER 10001:10001
 WORKDIR /tmp
 ENV HOME=/tmp PATH=/usr/local/bin:/usr/bin:/bin
