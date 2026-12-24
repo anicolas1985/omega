@@ -218,15 +218,10 @@ _t("curl_pruebas", "Pruebas HTTP ad-hoc por objeto del catálogo, con todas sus 
    {"id": O, "revision": O, "objeto": O,
     "prueba": (G, "JSON de la prueba: curl ya tapado, aserciones y variables declaradas."),
     "creada": O, "creada_por": P, "borrada": O},
-   lee=("GET /api/curls", "GET /api/objetos/{repositorio}/curls", "GET /api/objetos/{repositorio}/curls/{prueba}"),
+   lee=("GET /api/curls", "GET /api/objetos/{repositorio}/curls", "GET /api/objetos/{repositorio}/curls/{prueba}",
+        "GET /api/objetos/{repositorio}/curls-sistema"),
    escribe=("POST /api/objetos/{repositorio}/curls", "POST /api/objetos/{repositorio}/curls/{prueba}",
-            "POST /api/objetos/{repositorio}/curls/{prueba}/borrar"))
-
-_t("curl_variables", "Variables de las pruebas curl por nodo del catálogo (se heredan hacia abajo).",
-   "Se reemplazan enteras al guardar. No se borran al borrar el nodo.",
-   CLARO + " Los secretos deben ir a la bóveda con `${SECRETO:alias}`; la base no impide guardar uno acá.",
-   {"objeto": O, "nombre": G, "valor": (G, "Texto de una línea de hasta 4 KiB; no se valida que no sea un secreto.")},
-   lee=("GET /api/objetos/{repositorio}/curls-variables",), escribe=("POST /api/objetos/{repositorio}/curls-variables",))
+            "POST /api/objetos/{repositorio}/curls/{prueba}/borrar", "POST /api/objetos/{repositorio}/curls-plantilla"))
 
 _t("curl_resultados", "Resultado de cada paso y de cada prueba curl en una evaluación, con la captura SVG.",
    BORRA_EVALUACION + " Una corrida nueva reemplaza la anterior de la misma evaluación.",
@@ -235,7 +230,7 @@ _t("curl_resultados", "Resultado de cada paso y de cada prueba curl en una evalu
     "motivo": (H, "Puede citar la respuesta del sistema probado."),
     "asercion": H, "esperado": H, "obtenido": (H, "Fragmento de la respuesta del sistema probado, recortado y tapado."),
     "inicio": O, "duracion_ms": O, "captura_hash": O,
-    "captura_svg": (H, "Captura de la respuesta HTTP en SVG."), "severidad": H},
+    "captura_svg": (H, "Captura de la respuesta HTTP en SVG."), "severidad": H, "bloqueante": O, "error_cuenta": O},
    lee=("GET /api/evaluations/{evaluacion}/curls", "GET /api/evaluations/{evaluacion}/curls/{prueba}/captura.svg"),
    escribe=("POST /internal/curls/{evaluacion}",))
 
@@ -371,7 +366,7 @@ RELACIONES = (
     ("input_sources.input_id", "inputs.id"), ("input_revisions.input_id", "inputs.id"),
     ("validaciones_dinamicas.evaluation_id", "evaluations.id"), ("dast_historial.evaluation_id", "evaluations.id"),
     ("curl_resultados.evaluation_id", "evaluations.id"), ("curl_resultados.prueba_id", "curl_pruebas.id"),
-    ("curl_pruebas.objeto", "catalog_nodes.id"), ("curl_variables.objeto", "catalog_nodes.id"),
+    ("curl_pruebas.objeto", "catalog_nodes.id"),
     ("report_versions.evaluation_id", "evaluations.id"), ("catalog_nodes.parent_id", "catalog_nodes.id"),
     ("portfolio_members.group_id", "portfolio_groups.id"), ("portfolio_members.repo_id", "catalog_nodes.id"),
     ("production_branches.repo_id", "catalog_nodes.id"), ("architecture_revisions.repository_id", "catalog_nodes.id"),
@@ -401,10 +396,6 @@ HALLAZGOS = (
      "Sin identidad age montada (Docker local) `users.totp_secret` queda en base32 en claro. El Core lo avisa al arrancar; "
      "con identidad se cifra al primer ingreso (`omega/totp_secreto.py`).",
      "Montar la identidad age en todo entorno que no sea de prueba. Ya figura como P1 en `docs/seguridad/README.md`."),
-    ("Valores de variables curl sin control de secretos", "curl_variables",
-     "`curl_variables.valor` guarda texto plano y la validación solo revisa nombre, largo y saltos de línea. Los secretos deberían ir a la "
-     "bóveda con `${SECRETO:alias}`, pero nada impide pegar uno como valor de variable.",
-     "Aplicar al valor la misma detección de secretos que usa el analizador de curl, o avisar en la interfaz que son valores visibles."),
     ("Respuestas de sistemas probados sin plazo de vencimiento propio", "curl_resultados",
      "`obtenido`, `esperado`, `motivo` y `captura_svg` guardan fragmentos de respuestas HTTP y una captura SVG de hasta 2 MB por prueba. "
      "Salen tapados por patrones, que pueden no cubrir todo dato personal o secreto. Solo se borran con la evaluación o al repetir la corrida.",

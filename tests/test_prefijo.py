@@ -1,4 +1,4 @@
-"""Consola v1 (§2): OMEGA bajo /omega o /desa/omega en el host compartido."""
+"""Soporte opcional de OMEGA_PREFIJO (overlay corporativo que comparte host). Prod y desa no lo configuran."""
 import threading
 import unittest
 import urllib.request
@@ -40,7 +40,7 @@ class PrefijoTest(unittest.TestCase):
         with patch.object(config, "PREFIJO", "/desa/omega"):
             for ruta in ("/desa/omega", "/desa/omega/v3", "/v3"):
                 with urllib.request.urlopen(base + ruta, timeout=5) as r:
-                    self.assertIn(b'href="/desa/omega/v3/style.css"', r.read())
+                    self.assertIn(b'href="/desa/omega/v3/style.css?v=', r.read())
             with urllib.request.urlopen(base + "/desa/omega/v3/app.js", timeout=5) as r:
                 self.assertIn(b'"/desa/omega/api/session"', r.read())
 

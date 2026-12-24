@@ -39,8 +39,8 @@ Emergencia: para saltarse las reglas hay que desactivar temporalmente la protecc
 
 Sin `infra/overlays/desa/tls-acme.json`, el despliegue sigue usando `omega-tls`; no se genera un
 `Certificate`, no se cambia el Ingress y no hace falta instalar cert-manager. Se mantiene la PKI existente.
-El modo ACME afecta solo el acceso directo de DESA en `:8443`: no modifica el host compartido
-`/desa/omega`, producción, Argo CD ni las reglas de exposición de red.
+El modo ACME afecta solo el acceso directo de DESA en `:8443`: no modifica
+producción, Argo CD ni las reglas de exposición de red.
 
 **Requisitos:** cert-manager con sus CRD instalados, un `ClusterIssuer` listo para Let’s Encrypt
 mediante [DNS-01](https://cert-manager.io/docs/configuration/acme/dns01/) y un FQDN bajo un dominio que
@@ -62,7 +62,7 @@ DNS se aprovisionan del lado de cert-manager, nunca en Git ni en OMEGA.
    ```
 2. **Activar el certificado.** Una vez `Ready=True`, cambiá `activar_en_ingress` a `true`, regenerá
    y versioná ambos archivos. El Ingress directo seleccionará ese FQDN y el Secret administrado.
-   Verificá el acceso con `https://<host>:8443/desa/omega` sin desactivar la validación TLS. Si está habilitado
+   Verificá el acceso con `https://<host>:8443/` sin desactivar la validación TLS. Si está habilitado
    OIDC, registrá el callback para este host y puerto antes del cambio. No abrir 80 ni 443 para DNS-01.
 3. **Volver atrás.** Poné el booleano en `false`, regenerá y sincronizá; el acceso directo vuelve
    al Secret `omega-tls` existente. Si querés dejar de renovar también, quitá el JSON y regenerá.

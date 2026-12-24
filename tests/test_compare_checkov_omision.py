@@ -1,5 +1,7 @@
 """compare-checkov se omite solo cuando el registro dice que la imagen no existe; los demás errores siguen fallando."""
+import contextlib
 import importlib.util
+import io
 import subprocess
 import unittest
 from pathlib import Path
@@ -33,8 +35,11 @@ class OmisionTests(unittest.TestCase):
         with mock.patch.object(modulo, "verify_candidate"), \
              mock.patch.object(modulo.engines, "enabled_images", return_value={}), \
              mock.patch.object(modulo, "run") as correr:
-            modulo.main(modulo.engines.CHECKOV_NATIVE_IMAGE)
+            salida = io.StringIO()
+            with contextlib.redirect_stdout(salida):
+                modulo.main(modulo.engines.CHECKOV_NATIVE_IMAGE)
             correr.assert_not_called()
+        self.assertIn("::warning::Comparación omitida", salida.getvalue())
 
 
 if __name__ == "__main__":

@@ -9,10 +9,13 @@ from omega import data, engines
 
 
 def offline_mount(name, current=Path("/var/lib/omega/bases/current")):
-    if name not in ("grype", "osv") or not (current.exists() or current.is_symlink()):
+    # trivy-image no trae base: como en el clúster (kube.py), usa la de Trivy montada en su cache.
+    base, destino = {"grype": ("grype", "/opt/omega-offline/grype"), "osv": ("osv", "/opt/omega-offline/osv"),
+                     "trivy-image": ("trivy", engines.TRIVY_DB_DIR)}.get(name, (None, None))
+    if not base or not (current.exists() or current.is_symlink()):
         return []
-    source = (current / name).resolve(strict=True)
-    return ["--mount", f"type=bind,src={source},dst=/opt/omega-offline/{name},readonly"]
+    source = (current / base).resolve(strict=True)
+    return ["--mount", f"type=bind,src={source},dst={destino},readonly"]
 
 
 # Imagen mínima fijada por digest: trivy-image analiza su «docker save» (la fuente trae omega-imagen.tar).

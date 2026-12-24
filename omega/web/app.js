@@ -285,10 +285,10 @@ async function pintarBases(){
   else if(el("bases-result").textContent.endsWith("pedida."))el("bases-result").textContent="";
 }
 let currentView="",currentHash="",returnView="",returnHash="";
-const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura"};
+const backLabels={aprobaciones:"Aprobaciones",dast:"Validaciones DAST",historial:"Evaluaciones",ajustes:"Ajustes",hallazgos:"Hallazgos",pipeline:"Pipeline",resumen:"Inicio",programaciones:"Programaciones",nuevo:"Nueva evaluación",live:"Evaluación",arquitectura:"Arquitectura",novedades:"Novedades"};
 function showView(){
   if(el("workspace").hidden)return;
-  const valid=["aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
+  const valid=["novedades","aprobaciones","dast","pipeline","programaciones","resumen","historial","hallazgos","arquitectura","live",...(canScan?["nuevo"]:[]),"ajustes"];
   const hash=location.hash.slice(1).split("/")[0];
   const requested=({evidencia:"live",catalogo:"historial",productos:"historial",controles:"ajustes",informes:"historial",publicaciones:"aprobaciones",revision:"aprobaciones"})[hash]||hash;
   const view=valid.includes(requested)?requested:"resumen";
@@ -308,6 +308,7 @@ function showView(){
   for(const b of document.querySelectorAll(".modo button"))b.setAttribute("aria-pressed",String(b.dataset.modo===modo));
   const menu=({nuevo:"historial",live:"historial",arquitectura:"historial"})[view]||view;
   for(const a of document.querySelectorAll(".nav"))a.setAttribute("aria-current",a.hash==="#"+menu?"page":"false");
+  if(view==="novedades")loadNovedades().catch(error);
   if(view==="aprobaciones")loadApprovals().catch(error);
   if(view==="arquitectura")openArchitecture().catch(error);
   else archRoute="";
@@ -816,6 +817,21 @@ function pedir(o){
 }
 function avisar(texto){const o=el("run-notice");o.textContent=texto;o.hidden=false;clearTimeout(avisar.t);avisar.t=setTimeout(()=>{o.hidden=true;},8000);}
 // Al cambiar de vista: título de la pestaña y foco en el h1, para que lo anuncie un lector de pantalla.
+// Un SHA se acorta a 7 caracteres; otros valores («development») se muestran completos.
+const versionCorta=v=>/^[0-9a-f]{40}$/i.test(String(v||""))?String(v).slice(0,7):String(v||"?");
+async function loadNovedades(){
+  const r=await api("/v3/novedades.json"),lista=el("novedades-lista"),aviso=el("novedades-aviso");
+  lista.replaceChildren();
+  el("novedades-version").textContent="Entorno "+r.entorno+" · versión "+versionCorta(r.commit||r.release)+(r.generado?" · generado "+r.generado:"")+". Estos son los últimos PRs incluidos en esta versión: si el tuyo no figura, todavía no llegó acá.";
+  aviso.hidden=r.disponible;
+  if(!r.disponible){aviso.textContent="No hay lista de novedades en esta versión (se genera al construir la imagen). La versión desplegada sigue siendo la indicada arriba.";return;}
+  if(!r.cambios.length){aviso.hidden=false;aviso.textContent="Esta versión no incluye PRs mergeados.";return;}
+  for(const c of r.cambios){
+    const li=document.createElement("li");
+    li.append(node("strong","#"+c.pr),node("span"," "+c.titulo+" "),node("small",String(c.fecha||"").slice(0,10)));
+    lista.append(li);
+  }
+}
 function anunciarVista(mover){
   const h=[...document.querySelectorAll("main h1")].find(x=>x.offsetParent&&x.textContent.trim());
   if(!h)return;document.title=h.textContent.trim()+" · OMEGA";
@@ -940,6 +956,7 @@ function drawSummary(e,rows){
   if(e.requested_by)out.append(node("p","Solicitado por "+e.requested_by+" · "+localTime(e.created)));
 }
 // Resultado de la evaluación: el mismo veredicto y temas del informe ejecutivo, arriba del detalle técnico.
+const SEV_UNO={critica:"Crítica",alta:"Alta",media:"Media",baja:"Baja",info:"Info",informativa:"Info",indeterminada:"Indeterminada"};
 const SEV_NOMBRE={critica:"Críticas",alta:"Altas",media:"Medias",baja:"Bajas",info:"Informativas"};
 async function drawOutcome(e){
   const out=el("run-outcome");
@@ -1083,10 +1100,15 @@ async function drawApprovalBox(e,out){
   }
   try{await paint();}catch(err){box.append(node("p",err.message));}
 }
+// Al arrancar, showView corre dos veces (antes y después de cargar el catálogo) y cada vez pide la lista.
+// Si los datos no cambiaron no se redibuja: así no se cierra la decisión que el revisor ya abrió ni se pierde
+// la justificación escrita. Una respuesta vieja tampoco pisa a una más nueva.
 async function loadApprovals(){
-  const me=el("identity").dataset.user,out=el("approvals-list");
+  const me=el("identity").dataset.user,out=el("approvals-list"),pedido=loadApprovals.n=(loadApprovals.n||0)+1;
   const lists=await Promise.all(["en_revision","aprobado","borrador"].map(state=>api("/api/reports?state="+state)));
-  const reports=lists.flatMap(d=>d.reports);
+  const reports=lists.flatMap(d=>d.reports),huella=JSON.stringify([me,reports]);
+  if(pedido!==loadApprovals.n||(huella===loadApprovals.huella&&out.firstChild))return;
+  loadApprovals.huella=huella;
   out.replaceChildren(reports.length?table(["Versión","Evaluación","Estado","Preparó","Acción"],reports.map(r=>versionRow(r,me,loadApprovals,true))):node("p","No hay informes pendientes de revisión ni de publicación."));
 }
 function drawActions(e,id){
@@ -1161,7 +1183,13 @@ function findingRows(container,d,more,detail=false){
       };
       heading.append(open);
     }
-    article.append(heading,node("p",[f.product,f.repository,f.branch,f.engine,f.severity].filter(Boolean).join(" · ")));
+    const meta=node("p",[f.product,f.repository,f.branch,f.engine].filter(Boolean).join(" · "));
+    if(f.severity){
+      const badge=node("span",SEV_UNO[f.severity]||f.severity);badge.className="severity "+f.severity;
+      if(meta.textContent)meta.append(" · ");
+      meta.append(badge);
+    }
+    article.append(heading,meta);
     article.append(node("p",f.message && f.message!==title?f.message:"Regla · "+f.rule));
     const ubicacion=[f.path,f.line].filter(Boolean).join(":");
     if(ubicacion){const p=node("p","");p.append(node("code",ubicacion));article.append(p);}
@@ -1441,6 +1469,7 @@ function svgSeguro(texto){
 }
 const VEREDICTO_CURL={cumple:["Cumple","succeeded"],no_cumple:["No cumple","failed"],error:["Error: no se pudo ejecutar","partial"]};
 function veredictoChip(v){const [texto,state]=VEREDICTO_CURL[v]||["Error","partial"];const chip=node("span",texto);chip.className="run-badge";chip.dataset.state=state;return chip;}
+const SEVERIDAD_CURL={critica:"crítica",alta:"alta",media:"media",baja:"baja",informativa:"informativa"};
 async function drawCurls(id){
   const {resultados}=await api("/api/evaluations/"+encodeURIComponent(id)+"/curls"),out=el("run-curls");
   out.replaceChildren();out.className="";
@@ -1449,7 +1478,7 @@ async function drawCurls(id){
   out.append(node("h2","Pruebas HTTP ad-hoc"),node("p","Pruebas HTTP que definió el equipo para este repositorio. Los secretos, cookies y tokens salen tapados."));
   for(const r of resultados){
     const card=document.createElement("details");card.className="curl-resultado";card.open=r.veredicto!=="cumple";
-    const summary=document.createElement("summary");summary.append(node("strong",r.nombre)," ",veredictoChip(r.veredicto));card.append(summary);
+    const summary=document.createElement("summary");summary.append(node("strong",r.nombre)," ",veredictoChip(r.veredicto)," ",node("small","Severidad "+(SEVERIDAD_CURL[r.severidad]||r.severidad)+(r.bloqueante?" · BLOQUEANTE":"")));card.append(summary);
     const pasos=r.pasos.length?r.pasos:[{paso:"—",veredicto:r.veredicto,asercion:"",motivo:r.motivo,esperado:"",obtenido:""}];
     card.append(table(["Paso","Criterio","Esperado","Obtenido","Veredicto"],pasos.map(p=>[p.paso,p.asercion||p.motivo||"Todas las aserciones se cumplen",p.esperado||"—",p.obtenido||"—",veredictoChip(p.veredicto)])));
     if(r.captura_hash){
@@ -1749,13 +1778,34 @@ el("setting-query").oninput=filterSettings;
 // app.js es diferido: corre antes de DOMContentLoaded, que se dispara cuando terminaron todos los scripts diferidos.
 const scriptsListos=new Promise(listo=>document.readyState==="complete"?listo():document.addEventListener("DOMContentLoaded",listo,{once:true}));
 Promise.all([api("/api/session"),scriptsListos]).then(([user])=>start(user)).catch(e=>{if(el("login").hidden)error(e);});
-// Versión desplegada bajo el logo: el SHA del build, para confirmar que cambió el despliegue.
-fetch("/api/version").then(r=>r.json()).then(v=>{
-  const ruta=v.entorno==="desa"?"/desa/omega":"/omega";
-  document.getElementById("git-branch").textContent="Entorno: "+(v.entorno==="desa"?"desa":"prod")+" · "+ruta;
-  for(const a of document.querySelectorAll(".rutas a"))if(a.getAttribute("href")===ruta)a.setAttribute("aria-current","page");
+// La revisión GitOps cambia también cuando solo se modifica la infraestructura.
+function actualizarVersion(){fetch("/api/version",{cache:"no-store"}).then(r=>r.json()).then(v=>{
+  // Un solo punto de acceso por entorno: prod en https://<host>/ y desa en https://<host>:8443/.
+  const actual=v.entorno==="desa"?"desa":"prod";
+  document.getElementById("git-branch").textContent="Entorno: "+actual;
+  for(const a of document.querySelectorAll(".rutas a[data-entorno]")){
+    a.href=location.protocol+"//"+location.hostname+(a.dataset.entorno==="desa"?":8443":"")+"/";
+    if(a.dataset.entorno===actual)a.setAttribute("aria-current","page");
+  }
+  const pie=document.getElementById("pie-version");
+  if(pie){
+    document.getElementById("pie-entorno").textContent="Entorno: "+actual;
+    document.getElementById("pie-release").textContent="versión "+versionCorta(v.release);
+    pie.hidden=false;
+  }
   const el=document.getElementById("release");
-  if(el&&/^[0-9a-f]{7,40}$/i.test(v.release||"")){el.textContent="versión "+String(v.release).slice(0,7);el.title="Versión desplegada: "+v.release;}
-}).catch(()=>{});
+  if(!el)return;
+  const g=v.gitops;
+  if(g){
+    const listo=g.sync==="Synced"&&g.health==="Healthy";
+    el.textContent="revisión "+g.revision.slice(0,7)+(listo?" · sincronizada":" · "+g.sync+" / "+g.health);
+    el.title="GitOps: "+g.revision+" · Imagen construida desde: "+v.release;
+  }else{
+    el.textContent="revisión no disponible · imagen "+String(v.release||"?").slice(0,7);
+    el.title="Imagen construida desde: "+v.release;
+  }
+}).catch(()=>{document.getElementById("release").textContent="revisión no disponible";});}
+actualizarVersion();
+setInterval(actualizarVersion,30000);
 
 el("skip").onclick=e=>{e.preventDefault();const m=document.querySelector("main");m.tabIndex=-1;m.focus();};

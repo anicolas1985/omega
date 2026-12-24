@@ -26,6 +26,8 @@ from .errores import EntradaInvalida
 HERE = Path(__file__).parent
 MOTOR = "(" + "|".join(re.escape(m) for m in data.MOTORS) + ")"
 EID = re.compile(r"^ev-[a-f0-9]{20}$")
+NOVEDADES = Path(__file__).with_name("novedades.json")  # lo escribe CI al construir la imagen
+
 PATH_EVAL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})$")
 PATH_CANCEL = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/cancel$")
 PATH_EVAL_DELETE = re.compile(r"^/api/evaluations/(ev-[a-f0-9]{20})/delete$")
@@ -59,7 +61,8 @@ PATH_CURLS = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls$")
 PATH_CURL = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})$")
 PATH_CURL_EJECUTAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(ejecutar)$")
 PATH_CURL_BORRAR = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls/(cu-[a-f0-9]{20})/(borrar)$")
-PATH_CURL_VARIABLES = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-variables$")
+PATH_CURL_SISTEMA = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-sistema$")
+PATH_CURL_PLANTILLA = re.compile(r"^/api/objetos/(cat-[a-f0-9]{20})/curls-plantilla$")
 PATH_BOVEDA = re.compile(r"^/api/boveda/([a-z0-9][a-z0-9._-]{1,62})/(probar|borrar)$")
 PATH_CONTROL_TEST = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(test)$")
 PATH_CONTROL_COMMAND = re.compile(r"^/api/v3/controls/([a-z0-9-]+)/(command)$")
@@ -98,6 +101,11 @@ def marcar_desa(html: str) -> str:
         assert html.count(antes) == 1, "home.html cambió: no se encontró " + antes
         html = html.replace(antes, despues)
     return html
+
+
+def version_activos() -> str:
+    """Versión para el `?v=` de los archivos de la interfaz: solo caracteres seguros dentro de un atributo HTML."""
+    return re.sub(r"[^A-Za-z0-9._-]", "", str(config.RELEASE or ""))[:64] or "dev"
 
 
 def con_prefijo(valor):
@@ -429,8 +437,10 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(200, {"status": "ok", "component": "omega-core", "release": config.RELEASE})
 
     def _version(self, p: Pedido):
+        from .revision_gitops import revision
         return self.json(200, {"product": "OMEGA", "major": 3,
                                "release": config.RELEASE, "entorno": config.ENTORNO,
+                               "gitops": revision(),
                                "ui": "security-workspace-v2",
                                "engines": engines.enabled_names(),
                                "trivy_snapshot": ((engines.manifest().get("trivy") or {}).get("created"))})
@@ -442,8 +452,11 @@ class Handler(BaseHTTPRequestHandler):
     def _estatico(self, p: Pedido):
         name, mime = ESTATICOS[p.ruta]
         contenido = (HERE / "web" / name).read_bytes()
-        if p.ruta == "/v3" and config.ENTORNO == "desa":
-            contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
+        if p.ruta == "/v3":
+            # Cache-busting: cada versión desplegada pide sus propios app.js, administracion.js y style.css.
+            contenido = contenido.replace(b"@@RELEASE@@", version_activos().encode())
+            if config.ENTORNO == "desa":
+                contenido = marcar_desa(contenido.decode("utf-8")).encode("utf-8")
         return self.reply(200, con_prefijo(contenido), mime + "; charset=utf-8")
 
     def _swagger(self, p: Pedido):
@@ -845,6 +858,18 @@ class Handler(BaseHTTPRequestHandler):
                                            "cosign": estados.get(i.rsplit("@", 1)[-1], "sin_verificar")}
                                           for m, i in sorted(engines.enabled_images().items())]})
 
+    def _novedades(self, p: Pedido):
+        # Lo escribe CI (ops/omega/generar_novedades.py) al construir la imagen; sin el archivo la consola lo avisa.
+        try:
+            datos = json.loads(NOVEDADES.read_text(encoding="utf-8"))
+            if not isinstance(datos, dict) or not isinstance(datos.get("cambios", []), list):
+                raise ValueError("forma inesperada")
+        except (OSError, ValueError):
+            return self.json(200, {"disponible": False, "release": config.RELEASE, "entorno": config.ENTORNO, "cambios": []})
+        return self.json(200, {"disponible": True, "release": config.RELEASE, "entorno": config.ENTORNO,
+                               "commit": datos.get("commit"), "generado": datos.get("generado"),
+                               "cambios": datos.get("cambios", [])})
+
     def _promocion_ver(self, p: Pedido):
         from . import promocion
         base = {"configurada": promocion.configurada(), "repo": config.PROMOCION_REPO,
@@ -939,22 +964,36 @@ class Handler(BaseHTTPRequestHandler):
                 auth.audit(p.usuario["username"], "curls.hosts.agregados", "global", ",".join(nuevos))
         else:
             hosts = almacen.hosts_globales()
-        return self.json(200, {"hosts_permitidos": hosts})
+        return self.json(200, {"hosts_permitidos": hosts, "secretos": almacen.secretos_disponibles()})
 
     def _curl_todas(self, p: Pedido):
-        from .curls import almacen
-        return self.json(200, {"pruebas": almacen.listar_todas(), "variables_catalogo": almacen.nombres_catalogo()})
+        from .curls import almacen, migracion
+        return self.json(200, {"pruebas": almacen.listar_todas(), "variables_catalogo": almacen.nombres_catalogo(),
+                               "avisos_migracion": migracion.avisos_vigentes()})
 
-    def _curl_variables(self, p: Pedido):
-        """Variables propias de un nodo del catálogo (por ejemplo la IP); se heredan hacia sus repositorios."""
+    def _curl_plantillas(self, p: Pedido):
+        from .curls import importar
+        return self.json(200, {"plantillas": importar.catalogo()})
+
+    def _curl_plantilla(self, p: Pedido):
+        """Carga en un nodo las pruebas elegidas de una plantilla del catálogo de pruebas."""
+        from .curls import almacen, importar
+        objeto, usuario, cuerpo = p.m[1], p.usuario["username"], self.json_body(16 * 1024)
+        host = str(cuerpo.get("host") or "").strip().lower()
+        primera, nuevo = not almacen.listar_todas(), host not in almacen.hosts_globales()
+        r = importar.importar(cuerpo.get("plantilla"), objeto, host, cuerpo.get("confirmar_hosts_nuevos") == [host],
+                              cuerpo.get("nombres"), usuario)
+        if nuevo:
+            auth.audit(usuario, "curls.hosts.agregados", "curls", host)
+        auth.audit(usuario, "curls.plantilla", objeto, f"{cuerpo.get('plantilla')} {host} creadas {r['creadas']}")
+        return self.json(200, {**r, "aviso": almacen.AVISO_RED} if primera and r["creadas"] else r)
+
+    def _curl_sistema(self, p: Pedido):
+        """Variables que OMEGA completa sola para un nodo, con el valor de ejemplo del último escaneo de sus repositorios."""
         from .curls import almacen
-        objeto = p.m[1]
-        if self.command == "POST":
-            valores = almacen.guardar_variables_nodo(objeto, self.json_body(64 * 1024).get("variables"))
-            auth.audit(p.usuario["username"], "curls.variables", objeto, ",".join(valores))
-        else:
-            valores = almacen.variables_nodo(objeto)
-        return self.json(200, {"variables": valores})
+        repos = almacen.repositorios_con_escaneo(p.m[1])  # una sola vez por request
+        return self.json(200, {"sistema": almacen.variables_sistema(p.m[1], repos),
+                               "repositorios": almacen.repositorios_para_mostrar(repos)})
 
     def _curl_pruebas(self, p: Pedido):
         """Lista, crea, lee, reemplaza, borra y ejecuta en seco las pruebas curl de un objeto evaluado."""
@@ -1391,6 +1430,7 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("GET", PATH_GATE, CI_O_LEER, H._compuerta, "Resultado de la compuerta para el pipeline"),
     Ruta("GET", PATH_OPA, "leer", H._gate_opa, "Decisión del gate OPA (policies/omega_gate.rego) para una evaluación", ("fail_on",)),
     Ruta("POST", "/api/opa/simular", "ajustes", H._opa_simular, "Simular el gate anti-SSRF de OPA sobre un pedido curl, sin enviarlo"),
+    Ruta("GET", "/v3/novedades.json", "leer", H._novedades, "Últimos PRs incluidos en la versión desplegada"),
     Ruta("GET", "/api/admin/imagenes", "ajustes", H._imagenes, "Imágenes de los motores fijadas por @sha256"),
     Ruta("GET", "/api/admin/promocion", "ajustes", H._promocion_ver, "PR de promoción desa → main abiertos"),
     Ruta("POST", "/api/admin/promocion", "ajustes", H._promocion_abrir, "Abrir el PR de promoción desa → main"),
@@ -1410,9 +1450,10 @@ RUTAS: tuple[Ruta, ...] = (
     Ruta("POST", "/api/curls/analizar", "ajustes", H._curl_analizar, "Analizar un curl pegado, sin guardarlo ni ejecutarlo"),
     Ruta("GET", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Hosts permitidos globales de las pruebas curl"),
     Ruta("POST", "/api/curls/ajustes", "ajustes", H._curl_ajustes, "Cambiar los hosts permitidos globales de las pruebas curl"),
-    Ruta("GET", "/api/curls", "leer", H._curl_todas, "Todas las pruebas curl y los nombres de variables del catálogo"),
-    Ruta("GET", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Variables del catálogo de un nodo"),
-    Ruta("POST", PATH_CURL_VARIABLES, "ajustes", H._curl_variables, "Reemplazar las variables del catálogo de un nodo"),
+    Ruta("GET", "/api/curls", "leer", H._curl_todas, "Todas las pruebas curl, las variables del sistema y los avisos de la migración de variables"),
+    Ruta("GET", "/api/curls/plantillas", "ajustes", H._curl_plantillas, "Catálogo de pruebas curl listas para cargar"),
+    Ruta("POST", PATH_CURL_PLANTILLA, "ajustes", H._curl_plantilla, "Cargar en un nodo pruebas curl del catálogo de pruebas"),
+    Ruta("GET", PATH_CURL_SISTEMA, "ajustes", H._curl_sistema, "Variables que OMEGA completa sola en las pruebas curl de un nodo"),
     Ruta("GET", PATH_CURLS, "leer", H._curl_pruebas, "Pruebas curl de un objeto evaluado"),
     Ruta("POST", PATH_CURLS, "ajustes", H._curl_pruebas, "Crear una prueba curl"),
     Ruta("GET", PATH_CURL, "leer", H._curl_pruebas, "Leer una prueba curl"),

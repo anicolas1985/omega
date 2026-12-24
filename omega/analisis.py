@@ -677,6 +677,10 @@ def _hallazgos_curls(eid: str, findings: list, seen: set, issues: list) -> int |
                     h["mensaje"][:400], captura_hash=h["captura_hash"])
         if len(findings) > antes:
             findings[-1]["severity"] = h["severidad"]
+            if h.get("bloqueante"):
+                findings[-1]["bloqueante"] = True  # el gate OPA rechaza la evaluación (policies/omega_gate.rego)
+                if h.get("error"):
+                    findings[-1]["sin_ejecutar"] = True  # bloqueante que no se pudo ejecutar: el gate también rechaza
     errores = sum(r["veredicto"] == "error" for r in resultados)
     if errores:
         issues.append(f"Pruebas HTTP ad-hoc: {errores} pruebas HTTP no pudieron ejecutarse; la cobertura queda incompleta "

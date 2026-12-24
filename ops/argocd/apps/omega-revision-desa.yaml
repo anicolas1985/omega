@@ -1,0 +1,24 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: omega-revision-desa
+  namespace: argocd
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    resourceNames: [omega-desa]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: omega-revision-desa
+  namespace: argocd
+subjects:
+  - kind: ServiceAccount
+    name: omega-core
+    namespace: omega-system-desa
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: omega-revision-desa

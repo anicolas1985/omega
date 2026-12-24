@@ -302,7 +302,7 @@ def especificacion() -> dict:
                 "de dato que maneja (`x-omega-datos`); los errores responden siempre `{\"error\": \"mensaje\"}`, y un error interno incluye una referencia que también "
                 "queda en el log."),
         },
-        # Detrás de /omega o /desa/omega (OMEGA_PREFIJO) la base es la ruta del entorno: «/» en el host compartido es otro Core.
+        # Con OMEGA_PREFIJO (overlay que comparte host) la base es esa ruta: «/» en el host compartido es otro Core.
         "servers": [{"url": config.PREFIJO + "/", "description": "El mismo Core que sirve esta especificación."}],
         "tags": [{"name": nombre} for nombre in etiquetas],
         "paths": dict(sorted(caminos.items())),

@@ -878,7 +878,7 @@
     "/api/curls": {
       "get": {
         "operationId": "get_api_curls",
-        "summary": "Todas las pruebas curl y los nombres de variables del catálogo",
+        "summary": "Todas las pruebas curl, las variables del sistema y los avisos de la migración de variables",
         "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
         "tags": [
           "Estado y pantallas"
@@ -1053,6 +1053,46 @@
             }
           }
         }
+      }
+    },
+    "/api/curls/plantillas": {
+      "get": {
+        "operationId": "get_api_curls_plantillas",
+        "summary": "Catálogo de pruebas curl listas para cargar",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_curls_plantillasSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes"
       }
     },
     "/api/evaluations": {
@@ -2422,62 +2462,10 @@
         }
       }
     },
-    "/api/objetos/{repositorio}/curls-variables": {
-      "get": {
-        "operationId": "get_api_objetos_repositorio_curls_variables",
-        "summary": "Variables del catálogo de un nodo",
-        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
-        "tags": [
-          "Estado y pantallas"
-        ],
-        "security": [
-          {
-            "sesion": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Respuesta correcta.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Get_api_objetos_repositorio_curls_variablesSalida200"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "x-omega-acceso": "ajustes",
-        "parameters": [
-          {
-            "name": "repositorio",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^cat-[a-f0-9]{20}$"
-            }
-          }
-        ]
-      },
+    "/api/objetos/{repositorio}/curls-plantilla": {
       "post": {
-        "operationId": "post_api_objetos_repositorio_curls_variables",
-        "summary": "Reemplazar las variables del catálogo de un nodo",
+        "operationId": "post_api_objetos_repositorio_curls_plantilla",
+        "summary": "Cargar en un nodo pruebas curl del catálogo de pruebas",
         "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
         "tags": [
           "Estado y pantallas"
@@ -2494,7 +2482,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesSalida200"
+                  "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_plantillaSalida200"
                 }
               }
             }
@@ -2532,11 +2520,65 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_variablesEntrada"
+                "$ref": "#/components/schemas/Post_api_objetos_repositorio_curls_plantillaEntrada"
               }
             }
           }
         }
+      }
+    },
+    "/api/objetos/{repositorio}/curls-sistema": {
+      "get": {
+        "operationId": "get_api_objetos_repositorio_curls_sistema",
+        "summary": "Variables que OMEGA completa sola en las pruebas curl de un nodo",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin).",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_objetos_repositorio_curls_sistemaSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "parameters": [
+          {
+            "name": "repositorio",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^cat-[a-f0-9]{20}$"
+            }
+          }
+        ]
       }
     },
     "/api/objetos/{repositorio}/curls/{prueba}": {
@@ -7374,7 +7416,18 @@
                         "media",
                         "baja",
                         "info"
-                      ]
+                      ],
+                      "description": "Severidad del hallazgo si no cumple (por defecto media)."
+                    },
+                    "bloqueante": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+                    },
+                    "error_cuenta_incumplimiento": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
                     },
                     "variables": {
                       "type": "object",
@@ -7475,12 +7528,21 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "avisos_migracion": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Variables manuales por nodo que la migración no pudo escribir sola en una prueba, o que nadie usaba."
           }
         },
         "additionalProperties": false,
         "required": [
           "pruebas",
-          "variables_catalogo"
+          "variables_catalogo",
+          "avisos_migracion"
         ]
       },
       "Get_api_curls_ajustesSalida200": {
@@ -7492,11 +7554,210 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "secretos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Alias de la bóveda de uso curl (sin valores)."
           }
         },
         "additionalProperties": false,
         "required": [
-          "hosts_permitidos"
+          "hosts_permitidos",
+          "secretos"
+        ]
+      },
+      "Get_api_curls_plantillasSalida200": {
+        "type": "object",
+        "properties": {
+          "plantillas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "marcador": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "pruebas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nombre": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "descripcion": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "severidad": {
+                        "type": "string",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "pasos": {
+                        "type": "integer",
+                        "x-omega-datos": "configuracion"
+                      },
+                      "prueba": {
+                        "type": "object",
+                        "properties": {
+                          "version": {
+                            "type": "integer",
+                            "x-omega-datos": "configuracion"
+                          },
+                          "nombre": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "maxLength": 120
+                          },
+                          "descripcion": {
+                            "type": "string",
+                            "x-omega-datos": "configuracion",
+                            "maxLength": 1000
+                          },
+                          "hosts_permitidos": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "x-omega-datos": "configuracion"
+                            }
+                          },
+                          "permitir_tls_inseguro": {
+                            "type": "boolean",
+                            "x-omega-datos": "configuracion"
+                          },
+                          "severidad": {
+                            "type": "string",
+                            "x-omega-datos": "operativo",
+                            "enum": [
+                              "critica",
+                              "alta",
+                              "media",
+                              "baja",
+                              "info"
+                            ],
+                            "description": "Severidad del hallazgo si no cumple (por defecto media)."
+                          },
+                          "bloqueante": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+                          },
+                          "error_cuenta_incumplimiento": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
+                          },
+                          "variables": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "x-omega-datos": "configuracion"
+                            }
+                          },
+                          "catalogo": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "x-omega-datos": "configuracion"
+                            },
+                            "description": "Variables cuyo valor sale del catálogo del repositorio."
+                          },
+                          "pasos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "x-omega-datos": "operativo"
+                                },
+                                "curl": {
+                                  "type": "string",
+                                  "x-omega-datos": "configuracion",
+                                  "maxLength": 16384
+                                },
+                                "extraer": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "x-omega-datos": "configuracion",
+                                    "additionalProperties": true
+                                  }
+                                },
+                                "criterio": {
+                                  "type": "object",
+                                  "x-omega-datos": "configuracion",
+                                  "additionalProperties": true
+                                },
+                                "continuar_si_falla": {
+                                  "type": "string",
+                                  "x-omega-datos": "configuracion",
+                                  "enum": [
+                                    "omitir",
+                                    "continuar",
+                                    "abortar"
+                                  ]
+                                },
+                                "limpieza": {
+                                  "type": "boolean",
+                                  "x-omega-datos": "configuracion"
+                                }
+                              },
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "curl"
+                              ]
+                            }
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "version",
+                          "nombre",
+                          "hosts_permitidos",
+                          "pasos"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "nombre",
+                      "descripcion",
+                      "severidad",
+                      "pasos",
+                      "prueba"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "nombre",
+                "marcador",
+                "pruebas"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plantillas"
         ]
       },
       "Get_api_evaluationsSalida200": {
@@ -7973,6 +8234,16 @@
                     "informativa"
                   ]
                 },
+                "bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                },
+                "error_cuenta": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
+                },
                 "pasos": {
                   "type": "array",
                   "items": {
@@ -8047,6 +8318,16 @@
                           "baja",
                           "informativa"
                         ]
+                      },
+                      "bloqueante": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                      },
+                      "error_cuenta": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
                       }
                     },
                     "additionalProperties": false,
@@ -8064,7 +8345,9 @@
                       "inicio",
                       "duracion_ms",
                       "captura_hash",
-                      "severidad"
+                      "severidad",
+                      "bloqueante",
+                      "error_cuenta"
                     ]
                   }
                 }
@@ -8085,6 +8368,8 @@
                 "duracion_ms",
                 "captura_hash",
                 "severidad",
+                "bloqueante",
+                "error_cuenta",
                 "pasos"
               ]
             }
@@ -10442,6 +10727,16 @@
                     "informativa"
                   ]
                 },
+                "bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                },
+                "error_cuenta": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
+                },
                 "pasos": {
                   "type": "array",
                   "items": {
@@ -10516,6 +10811,16 @@
                           "baja",
                           "informativa"
                         ]
+                      },
+                      "bloqueante": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                      },
+                      "error_cuenta": {
+                        "type": "boolean",
+                        "x-omega-datos": "operativo",
+                        "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
                       }
                     },
                     "additionalProperties": false,
@@ -10533,7 +10838,9 @@
                       "inicio",
                       "duracion_ms",
                       "captura_hash",
-                      "severidad"
+                      "severidad",
+                      "bloqueante",
+                      "error_cuenta"
                     ]
                   }
                 }
@@ -10554,6 +10861,8 @@
                 "duracion_ms",
                 "captura_hash",
                 "severidad",
+                "bloqueante",
+                "error_cuenta",
                 "pasos"
               ]
             },
@@ -10977,7 +11286,18 @@
                         "media",
                         "baja",
                         "info"
-                      ]
+                      ],
+                      "description": "Severidad del hallazgo si no cumple (por defecto media)."
+                    },
+                    "bloqueante": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+                    },
+                    "error_cuenta_incumplimiento": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
                     },
                     "variables": {
                       "type": "object",
@@ -11139,7 +11459,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -11233,21 +11564,116 @@
           "secretos_requeridos"
         ]
       },
-      "Get_api_objetos_repositorio_curls_variablesSalida200": {
+      "Get_api_objetos_repositorio_curls_sistemaSalida200": {
         "type": "object",
         "properties": {
-          "variables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "x-omega-datos": "configuracion"
+          "sistema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "origen": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "valor": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "nullable": true,
+                  "description": "Valor de ejemplo del último escaneo; nunca el de un secreto."
+                },
+                "estado": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "enum": [
+                    "efectivo",
+                    "por_repositorio",
+                    "al_evaluar",
+                    "secreto"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "nombre",
+                "origen",
+                "valor",
+                "estado"
+              ]
             },
-            "description": "Nombre a valor; se heredan hacia abajo."
+            "description": "Variables que completa OMEGA, de solo lectura."
+          },
+          "repositorios": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "url": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "ruta": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "rama": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "commit": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "lenguaje": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "lenguaje_sonar": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "evaluacion": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                },
+                "fecha": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "nombre",
+                "url",
+                "ruta",
+                "rama",
+                "commit",
+                "lenguaje",
+                "lenguaje_sonar",
+                "evaluacion",
+                "fecha"
+              ]
+            },
+            "description": "Repositorios bajo el nodo con los datos de su último escaneo."
           }
         },
         "additionalProperties": false,
         "required": [
-          "variables"
+          "sistema",
+          "repositorios"
         ]
       },
       "Get_api_oidc_statusSalida200": {
@@ -12468,6 +12894,16 @@
                         "informativa"
                       ]
                     },
+                    "bloqueante": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                    },
+                    "error_cuenta": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
+                    },
                     "pasos": {
                       "type": "array",
                       "items": {
@@ -12542,6 +12978,16 @@
                               "baja",
                               "informativa"
                             ]
+                          },
+                          "bloqueante": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Si no cumple, el gate OPA rechaza la evaluación."
+                          },
+                          "error_cuenta": {
+                            "type": "boolean",
+                            "x-omega-datos": "operativo",
+                            "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento."
                           }
                         },
                         "additionalProperties": false,
@@ -12559,7 +13005,9 @@
                           "inicio",
                           "duracion_ms",
                           "captura_hash",
-                          "severidad"
+                          "severidad",
+                          "bloqueante",
+                          "error_cuenta"
                         ]
                       }
                     }
@@ -12580,6 +13028,8 @@
                     "duracion_ms",
                     "captura_hash",
                     "severidad",
+                    "bloqueante",
+                    "error_cuenta",
                     "pasos"
                   ]
                 },
@@ -15465,6 +15915,30 @@
             "x-omega-datos": "publico",
             "description": "prod o desa: rama Git y ruta de la consola."
           },
+          "gitops": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "string",
+                "x-omega-datos": "publico"
+              },
+              "sync": {
+                "type": "string",
+                "x-omega-datos": "publico"
+              },
+              "health": {
+                "type": "string",
+                "x-omega-datos": "publico"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "revision",
+              "sync",
+              "health"
+            ],
+            "nullable": true
+          },
           "ui": {
             "type": "string",
             "x-omega-datos": "publico"
@@ -15490,6 +15964,7 @@
           "major",
           "release",
           "entorno",
+          "gitops",
           "ui",
           "engines",
           "trivy_snapshot"
@@ -16623,11 +17098,20 @@
               "type": "string",
               "x-omega-datos": "configuracion"
             }
+          },
+          "secretos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            },
+            "description": "Alias de la bóveda de uso curl (sin valores)."
           }
         },
         "additionalProperties": false,
         "required": [
-          "hosts_permitidos"
+          "hosts_permitidos",
+          "secretos"
         ]
       },
       "Post_api_curls_analizarEntrada": {
@@ -17320,7 +17804,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -17461,7 +17956,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -17560,6 +18066,68 @@
           "secretos_requeridos"
         ]
       },
+      "Post_api_objetos_repositorio_curls_plantillaEntrada": {
+        "type": "object",
+        "properties": {
+          "plantilla": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "host": {
+            "type": "string",
+            "x-omega-datos": "configuracion"
+          },
+          "nombres": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
+          },
+          "confirmar_hosts_nuevos": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "configuracion"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "plantilla",
+          "host"
+        ]
+      },
+      "Post_api_objetos_repositorio_curls_plantillaSalida200": {
+        "type": "object",
+        "properties": {
+          "creadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "salteadas": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          },
+          "aviso": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "creadas",
+          "salteadas",
+          "ids"
+        ]
+      },
       "Post_api_objetos_repositorio_curls_pruebaEntrada": {
         "type": "object",
         "properties": {
@@ -17600,7 +18168,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -17741,7 +18320,18 @@
                   "media",
                   "baja",
                   "info"
-                ]
+                ],
+                "description": "Severidad del hallazgo si no cumple (por defecto media)."
+              },
+              "bloqueante": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."
+              },
+              "error_cuenta_incumplimiento": {
+                "type": "boolean",
+                "x-omega-datos": "operativo",
+                "description": "Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la prueba queda «no ejecutada» como dato informativo (por defecto no)."
               },
               "variables": {
                 "type": "object",
@@ -17900,6 +18490,16 @@
                   "type": "string",
                   "x-omega-datos": "hallazgo"
                 },
+                "error_tipo": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "description": "Código del error de conexión, si lo hubo."
+                },
+                "error_contado": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "El error se contó como incumplimiento."
+                },
                 "http_estado": {
                   "type": "integer",
                   "x-omega-datos": "operativo",
@@ -17941,6 +18541,8 @@
                 "id",
                 "estado",
                 "motivo",
+                "error_tipo",
+                "error_contado",
                 "http_estado",
                 "duracion_ms",
                 "aserciones",
@@ -17974,40 +18576,6 @@
           "advertencias",
           "resultado",
           "captura_hash"
-        ]
-      },
-      "Post_api_objetos_repositorio_curls_variablesEntrada": {
-        "type": "object",
-        "properties": {
-          "variables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "x-omega-datos": "configuracion"
-            },
-            "description": "Nombre a valor; se heredan hacia abajo."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "variables"
-        ]
-      },
-      "Post_api_objetos_repositorio_curls_variablesSalida200": {
-        "type": "object",
-        "properties": {
-          "variables": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "x-omega-datos": "configuracion"
-            },
-            "description": "Nombre a valor; se heredan hacia abajo."
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "variables"
         ]
       },
       "Post_api_opa_simularEntrada": {

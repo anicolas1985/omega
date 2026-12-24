@@ -21,8 +21,8 @@ class Severidad(unittest.TestCase):
         html = reporting.as_html(ejecutivo()).decode()
         self.assertIn("<h2>Hallazgos por severidad</h2>", html)
         self.assertIn("<th scope='col'>Severidad</th><th scope='col'>Hallazgos</th>", html)
-        self.assertIn("<tr><td>alta</td><td>3</td></tr>", html)
-        self.assertIn("<tr><td>media</td><td>1</td></tr>", html)
+        self.assertIn("<tr><td><span class='sev sev-alta'>Alta</span></td><td>3</td></tr>", html)
+        self.assertIn("<tr><td><span class='sev sev-media'>Media</span></td><td>1</td></tr>", html)
         self.assertIn("<tr><th scope='row'>Total</th><td>4</td></tr>", html)
 
     def test_sin_hallazgos_no_arma_tabla(self):
@@ -34,7 +34,9 @@ class Severidad(unittest.TestCase):
 
     def test_pdf_rotula_la_severidad(self):
         lineas = textos(reporting.as_pdf(ejecutivo()))
-        self.assertIn("Hallazgos por severidad: alta 3, media 1 · total 4", lineas)
+        i = lineas.index("Hallazgos por severidad")
+        self.assertEqual(lineas[i + 1:i + 3], ["Severidad", "Hallazgos"])
+        self.assertEqual(lineas[i + 3:i + 9], ["Alta", "3", "Media", "1", "Total", "4"])
 
 
 class Tendencia(unittest.TestCase):

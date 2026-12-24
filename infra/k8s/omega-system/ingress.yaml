@@ -23,7 +23,3 @@ spec:
           - path: /api
             pathType: Prefix
             backend: *core
-          # Consola v1 (especificación §2): /omega es prod; /desa/omega lo publica el overlay de desa.
-          - path: /omega
-            pathType: Prefix
-            backend: *core

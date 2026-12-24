@@ -151,10 +151,11 @@ class OpengrepEnParalelo(unittest.TestCase):
         resultados, _ = self.correr(["cdxgen", "semgrep", "opengrep"], config.WORKER_MAX_MOTORES)
         self.assertEqual(resultados, {"cdxgen": "succeeded", "semgrep": "succeeded", "opengrep": "succeeded"})
 
-    def test_cupo_de_kubernetes_permite_semgrep_opengrep_y_cdxgen_a_la_vez(self):
+    def test_cupo_de_kubernetes_corre_semgrep_opengrep_y_cdxgen_sin_bloquear(self):
+        # Decisión (22/12/2026): servidor de 8 GiB y 4 CPU, un motor a la vez; los demás esperan su turno, no fallan.
         texto = (RAIZ / "infra/k8s/omega-system/deployment.yaml").read_text()
         cupo = int(re.search(r"OMEGA_WORKER_MAX_MOTORES\n\s+value: \"(\d+)\"", texto).group(1))
-        self.assertGreaterEqual(cupo, 3)
+        self.assertGreaterEqual(cupo, 1)
         resultados, _ = self.correr(["cdxgen", "semgrep", "opengrep"], cupo)
         self.assertEqual(set(resultados.values()), {"succeeded"})
 

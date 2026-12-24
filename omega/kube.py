@@ -33,7 +33,7 @@ class Kubernetes:
         self.root = "https://" + host + ":" + port
 
     def request(self, method: str, path: str, payload: dict | None = None,
-                content_type: str = "application/json") -> dict:
+                content_type: str = "application/json", timeout: int = 20) -> dict:
         # El kubelet renueva la credencial montada aunque el Worker siga en ejecución.
         token = (SVC / "token").read_text().strip()
         req = urllib.request.Request(
@@ -41,7 +41,7 @@ class Kubernetes:
             data=json.dumps(payload).encode() if payload is not None else None,
             headers={"Authorization": "Bearer " + token, "Content-Type": content_type})
         try:
-            with urllib.request.urlopen(req, context=self.ctx, timeout=20) as response:
+            with urllib.request.urlopen(req, context=self.ctx, timeout=timeout) as response:
                 body = response.read(2 * 1024 * 1024)
                 return json.loads(body) if body else {}
         except urllib.error.HTTPError as e:

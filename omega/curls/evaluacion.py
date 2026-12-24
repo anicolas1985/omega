@@ -49,6 +49,7 @@ def initialize(con) -> None:
       inicio TEXT NOT NULL, duracion_ms INTEGER NOT NULL DEFAULT 0,
       captura_hash TEXT NOT NULL DEFAULT '', captura_svg TEXT NOT NULL DEFAULT '',
       severidad TEXT NOT NULL DEFAULT 'media',
+      bloqueante INTEGER NOT NULL DEFAULT 0, error_cuenta INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY(evaluation_id, prueba_id, paso));
     """)
 
@@ -101,13 +102,17 @@ def _filas(eid: str, prueba: dict, resultado: dict, inicio: str) -> list[tuple]:
     base = (eid, p["id"])
     comunes = (p["revision"], p["objeto"], cuerpo["nombre"][:200])
     sev = SEVERIDAD.get(cuerpo.get("severidad", "media"), "media")
+    marcas = (int(bool(cuerpo.get("bloqueante"))), int(bool(cuerpo.get("error_cuenta_incumplimiento"))))
     filas, primera = [], None
     for paso in resultado.get("pasos") or []:
         hoja = _primera_fallida(paso.get("aserciones"))
         primera = primera or (hoja and (paso["id"], hoja, paso.get("aserciones")))
+        contado = bool(paso.get("error_contado"))  # error de conexión que la prueba pidió contar como incumplimiento
         filas.append((*base, paso["id"], *comunes, VEREDICTO.get(paso["estado"], "error"), _recortar(paso.get("motivo")),
-                      _recortar(hoja and hoja.get("descripcion")), _recortar(hoja and hoja.get("esperado")),
-                      _obtenido(hoja, paso.get("aserciones")), inicio, int(paso.get("duracion_ms") or 0), "", "", sev))
+                      _recortar(hoja and hoja.get("descripcion")) or ("No se pudo conectar con el servicio" if contado else ""),
+                      _recortar(hoja and hoja.get("esperado")) or ("una respuesta del servicio" if contado else ""),
+                      _obtenido(hoja, paso.get("aserciones")) or (_recortar(paso.get("motivo")) if contado else ""),
+                      inicio, int(paso.get("duracion_ms") or 0), "", "", sev, *marcas))
     estado = resultado.get("estado", "error")
     motivo = ""
     if estado == "no_ejecutada" or not resultado.get("pasos"):
@@ -119,7 +124,7 @@ def _filas(eid: str, prueba: dict, resultado: dict, inicio: str) -> list[tuple]:
                   _recortar(hoja and hoja.get("descripcion")), _recortar(hoja and hoja.get("esperado")),
                   _obtenido(hoja, aserciones), inicio,
                   sum(int(x.get("duracion_ms") or 0) for x in resultado.get("pasos") or []),
-                  captura.hash_captura(svg) if svg else "", svg, sev))
+                  captura.hash_captura(svg) if svg else "", svg, sev, *marcas))
     return filas
 
 
@@ -132,7 +137,7 @@ def _correr(eid: str, prueba: dict, repo: str, inicio_total: float, ejecutar_ped
             f"No se ejecutó: se agotó el tiempo total de las pruebas de la evaluación ({TOTAL_MAX_S} s)"]}
     else:
         try:
-            resultado = almacen.ejecutar(prueba["objeto"], prueba["id"], ejecutar_pedido=ejecutar_pedido, repo=repo)
+            resultado = almacen.ejecutar(prueba["objeto"], prueba["id"], ejecutar_pedido=ejecutar_pedido, repo=repo, eid=eid)
         except Exception as exc:  # una prueba rota no debe tirar las demás ni mostrar detalles internos
             mensaje = getattr(exc, "mensaje", None) or (str(exc) if type(exc).__name__ == "EntradaInvalida" else "")
             resultado = {"estado": "error", "pasos": [], "advertencias": [
@@ -159,7 +164,7 @@ def ejecutar_evaluacion(eid: str, ejecutar_pedido=None) -> dict:
             return {"pruebas": len(pruebas), "cumplen": 0, "no_cumplen": 0, "errores": 0, "descartado": True}
         with data.connect() as con:
             con.execute("DELETE FROM curl_resultados WHERE evaluation_id=?", (eid,))
-            con.executemany("INSERT INTO curl_resultados VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            con.executemany("INSERT INTO curl_resultados VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             [fila for tanda in tandas for fila in tanda])
         resumen = [f for tanda in tandas for f in tanda if f[2] == RESUMEN]
         return {"pruebas": len(pruebas), "cumplen": sum(f[6] == "cumple" for f in resumen),
@@ -177,11 +182,12 @@ def registrar_fallo(eid: str, motivo: str) -> None:
     evaluacion = data.get(eid)
     inicio = data.now()
     filas = [(eid, p["id"], RESUMEN, p["revision"], p["objeto"], p["prueba"]["nombre"][:200], "error", _recortar(motivo),
-              "", "", "", inicio, 0, "", "", SEVERIDAD.get(p["prueba"].get("severidad", "media"), "media"))
+              "", "", "", inicio, 0, "", "", SEVERIDAD.get(p["prueba"].get("severidad", "media"), "media"),
+              int(bool(p["prueba"].get("bloqueante"))), int(bool(p["prueba"].get("error_cuenta_incumplimiento"))))
              for p in aplicables(evaluacion.get("repository_id") if evaluacion else None)]
     with data.connect() as con:
         if not con.execute("SELECT 1 FROM curl_resultados WHERE evaluation_id=? LIMIT 1", (eid,)).fetchone():
-            con.executemany("INSERT OR IGNORE INTO curl_resultados VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", filas)
+            con.executemany("INSERT OR IGNORE INTO curl_resultados VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", filas)
 
 
 def resultados(eid: str) -> list[dict]:
@@ -189,11 +195,12 @@ def resultados(eid: str) -> list[dict]:
     with data.connect() as con:
         filas = con.execute(
             "SELECT prueba_id, paso, revision, objeto, nombre, veredicto, motivo, asercion, esperado, obtenido, inicio, "
-            "duracion_ms, captura_hash, severidad FROM curl_resultados WHERE evaluation_id=? "
+            "duracion_ms, captura_hash, severidad, bloqueante, error_cuenta FROM curl_resultados WHERE evaluation_id=? "
             "ORDER BY nombre, prueba_id, paso<>'*', rowid", (eid,)).fetchall()
     pruebas: dict[str, dict] = {}
     for f in filas:
         item = {k: f[k] for k in f.keys()}
+        item["bloqueante"], item["error_cuenta"] = bool(item["bloqueante"]), bool(item["error_cuenta"])
         if f["paso"] == RESUMEN:
             pruebas[f["prueba_id"]] = {**item, "pasos": pruebas.get(f["prueba_id"], {}).get("pasos", [])}
         else:
@@ -240,7 +247,7 @@ def hallazgos(eid: str) -> list[dict]:
     salida = []
     with data.connect() as con:
         filas = con.execute(
-            "SELECT prueba_id, paso, nombre, veredicto, motivo, asercion, severidad, captura_hash "
+            "SELECT prueba_id, paso, nombre, veredicto, motivo, asercion, severidad, captura_hash, bloqueante "
             "FROM curl_resultados WHERE evaluation_id=? ORDER BY prueba_id, paso", (eid,)).fetchall()
     huellas = {f["prueba_id"]: f["captura_hash"] for f in filas if f["paso"] == RESUMEN}
     for f in filas:
@@ -248,10 +255,11 @@ def hallazgos(eid: str) -> list[dict]:
             clave = hashlib.sha256(f["asercion"].encode("utf-8")).hexdigest()[:12]
             salida.append({"path": f"curl:{f['prueba_id']}:{f['paso']}:{clave}", "severidad": f["severidad"],
                            "mensaje": f"Prueba «{f['nombre']}» no cumple: {f['asercion'] or f['motivo']}",
-                           "captura_hash": huellas.get(f["prueba_id"], "")})
+                           "captura_hash": huellas.get(f["prueba_id"], ""), "bloqueante": bool(f["bloqueante"])})
         elif f["veredicto"] == "error" and f["paso"] == RESUMEN:
             salida.append({"path": f"curl:{f['prueba_id']}:error", "severidad": "informativa",
                            "mensaje": f"Prueba «{f['nombre']}» (severidad declarada: {f['severidad']}): no se pudo ejecutar, "
                                       f"no se evaluó su criterio: {f['motivo'] or 'sin detalle'}",
-                           "captura_hash": f["captura_hash"], "error": True})
+                           "captura_hash": f["captura_hash"], "error": True,
+                           "bloqueante": bool(f["bloqueante"])})
     return salida

@@ -1,56 +1,43 @@
-name: "omega · imagen: semgrep"
+name: "omega · prueba: Semgrep oficial con las reglas de OMEGA"
 on:
   workflow_dispatch:
   push:
     branches: [main, desa]
     paths:
       - 'motores/semgrep/**'
+      - 'omega/engines.py'
       - '.github/workflows/omega-semgrep-imagen.yml'
-# El registro es GHCR y se autentica con GITHUB_TOKEN (acción omega-registry-auth).
+# Semgrep corre con la imagen oficial fijada por digest (omega/engines.py). Aquí no se construye ni se publica nada:
+# se comprueba que esa imagen, con las reglas de OMEGA montadas como las deja el Job de transferencia, detecta los casos conocidos.
 permissions:
   contents: read
 jobs:
-  publicar:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/desa' || github.event_name == 'workflow_dispatch'
+  probar:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      packages: write
-      id-token: write
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      # Instalado antes de autenticar: la acción de terceros corre sin credenciales del registro en disco.
-      - name: Instalar cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
-        with:
-          cosign-release: v2.5.3
-      - name: Autenticar el registro OCI (GHCR)
-        uses: ./.github/actions/omega-registry-auth
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          registro: ${{ vars.OMEGA_REGISTRY }}
       - name: Espejo de Docker Hub
         uses: ./.github/actions/espejo-docker-hub
-      - name: Construir, probar y publicar
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Probar la imagen oficial con las reglas de OMEGA
         run: |
           set -Eeuo pipefail
-          OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
-          tag="$OMEGA_REGISTRY/omega-v2-semgrep:${GITHUB_SHA::12}"
-          docker build -f motores/semgrep/Dockerfile -t "$tag" .
-          # La imagen debe detectar el caso conocido de Java antes de publicarse.
-          docker run --rm -v "$PWD/tests/fixtures_java:/src:ro" "$tag" scan --config /reglas/omega.yml --metrics off --json /src > "$RUNNER_TEMP/java.json"
+          tag="$(python3 -c 'from omega.engines import SEMGREP_NATIVE_IMAGE; print(SEMGREP_NATIVE_IMAGE)')"
+          docker pull --quiet "$tag"
+          REGLAS=(-v "$PWD/motores/semgrep/reglas.yml:/salida/reglas_omega.yml:ro")
+          # La imagen debe detectar el caso conocido de Java con la imagen oficial.
+          docker run --rm "${REGLAS[@]}" -v "$PWD/tests/fixtures_java:/src:ro" "$tag" semgrep scan --config /salida/reglas_omega.yml --metrics off --json /src > "$RUNNER_TEMP/java.json"
           python3 - "$RUNNER_TEMP/java.json" <<'PY'
           import json, sys
           ids = {r["check_id"].split(".")[-1] for r in json.load(open(sys.argv[1]))["results"]}
           assert "omega-java-credencial-escrita" in ids, ids
           PY
           # Y los casos conocidos de C#: SAST, flujo de datos (taint) y vista Razor, sin errores de parseo.
-          docker run --rm -v "$PWD/tests/fixtures_csharp:/src:ro" "$tag" scan --config /reglas/omega.yml --metrics off --json /src > "$RUNNER_TEMP/csharp.json"
+          docker run --rm "${REGLAS[@]}" -v "$PWD/tests/fixtures_csharp:/src:ro" "$tag" semgrep scan --config /salida/reglas_omega.yml --metrics off --json /src > "$RUNNER_TEMP/csharp.json"
           python3 - "$RUNNER_TEMP/csharp.json" <<'PY'
           import json, sys
           datos = json.load(open(sys.argv[1]))
@@ -60,13 +47,13 @@ jobs:
               assert esperado in ids, (esperado, ids)
           PY
           # La muestra es sólo texto. Comprobar los nueve indicios y sus controles negativos sin red.
-          docker run --rm --network none -e HOME=/tmp -v "$PWD/tests/fixtures_indicios:/src:ro" "$tag" \
-            scan --config /reglas/omega.yml --metrics off --disable-version-check --json /src \
+          docker run --rm "${REGLAS[@]}" --network none -e HOME=/tmp -v "$PWD/tests/fixtures_indicios:/src:ro" "$tag" \
+            semgrep scan --config /salida/reglas_omega.yml --metrics off --disable-version-check --json /src \
             | python3 tests/test_indicios_semgrep.py
-          # La imagen es solo Semgrep: no trae Opengrep ni envoltorio y el comando del contrato escribe su SARIF.
-          if docker run --rm --entrypoint sh "$tag" -c 'command -v opengrep'; then echo "la imagen de Semgrep no debe traer Opengrep"; exit 1; fi
+          # El comando del contrato escribe su SARIF (reglas montadas como las deja el Job de transferencia).
+          cp motores/semgrep/reglas.yml "$RUNNER_TEMP/reglas_omega.yml"
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/tests/fixtures_java:/repo:ro" -v "$RUNNER_TEMP:/salida" "$tag" \
-            scan --config /reglas/omega.yml --sarif --output /salida/semgrep.sarif --metrics off --disable-version-check --quiet /repo
+            semgrep scan --config /salida/reglas_omega.yml --sarif --output /salida/semgrep.sarif --metrics off --disable-version-check --quiet /repo
           python3 - "$RUNNER_TEMP/semgrep.sarif" <<'PY'
           import json, sys
           run = json.load(open(sys.argv[1]))["runs"][0]
@@ -74,7 +61,4 @@ jobs:
           ids = {r["ruleId"].split(".")[-1] for r in run["results"]}
           assert "omega-java-credencial-escrita" in ids, ids
           PY
-          docker push "$tag"
-          digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"
-          bash ops/omega/firmar-imagen.sh "$digest"
-          echo "Imagen publicada: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Imagen: \`$tag\`" >> "$GITHUB_STEP_SUMMARY"

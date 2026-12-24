@@ -7,7 +7,7 @@ Esta carpeta describe qué controles de seguridad tiene OMEGA, contra qué está
 | [asvs-l2.md](asvs-l2.md) | OWASP ASVS 5.0, nivel 2, por capítulo, con estado y evidencia |
 | [asvs-l2-brechas.md](asvs-l2-brechas.md) y [asvs-l2-requisitos.csv](asvs-l2-requisitos.csv) | Relevamiento requisito por requisito de ASVS 5.0 L1/L2 y brechas abiertas |
 | [totp-cifrado.md](totp-cifrado.md) | Cifrado del secreto TOTP con age: formato, modos de falla, recuperación, respaldo y rotación |
-| [inventario-datos-api.md](inventario-datos-api.md) | Datos que entran y salen de cada endpoint de la API, con su clasificación |
+| [inventario-datos-api.md](inventario-datos-api.md) | Datos que entran y salen de cada endpoint de la API, con su clasificación. Generado: lo regenera `publicar` en desa |
 | [inventario-datos-bd.md](inventario-datos-bd.md) | Tablas y columnas de la base SQLite con su clasificación, retención, respaldo y protección en reposo, y hallazgos de datos sensibles en claro. Se regenera con `python3 -m omega.inventario_bd` |
 | [criptografia-omega.md](criptografia-omega.md) | Inventario criptográfico de OMEGA: algoritmos, claves y certificados |
 | [owasp-top-10-2025.md](owasp-top-10-2025.md) | OWASP Top 10:2025, A01 a A10 |

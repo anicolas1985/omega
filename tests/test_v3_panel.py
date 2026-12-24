@@ -70,7 +70,7 @@ class Panel(unittest.TestCase):
             self.assertIn("--include-crypto",scan_command("cdxgen",claimed["checks"]))
             self.assertIn("misconfig",scan_command("trivy-fs",claimed["checks"]))
             self.assertNotIn("secret,misconfig",scan_command("trivy-fs",claimed["checks"]))
-            self.assertNotIn("/reglas/omega.yml",scan_command("semgrep",claimed["checks"]))
+            self.assertNotIn("/salida/reglas_omega.yml",scan_command("semgrep",claimed["checks"]))
             self.assertIn("/salida/reglas_datos.yaml",scan_command("semgrep",claimed["checks"]))
 
     def test_todas_seleccion_y_periodo_incluyen_repositorios_del_catalogo(self):

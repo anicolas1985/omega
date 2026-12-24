@@ -1,0 +1,28 @@
+# Una sincronización manual con Force no debe destruir el almacenamiento de DESA.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: omega-proteger-pvc-desa
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [persistentvolumeclaims]
+  matchConditions:
+    - name: almacenamiento-desa
+      expression: >-
+        request.namespace == 'omega-system-desa' && oldObject.metadata.name in ['omega-v2-inputs', 'omega-v2-state', 'pvc-secrets']
+  validations:
+    - expression: "request.userInfo.username != 'system:serviceaccount:argocd:argocd-application-controller'"
+      message: "Argo CD no puede eliminar los PVC de datos de OMEGA DESA."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: omega-proteger-pvc-desa
+spec:
+  policyName: omega-proteger-pvc-desa
+  validationActions: [Deny]

@@ -180,3 +180,52 @@ test_interno_declarado_sigue_exigiendo_https if {
 test_interno_declarado_sigue_exigiendo_allowlist if {
 	not gate.allow with input as object.union(interna, {"allowlist": ["otro.com"], "internal_hosts": ["api.interna"]})
 }
+
+# --- Pruebas curl bloqueantes ---------------------------------------------------------------------
+
+test_curl_bloqueante_que_no_cumple_rechaza if {
+	r := gate.deny with input as {"kind": "run", "findings": [{"severity": "baja", "rule": "curl-prueba", "bloqueante": true}]}
+	count(r) == 1
+}
+
+test_curl_bloqueante_rechaza_sin_umbral if {
+	not gate.allow with input as {"kind": "run", "findings": [{"severity": "informativa", "rule": "curl-prueba", "bloqueante": true}]}
+}
+
+test_curl_no_bloqueante_no_rechaza_sin_umbral if {
+	gate.allow with input as {"kind": "run", "findings": [{"severity": "critica", "rule": "curl-prueba"}]}
+}
+
+test_curl_bloqueante_con_excepcion_pasa if {
+	gate.allow with input as {"kind": "run", "findings": [{"severity": "alta", "rule": "curl-prueba", "bloqueante": true, "excepcion": true}]}
+}
+
+test_curl_bloqueante_no_se_excluye_por_solo_nuevos if {
+	not gate.allow with input as {
+		"kind": "run", "only_new": true, "previous_evaluation": true, "fail_on": "critica",
+		"findings": [{"severity": "baja", "rule": "curl-prueba", "bloqueante": true, "nuevo": false}],
+	}
+}
+
+test_bloqueante_falso_no_rechaza if {
+	gate.allow with input as {"kind": "run", "findings": [{"severity": "alta", "rule": "curl-prueba", "bloqueante": false}]}
+}
+
+test_curl_bloqueante_no_ejecutada_rechaza_con_identificador if {
+	r := gate.deny with input as {"kind": "run", "findings": [{"severity": "informativa", "rule": "curl-prueba", "path": "curl:p1:error", "bloqueante": true, "sin_ejecutar": true}]}
+	"prueba curl bloqueante no se pudo ejecutar: curl:p1:error" in r
+	count(r) == 1
+}
+
+test_curl_bloqueante_no_ejecutada_con_excepcion_pasa if {
+	gate.allow with input as {"kind": "run", "findings": [{"severity": "informativa", "rule": "curl-prueba", "bloqueante": true, "sin_ejecutar": true, "excepcion": true}]}
+}
+
+test_curl_no_bloqueante_no_ejecutada_no_rechaza if {
+	gate.allow with input as {"kind": "run", "findings": [{"severity": "informativa", "rule": "curl-prueba", "path": "curl:p1:error", "sin_ejecutar": true}]}
+}
+
+test_curl_bloqueante_mensaje_cita_la_prueba if {
+	r := gate.deny with input as {"kind": "run", "findings": [{"severity": "baja", "rule": "curl-prueba", "path": "curl:p2:1:abc", "bloqueante": true}]}
+	"prueba curl bloqueante no cumple: curl:p2:1:abc" in r
+}

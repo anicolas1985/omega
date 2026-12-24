@@ -15,6 +15,8 @@ CORE = config.CORE_URL
 WORK = Path("/work")
 TOKEN = Path("/run/omega/token")
 IMAGEN = "omega-imagen.tar"
+# Misma disposición en el repositorio y en la imagen del backend (/opt/omega/motores/semgrep).
+REGLAS_SEMGREP = Path(__file__).resolve().parent.parent / "motores" / "semgrep"
 
 
 def request(method: str, path: str, body: bytes | None = None) -> bytes:
@@ -48,6 +50,9 @@ def prepare(eid: str, motor: str) -> None:
     repo.mkdir(parents=True, exist_ok=False)
     (WORK / "out").mkdir(parents=True, exist_ok=False)
     if motor == "semgrep":
+        # Semgrep corre con su imagen oficial: las reglas de OMEGA viajan en el volumen, no en la imagen.
+        for destino, origen in (("reglas_omega.yml", "reglas.yml"), ("reglas_ruidosas.yml", "reglas-ruidosas.yml")):
+            (WORK / "out" / destino).write_bytes((REGLAS_SEMGREP / origen).read_bytes())
         (WORK / "out" / "reglas_datos.yaml").write_bytes(Path(__file__).with_name("reglas_datos.yaml").read_bytes())
         # Siempre existe: con el perfil validado, o sin reglas si falta o es inválido.
         (WORK / "out" / "reglas_org.yml").write_bytes(perfil_org.preparar(config.REGLAS_ORG))

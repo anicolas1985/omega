@@ -1,6 +1,6 @@
 # Evaluación de Opengrep frente a Semgrep 1.184.0
 
-Fecha de la medición: 2026-12-16. Es una evaluación: no se cambió nada de lo desplegado (`motores/semgrep/Dockerfile`, `motores/semgrep/reglas.yml` y `omega/engines.py` quedan como estaban).
+Fecha de la medición: 2026-12-16. Es una evaluación: no se cambió nada de lo desplegado (la imagen de Semgrep, `motores/semgrep/reglas.yml` y `omega/engines.py` quedan como estaban).
 
 ## Actualización: reparto entre motores
 

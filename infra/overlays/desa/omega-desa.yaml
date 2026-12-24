@@ -1,5 +1,5 @@
 # GENERADO por ops/desa/generar-overlay-desa.py. No editar a mano: cambiar la base y regenerar.
-# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado por el entrypoint "desa" (:8443) y en /desa/omega del host de prod.
+# Entorno de desarrollo (rama desa): namespaces omega-system-desa y omega-exec-desa, publicado solo por el entrypoint "desa" (https://<host>:8443/), sin prefijo de ruta.
 # Usa su propio PVC de estado. Los Secrets (omega-registry, omega-auth, omega-tls, ...) deben existir en omega-system-desa.
 apiVersion: v1
 kind: ResourceQuota
@@ -200,8 +200,6 @@ spec:
           value: omega-exec-desa
         - name: OMEGA_ENTORNO
           value: desa
-        - name: OMEGA_PREFIJO
-          value: /desa/omega
         - name: OMEGA_PROMOCION_ALIAS
           value: promocion_github
         - name: OMEGA_REGISTRY
@@ -210,7 +208,7 @@ spec:
           value: /run/omega-auth/admin-password
         - name: OMEGA_DESTINOS_INTERNOS
           value: defectdojo-django.defectdojo.svc.cluster.local
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:2e278cc2f43dc98d67e5c9656ebb458c00517ac9fa786306267167cccc7529cd
         livenessProbe:
           httpGet:
             path: /salud
@@ -235,7 +233,7 @@ spec:
             ephemeral-storage: 1Gi
             memory: 2Gi
           requests:
-            cpu: 500m
+            cpu: 250m
             ephemeral-storage: 256Mi
             memory: 512Mi
         securityContext:
@@ -373,10 +371,12 @@ spec:
         - name: OMEGA_REGISTRY
           value: ghcr.io/anicolas1985/omega
         - name: OMEGA_IMAGE
-          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
+          value: ghcr.io/anicolas1985/omega/omega-backend@sha256:2e278cc2f43dc98d67e5c9656ebb458c00517ac9fa786306267167cccc7529cd
         - name: OMEGA_WORKER_MAX_MOTORES
-          value: "3"
-        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
+          value: "1"
+        - name: OMEGA_WORKER_MAX_EVALUACIONES
+          value: "1"
+        image: ghcr.io/anicolas1985/omega/omega-backend@sha256:2e278cc2f43dc98d67e5c9656ebb458c00517ac9fa786306267167cccc7529cd
         livenessProbe:
           exec:
             command:
@@ -394,7 +394,7 @@ spec:
             ephemeral-storage: 1Gi
             memory: 2Gi
           requests:
-            cpu: 500m
+            cpu: 250m
             ephemeral-storage: 256Mi
             memory: 512Mi
         securityContext:
@@ -596,13 +596,6 @@ spec:
               number: 8080
         path: /api
         pathType: Prefix
-      - backend:
-          service:
-            name: omega-core
-            port:
-              number: 8080
-        path: /desa/omega
-        pathType: Prefix
   tls:
   - secretName: omega-tls
 ---
@@ -707,12 +700,12 @@ metadata:
   namespace: omega-exec-desa
 spec:
   hard:
-    limits.cpu: "32"
-    limits.memory: 48Gi
+    limits.cpu: "3"
+    limits.memory: 4Gi
     persistentvolumeclaims: "16"
-    pods: "16"
-    requests.cpu: "4"
-    requests.memory: 8Gi
+    pods: "6"
+    requests.cpu: "1"
+    requests.memory: 1536Mi
     requests.storage: 32Gi
     secrets: "12"
 ---
@@ -877,6 +870,8 @@ spec:
     name: imgPrefix
   - expression: variables.registry + '/omega-backend@'
     name: backendPrefix
+  - expression: '''ghcr.io/aquasecurity/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb'''
+    name: nativeTrivy
   - expression: object.metadata.labels['omega-role']
     name: role
   - expression: '''omega-bases'' in object.metadata.labels ? object.metadata.labels[''omega-bases'']
@@ -886,10 +881,10 @@ spec:
     name: pod
   - expression: object.spec.template.spec.containers[0]
     name: c
-  - expression: 'variables.c.image.startsWith(variables.imgPrefix + ''trivy-offline@'')
-      ? ''trivy'' : variables.c.image.startsWith(variables.imgPrefix + ''grype@'')
-      ? ''grype'' : variables.c.image.startsWith(variables.imgPrefix + ''osv@'') ?
-      ''osv'' : '''''
+  - expression: '(variables.c.image == variables.nativeTrivy || variables.c.image.startsWith(variables.imgPrefix
+      + ''trivy-offline@'')) ? ''trivy'' : variables.c.image.startsWith(variables.imgPrefix
+      + ''grype@'') ? ''grype'' : variables.c.image.startsWith(variables.imgPrefix
+      + ''osv@'') ? ''osv'' : '''''
     name: motor
 ---
 apiVersion: admissionregistration.k8s.io/v1
@@ -937,7 +932,7 @@ spec:
   - expression: |-
       variables.pod.containers.size() == 1 && variables.pod.containers.all(c,
 
-        (c.image == variables.nativeCheckov || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
+        (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || c.image == variables.nativeCdxgen || (c.image.startsWith(variables.backendPrefix) && c.image.substring(variables.backendPrefix.size()).matches('^sha256:[a-f0-9]{64}$')) || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$'))) &&
         c.securityContext.allowPrivilegeEscalation == false &&
         c.securityContext.readOnlyRootFilesystem == true &&
         c.securityContext.capabilities.drop.exists(x, x == 'ALL') &&
@@ -951,7 +946,7 @@ spec:
       (variables.role == 'scanner' &&
 
        variables.pod.containers.all(c,
-         (c.image == variables.nativeCheckov || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
+         (c.image == variables.nativeCheckov || c.image == variables.nativeTrivy || c.image == variables.nativeSemgrep || c.image == variables.nativeCdxgen || (c.image.startsWith(variables.imgPrefix) && c.image.substring(variables.imgPrefix.size()).matches('^(cdxgen|semgrep|opengrep|trivy-offline|grype|osv|checkov|bearer|presidio|scorecard|zizmor|guarddog|nuget|gitleaks|trufflehog|spectral|dotnet|dast)@sha256:[a-f0-9]{64}$')))))  ||
       (variables.role == 'dependencias' &&
 
        variables.pod.containers.all(c,
@@ -975,10 +970,10 @@ spec:
   - expression: |-
       variables.role != 'scanner' || variables.pod.containers.all(c, has(c.command) && !has(c.args) && c.command.size() > 1 &&
 
-        ((c.image.startsWith(variables.imgPrefix + 'cdxgen@') && c.command[0] == 'cdxgen') ||
-         (c.image.startsWith(variables.imgPrefix + 'semgrep@') && c.command[0] == 'semgrep') ||
+        (((c.image == variables.nativeCdxgen || c.image.startsWith(variables.imgPrefix + 'cdxgen@')) && c.command[0] == 'cdxgen') ||
+         ((c.image == variables.nativeSemgrep || c.image.startsWith(variables.imgPrefix + 'semgrep@')) && c.command[0] == 'semgrep') ||
          (c.image.startsWith(variables.imgPrefix + 'opengrep@') && c.command[0] == 'opengrep') ||
-         (c.image.startsWith(variables.imgPrefix + 'trivy-offline@') && c.command[0] == 'trivy') ||
+         ((c.image == variables.nativeTrivy || c.image.startsWith(variables.imgPrefix + 'trivy-offline@')) && c.command[0] == 'trivy') ||
          ((c.image == variables.nativeCheckov || c.image.startsWith(variables.imgPrefix + 'checkov@')) &&
           ((c.command.size() == 15 && c.command == variables.checkovCmd + [c.command[14]] &&
             c.command[14].matches('^[a-z_]+(,[a-z_]+)*$')) ||
@@ -1030,7 +1025,7 @@ spec:
         m.name != 'bases' ||
         (has(m.readOnly) && m.readOnly && has(m.subPath) && !has(m.subPathExpr) &&
          ((m.subPath == 'current/trivy' && m.mountPath == '/opt/trivy-cache' &&
-           variables.pod.containers[0].image.startsWith(variables.imgPrefix + 'trivy-offline@')) ||
+           (variables.pod.containers[0].image == variables.nativeTrivy || variables.pod.containers[0].image.startsWith(variables.imgPrefix + 'trivy-offline@'))) ||
           (m.subPath in ['current/grype','current/osv'] &&
            m.mountPath == '/opt/omega-offline/' + m.subPath.substring(8) &&
            variables.pod.containers[0].image.startsWith(variables.imgPrefix + m.subPath.substring(8) + '@')))))
@@ -1065,6 +1060,12 @@ spec:
     name: pod
   - expression: '''ghcr.io/bridgecrewio/checkov@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566'''
     name: nativeCheckov
+  - expression: '''ghcr.io/aquasecurity/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb'''
+    name: nativeTrivy
+  - expression: '''docker.io/semgrep/semgrep@sha256:f62960e8bc7c3d6bf2f5acebdb8e25add95e1efbc93a479c3ed3d5366619ac24'''
+    name: nativeSemgrep
+  - expression: '''ghcr.io/cyclonedx/cdxgen@sha256:bab06a4290a757082fc450a890dd9e0a8e21042401031f08374d340c0d1b0ffd'''
+    name: nativeCdxgen
   - expression: |-
       ['checkov', '-d', '/repo', '--soft-fail', '--quiet', '--compact', '--skip-download',
 
@@ -1216,24 +1217,3 @@ spec:
       omega-role: transfer
   policyTypes:
   - Egress
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: omega-ruta-compartida
-  namespace: omega-system-desa
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-spec:
-  tls:
-  - secretName: omega-tls
-  rules:
-  - http:
-      paths:
-      - backend:
-          service:
-            name: omega-core
-            port:
-              number: 8080
-        path: /desa/omega
-        pathType: Prefix

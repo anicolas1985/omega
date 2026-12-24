@@ -1,4 +1,4 @@
-"""Alcance del lector bajo el prefijo de ruta (/omega, /desa/omega).
+"""Alcance del lector bajo el prefijo de ruta opcional (OMEGA_PREFIJO).
 
 El Core recorta el prefijo para elegir la ruta; el alcance tiene que juzgar esa misma ruta y no la original. Sin eso, un
 lector recibe 403 en las evaluaciones e informes de su propio alcance cuando los pide por el prefijo, que es como los

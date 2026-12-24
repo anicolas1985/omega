@@ -56,7 +56,7 @@ En `pull_request` de forks o de Dependabot `GITHUB_TOKEN` no puede leer paquetes
 
 ## Visibilidad
 
-Decisión de Gaby (20/12/2026): de momento son **públicos** la base `omega` (1.5.6), los 11 motores `omega-v2-{grype,osv,checkov,bearer,presidio,scorecard,zizmor,guarddog,nuget,gitleaks,trufflehog}`, `omega-v2-cdxgen` y `omega-v2-trivy-offline`. Siguen **privados** `omega-backend` (código actual y fixtures vulnerables), `omega-v2-semgrep` (reglas propias) y `omega-v2-dast` (arnés). Ojo: los motores y la base llevan el código legado de la 1.5.6 en `/opt/secops/app`.
+Decisión de Gaby (20/12/2026): de momento son **públicos** la base `omega` (1.5.6), los 11 motores `omega-v2-{grype,osv,checkov,bearer,presidio,scorecard,zizmor,guarddog,nuget,gitleaks,trufflehog}`. Trivy y cdxgen ya no tienen imagen propia: usan las oficiales `ghcr.io/aquasecurity/trivy` y `ghcr.io/cyclonedx/cdxgen`, fijadas por digest (públicas). Siguen **privados** `omega-backend` (código actual y fixtures vulnerables), `omega-v2-semgrep` (reglas propias) y `omega-v2-dast` (arnés). Ojo: los motores y la base llevan el código legado de la 1.5.6 en `/opt/secops/app`.
 
 Se cambia a mano en GitHub, paquete por paquete: **Package settings → Danger Zone → Change visibility**. El código no controla la visibilidad: el job `registro` solo comprueba que cada imagen exista. Los privados los bajan la CI con `GITHUB_TOKEN` y el clúster con el secreto `omega-registry` (paso 5).
 
@@ -66,7 +66,7 @@ El orden importa: al mergear, Argo CD empieza a bajar de GHCR. Todo se resuelve 
 
 1. **Base 1.5.6.** En Actions, correr a mano **omega · imagen: base histórica omega:1.5.6** sobre la rama del PR. La construye desde el commit fijo del archivo y la publica como `omega:1.5.6`. Su digest es nuevo (apt/pip/npm resuelven al construir).
 2. **Motores adicionales.** Correr a mano **omega · imagen: motores adicionales** sobre la misma rama. Reconstruye los 11 motores sobre esa base (grype y osv bajan su base en el job), los prueba sin red, los publica y el job `registrar` commitea los digests nuevos en `omega/extended_lock.json` de esa rama.
-3. **El resto, construido en GitHub.** Correr a mano sobre la rama **omega · imagen: cdxgen**, **semgrep**, **dast** y **motor Trivy sin bases** (este baja la base de Trivy en el job) y fijar los digests que imprimen en `omega/engines.py` (cdxgen, semgrep) y `omega/engine_lock.json` (dast, trivy), con el prefijo placeholder `omega-registry.invalid/omega`. El backend no hace falta: si falta en el registro, `publicar` lo construye y promueve al fusionar en `desa`. Alternativa: copiar por digest desde el registro interno con `python3 ops/omega/migrar_registro.py copiar --origen omega-registry.home.arpa:5000/omega --destino ghcr.io/anicolas1985/omega --aplicar` (saltea lo que ya está).
+3. **El resto, construido en GitHub.** Correr a mano sobre la rama **omega · imagen: dast** y fijar el digest que imprime en `omega/engine_lock.json`, con el prefijo placeholder `omega-registry.invalid/omega`. Trivy, Semgrep y cdxgen no se construyen: sus digests oficiales ya están en `omega/engine_lock.json` y `omega/engines.py`. El backend no hace falta: si falta en el registro, `publicar` lo construye y promueve al fusionar en `desa`. Alternativa: copiar por digest desde el registro interno con `python3 ops/omega/migrar_registro.py copiar --origen omega-registry.home.arpa:5000/omega --destino ghcr.io/anicolas1985/omega --aplicar` (saltea lo que ya está).
 4. **Visibilidad y escritura.** Pasar a públicos los paquetes que indica [Visibilidad](#visibilidad). Si copiaste alguna imagen con un PAT (no la creó un workflow), dale además **Manage Actions access → `anicolas1985/omega` con rol Write**.
 5. **Secreto del clúster.** La política de admisión exige el `imagePullSecret` `omega-registry`. Recrearlo apuntando a `ghcr.io` (usuario de GitHub y un PAT clásico con `read:packages`: el backend, semgrep y dast son privados):
 
@@ -80,6 +80,19 @@ El orden importa: al mergear, Argo CD empieza a bajar de GHCR. Todo se resuelve 
 
 6. **Verificación.** El job `registro` del PR queda en verde cuando existen todas las imágenes que fija el repositorio y `omega:1.5.6`. A mano: `python3 ops/omega/migrar_registro.py listar --origen ghcr.io/anicolas1985/omega | xargs -n1 docker manifest inspect >/dev/null`.
 7. **Merge a `desa`**, bases offline en el servidor ([BASES_OFFLINE.md](BASES_OFFLINE.md)) y Full Test. Después, `pass to main`.
+
+## Cambiar el registro
+
+El registro tiene un valor por entorno. Argo CD despliega los manifiestos tal cual están en Git (`main` a producción, `desa` a desarrollo), por eso el valor figura escrito en ellos. `tests/test_registro_por_entorno.py` fija dónde está y falla si un lugar queda con otro registro o si el literal aparece en un archivo nuevo.
+
+| Entorno | Dónde está el valor | Cómo se cambia |
+|---|---|---|
+| CI | variable de Actions `OMEGA_REGISTRY` (la lee `ops/omega/registro-ci.sh`) | una línea en la configuración del repositorio |
+| Producción (`main`) | `infra/k8s/omega-system/deployment.yaml` (digests y `OMEGA_REGISTRY` de Core y Worker), `infra/k8s/omega-exec/job-admission.yaml` y `bases-admission.yaml` (variable `registry`), `ops/cosign/omega-propias.yaml` (glob de la ClusterImagePolicy) | `ops/omega/migrar_registro.py reescribir` (ver abajo). El job `publicar` reescribe además los dos primeros al promover un digest |
+| Desarrollo (`desa`) | `infra/overlays/desa/omega-desa.yaml`, renderizado | `python3 ops/desa/generar-overlay-desa.py` (necesita `kubectl`/`kustomize`) |
+| Corporativo | `OMEGA_REGISTRY=` en `configMapGenerator` de `infra/overlays/corporativo/kustomization.yaml`; Core, Worker y la política salen de ahí por `replacements` | una línea |
+
+Las políticas de admisión y la ClusterImagePolicy tienen que coincidir con el registro real, si no el clúster rechaza los pods. Después de cambiar el valor hay que copiar las imágenes al registro nuevo (`ops/omega/migrar_registro.py copiar`). No se reemplazó el literal de producción y desa por `replacements` porque Argo CD los despliega sin `kustomize build` y el overlay de desa se renderiza a mano; sin kustomize no se puede verificar que el resultado siga siendo válido.
 
 ## Seguridad
 

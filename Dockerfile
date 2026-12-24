@@ -19,6 +19,8 @@ ADD --checksum=sha256:${OPA_SHA256} --chmod=0755 https://github.com/open-policy-
 WORKDIR /opt/omega
 COPY omega/ /opt/omega/omega/
 COPY policies/ /opt/omega/policies/
+# Reglas de Semgrep: el Job de transferencia las escribe en el volumen de la evaluación (Semgrep corre con su imagen oficial).
+COPY motores/semgrep/reglas.yml motores/semgrep/reglas-ruidosas.yml /opt/omega/motores/semgrep/
 COPY --from=age /usr/local/bin/age /usr/local/bin/age-keygen /usr/local/bin/
 COPY prueba/repo-demo/ /opt/omega/fixture/
 ARG OMEGA_BUILD_SHA=development

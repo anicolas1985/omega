@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
+          image: ghcr.io/anicolas1985/omega/omega-backend@sha256:2e278cc2f43dc98d67e5c9656ebb458c00517ac9fa786306267167cccc7529cd
           command: ["python3","-m","omega.api"]
           ports:
             - name: http
@@ -48,9 +48,6 @@ spec:
             # Entorno que muestra la interfaz: prod (por defecto) o desa (overlay de desarrollo).
             - name: OMEGA_ENTORNO
               value: prod
-            # Ruta de la consola en el host compartido (especificación v1, §2); el overlay de desa usa /desa/omega.
-            - name: OMEGA_PREFIJO
-              value: /omega
             # Promoción desa → main desde la pestaña Imágenes: el token de GitHub (pull-requests: write) se guarda en
             # la bóveda con este alias. Sin el alias en la bóveda la pestaña lo avisa y no abre nada. El repositorio GitOps
             # sale de OMEGA_PROMOCION_REPO (por defecto, el de config.py).
@@ -72,7 +69,7 @@ spec:
             # Con Ingress: declarar acá la IP o red del controlador en OMEGA_PROXIES_CONFIABLES (ver
             # docs/IDENTIDAD_Y_APROBACIONES.md); sin eso el límite por IP ve a todos los clientes como uno solo.
           resources:
-            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            requests: {cpu: 250m, memory: 512Mi, ephemeral-storage: 256Mi}
             limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false
@@ -209,7 +206,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
+          image: ghcr.io/anicolas1985/omega/omega-backend@sha256:2e278cc2f43dc98d67e5c9656ebb458c00517ac9fa786306267167cccc7529cd
           command: ["python3","-m","omega.worker"]
           # Si el ciclo principal deja de latir por 10 minutos, Kubernetes reinicia el Worker.
           # Las evaluaciones corren en hilos aparte: una evaluación larga no frena el latido.
@@ -232,11 +229,13 @@ spec:
             - name: OMEGA_REGISTRY
               value: ghcr.io/anicolas1985/omega
             - name: OMEGA_IMAGE
-              value: ghcr.io/anicolas1985/omega/omega-backend@sha256:870cbe86064351542c16836a8942ef52de1df25819c744b680bd89dd87b7a309
+              value: ghcr.io/anicolas1985/omega/omega-backend@sha256:2e278cc2f43dc98d67e5c9656ebb458c00517ac9fa786306267167cccc7529cd
             - name: OMEGA_WORKER_MAX_MOTORES
-              value: "3"
+              value: "1"  # servidor de 8 GiB/4 CPU: ver resource-quota.yaml de omega-exec
+            - name: OMEGA_WORKER_MAX_EVALUACIONES
+              value: "1"
           resources:
-            requests: {cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi}
+            requests: {cpu: 250m, memory: 512Mi, ephemeral-storage: 256Mi}
             limits: {cpu: "2", memory: 2Gi, ephemeral-storage: 1Gi}
           securityContext:
             allowPrivilegeEscalation: false

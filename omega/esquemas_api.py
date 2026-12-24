@@ -1561,6 +1561,7 @@ def _diagnostico() -> dict:
                 "major": entero("publico"),
                 "release": cadena("publico"),
                 "entorno": cadena("publico", description="prod o desa: rama Git y ruta de la consola."),
+                "gitops": anulable(objeto({"revision": cadena("publico"), "sync": cadena("publico"), "health": cadena("publico")})),
                 "ui": cadena("publico"),
                 "engines": lista(cadena("publico"), description="Motores habilitados."),
                 "trivy_snapshot": anulable(cadena("publico"), description="Fecha del lock de imagen de Trivy, independiente del lote local de bases."),
@@ -1600,7 +1601,9 @@ def _resultado_evaluacion(paso_resultado: bool = False) -> dict:
               "esperado": cadena("personal", description=_PERSONAL_SERVICIO),
               "obtenido": cadena("personal", description=_PERSONAL_SERVICIO), "inicio": cadena("operativo"), "duracion_ms": entero("operativo"),
               "captura_hash": cadena("operativo"),
-              "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "informativa"])}
+              "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "informativa"]),
+              "bloqueante": booleano("operativo", description="Si no cumple, el gate OPA rechaza la evaluación."),
+              "error_cuenta": booleano("operativo", description="Un error de conexión, de tiempo o de TLS cuenta como incumplimiento.")}
     if paso_resultado:
         campos["pasos"] = lista(_resultado_evaluacion())
     return objeto(campos)
@@ -1636,7 +1639,12 @@ def _curls() -> dict:
             "descripcion": cadena("configuracion", maxLength=1000),
             "hosts_permitidos": lista(cadena("configuracion")),
             "permitir_tls_inseguro": booleano("configuracion"),
-            "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "info"]),
+            "severidad": cadena("operativo", enum=["critica", "alta", "media", "baja", "info"],
+                                description="Severidad del hallazgo si no cumple (por defecto media)."),
+            "bloqueante": booleano("operativo", description="Si no cumple, el gate OPA rechaza la evaluación (por defecto no)."),
+            "error_cuenta_incumplimiento": booleano(
+                "operativo", description="Un error de conexión, de tiempo o de TLS cuenta como incumplimiento; si no, la "
+                                         "prueba queda «no ejecutada» como dato informativo (por defecto no)."),
             "variables": mapa(cadena("configuracion")),
             "catalogo": lista(cadena("configuracion"), description="Variables cuyo valor sale del catálogo del repositorio."),
             "pasos": lista(paso(texto)),
@@ -1652,6 +1660,8 @@ def _curls() -> dict:
         "estado": cadena("operativo", enum=["cumplida", "incumplida", "error", "no_ejecutada"]),
         "pasos": lista(objeto({
             "id": cadena("operativo"), "estado": cadena("operativo"), "motivo": cadena("hallazgo"),
+            "error_tipo": cadena("operativo", description="Código del error de conexión, si lo hubo."),
+            "error_contado": booleano("operativo", description="El error se contó como incumplimiento."),
             "http_estado": anulable(entero("operativo")), "duracion_ms": entero("operativo"),
             "aserciones": anulable(libre("hallazgo")), "extraidas": lista(cadena("operativo")),
             "advertencias": lista(cadena("operativo")), "evidencia": anulable(libre("hallazgo")),
@@ -1660,10 +1670,19 @@ def _curls() -> dict:
         "resultado": entero("operativo", description="1 si la prueba se cumplió; 0 si no, falló o no se ejecutó."),
         "captura_hash": cadena("operativo"),
     })
-    ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion"))})
+    ajustes = objeto({"hosts_permitidos": lista(cadena("configuracion")),
+                      "secretos": lista(cadena("configuracion"), description="Alias de la bóveda de uso curl (sin valores).")})
     ajustes_entrada = objeto({"hosts_permitidos": lista(cadena("configuracion")),
                               "confirmar_hosts_nuevos": lista(cadena("configuracion"))})
-    variables_nodo = objeto({"variables": mapa(cadena("configuracion"), description="Nombre a valor; se heredan hacia abajo.")})
+    sistema_ver = objeto({"sistema": lista(objeto({
+        "nombre": cadena("configuracion"), "origen": cadena("configuracion"),
+        "valor": anulable(cadena("configuracion"), description="Valor de ejemplo del último escaneo; nunca el de un secreto."),
+        "estado": cadena("configuracion", enum=["efectivo", "por_repositorio", "al_evaluar", "secreto"])}),
+        description="Variables que completa OMEGA, de solo lectura."),
+        "repositorios": lista(objeto({"id": cadena("configuracion"), "nombre": cadena("configuracion"),
+                                      **{k: cadena("configuracion") for k in (
+                                          "url", "ruta", "rama", "commit", "lenguaje", "lenguaje_sonar", "evaluacion", "fecha")}}),
+                              description="Repositorios bajo el nodo con los datos de su último escaneo.")})
     ok = objeto({"ok": booleano("operativo")})
     base = "/api/objetos/{repositorio}/curls"
     return {
@@ -1690,10 +1709,21 @@ def _curls() -> dict:
         ("GET", "/api/evaluations/{evaluacion}/curls"): {"entrada": entrada(), "salida": {"200": objeto({
             "resultados": lista(_resultado_evaluacion(paso_resultado=True))})}},
         ("GET", "/api/curls"): {"entrada": entrada(), "salida": {"200": objeto({
-            "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion"))})}},
-        ("GET", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(), "salida": {"200": variables_nodo}},
-        ("POST", "/api/objetos/{repositorio}/curls-variables"): {"entrada": entrada(variables_nodo),
-                                                                 "salida": {"200": variables_nodo}},
+            "pruebas": lista(guardada), "variables_catalogo": lista(cadena("configuracion")),
+            "avisos_migracion": lista(cadena("configuracion"), description=(
+                "Variables manuales por nodo que la migración no pudo escribir sola en una prueba, o que nadie usaba."))})}},
+        ("GET", "/api/objetos/{repositorio}/curls-sistema"): {"entrada": entrada(), "salida": {"200": sistema_ver}},
+        ("GET", "/api/curls/plantillas"): {"entrada": entrada(), "salida": {"200": objeto({"plantillas": lista(objeto({
+            "id": cadena("configuracion"), "nombre": cadena("configuracion"), "marcador": cadena("configuracion"),
+            "pruebas": lista(objeto({"nombre": cadena("configuracion"), "descripcion": cadena("configuracion"),
+                                     "severidad": cadena("configuracion"), "pasos": entero("configuracion"),
+                                     "prueba": prueba("configuracion")}))}))})}},
+        ("POST", "/api/objetos/{repositorio}/curls-plantilla"): {"entrada": entrada(objeto({
+            "plantilla": cadena("configuracion"), "host": cadena("configuracion"),
+            "nombres": lista(cadena("configuracion")), "confirmar_hosts_nuevos": lista(cadena("configuracion"))},
+            requeridas=("plantilla", "host"))), "salida": {"200": objeto({
+                "creadas": entero("operativo"), "salteadas": entero("operativo"), "ids": lista(cadena("operativo")),
+                "aviso": cadena("operativo")}, requeridas=("creadas", "salteadas", "ids"))}},
     }
 
 

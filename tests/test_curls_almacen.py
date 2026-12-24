@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -142,39 +144,100 @@ class Almacen(unittest.TestCase):
             with self.assertRaises(EntradaInvalida):
                 almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok"), variables_dadas=malo)
 
-    def test_prueba_del_producto_corre_en_sus_repositorios_con_variables_heredadas(self):
+    def test_prueba_del_producto_corre_en_sus_repositorios_con_variables_del_sistema(self):
         linea = almacen._linea(self.repo)
-        comp, prod, inst = (n["id"] for n in linea[1:])
-        almacen.guardar_variables_nodo(inst, {"ip": "10.0.0.1", "puerto": "443"})
-        almacen.guardar_variables_nodo(comp, {"ip": "10.0.0.9"})  # el más cercano al repositorio gana
-        p = prueba("curl https://api.ejemplo.test/${producto}/${ip}/${puerto}/${fija}",
-                   variables={"producto": "", "ip": "", "puerto": "", "fija": "v1"}, catalogo=["producto", "ip", "puerto"])
+        prod = linea[2]["id"]
+        # IP y puerto van literales en el curl; producto y repo los completa OMEGA sin declararlos
+        p = prueba("curl https://api.ejemplo.test/${producto}/${repo}/10.0.0.9/443/${fija}",
+                   variables={"fija": "v1"})
         a = almacen.guardar(prod, p, "ana")
         self.assertEqual([x["id"] for x in almacen.listar_todas()], [a["id"]])
         vistas = []
         almacen.ejecutar(prod, a["id"], ejecutar_pedido=self._red(b"ok", vistas), repo=self.repo)
-        self.assertEqual(vistas, ["https://api.ejemplo.test/Producto/10.0.0.9/443/v1"])
+        self.assertEqual(vistas, ["https://api.ejemplo.test/Producto/repo/10.0.0.9/443/v1"])
         with self.assertRaises(EntradaInvalida):  # sin repositorio no hay de dónde sacar las variables
             almacen.ejecutar(prod, a["id"], ejecutar_pedido=self._red(b"ok"))
         otro = catalog.add("repository", "ajeno", catalog.add("component", "C2", prod)["id"])["id"]
-        almacen.guardar_variables_nodo(otro, {})
         ajena = almacen.guardar(otro, prueba(), "ana")
         with self.assertRaises(EntradaInvalida):  # un repositorio que no cuelga del nodo de la prueba
             almacen.ejecutar(otro, ajena["id"], ejecutar_pedido=self._red(b"ok"), repo=self.repo)
 
-    def test_variable_del_catalogo_sin_valor_avisa_donde_cargarla(self):
-        p = prueba("curl https://api.ejemplo.test/${ip}", variables={"ip": ""}, catalogo=["ip"])
-        a = almacen.guardar(self.repo, p, "ana")
+    def test_variable_desconocida_se_rechaza_al_guardar(self):
+        # G7: ni una variable manual vieja ni un error de tipeo llegan al servidor como texto literal
+        for malo in ("curl https://api.ejemplo.test/${ip}", "curl https://api.ejemplo.test/${Repo}",
+                     "curl https://api.ejemplo.test/${repo"):
+            with self.assertRaises(EntradaInvalida, msg=malo):
+                almacen.guardar(self.repo, prueba(malo), "ana")
+        criterio = {"tipo": "cuerpo", "contiene": "${desconocida}"}
+        p = prueba()
+        p["pasos"][0]["criterio"] = criterio
+        with self.assertRaises(EntradaInvalida) as e:
+            almacen.guardar(self.repo, p, "ana")
+        self.assertIn("desconocida", str(e.exception))
+
+    def test_variable_del_escaneo_sin_escaneo_avisa_que_falta(self):
+        a = almacen.guardar(self.repo, prueba("curl https://api.ejemplo.test/${commit}"), "ana")
         with self.assertRaises(EntradaInvalida) as e:
             almacen.ejecutar(self.repo, a["id"], ejecutar_pedido=self._red(b"ok"))
-        self.assertIn("${ip}", str(e.exception))
+        self.assertIn("${commit}", str(e.exception))
 
-    def test_variables_del_nodo_se_validan(self):
-        for malo in ({"repo": "x"}, {"Mal": "x"}, {"ip": "a\nb"}, {"ip": 3}, []):
-            with self.assertRaises(EntradaInvalida):
-                almacen.guardar_variables_nodo(self.repo, malo)
-        self.assertEqual(almacen.guardar_variables_nodo(self.repo, {"ip": "10.1.1.1"}), {"ip": "10.1.1.1"})
-        self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "ip"])
+    def test_ya_no_hay_variables_manuales_por_nodo(self):
+        self.assertFalse(hasattr(almacen, "guardar_variables_nodo"))
+        with data.connect() as con:
+            self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE name='curl_variables'").fetchone())
+        self.assertEqual(almacen.nombres_catalogo(), ["repo", "componente", "producto", "institucion", "url", "ruta", "rama",
+                                                      "commit", "lenguaje", "lenguaje_sonar", "evaluacion", "fecha"])
+
+    def test_variables_del_sistema_de_solo_lectura(self):
+        from unittest import mock
+        with mock.patch.object(almacen, "secretos_disponibles", return_value=["token_api"]):
+            de_repo = {f["nombre"]: f for f in almacen.variables_sistema(self.repo)}
+            inst = almacen._linea(self.repo)[3]["id"]
+            de_inst = {f["nombre"]: f for f in almacen.variables_sistema(inst)}
+        self.assertEqual((de_repo["repo"]["valor"], de_repo["repo"]["estado"]), ("repo", "efectivo"))
+        self.assertEqual(de_repo["institucion"]["valor"], "Banco")
+        self.assertEqual((de_repo["rama"]["valor"], de_repo["rama"]["estado"]), (None, "al_evaluar"))
+        # un solo repositorio bajo la institución: su nombre es inequívoco y se muestra
+        self.assertEqual((de_inst["repo"]["valor"], de_inst["repo"]["estado"]), ("repo", "efectivo"))
+        self.assertEqual((de_inst["institucion"]["valor"], de_inst["producto"]["valor"], de_inst["componente"]["valor"]),
+                         ("Banco", "Producto", "Componente"))
+        self.assertEqual((de_inst["rama"]["valor"], de_inst["rama"]["estado"]), (None, "al_evaluar"))
+        for n in (*almacen.DEL_SISTEMA, *almacen.DEL_ESCANEO):
+            self.assertIn(n, de_repo)
+        secreto = de_repo["${SECRETO:token_api}"]
+        self.assertEqual((secreto["valor"], secreto["estado"], secreto["origen"]), (None, "secreto", "Bóveda de secretos"))
+
+    def test_nodo_superior_con_varios_repositorios_no_inventa_un_valor(self):
+        comp = almacen._linea(self.repo)[1]
+        otro = catalog.add("repository", "otro", comp["id"])["id"]
+        prod = almacen._linea(self.repo)[2]["id"]
+        for nodo in (comp["id"], prod):
+            v = {f["nombre"]: f for f in almacen.variables_sistema(nodo)}
+            self.assertEqual((v["repo"]["valor"], v["repo"]["estado"]), (None, "por_repositorio"))
+            self.assertEqual((v["componente"]["valor"], v["producto"]["valor"]), ("Componente", "Producto"))
+            self.assertEqual([r["nombre"] for r in almacen.repositorios_para_mostrar(almacen.repositorios_con_escaneo(nodo))], ["otro", "repo"])
+        self.assertEqual(almacen.repositorios_para_mostrar(almacen.repositorios_con_escaneo(otro))[0]["id"], otro)
+
+    @unittest.skipUnless(shutil.which(os.environ.get("OMEGA_AGE", "age")) and
+                         shutil.which(os.environ.get("OMEGA_AGE_KEYGEN", "age-keygen")), "age no instalado")
+    def test_variables_del_sistema_con_la_boveda_real_no_exponen_el_valor(self):
+        import subprocess
+        from unittest import mock
+        from omega import boveda, config
+        tmp = Path(self.temporal.name)
+        (tmp / "pvc").mkdir()
+        subprocess.run([boveda.AGE_KEYGEN, "-o", str(tmp / "identidad")], check=True, capture_output=True)
+        valor = "valor-super-secreto-0123456789"
+        with mock.patch.object(boveda, "DIRECTORIO", tmp / "pvc"), \
+                mock.patch.object(boveda, "IDENTIDAD", tmp / "identidad"), \
+                mock.patch.object(config, "ENTORNO", "desa"), \
+                mock.patch("omega.auth.audit", lambda *a: None):
+            boveda.definir("admin", {"alias": "token_api", "kind": "header_token", "value": valor,
+                                     "source_match": "curl"})
+            filas = almacen.variables_sistema(self.repo)
+        fila = next(f for f in filas if f["nombre"] == "${SECRETO:token_api}")
+        self.assertEqual((fila["valor"], fila["estado"]), (None, "secreto"))
+        self.assertNotIn(valor, json.dumps(filas))
 
     def test_catalogo_solo_nombra_variables_declaradas(self):
         with self.assertRaises(EntradaInvalida):

@@ -35,7 +35,14 @@ _RE_MARCA = marcadores.RE_MARCA
 _RE_NOMBRE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _RE_ID = _RE_NOMBRE
 _CLAVES_PRUEBA = {"version", "nombre", "descripcion", "hosts_permitidos", "permitir_tls_inseguro", "variables", "catalogo",
-                  "pasos", "severidad"}
+                  "pasos", "severidad", "bloqueante", "error_cuenta_incumplimiento"}
+# Variables que OMEGA completa sola con los datos del catálogo y del escaneo en curso (o el último del repositorio):
+# no se declaran en la prueba. IP, host, puerto y credenciales los escribe quien arma la prueba, dentro del curl.
+DEL_CATALOGO = ("repo", "componente", "producto", "institucion")
+DEL_ESCANEO = ("url", "ruta", "rama", "commit", "lenguaje", "lenguaje_sonar", "evaluacion", "fecha")
+DEL_SISTEMA = DEL_CATALOGO + DEL_ESCANEO
+# Errores de conexión que, con «el error cuenta como incumplimiento», pasan a ser un incumplimiento de la prueba.
+ERRORES_DE_RED = ("red", "tiempo", "tls")
 _CLAVES_PASO = {"id", "curl", "extraer", "criterio", "continuar_si_falla", "limpieza"}
 _CLAVES_EXTRACCION = {
     "json": {"ruta"}, "regex": {"patron", "grupo", "sobre"}, "cabecera": {"nombre", "regex", "todas"},
@@ -299,6 +306,9 @@ def validar_prueba(prueba) -> list[str]:
         errores.append("permitir_tls_inseguro: tiene que ser verdadero o falso")
     if prueba.get("severidad", "media") not in SEVERIDADES:
         errores.append("severidad: tiene que ser " + ", ".join(SEVERIDADES))
+    for clave in ("bloqueante", "error_cuenta_incumplimiento"):
+        if clave in prueba and not isinstance(prueba[clave], bool):
+            errores.append(f"{clave}: tiene que ser verdadero o falso")
     fijas = prueba.get("variables", {})
     if not isinstance(fijas, dict) or len(fijas) > MAX_VARIABLES:
         errores.append(f"variables: tiene que ser un objeto de hasta {MAX_VARIABLES} variables")
@@ -316,7 +326,7 @@ def validar_prueba(prueba) -> list[str]:
     if not (isinstance(pasos, list) and 1 <= len(pasos) <= MAX_PASOS):
         errores.append(f"pasos: tiene que ser una lista de 1 a {MAX_PASOS} pasos")
         return errores
-    definidas, ids = set(fijas), set()
+    definidas, ids = set(fijas) | set(DEL_SISTEMA), set()
     for i, paso in enumerate(pasos):
         errores += _validar_paso(paso, f"pasos[{i}]", ids, definidas, bool(prueba.get("permitir_tls_inseguro")),
                                  hosts if isinstance(hosts, list) else [])
@@ -381,7 +391,10 @@ def _validar_paso(paso, ruta, ids, definidas, tls, hosts) -> list[str]:
 def secretos_requeridos(prueba: dict) -> set[str]:
     """Nombres de los ${SECRETO:...} que usa la prueba, para avisar cuáles faltan cargar."""
     nombres = set()
-    for paso in prueba.get("pasos", []):
+    pasos = prueba.get("pasos") if isinstance(prueba, dict) else None
+    for paso in pasos if isinstance(pasos, list) else []:
+        if not isinstance(paso, dict):  # datos de una versión vieja: se ignora el paso, no se rompe el listado
+            continue
         for t in [paso.get("curl", "")] + list(_textos(paso.get("criterio"))):
             nombres |= secretos_usados(t) if isinstance(t, str) else set()
     return nombres
@@ -444,6 +457,19 @@ def _con_gate(pedido, hosts_permitidos, **kw):
     return cliente.ejecutar(pedido, hosts_permitidos, **kw)
 
 
+def contar_errores_de_red(prueba: dict, resultado: dict) -> None:
+    """«El error cuenta como incumplimiento»: un paso que no pudo conectar, agotó el tiempo o falló el TLS pasa a
+    «incumplida» (con `error_contado`) y la prueba también. Sin la opción, el error queda como «no ejecutada» informativa."""
+    if not prueba.get("error_cuenta_incumplimiento"):
+        return
+    contados = False
+    for p in resultado["pasos"]:
+        if p["estado"] == "error" and p.get("error_tipo") in ERRORES_DE_RED:
+            p["estado"], p["error_contado"], contados = "incumplida", True, True
+    if contados:
+        resultado["estado"] = "incumplida"
+
+
 def ejecutar_prueba(prueba: dict, *, secretos=None, hosts_globales=None, ejecutar_pedido=None,
                     reloj=time.monotonic) -> dict:
     """Ejecuta una prueba de uno o varios pasos y devuelve el resultado, con todo lo sensible tapado.
@@ -465,7 +491,7 @@ def ejecutar_prueba(prueba: dict, *, secretos=None, hosts_globales=None, ejecuta
     pasos_resultado, perdidas, abortado = [], set(), False
     for paso in prueba["pasos"]:
         r = {"id": paso["id"], "estado": "omitido", "motivo": "", "http_estado": None, "duracion_ms": 0,
-             "aserciones": None, "extraidas": [], "advertencias": [], "evidencia": None}
+             "aserciones": None, "extraidas": [], "advertencias": [], "evidencia": None, "error_tipo": ""}
         pasos_resultado.append(r)
         politica = paso.get("continuar_si_falla", "omitir")
         extrae = {e["como"] for e in paso.get("extraer", [])}
@@ -496,6 +522,7 @@ def ejecutar_prueba(prueba: dict, *, secretos=None, hosts_globales=None, ejecuta
             r["http_estado"] = resp.estado
         except (ErrorCurl, cliente.ErrorCliente) as exc:
             r["estado"], falla = "error", getattr(exc, "mensaje", str(exc))
+            r["error_tipo"] = getattr(exc, "codigo", "")
         extraidas = {}
         for e in paso.get("extraer", []) if resp is not None else []:
             try:
@@ -543,5 +570,6 @@ def ejecutar_prueba(prueba: dict, *, secretos=None, hosts_globales=None, ejecuta
                 avisos.append(a)
     resultado = {"estado": _peor(p["estado"] for p in pasos_resultado), "pasos": pasos_resultado,
                  "advertencias": avisos}
+    contar_errores_de_red(prueba, resultado)
     # Última barrera: ningún texto del resultado conserva un valor secreto conocido.
     return enm.recorrer(resultado)

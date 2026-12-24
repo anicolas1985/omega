@@ -159,14 +159,14 @@ class Comando(unittest.TestCase):
         with mock.patch.object(config, "REGLAS_ORG", None), mock.patch.object(config, "TAINT_RUIDOSO", False):
             self.assertEqual(engines.scan_command("semgrep", {"sast"}), base)
         self.assertNotIn("/salida/reglas_org.yml", base)
-        self.assertNotIn("/reglas/omega-ruidoso.yml", base)
+        self.assertNotIn("/salida/reglas_ruidosas.yml", base)
 
     def test_perfil_y_ruidoso_se_suman_como_configs_extra(self):
         with mock.patch.object(config, "REGLAS_ORG", Path("/etc/omega/reglas_org.yml")), \
                 mock.patch.object(config, "TAINT_RUIDOSO", True):
             cmd = engines.scan_command("semgrep", {"sast", "data-rules"})
             solo_datos = engines.scan_command("semgrep", {"data-rules"})
-        for ruta in ("/salida/reglas_org.yml", "/reglas/omega-ruidoso.yml", "/reglas/omega.yml",
+        for ruta in ("/salida/reglas_org.yml", "/salida/reglas_ruidosas.yml", "/salida/reglas_omega.yml",
                      "/salida/reglas_datos.yaml"):
             self.assertIn(ruta, cmd)
         self.assertEqual(cmd.count("--config"), 4)

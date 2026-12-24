@@ -82,6 +82,13 @@ jobs:
           fetch-depth: 0
       - name: Registro de imágenes para los pasos siguientes
         run: echo "OMEGA_REGISTRY=$(bash ops/omega/registro-ci.sh)" >> "$GITHUB_ENV"
+      # Los archivos generados (OpenAPI e inventarios de datos) los regenera `publicar` en desa (#444).
+      - name: Los PR no modifican archivos generados
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: bash ops/omega/sin-generados-en-pr.sh "$BASE" "$HEAD_REF"
       - name: Validar referencias GitOps por digest
         run: |
           set -Eeuo pipefail
@@ -244,6 +251,9 @@ jobs:
           "$RUNNER_TEMP/ui/bin/python" tests/ui_paquete_a.py
           "$RUNNER_TEMP/ui/bin/python" tests/ui_e2e.py "$RUNNER_TEMP/ui-capturas"
           "$RUNNER_TEMP/ui/bin/python" tests/ui_curls.py "$RUNNER_TEMP/ui-capturas"
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_curls_heredado.py "$RUNNER_TEMP/ui-capturas"
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_resolucion.py "$RUNNER_TEMP/ui-capturas"
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_coherencia.py "$RUNNER_TEMP/ui-capturas"
       - name: Capturas de la E2E de interfaz
         if: ${{ github.event_name != 'push' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -279,7 +289,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
-          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          python3 -c 'import sys; from omega import engines; sys.exit(0 if engines.TRIVY_PATTERN.fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
           docker pull --quiet "$IMAGE"
           DB=()
           if [[ -e /var/lib/omega/bases/current || -L /var/lib/omega/bases/current ]]; then
@@ -338,7 +348,7 @@ jobs:
           set -Eeuo pipefail
           # Misma imagen Trivy fijada por digest y mismas opciones sin red que usan los Jobs del Worker.
           IMAGE="$(python3 -c 'from omega.engines import enabled_images; print(enabled_images()["trivy"])')"
-          python3 -c 'import sys; from omega import config; sys.exit(0 if config.patron_imagen("trivy-offline").fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
+          python3 -c 'import sys; from omega import engines; sys.exit(0 if engines.TRIVY_PATTERN.fullmatch(sys.argv[1]) else 2)' "$IMAGE" || exit 2
           docker pull --quiet "$IMAGE"
           DB=()
           if [[ -e /var/lib/omega/bases/current || -L /var/lib/omega/bases/current ]]; then
@@ -425,6 +435,7 @@ jobs:
     outputs:
       digest: ${{ steps.promocion.outputs.digest }}
       promoted: ${{ steps.promocion.outputs.promoted }}
+      digest_commit: ${{ steps.promocion.outputs.digest_commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -463,6 +474,19 @@ jobs:
           if [[ "$rc" == 0 ]]; then
             image="$(bash ops/omega/validar-digest-gitops.sh imagen)"
             echo "digest=${image##*@}" >> "$GITHUB_OUTPUT"
+            # En desa, un digest ya propuesto solo cuenta como aprobado si su smoke terminó en verde (#439). Si el smoke
+            # se canceló, quedó en cola o falló, el digest no se reconstruye pero smoke-desa lo prueba de nuevo.
+            if [[ "$GITHUB_REF_NAME" == desa ]]; then
+              smoke_rc=0
+              bash ops/omega/registro-smoke.sh verde "$GITHUB_REPOSITORY" "${image##*@}" || smoke_rc=$?
+              if [[ "$smoke_rc" == 3 ]]; then
+                echo "digest_commit=$(bash ops/omega/registro-smoke.sh commit "${image##*@}")" >> "$GITHUB_OUTPUT"
+                echo "promoted=false" >> "$GITHUB_OUTPUT"
+                echo "Digest propuesto sin smoke verde: se vuelve a probar en smoke-desa." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              [[ "$smoke_rc" == 0 ]] || exit "$smoke_rc"
+            fi
             echo "promoted=true" >> "$GITHUB_OUTPUT"
             echo "Imagen inmutable aprobada en main; habilitada la etapa de despliegue." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -475,6 +499,9 @@ jobs:
           # La pestaña Imágenes de la consola muestra este resultado (no se versiona: lo genera cada construcción).
           python3 ops/omega/verificar_firmas.py --propias --exigir --json omega/firmas_estado.json
           IMAGE="$OMEGA_REGISTRY/omega-backend:candidate-$GITHUB_SHA"
+          # Pantalla «Novedades»: los últimos PRs salen del historial (el checkout de este job trae fetch-depth: 0).
+          # Informativa: si falla, la imagen sale igual y la consola avisa que no hay lista.
+          python3 ops/omega/generar_novedades.py --commit "$GITHUB_SHA" || echo "::warning::No se pudo generar omega/novedades.json"
           docker build --build-arg OMEGA_BUILD_SHA="$GITHUB_SHA" \
             --build-arg OMEGA_BUILD_SOURCE="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --file Dockerfile --tag "$IMAGE" .
           # GHCR puede responder `unknown blob` durante una subida concurrente de capas.
@@ -543,11 +570,18 @@ jobs:
           # Promocion en desa: este job corre despues de `probar` sobre este mismo commit y la rama no avanzo (se comprobo arriba).
           # El digest queda en desa (el entorno de desarrollo lo despliega primero); a main llega por PR desde desa.
           git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          # smoke-desa registra su resultado sobre este commit; el digest solo se aprueba si ese registro es verde.
+          echo "digest_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           {
             echo "### Imagen promovida en desa"
             printf '%s\n' "- Digest: $digest"
             echo "- El entorno de desarrollo la despliega desde desa. Para producción: abrir el PR desa -> main."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Después del digest: el commit de archivos generados no cambia el digest propuesto ni su registro de smoke.
+      - name: Regenerar OpenAPI e inventarios de datos
+        if: github.ref == 'refs/heads/desa' && github.event_name == 'push'
+        run: bash ops/omega/regenerar-generados.sh "$GITHUB_REF_NAME"
 
   desplegar:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.publicar.outputs.promoted == 'true'
@@ -647,6 +681,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      statuses: write
     concurrency:
       group: omega-smoke-desa
       cancel-in-progress: false
@@ -675,3 +710,18 @@ jobs:
           OMEGA_TARGET: desa
           OMEGA_SMOKE_PROFILE: rapido
         run: bash ops/omega/smoke-cleanbreak.sh
+      # Registro del resultado (#439): `publicar` solo aprueba un digest propuesto si este estado quedó en success.
+      # Un smoke cancelado o que nunca arrancó no registra nada y el digest se prueba otra vez en la corrida siguiente.
+      - name: Registrar el resultado del smoke
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DIGEST: ${{ needs.publicar.outputs.digest }}
+          COMMIT: ${{ needs.publicar.outputs.digest_commit }}
+          RESULTADO: ${{ job.status }}
+        run: |
+          set -Eeuo pipefail
+          estado=failure
+          [[ "$RESULTADO" != success ]] || estado=success
+          bash ops/omega/registro-smoke.sh registrar "$REPO" "$COMMIT" "$DIGEST" "$estado"

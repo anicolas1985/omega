@@ -1,5 +1,4 @@
 """Semgrep vuelve a ser solo Semgrep: sin Opengrep ni envoltorio, y las reglas de flujos viven en el motor Opengrep."""
-import re
 import unittest
 from pathlib import Path
 
@@ -15,17 +14,19 @@ def ids(ruta):
 
 
 class SemgrepSoloTest(unittest.TestCase):
-    def test_dockerfile_sin_opengrep_ni_envoltorio(self):
-        texto = (RAIZ / "motores/semgrep/Dockerfile").read_text()
-        codigo = "\n".join(l for l in texto.lower().splitlines() if not l.lstrip().startswith("#"))
-        for prohibido in ("opengrep", "omega_semgrep", "omega-flujos", "/opt/omega-bin"):
-            self.assertNotIn(prohibido, codigo)
-        self.assertIn('ENTRYPOINT ["semgrep"]', texto)
-        self.assertIn("SEMGREP_SEND_METRICS=off", texto)
-        self.assertIn("USER 10001:10001", texto)
-        self.assertIsNotNone(re.search(r"^ARG SEMGREP_VERSION=1\.184\.0$", texto, re.M))
+    def test_semgrep_usa_la_imagen_oficial_sin_opengrep_ni_envoltorio(self):
+        self.assertFalse((RAIZ / "motores/semgrep/Dockerfile").exists())
+        self.assertTrue(engines.SEMGREP_NATIVE_PATTERN.fullmatch(engines.enabled_images()["semgrep"]))
         self.assertFalse((RAIZ / "motores/semgrep/omega_semgrep.py").exists())
         self.assertFalse((RAIZ / "motores/semgrep/reglas-flujos.yml").exists())
+
+    def test_las_reglas_viajan_en_el_volumen_y_en_el_backend(self):
+        # La imagen oficial no trae reglas: el backend las copia y el Job de transferencia las escribe en /salida.
+        dockerfile = (RAIZ / "Dockerfile").read_text()
+        self.assertIn("COPY motores/semgrep/reglas.yml motores/semgrep/reglas-ruidosas.yml /opt/omega/motores/semgrep/", dockerfile)
+        self.assertIn("reglas_omega.yml", (RAIZ / "omega/transfer.py").read_text())
+        for ruta in engines.scan_command("semgrep"):
+            self.assertFalse(ruta.startswith("/reglas/"), ruta)
 
     def test_contrato_de_semgrep_no_cambia(self):
         comando = engines.scan_command("semgrep")
@@ -44,6 +45,24 @@ class SemgrepSoloTest(unittest.TestCase):
         texto = (RAIZ / ".github/workflows/omega-semgrep-imagen.yml").read_text()
         for prohibido in ("verify-blob", "OPENGREP_", "omegaPasadas\"]"):
             self.assertNotIn(prohibido, texto)
+
+    def test_prepare_escribe_las_reglas_de_omega_en_el_volumen(self):
+        import tempfile, zipfile
+        from unittest import mock
+        from omega import transfer
+
+        def download(path, dest):
+            with zipfile.ZipFile(dest, "w") as z:
+                z.writestr("a.py", "x")
+
+        with tempfile.TemporaryDirectory() as base:
+            work = Path(base)
+            with mock.patch.object(transfer, "WORK", work), mock.patch.object(transfer, "download", download):
+                transfer.prepare("ev-" + "a" * 20, "semgrep")
+            for destino, origen in (("reglas_omega.yml", "reglas.yml"), ("reglas_ruidosas.yml", "reglas-ruidosas.yml")):
+                self.assertEqual((work / "out" / destino).read_bytes(), (RAIZ / "motores/semgrep" / origen).read_bytes())
+            # El comando del contrato lee solo lo que el Job dejó en /salida.
+            self.assertTrue((work / "out" / "reglas_omega.yml").is_file())
 
 
 if __name__ == "__main__":

@@ -165,6 +165,16 @@ def run(base, eid, datadir, historica):
         expect(page.locator("#api-docs")).to_be_hidden()
         assert page.request.get(base + "/v3/api").status == 403
         assert page.request.get(base + "/api/openapi.json").status == 403
+        # Versión y entorno visibles en el pie; «Novedades» degrada con aviso claro si CI no generó la lista.
+        page.goto(base + "/v3#resumen")
+        expect(page.locator("#pie-version")).to_contain_text("Entorno: prod")
+        expect(page.locator("#pie-version")).to_contain_text("versión")
+        page.locator("#pie-version").get_by_role("link", name="Novedades").click()
+        expect(page.locator("#novedades h1")).to_be_visible()
+        if (ROOT / "omega" / "novedades.json").exists():
+            expect(page.locator("#novedades-lista li").first).to_be_visible()
+        else:
+            expect(page.locator("#novedades-aviso")).to_contain_text("No hay lista de novedades")
         page.goto(base + "/v3#live/" + eid)
         expect(page.locator("#live")).to_contain_text("pagos-api")
         # Resumen: primero el resultado (veredicto del informe ejecutivo); el detalle por herramienta, plegado.
@@ -353,7 +363,7 @@ def run(base, eid, datadir, historica):
         page.keyboard.press("Escape")
         shot(page, "00a-portada-inicial")
         # Consola v1: rama Git del entorno y modos exclusivos; quien administra entra por «Administración».
-        expect(page.locator("#git-branch")).to_have_text("Entorno: prod · /omega")
+        expect(page.locator("#git-branch")).to_have_text("Entorno: prod")
         expect(page.locator('#sidebar a[href="#ajustes"]')).to_be_hidden()
         page.get_by_role("button", name="Administración", exact=True).click()
         expect(page.locator("#sidebar")).to_be_hidden()
@@ -383,16 +393,10 @@ def run(base, eid, datadir, historica):
         page.once("dialog", lambda d: d.accept())
         page.locator("#curl-example").click()
         expect(page.locator("#curl-list")).to_contain_text("Ejemplo: example.com responde")
-        page.locator("#curl-vars-catalogo > summary").click()
-        page.locator("#curl-var-add").click()
-        fila = page.locator("#curl-var-rows [data-curl-var]").last
-        fila.get_by_label("Nombre de la variable").fill("ip")
-        fila.get_by_label("Valor").fill("10.0.0.15")
-        page.locator("#curl-var-save").click()
-        expect(page.locator("#curl-var-result")).to_have_text("Variables guardadas.")
+        expect(page.locator("#curl-vars-catalogo")).to_have_count(0)  # sin variables manuales por nodo
         page.locator("#curl-new").click()
         expect(page.locator("#curl-form")).to_be_visible()
-        expect(page.locator("#curl-insert")).to_contain_text("ip")
+        expect(page.locator("#curl-insert")).to_contain_text("${commit}")
         shot(page,"v3-curls")
         page.locator("#curl-cancel").click()
         expect(page.locator("#curl-form")).to_be_hidden()

@@ -62,7 +62,6 @@ TABLAS = frozenset({
     "control_commands",
     "curl_pruebas",
     "curl_resultados",
-    "curl_variables",
     "coverage_backlog",
     "dast_historial",
     "defectdojo_config",
@@ -180,6 +179,15 @@ def _9_users_endurecimiento(con: sqlite3.Connection) -> None:
     agregar_columna(con, "users", "recovery", "TEXT NOT NULL DEFAULT '[]'")
 
 
+def _10_curls_verificacion(con: sqlite3.Connection) -> None:
+    # Pruebas curl: «bloqueante» y «el error cuenta» llegan al resultado y al informe, y las variables manuales por
+    # nodo desaparecen (sus valores pasan a las pruebas que las usaban o quedan en los avisos de la migración).
+    agregar_columna(con, "curl_resultados", "bloqueante", "INTEGER NOT NULL DEFAULT 0")
+    agregar_columna(con, "curl_resultados", "error_cuenta", "INTEGER NOT NULL DEFAULT 0")
+    from .curls import migracion
+    migracion.migrar_variables_manuales(con)
+
+
 # Orden definitivo: la posición de cada migración es su número de versión.
 MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("engine_tasks: código de salida, latido, Job y detalle de ejecución", _1_engine_tasks_ejecucion),
@@ -191,6 +199,8 @@ MIGRACIONES: list[tuple[str, Callable[[sqlite3.Connection], None]]] = [
     ("validaciones_dinamicas: archivo y línea del hallazgo", _7_validaciones_archivo_linea),
     ("DAST: estados adicionales e historial de resultados", _8_historial_dast),
     ("users: cambio obligatorio de contraseña y verificación en dos pasos (TOTP)", _9_users_endurecimiento),
+    ("curls: bloqueante y error que cuenta en los resultados; se eliminan las variables manuales por nodo",
+     _10_curls_verificacion),
 ]
 
 
