@@ -124,14 +124,22 @@ def cargar() -> dict:
     return catalogo
 
 
+# Prefijos que los motores agregan al id de las reglas de OMEGA según la ruta del archivo de reglas dentro de la
+# imagen (Semgrep y Opengrep convierten el directorio en puntos y descartan el nombre del archivo; verificado con
+# Opengrep): `/reglas/omega-flujos.yml` da «reglas.», `/reglas/owasp`, `/reglas/llm` y `/reglas/auth` dan
+# «reglas.owasp.», «reglas.llm.» y «reglas.auth.», y los archivos que el Core escribe en `/salida` (Semgrep:
+# reglas_omega.yml, reglas_datos.yaml, reglas_org.yml, reglas_ruidosas.yml) dan «salida.». Cualquier otro prefijo o
+# sufijo es de una regla ajena y no hereda el estado.
+PREFIJOS_MOTOR = ("", "reglas.", "reglas.owasp.", "reglas.llm.", "reglas.auth.", "salida.")
+
+
 def regla_de(rule_id: str) -> dict | None:
-    """Regla del catálogo para un `ruleId` del SARIF: el id exacto o terminado en «.id» (prefijo de directorio)."""
+    """Regla del catálogo para un `ruleId` del SARIF: el id exacto o precedido por un prefijo conocido de OMEGA."""
     por_id = cargar()["por_id"]
-    partes = str(rule_id).split(".")
-    for i in range(len(partes)):
-        encontrada = por_id.get(".".join(partes[i:]))
-        if encontrada:
-            return encontrada
+    rule_id = str(rule_id)
+    for prefijo in PREFIJOS_MOTOR:
+        if rule_id.startswith(prefijo) and rule_id[len(prefijo):] in por_id:
+            return por_id[rule_id[len(prefijo):]]
     return None
 
 

@@ -36,8 +36,11 @@ class CatalogoDeReglas(unittest.TestCase):
         self.assertTrue(por_id["omega-flujo-java-sqli"]["taint"])
 
     def test_resuelve_el_rule_id_con_prefijo_de_directorio(self):
-        r = catalogo_reglas.regla_de("app.reglas.omega-poc-python-eval")
-        self.assertEqual(r["id"], "omega-poc-python-eval")
+        for ruleid in ("omega-poc-python-eval", "reglas.omega-poc-python-eval", "salida.omega-poc-python-eval"):
+            self.assertEqual(catalogo_reglas.regla_de(ruleid)["id"], "omega-poc-python-eval", ruleid)
+        self.assertEqual(catalogo_reglas.regla_de("reglas.owasp.ogr-python-eval-detected")["id"], "ogr-python-eval-detected")
+        for ajeno in ("app.reglas.omega-poc-python-eval", "otra.omega-poc-python-eval", "reglas.owasp.omega-poc-python-eval.x"):
+            self.assertIsNone(catalogo_reglas.regla_de(ajeno), ajeno)
         self.assertIsNone(catalogo_reglas.regla_de("no-existe"))
         self.assertIsNone(catalogo_reglas.regla_de("x.omega-poc-python-eval-otra"))
 

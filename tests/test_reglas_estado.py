@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -99,7 +100,7 @@ class EfectoEnElAnalisis(Base):
 
     def test_deshabilitada_descarta_el_hallazgo_y_lo_cuenta(self):
         self.fijar("regla", NUEVA["id"], "deshabilitada")
-        hallazgos, informe = self.hallazgos(self.analizar("dir.sub." + NUEVA["id"], NUEVA_B["id"]))
+        hallazgos, informe = self.hallazgos(self.analizar("reglas.owasp." + NUEVA["id"], NUEVA_B["id"]))
         self.assertEqual(list(hallazgos), [NUEVA_B["id"]])
         self.assertEqual(informe["findings_count"], 1)
         self.assertEqual(informe["reglas_deshabilitadas"], {NUEVA["id"]: 1})
@@ -188,6 +189,13 @@ class EfectoEnElAnalisis(Base):
         with data.connect() as con:
             self.assertIsNone(con.execute("SELECT 1 FROM evaluacion_reglas_estado WHERE evaluation_id=?", (eid,)).fetchone())
 
+    def test_una_regla_ajena_con_el_mismo_sufijo_no_hereda_deshabilitada(self):
+        self.fijar("regla", NUEVA["id"], "deshabilitada")
+        ajenas = ["otro-motor." + NUEVA["id"], "app.reglas." + NUEVA["id"], "x." + NUEVA["id"]]
+        hallazgos, informe = self.hallazgos(self.analizar(*ajenas, "reglas.owasp." + NUEVA["id"]))
+        self.assertEqual(sorted(hallazgos), sorted(ajenas))
+        self.assertEqual(informe["reglas_deshabilitadas"], {NUEVA["id"]: 1})
+
     def test_regla_fuera_del_catalogo_no_cambia(self):
         self.assertEqual(self.hallazgos(self.analizar("regla.desconocida"))[0]["regla.desconocida"]["severity"], "informativa")
 
@@ -274,6 +282,19 @@ class ApiDeReglas(unittest.TestCase):
         estado, cuerpo = self.admin.call("PATCH", "/api/controles/reglas", {**pedido, "estado": None, "severidad": None})
         self.assertEqual((estado, cuerpo["despues"]), (200, "sin override"))
         self.assertIsNone(self.admin.call("GET", "/api/controles/reglas?q=" + NUEVA["id"])[1]["reglas"][0]["override"])
+
+    def test_si_la_auditoria_falla_el_cambio_se_deshace(self):
+        pedido = {"ambito": "regla", "clave": NUEVA["id"], "estado": "deshabilitada"}
+        previos = len(self.auditoria())
+        with mock.patch.object(auth, "audit", side_effect=sqlite3.OperationalError("disco lleno")):
+            with self.assertRaises(sqlite3.OperationalError):
+                reglas_estado.modificar("admin", pedido["ambito"], pedido["clave"], pedido["estado"])
+        with data.connect() as con:
+            self.assertEqual(con.execute("SELECT count(*) FROM regla_estados").fetchone()[0], 0)
+        self.assertEqual(len(self.auditoria()), previos)
+        # Sin fallo, cambio y auditoría quedan juntos.
+        self.assertEqual(self.admin.call("PATCH", "/api/controles/reglas", pedido)[0], 200)
+        self.assertEqual(len(self.auditoria()), previos + 1)
 
     def test_categoria_con_override_se_ve_en_la_lista(self):
         self.assertEqual(self.admin.call("PATCH", "/api/controles/reglas",

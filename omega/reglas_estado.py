@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from . import catalogo_reglas, data
+from . import auth, catalogo_reglas, data
 from .catalogo_reglas import ESTADOS, SEVERIDADES
 
 AMBITOS = ("regla", "categoria")
@@ -225,8 +225,11 @@ def modificar(actor: str, ambito: object, clave: object, estado: object, severid
     with data.connect() as con:
         con.execute("BEGIN IMMEDIATE")
         try:
-            return cambiar(con, actor, ambito, clave, estado, severidad)
-        except EstadoInvalido:
+            antes, despues = cambiar(con, actor, ambito, clave, estado, severidad)
+            # Misma transacción: si la auditoría no se escribe, el cambio de estado se deshace.
+            auth.audit(actor, "ajustes.reglas", f"{ambito}:{clave}:{antes}->{despues}", con=con)
+            return antes, despues
+        except BaseException:
             con.execute("ROLLBACK")
             raise
 

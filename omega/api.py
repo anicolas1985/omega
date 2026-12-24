@@ -950,7 +950,6 @@ class Handler(BaseHTTPRequestHandler):
                                                      obj.get("estado"), obj.get("severidad"))
         except reglas_estado.EstadoInvalido as exc:
             return self.fail(400, str(exc))
-        auth.audit(actor, "ajustes.reglas", f"{obj['ambito']}:{obj['clave']}:{antes}->{despues}")
         return self.json(200, {"ambito": obj["ambito"], "clave": obj["clave"], "antes": antes, "despues": despues})
 
     def _control_comando(self, p: Pedido):

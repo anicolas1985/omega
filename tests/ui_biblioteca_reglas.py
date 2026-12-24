@@ -8,6 +8,7 @@ recargar y queda en la auditoría (ajustes.reglas), la acción por categoría, e
 y que a 390 px no hay scroll horizontal. Falla ante cualquier error de JavaScript o de red.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -175,7 +176,26 @@ def run(base, heredada):
         antes = contador(page, "deshabilitada")
         page.select_option("#reglas-cat-clave", "A07:2021")
         page.select_option("#reglas-cat-estado", "deshabilitada")
+        n_a07 = int(re.search(r"A07:2021 · [^(]*\((\d+)\)", page.locator("#reglas-cat-clave option[value='A07:2021']").inner_text()).group(1))
+        # Deshabilitar una categoría pide confirmación con el diálogo propio y dice cuántas reglas afecta.
         page.locator("#reglas-cat-aplicar").click()
+        dialogo = page.locator("dialog.confirmar[open]")
+        expect(dialogo).to_contain_text(f"Vas a deshabilitar {n_a07} reglas de A07:2021")
+        shot(page, "reglas-03a-confirmar-categoria" + sufijo)
+        dialogo.get_by_role("button", name="Cancelar").click()
+        expect(dialogo).to_have_count(0)
+        expect(page.locator("#reglas-cat-clave")).not_to_contain_text("deshabilitada")
+        assert contador(page, "deshabilitada") == antes
+        # Bloqueante también pide confirmación.
+        page.select_option("#reglas-cat-estado", "bloqueante")
+        page.locator("#reglas-cat-aplicar").click()
+        expect(dialogo).to_contain_text(f"Vas a marcar como bloqueantes {n_a07} reglas de A07:2021")
+        dialogo.get_by_role("button", name="Cancelar").click()
+        expect(dialogo).to_have_count(0)
+        expect(page.locator("#reglas-cat-clave")).not_to_contain_text("bloqueante")
+        page.select_option("#reglas-cat-estado", "deshabilitada")
+        page.locator("#reglas-cat-aplicar").click()
+        dialogo.get_by_role("button", name="Deshabilitar").click()
         expect(page.locator("#reglas-aviso")).to_contain_text("Categoría A07:2021")
         expect(page.locator("#reglas-cat-clave")).to_contain_text("deshabilitada")
         assert contador(page, "deshabilitada") > antes

@@ -121,6 +121,7 @@ function reglasContadores(contadores) {
 }
 
 function reglasCategorias(categorias) {
+  reglasEstado.cuentaCategorias = Object.fromEntries(categorias.map(c => [c.codigo, c.reglas]));
   const filtro = el("reglas-owasp"), elegida = filtro.value, claveCat = el("reglas-cat-clave"), cat = claveCat.value;
   filtro.replaceChildren(reglasOpcion("", "Todas"), ...categorias.map(c => reglasOpcion(c.codigo, c.codigo + " · " + c.nombre)));
   filtro.value = elegida;
@@ -188,6 +189,16 @@ el("reglas-categoria").onsubmit = async e => {
   const clave = el("reglas-cat-clave").value, estado = el("reglas-cat-estado").value;
   const cuerpo = { ambito: "categoria", clave, estado: estado || null };
   if (estado === "bloqueante") cuerpo.severidad = el("reglas-cat-sev").value;
+  if (estado === "deshabilitada" || estado === "bloqueante") {
+    const n = (reglasEstado.cuentaCategorias || {})[clave] || 0;
+    const accion = estado === "deshabilitada" ? "deshabilitar" : "marcar como bloqueantes";
+    const aviso = estado === "deshabilitada"
+      ? " Dejan de reportar hallazgos en las evaluaciones nuevas."
+      : " Sus hallazgos pueden hacer fallar el gate de las evaluaciones nuevas.";
+    const texto = "Vas a " + accion + " " + n + (n === 1 ? " regla" : " reglas") + " de " + clave + "." + aviso +
+      " Las reglas con un estado propio conservan el suyo.";
+    if (!await confirmar(texto, estado === "deshabilitada" ? "Deshabilitar" : "Marcar bloqueantes", true)) return;
+  }
   const boton = el("reglas-cat-aplicar");
   boton.disabled = true;
   try {
