@@ -1,0 +1,7 @@
+name: Instalar kind y kubectl
+description: Instala kind y kubectl fijados por versión y SHA-256 (smoke efímero, runner alojado). No instala nada en el clúster.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/instalar.sh"

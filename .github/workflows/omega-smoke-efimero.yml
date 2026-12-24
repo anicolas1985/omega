@@ -1,0 +1,109 @@
+name: "omega · smoke efímero: desa sin runner propio (kind)"
+# Alternativa al smoke-desa cuando el runner omega (behemoth) no está (#440). Levanta un clúster kind desechable en un
+# runner alojado, despliega el overlay de desa con el digest exacto de omega-backend y corre el smoke de OMEGA.
+# Registra el estado de commit `omega/smoke-efimero` (nunca `omega/smoke-desa`). Que cuente para promover depende de la
+# variable de repositorio OMEGA_SMOKE_ALTERNATIVO=efimero. Qué cubre y qué no: docs/RUNNER_OMEGA.md.
+# Lo lanza `lanzar-smoke-efimero` (omega-ci-cd.yml) en cada digest propuesto en desa. A mano, para digests ya
+# propuestos que quedaron sin smoke: Actions > este workflow > Run workflow (rama desa) con el digest, o
+#   gh workflow run omega-smoke-efimero.yml --ref desa -f digest=sha256:<64 hex>
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: "Digest de omega-backend a probar (sha256:<64 hex>) que ya esté propuesto en la historia de desa"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Un grupo por digest: una corrida manual de otro digest no espera a esta, y no usa el grupo de omega-ci-cd.yml.
+concurrency:
+  group: omega-smoke-efimero-${{ inputs.digest }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: smoke-efimero
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+      statuses: write
+    env:
+      DIGEST: ${{ inputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validar digest y ubicar el commit que lo propuso
+        id: digest
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_REF" == refs/heads/desa ]] || { echo "::error::Correr desde la rama desa (se corrió desde $GITHUB_REF)"; exit 2; }
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Digest inválido"; exit 2; }
+          commit="$(bash ops/omega/registro-smoke.sh commit "$DIGEST")"
+          [[ -n "$commit" ]] || { echo "::error::Ningún commit de desa introdujo $DIGEST en infra/k8s/omega-system/deployment.yaml"; exit 2; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Digest $DIGEST, introducido por $commit" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Espejo de Docker Hub (imagen de nodo de kind)
+        uses: ./.github/actions/espejo-docker-hub
+      - name: Autenticar el registro OCI (GHCR)
+        uses: ./.github/actions/omega-registry-auth
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          registro: ${{ vars.OMEGA_REGISTRY }}
+      - name: Instalar kind y kubectl
+        uses: ./.github/actions/kind
+      - name: Liberar disco del runner
+        run: |
+          set -Eeuo pipefail
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+      - name: Smoke de OMEGA en kind
+        id: smoke
+        timeout-minutes: 30
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIAGNOSTICO: ${{ runner.temp }}/diagnostico-efimero
+          OMEGA_E2E_TIMINGS_FILE: ${{ runner.temp }}/diagnostico-efimero/tiempos.csv
+        run: bash ops/omega/smoke-efimero.sh "$DIGEST"
+      # Diagnóstico siempre: la primera corrida real sirve para ajustar el smoke aunque falle.
+      - name: Diagnóstico del clúster
+        if: ${{ always() }}
+        env:
+          DIAGNOSTICO: ${{ runner.temp }}/diagnostico-efimero
+        run: |
+          bash ops/omega/diagnostico-efimero.sh "$DIAGNOSTICO" || true
+          kind delete cluster --name omega-efimero || true
+      - name: Publicar diagnóstico
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-smoke-efimero-diagnostico
+          path: ${{ runner.temp }}/diagnostico-efimero
+          include-hidden-files: false
+          retention-days: 14
+          if-no-files-found: ignore
+      # Solo registra si el smoke llegó a correr (éxito o fallo). Un job cancelado o roto antes no deja registro verde.
+      - name: Registrar el resultado en omega/smoke-efimero
+        if: ${{ steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.digest.outputs.commit }}
+          RESULTADO: ${{ steps.smoke.outcome }}
+        run: |
+          set -Eeuo pipefail
+          estado=failure
+          [[ "$RESULTADO" != success ]] || estado=success
+          bash ops/omega/registro-smoke.sh registrar "$GITHUB_REPOSITORY" "$COMMIT" "$DIGEST" "$estado" efimero
+          {
+            echo "### Smoke efímero: $estado"
+            echo "- Digest: $DIGEST"
+            echo "- Estado de commit publicado: omega/smoke-efimero ($estado) en $COMMIT"
+            echo "- No escribe omega/smoke-desa. Cuenta para promover solo con la variable OMEGA_SMOKE_ALTERNATIVO=efimero."
+          } >> "$GITHUB_STEP_SUMMARY"

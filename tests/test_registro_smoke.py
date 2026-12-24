@@ -41,10 +41,13 @@ class RegistroSmoke(unittest.TestCase):
         self.llamadas.touch()
         self.addCleanup(self.tmp.cleanup)
 
-    def correr(self, *args, estados=()):
+    def correr(self, *args, estados=(), alternativo=None):
         self.status.write_text(json.dumps([dict(zip(("context", "state", "description"), e)) for e in estados]))
         env = {**os.environ, "PATH": f"{self.dir}{os.pathsep}{os.environ['PATH']}",
                "STATUS": str(self.status), "LLAMADAS": str(self.llamadas)}
+        env.pop("OMEGA_SMOKE_ALTERNATIVO", None)
+        if alternativo is not None:
+            env["OMEGA_SMOKE_ALTERNATIVO"] = alternativo
         return subprocess.run(["bash", str(SCRIPT), *args], cwd=self.repo, env=env, capture_output=True, text=True)
 
     def test_sin_registro_no_esta_aprobado(self):
@@ -89,6 +92,45 @@ class RegistroSmoke(unittest.TestCase):
     def test_digest_invalido_se_rechaza(self):
         self.assertEqual(self.correr("verde", "o/r", "sha256:xyz").returncode, 2)
         self.assertEqual(self.correr("registrar", "o/r", "f" * 40, DIGEST, "cancelled").returncode, 2)
+
+    EFIMERO = [("omega/smoke-efimero", "success", f"digest {DIGEST}")]
+
+    def test_sin_la_variable_el_efimero_verde_no_aprueba(self):
+        for valor in (None, "", "otro", "desa"):
+            r = self.correr("verde", "o/r", DIGEST, estados=self.EFIMERO, alternativo=valor)
+            self.assertEqual(r.returncode, 3, valor)
+
+    def test_con_la_variable_el_efimero_verde_aprueba_e_informa_cual(self):
+        r = self.correr("verde", "o/r", DIGEST, estados=self.EFIMERO, alternativo="efimero")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("aprobado-por: omega/smoke-efimero", r.stdout)
+
+    def test_con_ambos_verdes_se_informa_el_smoke_real(self):
+        r = self.correr("verde", "o/r", DIGEST, alternativo="efimero",
+                        estados=[*self.EFIMERO, ("omega/smoke-desa", "success", f"digest {DIGEST}")])
+        self.assertIn("aprobado-por: omega/smoke-desa", r.stdout)
+
+    def test_smoke_desa_verde_sigue_aprobando_sin_la_variable(self):
+        r = self.correr("verde", "o/r", DIGEST, estados=[("omega/smoke-desa", "success", f"digest {DIGEST}")])
+        self.assertIn("aprobado-por: omega/smoke-desa", r.stdout)
+
+    def test_efimero_rojo_o_de_otro_digest_no_aprueba_con_la_variable(self):
+        for estado in (("omega/smoke-efimero", "failure", f"digest {DIGEST}"),
+                       ("omega/smoke-efimero", "success", f"digest {OTRO}")):
+            self.assertEqual(self.correr("verde", "o/r", DIGEST, estados=[estado], alternativo="efimero").returncode, 3)
+
+    def test_consultar_mira_solo_el_contexto_pedido(self):
+        self.assertEqual(self.correr("consultar", "o/r", DIGEST, "efimero", estados=self.EFIMERO).returncode, 0)
+        self.assertEqual(self.correr("consultar", "o/r", DIGEST, "desa", estados=self.EFIMERO).returncode, 3)
+        self.assertEqual(self.correr("consultar", "o/r", DIGEST, "otro").returncode, 2)
+
+    def test_registrar_efimero_escribe_su_propio_contexto_y_nunca_el_de_desa(self):
+        r = self.correr("registrar", "o/r", "f" * 40, DIGEST, "success", "efimero")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        llamada = self.llamadas.read_text()
+        self.assertIn("context=omega/smoke-efimero", llamada)
+        self.assertNotIn("omega/smoke-desa", llamada)
+        self.assertEqual(self.correr("registrar", "o/r", "f" * 40, DIGEST, "success", "omega/smoke-desa").returncode, 2)
 
 
 class Flujo(unittest.TestCase):
