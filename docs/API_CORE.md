@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (138 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (139 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -30,7 +30,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/salud` | Estado del Core |
 | GET | `/api/version` | Versión de OMEGA y motores habilitados |
 | GET | `/`, `/v2`, `/v3` | Páginas de la web |
-| GET | `/v3/app.js`, `/v3/style.css`, `/v3/profiles.js`, `/v3/pipeline.js`, `/v3/dast.js`, `/v3/arquitectura.js`, `/v3/administracion.js`, `/v3/diagramas.css` | Recursos de la web |
+| GET | `/v3/app.js`, `/v3/style.css`, `/v3/profiles.js`, `/v3/pipeline.js`, `/v3/dast.js`, `/v3/arquitectura.js`, `/v3/administracion.js`, `/v3/reglas.js`, `/v3/diagramas.css` | Recursos de la web |
 
 ### Sesión e ingreso
 
