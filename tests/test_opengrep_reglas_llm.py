@@ -104,9 +104,9 @@ class ReglasLlm(unittest.TestCase):
                     self.assertIn(("ok", r["id"]), marcas)
             self.assertFalse({i for _, i in marcas} - {r["id"] for r in reglas(lenguaje)}, "anotacion de una regla inexistente")
 
-    def test_el_contrato_aun_no_usa_las_reglas_llm(self):
+    def test_el_contrato_usa_las_reglas_llm(self):
         from omega import engines
-        self.assertNotIn("/reglas/llm", " ".join(engines.scan_command("opengrep")))
+        self.assertIn("/reglas/llm", " ".join(engines.scan_command("opengrep")))
 
     def test_dockerfile_copia_las_reglas(self):
         dockerfile = (RAIZ / "motores/opengrep/Dockerfile").read_text()
