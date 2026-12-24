@@ -229,3 +229,36 @@ test_curl_bloqueante_mensaje_cita_la_prueba if {
 	r := gate.deny with input as {"kind": "run", "findings": [{"severity": "baja", "rule": "curl-prueba", "path": "curl:p2:1:abc", "bloqueante": true}]}
 	"prueba curl bloqueante no cumple: curl:p2:1:abc" in r
 }
+
+# --- Reglas SAST bloqueantes (biblioteca de reglas) -----------------------------------------------
+
+test_regla_bloqueante_rechaza_aunque_fail_on_sea_critica if {
+	r := gate.deny with input as {"kind": "run", "fail_on": "critica", "findings": [{"severity": "baja", "rule": "ogr-python-x", "regla_bloqueante": true}]}
+	r == {"regla bloqueante no cumple: ogr-python-x"}
+}
+
+test_regla_bloqueante_con_excepcion_no_rechaza if {
+	gate.allow with input as {"kind": "run", "fail_on": "critica", "findings": [{"severity": "alta", "rule": "ogr-python-x", "regla_bloqueante": true, "excepcion": true}]}
+}
+
+test_regla_bloqueante_con_solo_nuevos_y_no_nuevo_no_rechaza if {
+	gate.allow with input as {
+		"kind": "run", "only_new": true, "previous_evaluation": true, "fail_on": "critica",
+		"findings": [{"severity": "alta", "rule": "ogr-python-x", "regla_bloqueante": true, "nuevo": false}],
+	}
+}
+
+test_regla_bloqueante_con_solo_nuevos_y_nuevo_rechaza if {
+	not gate.allow with input as {
+		"kind": "run", "only_new": true, "previous_evaluation": true, "fail_on": "critica",
+		"findings": [{"severity": "alta", "rule": "ogr-python-x", "regla_bloqueante": true, "nuevo": true}],
+	}
+}
+
+test_hallazgo_informativo_sin_regla_bloqueante_no_rechaza if {
+	gate.allow with input as {"kind": "run", "fail_on": "critica", "findings": [{"severity": "alta", "rule": "ogr-python-x"}]}
+}
+
+test_regla_bloqueante_falso_no_rechaza if {
+	gate.allow with input as {"kind": "run", "fail_on": "critica", "findings": [{"severity": "alta", "rule": "ogr-python-x", "regla_bloqueante": false}]}
+}

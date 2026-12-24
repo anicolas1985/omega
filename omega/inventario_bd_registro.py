@@ -306,6 +306,16 @@ _t("v3_check_defaults", "Controles marcados por defecto (una sola fila).", "Se s
 _t("product_check_defaults", "Controles marcados por defecto de cada producto.", "Se sobrescribe. No se borra.", CLARO,
    {"product": O, "value": G}, lee=("GET /api/v3/controls",), escribe=("POST /api/v3/controls",))
 
+_t("regla_estados", "Estado (bloqueante, informativa, deshabilitada) y severidad que un administrador fijó para una regla SAST o una categoría OWASP.",
+   "Se sobrescribe por regla o categoría; quitar el estado borra la fila.", CLARO,
+   {"ambito": O, "clave": (O, "Id de la regla del catálogo o código OWASP."), "estado": G, "severidad": G,
+    "actualizado_por": (P, "Usuario que hizo el último cambio."), "actualizado_en": O},
+   lee=("GET /api/controles/reglas",), escribe=("PATCH /api/controles/reglas",))
+
+_t("evaluacion_reglas_estado", "Foto de los estados de las reglas SAST vigentes al crear cada evaluación.",
+   BORRA_EVALUACION, CLARO, {"evaluation_id": O, "estados": (G, "JSON con los estados de regla y categoría.")},
+   nota_endpoints="No determinado por ruta.")
+
 _t("v3_git_policy", "Proveedores de Git permitidos (una sola fila).", "Se sobrescribe.", CLARO,
    {"id": O, "providers": G}, lee=("GET /api/v3/git-providers",), escribe=("POST /api/v3/git-providers",))
 
@@ -373,7 +383,7 @@ RELACIONES = (
     ("excepciones_hallazgo.repository_id", "catalog_nodes.id"), ("v3_pipeline_tokens.repository", "catalog_nodes.id"),
     ("product_check_defaults.product", "catalog_nodes.id"), ("defectdojo_sends.evaluation_id", "evaluations.id"),
     ("defectdojo_scheduled.evaluation_id", "evaluations.id"), ("defectdojo_scheduled.schedule_id", "schedules.id"),
-    ("avisos_criticos.evaluation_id", "evaluations.id"),
+    ("avisos_criticos.evaluation_id", "evaluations.id"), ("evaluacion_reglas_estado.evaluation_id", "evaluations.id"),
 )
 
 # Hallazgos del relevamiento: datos sensibles en claro o sin retención definida. No se corrigen en el mismo cambio que

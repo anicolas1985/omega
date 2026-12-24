@@ -33,7 +33,7 @@ CLAVE_ADMIN = "clave-inicial-de-foto-2026"
 
 GET = [
     "/salud", "/api/version", "/api/settings/almacenamiento", "/", "/v3", "/v3/app.js", "/v3/style.css", "/v3/profiles.js", "/v3/pipeline.js", "/v3/dast.js",
-    "/v3/arquitectura.js", "/v3/administracion.js", "/v3/diagramas.css", "/v2", "/v2/viejo",
+    "/v3/arquitectura.js", "/v3/administracion.js", "/v3/reglas.js", "/v3/diagramas.css", "/v2", "/v2/viejo",
     "/v3/api", "/v3/swagger.js", "/v3/swagger.css", "/v3/vendor/swagger-ui/swagger-ui-bundle.js",
     "/v3/vendor/swagger-ui/swagger-ui.css",
     f"/internal/input/{EV}", f"/internal/artifact/{EV}/cdxgen", f"/internal/artifact/{EV}/semgrep",
@@ -42,7 +42,7 @@ GET = [
     f"/api/evaluations/{EV}/defectdojo/resumen", f"/api/evaluations/{EV}/dast", f"/api/evaluations/{EV}/curls", f"/api/evaluations/{EV}/curls/{CU}/captura.svg", "/api/settings/inteligencia", "/api/settings/bases", "/api/audit", "/api/openapi.json",
     f"/api/evaluations/{EV}/gate", f"/api/evaluations/{EV}/opa", "/api/admin/imagenes", "/api/admin/promocion",
     "/api/v3/pipeline", "/api/v3/variants", "/api/v3/git-providers", "/api/v3/schedules", "/api/v3/backlog",
-    "/api/v3/findings-search", "/api/v3/controls", "/api/v3/evaluations", "/api/v3/overview",
+    "/api/v3/findings-search", "/api/v3/controls", "/api/controles/reglas", "/api/v3/evaluations", "/api/v3/overview",
     "/api/catalog", f"/api/v3/repositories/{CAT}/architecture", f"/api/v3/repositories/{CAT}/diagrams",
     f"/api/architectures/{CAT}", "/api/curls/ajustes", "/api/curls", f"/api/objetos/{CAT}/curls-sistema", f"/api/objetos/{CAT}/curls", f"/api/objetos/{CAT}/curls/{CU}", "/api/curls/plantillas", "/api/boveda",
     "/api/evaluations", f"/api/evaluations/{EV}/runtime-contract", f"/api/evaluations/{EV}/normalized",
@@ -79,7 +79,9 @@ POST = [
     "/api/session/logout",
 ]
 
-MUESTRAS = [("GET", r) for r in GET] + [("POST", r) for r in POST]
+PATCH = ["/api/controles/reglas"]
+
+MUESTRAS = [("GET", r) for r in GET] + [("POST", r) for r in POST] + [("PATCH", r) for r in PATCH]
 
 RECHAZOS = {
     "Sesión requerida": "sesion",
@@ -105,7 +107,7 @@ class Cliente:
         if self.autorizacion:
             cabeceras["Authorization"] = self.autorizacion
         datos = None
-        if metodo == "POST":
+        if metodo in ("POST", "PATCH"):
             datos = json.dumps(cuerpo or {}).encode()
             cabeceras["Content-Type"] = "application/json"
         pedido = urllib.request.Request(self.base + ruta, data=datos, method=metodo, headers=cabeceras)
@@ -181,7 +183,7 @@ def sacar_foto() -> dict[str, str]:
         for metodo, ruta in MUESTRAS:
             for nombre, cliente in identidades.items():
                 foto[f"{metodo} {ruta} | {nombre}"] = clase(*cliente.pedir(metodo, ruta))
-            if metodo == "POST":
+            if metodo in ("POST", "PATCH"):
                 foto[f"{metodo} {ruta} | sin_csrf"] = clase(*sin_csrf.pedir(metodo, ruta))
         return foto
     finally:

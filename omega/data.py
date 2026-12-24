@@ -148,6 +148,8 @@ def initialize() -> None:
         _curls_evaluacion.initialize(con)
         from . import bases as _bases
         _bases.initialize(con)
+        from . import reglas_estado
+        reglas_estado.crear_tablas(con)
         migraciones.aplicar(con)
 
 
@@ -430,6 +432,8 @@ def create(input_id: str, priority: str, repository_id: str | None = None, *, so
         con.execute("INSERT INTO run_commands VALUES(?,?,?)",
                     (eid, json.dumps(frozen) if frozen is not None else snapshot(con, selected_motors, checks, trial), int(trial is not None)))
         con.execute("INSERT INTO run_labels VALUES(?,?,?)", (eid, source_name.strip(), branch.strip()))
+        from . import reglas_estado
+        reglas_estado.congelar(con, eid)  # foto de los estados de las reglas SAST: el análisis no cambia después
         if repository_id:
             con.execute("INSERT INTO evaluation_context VALUES(?,?)",
                         (eid, repository_id))
@@ -624,7 +628,7 @@ def delete_evaluation(eid: str, actor: str) -> bool | None:
             for table in ("evaluation_contracts", "validaciones_dinamicas", "dast_historial",
                           "artifacts", "engine_tasks", "evaluation_context", "run_commands",
                           "run_checks", "run_selection", "run_labels", "coverage_backlog", "defectdojo_scheduled",
-                          "curl_resultados"):
+                          "curl_resultados", "evaluacion_reglas_estado"):
                 con.execute(f"DELETE FROM {table} WHERE evaluation_id=?", (eid,))
             con.execute("DELETE FROM run_retries WHERE parent_id=? OR parent_id LIKE ? OR child_id=?",
                         (eid, eid + ":%", eid))

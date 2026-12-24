@@ -596,3 +596,25 @@ dialog.pedir h2{margin:0 0 1rem;font-size:1.1rem}dialog.pedir label{margin-botto
   #omega .pie-version a{min-height:var(--ctl-h)}
   #omega .novedades li{padding:var(--row-pad) 0}
 }
+
+/* Biblioteca de reglas SAST (Ajustes → Biblioteca de controles): tabla compacta como la de pruebas curl. */
+#omega .reglas-contadores{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+#omega .reglas-filtros{display:flex;flex-wrap:wrap;gap:var(--gap);align-items:flex-end}
+#omega .reglas-filtros .grow{flex:1 1 14rem}#omega .reglas-filtros label{min-width:0}
+#omega .reglas-tabla{table-layout:auto}
+#omega .reglas-tabla td{vertical-align:top}
+#omega .reglas-tabla :is(td,th):nth-child(n+2){white-space:nowrap}
+#omega .reglas-tabla code{overflow-wrap:anywhere;font-size:var(--fs-small)}
+#omega .reglas-tabla .reglas-msg{display:block;color:var(--muted)}
+#omega .reglas-tabla details{padding:0}#omega .reglas-tabla summary{cursor:pointer;color:var(--muted)}
+#omega .reglas-tabla select{max-width:100%}
+#omega .reglas-tabla tr.reglas-error select{outline:1px solid var(--red)}
+@media(max-width:780px){
+  #omega .reglas-tabla thead{display:none}
+  #omega .reglas-tabla :is(table,tbody,tr,td){display:block;width:auto}
+  #omega .reglas-tabla tr{border-bottom:1px solid var(--stroke);padding:4px 0}
+  #omega .reglas-tabla td{border:0;padding:2px 8px;white-space:normal!important}
+  #omega .reglas-tabla td[data-col]::before{content:attr(data-col) ": ";color:var(--muted)}
+  #omega .reglas-tabla td:first-child::before{content:none}
+  #omega .reglas-filtros label,#omega .reglas-filtros button{flex:1 1 100%}
+}

@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 
-from . import catalog, data, engines, excepciones, licencias, plazos
+from . import catalog, data, engines, excepciones, licencias, plazos, reglas_estado
 
 SEVERITIES = {"error": "alta", "warning": "media", "note": "informativa",
               "none": "informativa"}
@@ -49,6 +49,8 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
     issues = []
     skipped = {}  # Motor -> motivo: corrió y no tenía qué analizar (openapi sin especificación, §7).
     dast = None
+    resolutor = None  # estados de las reglas SAST al crear la evaluación (reglas_estado); se lee al primer SARIF
+    deshabilitadas: dict[str, int] = {}
     for motor in available:
         try:
             artifact = json.loads(data.artifact_bytes(eid, motor))
@@ -86,6 +88,9 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                 for name in ("semgrep", "opengrep"):
                     if passes.get(name) != "ok":
                         issues.append(name + ": pasada " + str(passes.get(name, "sin evidencia")))
+            if resolutor is None:
+                with data.connect() as con:
+                    resolutor = reglas_estado.de_evaluacion(con, eid)
             for run in artifact.get("runs", []):
                 if not isinstance(run, dict):
                     continue
@@ -133,12 +138,23 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
                     if fid in seen:
                         continue
                     seen.add(fid)
+                    resuelta = resolutor.de(str(item.get("ruleId") or ""))
+                    if resuelta and resuelta[1] == "deshabilitada":
+                        # Regla apagada en la biblioteca: el hallazgo se descarta (no cuenta ni llega al gate) y queda
+                        # el conteo para trazabilidad.
+                        deshabilitadas[resuelta[0]["id"]] = deshabilitadas.get(resuelta[0]["id"], 0) + 1
+                        continue
                     finding = {"id": fid, "engine": motor, "capability": _capacidad_semgrep(rule), "rule": rule,
                                "remediation": rules_help.get(rule, ""),
                                "severity": SEVERITIES.get(level, "indeterminada"),
                                "priority": "pendiente_contexto",
                                "path": path, "line": line, "message": message,
                                "motores": _motores_del_resultado(item, motor, passes)}
+                    if resuelta and resuelta[1] == "bloqueante":
+                        if resuelta[2]:
+                            finding["severity"] = resuelta[2]
+                        finding["regla_bloqueante"] = True  # el gate OPA rechaza la evaluación (policies/omega_gate.rego)
+                        finding["estado_regla"] = "bloqueante"
                     if columna:
                         finding["_columna"] = columna  # Solo para ordenar; `_identidad_estable` lo quita.
                     if item.get("ruleId") in rules_low:
@@ -318,6 +334,7 @@ def analyze(eid: str, enrich: bool = True, baseline_branch: str | None = None) -
             **origen(evaluation.get("input_id")), **huella_de_fuente(evaluation.get("input_id")),
             "tools": tool_versions(evaluation),
             "new_findings": sum(f["nuevo"] for f in findings), "plazos": seguimiento, "metricas": metricas,
+            "reglas_deshabilitadas": dict(sorted(deshabilitadas.items())),
             "findings_count": len(findings), "components_count": len(components),
             "limitations": [
                 "Contenido generado automáticamente desde la evidencia de los motores; la aceptación de riesgo se gestiona en DefectDojo.",
@@ -558,6 +575,8 @@ def _combinar_grupo(miembros: list[dict], prefijo: str | None, clave: tuple[str,
     reglas = sorted({str(m["rule"]) for m in miembros if m.get("rule")})
     if len(reglas) > 1:
         fila["reglas"] = reglas
+    if any(m.get("regla_bloqueante") for m in miembros):
+        fila["regla_bloqueante"], fila["estado_regla"] = True, "bloqueante"  # sobrevive aunque otro miembro represente
     fila["description"] = next((m["description"] for m in miembros if m.get("description")), fila.get("description", ""))
     fila["remediation"] = next((m["remediation"] for m in miembros if m.get("remediation")), fila.get("remediation", ""))
     return fila

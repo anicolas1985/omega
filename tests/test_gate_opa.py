@@ -36,6 +36,25 @@ class GateOpaTest(unittest.TestCase):
         self.assertIn("https", str(ctx.exception))
         self.assertIn("Authorization", str(ctx.exception))
 
+    def test_regla_bloqueante_rechaza_aunque_fail_on_sea_critica(self):
+        informe = {"state": "succeeded", "status": "completa",
+                   "findings": [{"severity": "media", "rule": "ogr-python-x", "regla_bloqueante": True, "estado_regla": "bloqueante"}]}
+        self.assertEqual(gate.manifiesto(informe, "ev-1", "critica")["findings"][0]["regla_bloqueante"], True)
+        decision = gate.decision(informe, "ev-1", "critica")
+        self.assertEqual(decision["exit_code"], gate.VIOLACION)
+        self.assertEqual(decision["deny"], ["regla bloqueante no cumple: ogr-python-x"])
+        informe["findings"][0]["excepcion"] = {"id": "x"}
+        self.assertEqual(gate.decision(informe, "ev-1", "critica")["exit_code"], gate.PASA)
+
+    def test_cliente_ci_pasa_regla_bloqueante_al_manifiesto(self):
+        spec = importlib.util.spec_from_file_location("omega_ci", RAIZ / "ops/omega/omega-ci.py")
+        omega_ci = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(omega_ci)
+        informe = {"state": "succeeded", "status": "completa",
+                   "findings": [{"severity": "baja", "rule": "r", "regla_bloqueante": True}]}
+        with patch.dict(os.environ, {"RUNNER_TEMP": self.enterContext(__import__("tempfile").TemporaryDirectory())}):
+            self.assertEqual(omega_ci.gate(informe, "critica"), 2)
+
     def test_cliente_ci_usa_codigo_2_para_violacion(self):
         spec = importlib.util.spec_from_file_location("omega_ci", RAIZ / "ops/omega/omega-ci.py")
         omega_ci = importlib.util.module_from_spec(spec)
