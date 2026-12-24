@@ -1,0 +1,15 @@
+Reglas OWASP de Opengrep (este directorio, salvo generar.py y los tests de OMEGA)
+
+Fuente:   https://github.com/opengrep/opengrep-rules
+Commit:   f1d2b562b414783763fd02a6ed2736eaed622efa
+Tarball:  https://codeload.github.com/opengrep/opengrep-rules/tar.gz/f1d2b562b414783763fd02a6ed2736eaed622efa
+SHA-256:  9a5f1cd5c625418cc1c776120123e2d4371df9bb66e099426b17c3488e13619d
+Licencia: GNU LGPL-2.1 con "Commons Clause" License Condition v1.0 (texto en LICENSE). La condicion prohibe vender
+          el software a terceros. OMEGA las empaqueta solo para uso interno, dentro de su imagen de escaneo; no se
+          redistribuyen ni se venden por separado.
+
+Excluidas: las reglas con licencia propietaria ("Semgrep Rules License" / "proprietary license - copyright Semgrep, Inc.").
+Modificaciones: se conservan C#, Java, JavaScript, TypeScript y Python con categoria OWASP Top 10 2021 (A01, A02, A03,
+A05, A07, A08, A10), path traversal y open redirect; se prefija el id con "ogr-<lenguaje>-", se normaliza la metadata
+(owasp, cwe, omega_*) y se fija severity INFO (modo informativo). La logica de deteccion no se altera.
+Regenerar: python3 motores/opengrep/reglas-owasp/generar.py
