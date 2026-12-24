@@ -1,0 +1,207 @@
+# Reglas propias de OMEGA para aplicaciones con LLM (OWASP Top 10 for LLM Applications 2025), C#.
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-llm.md y tests/fixtures_llm/csharp/.
+# Cobertura: inventario, LLM01 (inyeccion de prompt), LLM05 (ejecucion y SQL) y LLM06 ([KernelFunction]). LLM02/LLM07/LLM10 no se
+# cubren en C# porque no hay un patron fiable para ellos con los SDK habituales.
+rules:
+- id: omega-llm-csharp-inventario
+  languages: [csharp]
+  severity: INFO
+  message: Llamada a un modelo de lenguaje (inventario de uso de IA). Revisar que el prompt, la salida y las herramientas esten controlados.
+  pattern-either:
+  - pattern: $C.CompleteChat(...)
+  - pattern: $C.CompleteChatAsync(...)
+  - pattern: $C.GetChatCompletions(...)
+  - pattern: $C.GetChatCompletionsAsync(...)
+  - pattern: $K.InvokePromptAsync(...)
+  - pattern: $S.GetChatMessageContentAsync(...)
+  - pattern: $S.GetChatMessageContentsAsync(...)
+  - pattern: $C.Messages.Create(...)
+  - pattern: $C.Messages.CreateAsync(...)
+  - pattern: $O.ChatAsync(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-1357
+    owasp:
+    - LLM03:2025 Supply Chain
+    lenguaje: csharp
+    omega_severidad: baja
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - semantic-kernel
+    - azure-openai
+    - openai
+    - anthropic
+    familia: ia-prompts
+- id: omega-llm-csharp-inyeccion-prompt
+  languages: [csharp]
+  severity: INFO
+  message: Dato controlado por el usuario llega al prompt de un modelo sin validar (inyeccion de prompt).
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          $RET $M(..., [FromQuery] $T $X, ...) {...}
+      - pattern: |
+          $RET $M(..., [FromBody] $T $X, ...) {...}
+      - pattern: |
+          $RET $M(..., [FromRoute] $T $X, ...) {...}
+    - focus-metavariable: $X
+  - pattern: Request.Query[...]
+  - pattern: Request.Form[...]
+  - pattern: $R.Query[...]
+  pattern-sanitizers:
+  - pattern: int.Parse(...)
+  - pattern: long.Parse(...)
+  - pattern: Convert.ToInt32(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: $K.InvokePromptAsync($P, ...)
+      - pattern: $S.GetChatMessageContentAsync($P, ...)
+      - pattern: new UserChatMessage($P)
+      - pattern: new SystemChatMessage($P)
+      - pattern: $H.AddUserMessage($P)
+      - pattern: $H.AddSystemMessage($P)
+    - focus-metavariable: $P
+  metadata:
+    category: security
+    cwe:
+    - CWE-77
+    - CWE-1427
+    owasp:
+    - LLM01:2025 Prompt Injection
+    lenguaje: csharp
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - semantic-kernel
+    - azure-openai
+    - openai
+    - anthropic
+    familia: ia-prompts
+- id: omega-llm-csharp-salida-ejecucion
+  languages: [csharp]
+  severity: INFO
+  message: La salida del modelo se ejecuta como comando sin validar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: (await $S.GetChatMessageContentAsync(...)).Content
+  - pattern: (await $K.InvokePromptAsync(...)).ToString()
+  - pattern: $R.Value.Content[0].Text
+  - pattern: $R.Content[0].Text
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: Process.Start($X, ...)
+      - pattern: new ProcessStartInfo($X, ...)
+      - pattern: $PSI.FileName = $X
+      - pattern: $PSI.Arguments = $X
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-78
+    - CWE-94
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: csharp
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - semantic-kernel
+    - azure-openai
+    - openai
+    - anthropic
+    familia: ia-prompts
+- id: omega-llm-csharp-salida-sql
+  languages: [csharp]
+  severity: INFO
+  message: La salida del modelo llega a una consulta SQL sin parametrizar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: (await $S.GetChatMessageContentAsync(...)).Content
+  - pattern: (await $K.InvokePromptAsync(...)).ToString()
+  - pattern: $R.Value.Content[0].Text
+  - pattern: $R.Content[0].Text
+  pattern-sanitizers:
+  - pattern: int.Parse(...)
+  - pattern: long.Parse(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: new SqlCommand($Q, ...)
+      - pattern: $CMD.CommandText = $Q
+      - pattern: $DB.ExecuteSqlRaw($Q, ...)
+      - pattern: $DB.FromSqlRaw($Q, ...)
+    - focus-metavariable: $Q
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: csharp
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - semantic-kernel
+    - azure-openai
+    - openai
+    - anthropic
+    familia: ia-prompts
+- id: omega-llm-csharp-herramienta-peligrosa
+  languages: [csharp]
+  severity: INFO
+  message: Funcion expuesta al modelo ([KernelFunction]) que ejecuta comandos, SQL o accede a archivos con datos que el modelo controla (agencia excesiva).
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        [KernelFunction]
+        $RET $M(...) {
+          ...
+        }
+    - pattern-inside: |
+        [KernelFunction(...)]
+        $RET $M(...) {
+          ...
+        }
+  - pattern-either:
+    - pattern: Process.Start($X, ...)
+    - pattern: new SqlCommand($Q, ...)
+    - pattern: $CMD.CommandText = $Q
+    - pattern: File.$OP($X, ...)
+  - pattern-not: Process.Start("...", ...)
+  - pattern-not: File.$OP("...", ...)
+  - pattern-not: new SqlCommand("...", ...)
+  - pattern-not: $CMD.CommandText = "..."
+  metadata:
+    category: security
+    cwe:
+    - CWE-250
+    - CWE-78
+    - CWE-89
+    owasp:
+    - LLM06:2025 Excessive Agency
+    lenguaje: csharp
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - semantic-kernel
+    familia: ia-prompts

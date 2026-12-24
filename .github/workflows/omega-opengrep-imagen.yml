@@ -76,7 +76,7 @@ jobs:
           # Con --error, una regla rota (sintaxis, patron o esquema) da exit distinto de 0 y trae `errors` en el JSON.
           mkdir -p "$RUNNER_TEMP/vacio"
           docker run --rm --network none -v "$RUNNER_TEMP/vacio:/repo:ro" "$tag" \
-            scan --config /reglas/owasp --config /reglas/omega-flujos.yml --error --json --quiet /repo > "$RUNNER_TEMP/reglas.json"
+            scan --config /reglas/owasp --config /reglas/llm --config /reglas/omega-flujos.yml --error --json --quiet /repo > "$RUNNER_TEMP/reglas.json"
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert not d["errors"], d["errors"]' "$RUNNER_TEMP/reglas.json"
           docker push "$tag"
           digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")"

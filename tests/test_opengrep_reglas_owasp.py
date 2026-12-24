@@ -96,7 +96,7 @@ class ReglasOwasp(unittest.TestCase):
     def test_el_workflow_valida_sin_red_y_sin_validate(self):
         wf = (RAIZ / ".github/workflows/omega-opengrep-imagen.yml").read_text()
         self.assertNotIn("--validate", wf)  # --validate baja p/semgrep-rule-lints del registro
-        self.assertIn("--config /reglas/owasp --config /reglas/omega-flujos.yml --error --json", wf)
+        self.assertIn("--config /reglas/owasp --config /reglas/llm --config /reglas/omega-flujos.yml --error --json", wf)
 
     def test_dockerfile_copia_las_reglas(self):
         self.assertIn("/reglas/owasp/", (RAIZ / "motores/opengrep/Dockerfile").read_text())
