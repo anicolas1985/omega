@@ -2,7 +2,7 @@
 
 Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/esquemas_api.py`. No se edita a mano: `tests/test_inventario_datos_api.py` falla si se desvía de la especificación. La especificación completa está en `docs/api/openapi.json` (se regenera con `python3 -m omega.openapi especificacion`).
 
-118 operaciones, 1982 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
+120 operaciones, 2045 campos inventariados. La clasificación sale de `x-omega-datos` y «Obligatorio» indica si el campo es requerido dentro de su objeto.
 
 ## Resumen por clasificación
 
@@ -12,8 +12,8 @@ Generado con `python3 -m omega.openapi inventario` desde los esquemas de `omega/
 | personal | 74 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 161 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 308 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 1070 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 330 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 1123 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 340 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 16 | Información que el Core publica sin sesión. |
 
 ### Datos personales: endpoints donde viajan
@@ -449,6 +449,72 @@ Acceso: Sesión con el permiso «catalogo» (roles: analista, revisor, admin). E
 | entrada (cuerpo) | `component` | string | operativo | sí |
 | entrada (cuerpo) | `repositories[]` | string | codigo-fuente | sí |
 | salida 200 | `id` | string | operativo | sí |
+
+### `GET /api/controles/reglas`
+
+Catálogo de reglas SAST con su estado efectivo.
+
+Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (consulta) | `motor` | string | operativo | no |
+| entrada (consulta) | `lenguaje` | string | operativo | no |
+| entrada (consulta) | `owasp` | string | operativo | no |
+| entrada (consulta) | `estado` | string | operativo | no |
+| entrada (consulta) | `q` | string | operativo | no |
+| entrada (consulta) | `limit` | integer | operativo | no |
+| entrada (consulta) | `offset` | integer | operativo | no |
+| salida 200 | `total` | integer | operativo | sí |
+| salida 200 | `limit` | integer | operativo | sí |
+| salida 200 | `offset` | integer | operativo | sí |
+| salida 200 | `contadores.bloqueante` | integer | operativo | sí |
+| salida 200 | `contadores.informativa` | integer | operativo | sí |
+| salida 200 | `contadores.deshabilitada` | integer | operativo | sí |
+| salida 200 | `contadores.heredada` | integer | operativo | sí |
+| salida 200 | `reglas[].id` | string | operativo | sí |
+| salida 200 | `reglas[].mensaje` | string | operativo | sí |
+| salida 200 | `reglas[].motor` | string | operativo | sí |
+| salida 200 | `reglas[].fuente` | string | operativo | sí |
+| salida 200 | `reglas[].lenguaje[]` | string | operativo | sí |
+| salida 200 | `reglas[].owasp[]` | string | operativo | sí |
+| salida 200 | `reglas[].owasp_llm[]` | string | operativo | sí |
+| salida 200 | `reglas[].cwe[]` | string | operativo | sí |
+| salida 200 | `reglas[].severidad_original` | string? | operativo | sí |
+| salida 200 | `reglas[].confianza` | string? | operativo | sí |
+| salida 200 | `reglas[].taint` | boolean | operativo | sí |
+| salida 200 | `reglas[].estado_defecto` | string? | configuracion | sí |
+| salida 200 | `reglas[].omega_severidad` | string? | configuracion | sí |
+| salida 200 | `reglas[].ruidosa` | boolean | operativo | sí |
+| salida 200 | `reglas[].estado_efectivo` | string? | configuracion | sí |
+| salida 200 | `reglas[].heredada` | boolean | operativo | sí |
+| salida 200 | `reglas[].severidad_efectiva` | string? | configuracion | sí |
+| salida 200 | `reglas[].override.estado` | string | configuracion | sí |
+| salida 200 | `reglas[].override.severidad` | string? | configuracion | sí |
+| salida 200 | `categorias[].codigo` | string | operativo | sí |
+| salida 200 | `categorias[].nombre` | string? | operativo | sí |
+| salida 200 | `categorias[].reglas` | integer | operativo | sí |
+| salida 200 | `categorias[].override.estado` | string | configuracion | sí |
+| salida 200 | `categorias[].override.severidad` | string? | configuracion | sí |
+| salida 400 | `error` | string | operativo | sí |
+
+### `PATCH /api/controles/reglas`
+
+Cambiar el estado de una regla SAST o de una categoría OWASP.
+
+Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.
+
+| Dirección | Campo | Tipo | Clasificación | Obligatorio |
+|---|---|---|---|---|
+| entrada (cuerpo) | `ambito` | string | operativo | sí |
+| entrada (cuerpo) | `clave` | string | operativo | sí |
+| entrada (cuerpo) | `estado` | string? | configuracion | sí |
+| entrada (cuerpo) | `severidad` | string? | configuracion | no |
+| salida 200 | `ambito` | string | operativo | sí |
+| salida 200 | `clave` | string | operativo | sí |
+| salida 200 | `antes` | string | operativo | sí |
+| salida 200 | `despues` | string | operativo | sí |
+| salida 400 | `error` | string | operativo | sí |
 
 ### `GET /api/curls`
 
@@ -941,6 +1007,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `findings[].epss` | number? | hallazgo | no |
 | salida 200 | `findings[].epss_percentil` | number? | hallazgo | no |
 | salida 200 | `findings[].nuevo` | boolean | operativo | no |
+| salida 200 | `findings[].regla_bloqueante` | boolean | operativo | no |
+| salida 200 | `findings[].estado_regla` | string | operativo | no |
 | salida 200 | `findings[].detectado` | string | operativo | no |
 | salida 200 | `findings[].due_days` | integer? | hallazgo | no |
 | salida 200 | `findings[].vence` | string? | operativo | no |
@@ -980,6 +1048,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `metricas.plazos.*` | integer | hallazgo | no |
 | salida 200 | `metricas.tendencia[].fecha` | string | operativo | sí |
 | salida 200 | `metricas.tendencia[].abiertos` | integer | hallazgo | sí |
+| salida 200 | `reglas_deshabilitadas.*` | integer | operativo | no |
 | salida 200 | `findings_count` | integer | hallazgo | sí |
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
@@ -1076,6 +1145,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `findings[].epss` | number? | hallazgo | no |
 | salida 200 | `findings[].epss_percentil` | number? | hallazgo | no |
 | salida 200 | `findings[].nuevo` | boolean | operativo | no |
+| salida 200 | `findings[].regla_bloqueante` | boolean | operativo | no |
+| salida 200 | `findings[].estado_regla` | string | operativo | no |
 | salida 200 | `findings[].detectado` | string | operativo | no |
 | salida 200 | `findings[].due_days` | integer? | hallazgo | no |
 | salida 200 | `findings[].vence` | string? | operativo | no |
@@ -1115,6 +1186,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `metricas.plazos.*` | integer | hallazgo | no |
 | salida 200 | `metricas.tendencia[].fecha` | string | operativo | sí |
 | salida 200 | `metricas.tendencia[].abiertos` | integer | hallazgo | sí |
+| salida 200 | `reglas_deshabilitadas.*` | integer | operativo | no |
 | salida 200 | `findings_count` | integer | hallazgo | sí |
 | salida 200 | `components_count` | integer | operativo | sí |
 | salida 200 | `limitations[]` | string | operativo | sí |
@@ -1658,6 +1730,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.findings[].epss` | number? | hallazgo | no |
 | salida 200 | `content.findings[].epss_percentil` | number? | hallazgo | no |
 | salida 200 | `content.findings[].nuevo` | boolean | operativo | no |
+| salida 200 | `content.findings[].regla_bloqueante` | boolean | operativo | no |
+| salida 200 | `content.findings[].estado_regla` | string | operativo | no |
 | salida 200 | `content.findings[].detectado` | string | operativo | no |
 | salida 200 | `content.findings[].due_days` | integer? | hallazgo | no |
 | salida 200 | `content.findings[].vence` | string? | operativo | no |
@@ -1697,6 +1771,7 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `content.metricas.plazos.*` | integer | hallazgo | no |
 | salida 200 | `content.metricas.tendencia[].fecha` | string | operativo | sí |
 | salida 200 | `content.metricas.tendencia[].abiertos` | integer | hallazgo | sí |
+| salida 200 | `content.reglas_deshabilitadas.*` | integer | operativo | no |
 | salida 200 | `content.findings_count` | integer | hallazgo | sí |
 | salida 200 | `content.components_count` | integer | operativo | sí |
 | salida 200 | `content.limitations[]` | string | operativo | sí |
@@ -2458,6 +2533,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `top[].epss` | number? | hallazgo | no |
 | salida 200 | `top[].epss_percentil` | number? | hallazgo | no |
 | salida 200 | `top[].nuevo` | boolean | operativo | no |
+| salida 200 | `top[].regla_bloqueante` | boolean | operativo | no |
+| salida 200 | `top[].estado_regla` | string | operativo | no |
 | salida 200 | `top[].detectado` | string | operativo | no |
 | salida 200 | `top[].due_days` | integer? | hallazgo | no |
 | salida 200 | `top[].vence` | string? | operativo | no |
@@ -2568,6 +2645,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `items[].epss` | number? | hallazgo | no |
 | salida 200 | `items[].epss_percentil` | number? | hallazgo | no |
 | salida 200 | `items[].nuevo` | boolean | operativo | no |
+| salida 200 | `items[].regla_bloqueante` | boolean | operativo | no |
+| salida 200 | `items[].estado_regla` | string | operativo | no |
 | salida 200 | `items[].detectado` | string | operativo | no |
 | salida 200 | `items[].due_days` | integer? | hallazgo | no |
 | salida 200 | `items[].vence` | string? | operativo | no |
@@ -2745,6 +2824,8 @@ Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin
 | salida 200 | `top[].epss` | number? | hallazgo | no |
 | salida 200 | `top[].epss_percentil` | number? | hallazgo | no |
 | salida 200 | `top[].nuevo` | boolean | operativo | no |
+| salida 200 | `top[].regla_bloqueante` | boolean | operativo | no |
+| salida 200 | `top[].estado_regla` | string | operativo | no |
 | salida 200 | `top[].detectado` | string | operativo | no |
 | salida 200 | `top[].due_days` | integer? | hallazgo | no |
 | salida 200 | `top[].vence` | string? | operativo | no |

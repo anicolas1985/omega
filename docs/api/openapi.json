@@ -875,6 +875,195 @@
         }
       }
     },
+    "/api/controles/reglas": {
+      "get": {
+        "operationId": "get_api_controles_reglas",
+        "summary": "Catálogo de reglas SAST con su estado efectivo",
+        "description": "Acceso: Sesión con el permiso «leer» (roles: lector, analista, revisor, admin, auditor). Un lector solo accede a las evaluaciones de los productos y colecciones que tiene asignados; los listados y vistas agregadas le responden 403.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_controles_reglasSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Get_api_controles_reglasSalida400"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "leer",
+        "parameters": [
+          {
+            "name": "motor",
+            "in": "query",
+            "required": false,
+            "description": "Solo reglas de este motor (semgrep u opengrep).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "semgrep",
+                "opengrep"
+              ],
+              "x-omega-datos": "operativo"
+            }
+          },
+          {
+            "name": "lenguaje",
+            "in": "query",
+            "required": false,
+            "description": "Solo reglas de este lenguaje.",
+            "schema": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          },
+          {
+            "name": "owasp",
+            "in": "query",
+            "required": false,
+            "description": "Solo reglas de esta categoría OWASP (A03:2021, LLM01:2025).",
+            "schema": {
+              "type": "string",
+              "x-omega-datos": "operativo"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Solo reglas con este estado efectivo (bloqueante, informativa, deshabilitada o heredada).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "bloqueante",
+                "informativa",
+                "deshabilitada",
+                "heredada"
+              ],
+              "x-omega-datos": "operativo"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Texto a buscar.",
+            "schema": {
+              "type": "string",
+              "maxLength": 180,
+              "x-omega-datos": "operativo"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Reglas por página (máximo 200).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "x-omega-datos": "operativo"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Desplazamiento de la página de resultados.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "x-omega-datos": "operativo"
+            }
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "patch_api_controles_reglas",
+        "summary": "Cambiar el estado de una regla SAST o de una categoría OWASP",
+        "description": "Acceso: Sesión con el permiso «ajustes» (roles: admin). Exige la cabecera CSRF.",
+        "tags": [
+          "Estado y pantallas"
+        ],
+        "security": [
+          {
+            "sesion": [],
+            "csrf": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta correcta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Patch_api_controles_reglasSalida200"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error con su motivo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Patch_api_controles_reglasSalida400"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-omega-acceso": "ajustes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch_api_controles_reglasEntrada"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/curls": {
       "get": {
         "operationId": "get_api_curls",
@@ -7350,6 +7539,307 @@
           "production_branches"
         ]
       },
+      "Get_api_controles_reglasSalida200": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "x-omega-datos": "operativo",
+            "description": "Reglas que cumplen los filtros, antes de paginar."
+          },
+          "limit": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "offset": {
+            "type": "integer",
+            "x-omega-datos": "operativo"
+          },
+          "contadores": {
+            "type": "object",
+            "properties": {
+              "bloqueante": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "informativa": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "deshabilitada": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              },
+              "heredada": {
+                "type": "integer",
+                "x-omega-datos": "operativo"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Reglas filtradas por estado efectivo; heredada = sin estado, como hoy.",
+            "required": [
+              "bloqueante",
+              "informativa",
+              "deshabilitada",
+              "heredada"
+            ]
+          },
+          "reglas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "mensaje": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "motor": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "semgrep",
+                    "opengrep"
+                  ]
+                },
+                "fuente": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "lenguaje": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "x-omega-datos": "operativo"
+                  }
+                },
+                "owasp": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "x-omega-datos": "operativo"
+                  }
+                },
+                "owasp_llm": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "x-omega-datos": "operativo"
+                  }
+                },
+                "cwe": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "x-omega-datos": "operativo"
+                  }
+                },
+                "severidad_original": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "nullable": true
+                },
+                "confianza": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "nullable": true
+                },
+                "taint": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "estado_defecto": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "enum": [
+                    "bloqueante",
+                    "informativa",
+                    "deshabilitada"
+                  ],
+                  "nullable": true
+                },
+                "omega_severidad": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "enum": [
+                    "critica",
+                    "alta",
+                    "media",
+                    "baja"
+                  ],
+                  "nullable": true
+                },
+                "ruidosa": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "estado_efectivo": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "enum": [
+                    "bloqueante",
+                    "informativa",
+                    "deshabilitada"
+                  ],
+                  "nullable": true,
+                  "description": "null: regla heredada sin override, se comporta como hoy."
+                },
+                "heredada": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo"
+                },
+                "severidad_efectiva": {
+                  "type": "string",
+                  "x-omega-datos": "configuracion",
+                  "enum": [
+                    "critica",
+                    "alta",
+                    "media",
+                    "baja"
+                  ],
+                  "nullable": true
+                },
+                "override": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "enum": [
+                        "bloqueante",
+                        "informativa",
+                        "deshabilitada"
+                      ]
+                    },
+                    "severidad": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "enum": [
+                        "critica",
+                        "alta",
+                        "media",
+                        "baja"
+                      ],
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "estado",
+                    "severidad"
+                  ],
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "mensaje",
+                "motor",
+                "fuente",
+                "lenguaje",
+                "owasp",
+                "owasp_llm",
+                "cwe",
+                "severidad_original",
+                "confianza",
+                "taint",
+                "estado_defecto",
+                "omega_severidad",
+                "ruidosa",
+                "estado_efectivo",
+                "heredada",
+                "severidad_efectiva",
+                "override"
+              ]
+            }
+          },
+          "categorias": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "codigo": {
+                  "type": "string",
+                  "x-omega-datos": "operativo"
+                },
+                "nombre": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "nullable": true
+                },
+                "reglas": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "override": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "enum": [
+                        "bloqueante",
+                        "informativa",
+                        "deshabilitada"
+                      ]
+                    },
+                    "severidad": {
+                      "type": "string",
+                      "x-omega-datos": "configuracion",
+                      "enum": [
+                        "critica",
+                        "alta",
+                        "media",
+                        "baja"
+                      ],
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "estado",
+                    "severidad"
+                  ],
+                  "nullable": true
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "codigo",
+                "nombre",
+                "reglas",
+                "override"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "contadores",
+          "reglas",
+          "categorias"
+        ]
+      },
+      "Get_api_controles_reglasSalida400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ]
+      },
       "Get_api_curlsSalida200": {
         "type": "object",
         "properties": {
@@ -9258,6 +9748,18 @@
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
                 },
+                "regla_bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Regla marcada bloqueante en la biblioteca: el gate OPA rechaza."
+                },
+                "estado_regla": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "bloqueante"
+                  ]
+                },
                 "detectado": {
                   "type": "string",
                   "x-omega-datos": "operativo",
@@ -9563,6 +10065,14 @@
             "nullable": true,
             "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
           },
+          "reglas_deshabilitadas": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "x-omega-datos": "operativo"
+            },
+            "description": "Hallazgos descartados por regla deshabilitada en la biblioteca de reglas, por id de regla."
+          },
           "findings_count": {
             "type": "integer",
             "x-omega-datos": "hallazgo"
@@ -9609,6 +10119,7 @@
           "new_findings",
           "plazos",
           "metricas",
+          "reglas_deshabilitadas",
           "findings_count",
           "components_count",
           "limitations"
@@ -10057,6 +10568,18 @@
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
                 },
+                "regla_bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Regla marcada bloqueante en la biblioteca: el gate OPA rechaza."
+                },
+                "estado_regla": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "bloqueante"
+                  ]
+                },
                 "detectado": {
                   "type": "string",
                   "x-omega-datos": "operativo",
@@ -10361,6 +10884,14 @@
             ],
             "nullable": true,
             "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+          },
+          "reglas_deshabilitadas": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "x-omega-datos": "operativo"
+            },
+            "description": "Hallazgos descartados por regla deshabilitada en la biblioteca de reglas, por id de regla."
           },
           "findings_count": {
             "type": "integer",
@@ -11118,6 +11649,7 @@
           "new_findings",
           "plazos",
           "metricas",
+          "reglas_deshabilitadas",
           "findings_count",
           "components_count",
           "limitations",
@@ -12224,6 +12756,18 @@
                       "x-omega-datos": "operativo",
                       "description": "No estaba en la evaluación anterior del repositorio."
                     },
+                    "regla_bloqueante": {
+                      "type": "boolean",
+                      "x-omega-datos": "operativo",
+                      "description": "Regla marcada bloqueante en la biblioteca: el gate OPA rechaza."
+                    },
+                    "estado_regla": {
+                      "type": "string",
+                      "x-omega-datos": "operativo",
+                      "enum": [
+                        "bloqueante"
+                      ]
+                    },
                     "detectado": {
                       "type": "string",
                       "x-omega-datos": "operativo",
@@ -12528,6 +13072,14 @@
                 ],
                 "nullable": true,
                 "description": "Del repositorio y la rama hasta esta evaluación; null sin enriquecer."
+              },
+              "reglas_deshabilitadas": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-omega-datos": "operativo"
+                },
+                "description": "Hallazgos descartados por regla deshabilitada en la biblioteca de reglas, por id de regla."
               },
               "findings_count": {
                 "type": "integer",
@@ -13285,6 +13837,7 @@
               "new_findings",
               "plazos",
               "metricas",
+              "reglas_deshabilitadas",
               "findings_count",
               "components_count",
               "limitations",
@@ -14626,6 +15179,18 @@
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
                 },
+                "regla_bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Regla marcada bloqueante en la biblioteca: el gate OPA rechaza."
+                },
+                "estado_regla": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "bloqueante"
+                  ]
+                },
                 "detectado": {
                   "type": "string",
                   "x-omega-datos": "operativo",
@@ -14996,6 +15561,18 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "regla_bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Regla marcada bloqueante en la biblioteca: el gate OPA rechaza."
+                },
+                "estado_regla": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "bloqueante"
+                  ]
                 },
                 "detectado": {
                   "type": "string",
@@ -16010,6 +16587,93 @@
           "status",
           "component",
           "release"
+        ]
+      },
+      "Patch_api_controles_reglasEntrada": {
+        "type": "object",
+        "properties": {
+          "ambito": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "enum": [
+              "regla",
+              "categoria"
+            ]
+          },
+          "clave": {
+            "type": "string",
+            "x-omega-datos": "operativo",
+            "description": "Id de la regla o código OWASP de la categoría."
+          },
+          "estado": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "bloqueante",
+              "informativa",
+              "deshabilitada"
+            ],
+            "nullable": true,
+            "description": "null quita el override."
+          },
+          "severidad": {
+            "type": "string",
+            "x-omega-datos": "configuracion",
+            "enum": [
+              "critica",
+              "alta",
+              "media",
+              "baja"
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ambito",
+          "clave",
+          "estado"
+        ]
+      },
+      "Patch_api_controles_reglasSalida200": {
+        "type": "object",
+        "properties": {
+          "ambito": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "clave": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "antes": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          },
+          "despues": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ambito",
+          "clave",
+          "antes",
+          "despues"
+        ]
+      },
+      "Patch_api_controles_reglasSalida400": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "x-omega-datos": "operativo"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "error"
         ]
       },
       "Post_api_admin_promocionSalida200": {
@@ -20575,6 +21239,18 @@
                   "type": "boolean",
                   "x-omega-datos": "operativo",
                   "description": "No estaba en la evaluación anterior del repositorio."
+                },
+                "regla_bloqueante": {
+                  "type": "boolean",
+                  "x-omega-datos": "operativo",
+                  "description": "Regla marcada bloqueante en la biblioteca: el gate OPA rechaza."
+                },
+                "estado_regla": {
+                  "type": "string",
+                  "x-omega-datos": "operativo",
+                  "enum": [
+                    "bloqueante"
+                  ]
                 },
                 "detectado": {
                   "type": "string",
