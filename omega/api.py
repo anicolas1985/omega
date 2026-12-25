@@ -1550,6 +1550,12 @@ def buscar(metodo: str, ruta: str) -> tuple[Ruta | None, re.Match | None]:
     return None, None
 
 
+class Servidor(ThreadingHTTPServer):
+    # El valor por omisión de socketserver (5) descarta SYN cuando el navegador abre varias conexiones a la vez y el hilo
+    # de accept() tarda en ser atendido; el cliente reintenta tras 1, 3, 7... s y la navegación parece colgada.
+    request_queue_size = 128
+
+
 def main() -> None:
     config.arrancar("core")
     data.initialize()
@@ -1573,7 +1579,7 @@ def main() -> None:
         threading.Thread(target=inteligencia.background, args=(stop,), daemon=True, name="inteligencia").start()
     threading.Thread(target=defectdojo.background, args=(stop,), daemon=True, name="defectdojo").start()
     threading.Thread(target=avisos.background, args=(stop,), daemon=True, name="avisos").start()
-    server = ThreadingHTTPServer(("0.0.0.0", config.PORT), Handler)
+    server = Servidor(("0.0.0.0", config.PORT), Handler)
     print("OMEGA Core: acceso local con identidad y roles", flush=True)
     try:
         server.serve_forever(poll_interval=0.5)
