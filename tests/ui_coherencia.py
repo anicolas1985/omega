@@ -102,13 +102,18 @@ def vistas(page, base, eid, ancho):
         comprobar(caja <= 1440 + 1, f"@{ancho}: el contenido de «{vista or 'panel'}» mide {caja:.0f}px (> 1440)")
     page.goto(base + "/v3#historial")
     page.reload()
+    # Esperar a que el arranque termine de pintar la lista: si no, refresh() reemplaza el botón enfocado y el foco
+    # vuelve a <body> (outline none) justo antes de medirlo.
+    expect(page.locator("#history article").first).to_be_visible()
+    expect(page.locator("#history-count")).to_contain_text("evaluaciones")
     page.keyboard.press("Tab")
     for _ in range(40):
         page.keyboard.press("Tab")
         if page.evaluate("document.activeElement && document.activeElement.tagName === 'BUTTON'"):
             break
-    contorno = page.evaluate("""() => { const s = getComputedStyle(document.activeElement);
-        return [s.outlineStyle, parseFloat(s.outlineWidth)]; }""")
+    contorno = page.evaluate("""() => { const e = document.activeElement, s = getComputedStyle(e);
+        return [s.outlineStyle, parseFloat(s.outlineWidth), e.tagName]; }""")
+    comprobar(contorno[2] == "BUTTON", f"@{ancho}: el foco no quedó en un botón ({contorno})")
     comprobar(contorno[0] != "none" and contorno[1] >= 2, f"@{ancho}: el botón enfocado no muestra contorno ({contorno})")
 
 
@@ -135,7 +140,7 @@ def main():
                 browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN", "/usr/bin/google-chrome"),
                                             headless=True, args=["--no-proxy-server"])
                 for i, (ancho, alto) in enumerate(RESOLUCIONES):
-                    ctx = browser.new_context(viewport={"width": ancho, "height": alto})
+                    ctx = ui_e2e.ralentizar(browser.new_context(viewport={"width": ancho, "height": alto}))
                     page = ctx.new_page()
                     page.on("pageerror", lambda e: errores_js.append(str(e)))  # JS sin atrapar: falla la prueba
                     page.goto(base + "/v3", wait_until="domcontentloaded")

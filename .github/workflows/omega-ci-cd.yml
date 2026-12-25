@@ -255,6 +255,17 @@ jobs:
           "$RUNNER_TEMP/ui/bin/python" tests/ui_resolucion.py "$RUNNER_TEMP/ui-capturas"
           "$RUNNER_TEMP/ui/bin/python" tests/ui_coherencia.py "$RUNNER_TEMP/ui-capturas"
           "$RUNNER_TEMP/ui/bin/python" tests/ui_biblioteca_reglas.py "$RUNNER_TEMP/ui-capturas"
+      - name: E2E de interfaz en Chrome con red y CPU lentas (las más frágiles)
+        if: github.event_name != 'push'
+        env:
+          # Emula un runner cargado por CDP: 200 ms de latencia por pedido y CPU 4x más lenta (tests/ui_e2e.py, ralentizar()).
+          OMEGA_E2E_LENTO: "1"
+          OMEGA_E2E_LATENCIA_MS: "200"
+        run: |
+          set -Eeuo pipefail
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_paquete_a.py
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_coherencia.py
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_curls.py
       - name: Capturas de la E2E de interfaz
         if: ${{ github.event_name != 'push' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

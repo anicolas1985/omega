@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from playwright.sync_api import expect, sync_playwright
 
-from ui_e2e import ADMIN, ADMIN_NUEVA, ROOT, free_port, login, shot
+from ui_e2e import ADMIN, ADMIN_NUEVA, ROOT, free_port, login, shot, ralentizar
 
 SEMBRAR = """
 from omega import data, auth, avisos, informes_guardados
@@ -96,7 +96,7 @@ def run(base, heredada):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN", "/usr/bin/google-chrome"), headless=True,
                                     args=["--no-proxy-server"])
-        page = browser.new_page(viewport={"width": 1400, "height": 950})
+        page = ralentizar(browser.new_page(viewport={"width": 1400, "height": 950}))
         page.on("pageerror", lambda e: errores.append("pageerror: " + str(e)))
         page.on("console", lambda m: errores.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource") else None)
         page.on("response", lambda r: red.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/api/session") else None)
