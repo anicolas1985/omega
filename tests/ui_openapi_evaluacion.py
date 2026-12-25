@@ -35,7 +35,7 @@ print(data.create(input_id, "normal"))
 def run(base, eid, _datadir, _historica):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROME_BIN', '/usr/bin/google-chrome'), headless=True)
-        page = browser.new_page()
+        page = ui_e2e.ralentizar(browser.new_page())
         errores = []  # un error de JavaScript sin atrapar corta el render: la prueba tiene que fallar
         page.on('pageerror', lambda e: errores.append(str(e)))
         ui_e2e.login(page, base, 'admin', ui_e2e.ADMIN, 'clave-nueva-swagger-prueba')

@@ -101,7 +101,7 @@ def ejecutar(base, ids, datadir):
         errores = []
 
         def pagina(ancho=1440, alto=900):
-            page = browser.new_page(viewport={"width": ancho, "height": alto})
+            page = ui_e2e.ralentizar(browser.new_page(viewport={"width": ancho, "height": alto}))
             page.on("pageerror", lambda exc: errores.append(str(exc)))
             page.on("dialog", lambda d: errores.append("confirm() nativo: " + d.message) or d.dismiss())
             return page

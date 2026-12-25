@@ -334,6 +334,13 @@ const CURL_DEL_ESCANEO = {
 };
 const CURL_DEL_SISTEMA = { ...CURL_DEL_CATALOGO, ...CURL_DEL_ESCANEO };
 let curlSecretos = [];
+// Un renderCurls tardío (arranque, cambio de sección) no pisa lo que la persona ya escribió en los hosts sin guardar.
+let curlHostsEditado = false;
+function curlHostsMostrar(hosts) {
+  el("curl-hosts").value = hosts.join("\n");
+  curlHostsEditado = false;
+}
+el("curl-hosts").addEventListener("input", () => { curlHostsEditado = true; });
 const curlUltimo = {};  // id de prueba -> último resultado (1 o 0) de esta sesión
 const CURL_EJEMPLO = { version: 1, nombre: "Ejemplo: example.com responde", hosts_permitidos: ["example.com"], severidad: "baja",
   pasos: [{ id: "paso1", curl: "curl -sS https://example.com/", criterio: { tipo: "cuerpo", regex: "Example Domain" } }] };
@@ -1014,7 +1021,7 @@ async function renderCurls() {
   curlOpciones(el("curl-repo"), curlNodos());
   try {
     const ajustes = await api("/api/curls/ajustes");
-    el("curl-hosts").value = ajustes.hosts_permitidos.join("\n");
+    if (!curlHostsEditado) curlHostsMostrar(ajustes.hosts_permitidos);
     curlSecretos = ajustes.secretos || [];
   } catch (e) {
     el("curl-hosts-result").textContent = e.message;
@@ -1053,7 +1060,7 @@ async function curlCargarPlantilla(plantilla, nombres) {
       { plantilla, host, nombres, confirmar_hosts_nuevos: nuevo ? [host] : [] });
     el("curl-pl-result").textContent = "Cargadas " + r.creadas + (r.salteadas ? ", ya existían " + r.salteadas : "") + "." + (r.aviso ? " " + r.aviso : "");
     await renderCurlLista();
-    if (nuevo) el("curl-hosts").value = (await api("/api/curls/ajustes")).hosts_permitidos.join("\n");
+    if (nuevo) curlHostsMostrar((await api("/api/curls/ajustes")).hosts_permitidos);
     return true;
   } catch (e) {
     el("curl-pl-result").textContent = e.message;
@@ -1345,7 +1352,7 @@ el("curl-hosts-form").onsubmit = async event => {
     const nuevos = [...new Set(hosts.map(h => h.trim().toLowerCase()))].filter(h => !actuales.includes(h));
     if (nuevos.length && !await confirmar("Estos hosts quedan permitidos para todas las pruebas curl:\n\n" + nuevos.join("\n") + "\n\n¿Confirmás agregarlos?", "Permitir hosts")) return;
     const r = await post("/api/curls/ajustes", { hosts_permitidos: hosts, confirmar_hosts_nuevos: nuevos });
-    el("curl-hosts").value = r.hosts_permitidos.join("\n");
+    curlHostsMostrar(r.hosts_permitidos);
     el("curl-hosts-result").textContent = "Guardado. Hosts permitidos: " + (r.hosts_permitidos.length || "ninguno");
   } catch (e) {
     el("curl-hosts-result").textContent = e.message;
@@ -1379,7 +1386,7 @@ el("curl-example").onclick = async () => {
     if (!hosts_permitidos.includes("example.com")) {
       if (!await confirmar("Para crear el ejemplo hay que permitir el host example.com en todas las pruebas. ¿Lo agrego?", "Permitir example.com")) return;
       const r = await post("/api/curls/ajustes", { hosts_permitidos: [...hosts_permitidos, "example.com"], confirmar_hosts_nuevos: ["example.com"] });
-      el("curl-hosts").value = r.hosts_permitidos.join("\n");
+      curlHostsMostrar(r.hosts_permitidos);
     }
     const creada = await post("/api/objetos/" + repo.id + "/curls", { prueba: CURL_EJEMPLO });
     await renderCurlLista();
@@ -1418,8 +1425,12 @@ async function curlGuardar(nodo, prueba) {
   const base = "/api/objetos/" + nodo + "/curls";
   const guardada = await post(curlEditando ? base + "/" + curlEditando : base, { prueba });
   curlCerrarFormulario();
-  el("curl-run-result").textContent = "Prueba «" + (prueba.nombre || "") + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
-  await renderCurlLista();
+  // El aviso va con la lista ya repintada: quien lo ve puede editar la revisión nueva y no la anterior.
+  try {
+    await renderCurlLista();
+  } finally {
+    el("curl-run-result").textContent = "Prueba «" + (prueba.nombre || "") + "» guardada." + (guardada.aviso ? " " + guardada.aviso : "");
+  }
 }
 
 el("curl-form").onsubmit = async event => {

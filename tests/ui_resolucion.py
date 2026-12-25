@@ -59,7 +59,7 @@ DENSIDAD = """() => {
 
 def densidad(browser, base, fino, ancho):
     """Escritorio (puntero fino) es denso; con puntero grueso los controles miden al menos 44 px."""
-    ctx = browser.new_context(viewport={"width": ancho, "height": 1080}, has_touch=not fino)
+    ctx = ui_e2e.ralentizar(browser.new_context(viewport={"width": ancho, "height": 1080}, has_touch=not fino))
     page = ctx.new_page()
     page.on("pageerror", lambda e: errores_js.append(str(e)))
     ui_e2e.login(page, base, "admin", ui_e2e.ADMIN_NUEVA)
@@ -160,7 +160,7 @@ def main():
                 browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN", "/usr/bin/google-chrome"),
                                             headless=True, args=["--no-proxy-server"])
                 for i, (ancho, alto) in enumerate(RESOLUCIONES):
-                    ctx = browser.new_context(viewport={"width": ancho, "height": alto})
+                    ctx = ui_e2e.ralentizar(browser.new_context(viewport={"width": ancho, "height": alto}))
                     page = ctx.new_page()
                     page.on("pageerror", lambda e: errores_js.append(str(e)))  # JS sin atrapar: falla la prueba
                     page.goto(base + "/v3", wait_until="domcontentloaded")

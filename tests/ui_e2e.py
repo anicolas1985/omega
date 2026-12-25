@@ -95,6 +95,32 @@ def main():
     print("UI E2E: sesión, informes por evaluación, catálogo, administración y auditoría verificados")
 
 
+def lento():
+    """OMEGA_E2E_LENTO=1 emula un runner cargado: latencia de red y CPU 4x más lenta en cada página."""
+    return os.environ.get("OMEGA_E2E_LENTO", "") not in ("", "0")
+
+
+def ralentizar(destino):
+    """Aplica por CDP latencia de red y CPU lenta a una página o a todas las páginas de un contexto.
+
+    No hace nada sin OMEGA_E2E_LENTO. Es el mismo recurso que usó #519 para reproducir carreras de render.
+    OMEGA_E2E_LATENCIA_MS (300 por omisión) y OMEGA_E2E_CPU (4 por omisión) ajustan la severidad.
+    """
+    if not lento():
+        return destino
+    if hasattr(destino, "new_cdp_session"):  # BrowserContext
+        for pagina in destino.pages:
+            ralentizar(pagina)
+        destino.on("page", ralentizar)
+        return destino
+    sesion = destino.context.new_cdp_session(destino)
+    sesion.send("Network.enable")
+    sesion.send("Network.emulateNetworkConditions", {"offline": False, "latency": int(os.environ.get("OMEGA_E2E_LATENCIA_MS", "300")),
+                                                      "downloadThroughput": -1, "uploadThroughput": -1})
+    sesion.send("Emulation.setCPUThrottlingRate", {"rate": float(os.environ.get("OMEGA_E2E_CPU", "4"))})
+    return destino
+
+
 def shot(page, name):
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
@@ -124,7 +150,9 @@ def login(page, base, user, password, new_password=None):
 
 
 def logout(page):
-    page.click("#logout")
+    # «Salir» recarga la página tras el POST: esperar esa navegación evita que el siguiente goto se cruce con la recarga.
+    with page.expect_navigation(wait_until="domcontentloaded"):
+        page.click("#logout")
     expect(page.locator("#login")).to_be_visible()
 
 
@@ -132,7 +160,7 @@ def run(base, eid, datadir, historica):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN","/usr/bin/google-chrome"), headless=True,
                                     args=["--no-proxy-server"])
-        page = browser.new_page(viewport={"width": 1400, "height": 950})
+        page = ralentizar(browser.new_page(viewport={"width": 1400, "height": 950}))
         # La confirmación es un <dialog> propio de OMEGA (no el confirm() del navegador): se acepta sola salvo cuando un paso la cancela.
         confirmacion = page.locator("dialog.confirmar")
         aceptar = lambda dialogo: dialogo.locator("button.primary, button.danger").click()
@@ -262,7 +290,7 @@ def run(base, eid, datadir, historica):
         expect(publicada).to_contain_text("Publicado")
         version_href = publicada.get_by_role("link", name="Evaluación Técnica v1").get_attribute("href")
         assert "APROBADO CON CUATRO OJOS Y PUBLICADO" in page.request.get(base + version_href).text()
-        doc = browser.new_page()
+        doc = ralentizar(browser.new_page())
         doc.context.add_cookies(page.context.cookies())
         doc.goto(base + "/api/evaluations/" + eid + "/reports/ejecutivo?format=html")
         expect(doc.locator("body")).to_contain_text("INFORME EJECUTIVO GENERADO POR OMEGA")
@@ -656,7 +684,7 @@ def run(base, eid, datadir, historica):
             port = server.server_address[1]
             gateway.TARGETS["omega"] = (port, int(base.rsplit(":", 1)[1]))
             threading.Thread(target=server.serve_forever, daemon=True).start()
-            direct = browser.new_page()
+            direct = ralentizar(browser.new_page())
             direct.goto(base + "/v3")
             direct.locator("#login [name=username]").fill("admin")
             direct.locator("#login [name=password]").fill("admin")
@@ -664,7 +692,7 @@ def run(base, eid, datadir, historica):
             expect(direct.locator("#ssh-help")).to_be_visible()
             assert direct.url == base + "/v3"
             direct.close()
-            guest = browser.new_page()
+            guest = ralentizar(browser.new_page())
             try:
                 url = f"http://127.0.0.1:{port}/v3"
                 guest.goto("data:text/html,<a href='" + url + "'>OMEGA</a>")

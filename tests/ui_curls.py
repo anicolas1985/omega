@@ -25,7 +25,7 @@ from playwright.sync_api import expect, sync_playwright
 
 import ui_e2e
 from curls_servidor import Manejador, TOKEN
-from ui_e2e import ADMIN, ADMIN_NUEVA, ROOT, free_port, login, logout, shot
+from ui_e2e import ADMIN, ADMIN_NUEVA, ROOT, free_port, login, logout, shot, ralentizar
 
 LECTOR = ("lector.a", "clave-lector-e2e-0001")
 # Valores que el servicio de prueba devuelve (/filtra) y que no pueden aparecer en ningún lado de la interfaz.
@@ -418,7 +418,7 @@ def run(base, host, ids, env):
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME_BIN", "/usr/bin/google-chrome"), headless=True,
                                     args=["--no-proxy-server"])
-        contexto = browser.new_context(viewport={"width": 1400, "height": 950})
+        contexto = ralentizar(browser.new_context(viewport={"width": 1400, "height": 950}))
         contexto.add_init_script(INICIO_CSP)
         page = contexto.new_page()
         instrumentar(page, errores, violaciones)

@@ -14,7 +14,7 @@ def nueva_evaluacion(base, _eid, _datadir, _historica):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get("CHROME_BIN", "/usr/bin/google-chrome"),
                                              headless=True, args=["--no-proxy-server"])
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page = ui_e2e.ralentizar(browser.new_page(viewport={"width": 390, "height": 844}))
         def sin_desborde():
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Desborde en móvil"
 
