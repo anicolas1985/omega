@@ -511,7 +511,7 @@ dialog.confirmar{max-width:min(30rem,94vw)}dialog.confirmar p{margin:0 0 1.25rem
 #omega input[type=checkbox],#omega input[type=radio]{width:24px;height:24px;min-height:0}
 #omega :is(.rutas,.card-head,.priority-alert,.hero,#recent,#alerts,#findings,#history,#search-findings,#all-findings,.history-filters) a{display:inline-flex;align-items:center;min-height:24px}
 #omega .rutas a{padding-inline:2px}
-#omega :is(#findings,#all-findings,#search-findings,#history) summary{min-height:24px;box-sizing:border-box;padding-block:2px}
+#omega :is(#findings,#all-findings,#search-findings,#history,#dash-panels) summary{min-height:24px;box-sizing:border-box;padding-block:2px}
 dialog.pedir h2{margin:0 0 1rem;font-size:1.1rem}dialog.pedir label{margin-bottom:.5rem}dialog.pedir .pedir-ayuda{margin:0 0 .5rem;color:var(--muted);font-size:.85rem}dialog.pedir .pedir-error{margin:0 0 .75rem;min-height:1.2em;color:#ff9aa5}:root:not([data-theme="dark"]) dialog.pedir .pedir-error{color:#a3162a}
 
 /* Evidencia cruda: enlaces y estado de motores largos (SHA-256) no ensanchan la página en móvil. */
