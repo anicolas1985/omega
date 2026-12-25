@@ -453,10 +453,13 @@ async function start(user){
   renderAccount(user);
   // El catálogo va primero: la administración (pruebas curl) lo usa para ofrecer repositorios.
   if(!soloEnlaces)await loadCatalog();
+  // Inicio y Evaluaciones no dependen de la administración: se piden en paralelo para no esperar la cola de Ajustes (unas 20 consultas).
+  const listados=soloEnlaces?null:refresh();
+  if(listados)listados.catch(()=>{});  // el error se informa al esperarlo abajo
   await opcional(()=>loadAdministration(user.permissions));
   filterSettings();
   if(soloEnlaces)inicioSoloEnlaces();
-  else await refresh();
+  else await listados;
   showView();
 
 }
