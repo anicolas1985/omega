@@ -1,0 +1,262 @@
+# Reglas propias de OMEGA para endpoints sin autenticacion, Python (FastAPI, Flask, Django REST framework).
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-auth.md y tests/fixtures_auth/python/.
+# Limite: Opengrep analiza archivo por archivo. Una dependencia de autenticacion declarada en otro archivo (APIRouter(dependencies=...) en el
+# modulo principal, include_router(..., dependencies=...), un before_request global) no se ve. DRF: solo se reporta AllowAny explicito,
+# porque saber si una vista sin permission_classes es publica exige leer REST_FRAMEWORK['DEFAULT_PERMISSION_CLASSES'] del proyecto.
+rules:
+- id: omega-auth-python-fastapi-ruta-sin-autenticacion
+  languages: [python]
+  severity: INFO
+  message: Ruta FastAPI sin dependencia de seguridad (Depends/Security de un esquema OAuth2 o HTTPBearer, get_current_user) ni dependencies=[Depends(...)] en la ruta o en el router del archivo.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        from fastapi import $X
+        ...
+    - pattern-inside: |
+        import fastapi
+        ...
+  - pattern-either:
+    - pattern: |
+        @$R.$M(...)
+        def $F(...):
+          ...
+    - pattern: |
+        @$R.$M(...)
+        async def $F(...):
+          ...
+  - metavariable-regex:
+      metavariable: $M
+      regex: ^(get|post|put|delete|patch)$
+  - pattern-not:
+      patterns:
+      - pattern-either:
+        - pattern: |
+            @$R.$M($PATH, ...)
+            def $F(...):
+              ...
+        - pattern: |
+            @$R.$M($PATH, ...)
+            async def $F(...):
+              ...
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i).*(login|logout|signin|signup|register|health|ping|forgot|recover|reset|password).*
+  - pattern-not: |
+      @$R.$M(..., dependencies=[...], ...)
+      def $F(...):
+        ...
+  - pattern-not: |
+      @$R.$M(..., dependencies=[...], ...)
+      async def $F(...):
+        ...
+  - pattern-not:
+      patterns:
+      - pattern-either:
+        - pattern: |
+            @$R.$M(...)
+            def $F(..., $P: $T = $DEP($ARG, ...), ...):
+              ...
+        - pattern: |
+            @$R.$M(...)
+            async def $F(..., $P: $T = $DEP($ARG, ...), ...):
+              ...
+        - pattern: |
+            @$R.$M(...)
+            def $F(..., $P = $DEP($ARG, ...), ...):
+              ...
+        - pattern: |
+            @$R.$M(...)
+            async def $F(..., $P = $DEP($ARG, ...), ...):
+              ...
+      - metavariable-regex:
+          metavariable: $DEP
+          regex: ^(Security|Depends)$
+      - metavariable-regex:
+          metavariable: $ARG
+          regex: (?i).*(user|auth|token|bearer|principal|jwt|api_?key|current|security|session).*
+  - pattern-not:
+      patterns:
+      - pattern-either:
+        - pattern: |
+            @$R.$M(...)
+            def $F(..., $P: Annotated[$T, $DEP($ARG, ...)], ...):
+              ...
+        - pattern: |
+            @$R.$M(...)
+            async def $F(..., $P: Annotated[$T, $DEP($ARG, ...)], ...):
+              ...
+      - metavariable-regex:
+          metavariable: $DEP
+          regex: ^(Security|Depends)$
+      - metavariable-regex:
+          metavariable: $ARG
+          regex: (?i).*(user|auth|token|bearer|principal|jwt|api_?key|current|security|session).*
+  - pattern-not:
+      patterns:
+      - pattern-either:
+        - pattern: |
+            @$R.$M(...)
+            def $F(..., $P: $T, ...):
+              ...
+        - pattern: |
+            @$R.$M(...)
+            async def $F(..., $P: $T, ...):
+              ...
+      - metavariable-regex:
+          metavariable: $T
+          regex: (?i).*(current|auth|token|principal|bearer).*
+  - pattern-not-inside: |
+      $R = APIRouter(..., dependencies=[...], ...)
+      ...
+  - pattern-not-inside: |
+      $R = FastAPI(..., dependencies=[...], ...)
+      ...
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    - CWE-862
+    owasp:
+    - A01:2021 Broken Access Control
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: python
+    confidence: LOW
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - fastapi
+- id: omega-auth-python-flask-ruta-sin-autenticacion
+  languages: [python]
+  severity: INFO
+  message: Ruta Flask sin @login_required, @jwt_required, @auth.login_required u otro decorador de autenticacion conocido, y sin @before_request previo en el archivo.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        from flask import $X
+        ...
+    - pattern-inside: |
+        import flask
+        ...
+  - pattern-either:
+    - pattern: |
+        @$A.route(...)
+        def $F(...):
+          ...
+    - pattern: |
+        @$A.get(...)
+        def $F(...):
+          ...
+    - pattern: |
+        @$A.post(...)
+        def $F(...):
+          ...
+    - pattern: |
+        @$A.put(...)
+        def $F(...):
+          ...
+    - pattern: |
+        @$A.delete(...)
+        def $F(...):
+          ...
+    - pattern: |
+        @$A.patch(...)
+        def $F(...):
+          ...
+  - metavariable-regex:
+      metavariable: $A
+      regex: ^(app|bp|api|blueprint|[A-Za-z_]+_bp|[A-Za-z_]+_blueprint|[A-Za-z_]+_routes?)$
+  - pattern-not:
+      patterns:
+      - pattern: |
+          @$D
+          def $F(...):
+            ...
+      - metavariable-regex:
+          metavariable: $D
+          regex: (?i).*(login_required|jwt_required|auth_required|token_required|roles?_required|permission_required|requires_auth|verify_jwt|authenticated|admin_required).*
+  - pattern-not:
+      patterns:
+      - pattern: |
+          @$D(...)
+          def $F(...):
+            ...
+      - metavariable-regex:
+          metavariable: $D
+          regex: (?i).*(login_required|jwt_required|auth_required|token_required|roles?_required|permission_required|requires_auth|verify_jwt|authenticated|admin_required|auth).*
+  - pattern-not:
+      patterns:
+      - pattern-either:
+        - pattern: |
+            @$A.$K($PATH, ...)
+            def $F(...):
+              ...
+      - metavariable-regex:
+          metavariable: $K
+          regex: ^(route|get|post|put|delete|patch)$
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: (?i).*(login|logout|signin|signup|register|health|ping|forgot|recover|reset|password).*
+  - pattern-not-inside: |
+      @$A.before_request
+      def $G(...):
+        ...
+      ...
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    - CWE-862
+    owasp:
+    - A01:2021 Broken Access Control
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: python
+    confidence: LOW
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - flask
+- id: omega-auth-python-drf-allowany
+  languages: [python]
+  severity: INFO
+  message: Vista de Django REST framework con AllowAny explicito, abierta a cualquier cliente sin autenticar. Revisar que deba ser publica.
+  pattern-either:
+  - pattern: |
+      permission_classes = [..., AllowAny, ...]
+  - pattern: |
+      permission_classes = [..., permissions.AllowAny, ...]
+  - pattern: |
+      permission_classes = (..., AllowAny, ...)
+  - pattern: |
+      permission_classes = (..., permissions.AllowAny, ...)
+  - pattern: |
+      @permission_classes([..., AllowAny, ...])
+      def $F(...):
+        ...
+  - pattern: |
+      @permission_classes([..., permissions.AllowAny, ...])
+      def $F(...):
+        ...
+  metadata:
+    category: security
+    cwe:
+    - CWE-306
+    - CWE-862
+    owasp:
+    - A01:2021 Broken Access Control
+    - A07:2021 Identification and Authentication Failures
+    lenguaje: python
+    confidence: MEDIUM
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - django-rest-framework

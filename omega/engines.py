@@ -84,11 +84,12 @@ for name,(label,capability) in extended.CATALOG.items():
 # Opengrep es un motor propio con su binario como entrypoint (no usa /opt/omega-scan) y salida SARIF.
 # Sin dependencias: corre en paralelo con Semgrep. Sin --metrics (Opengrep lo rechaza). --jobs 2 iguala el
 # límite de CPU de cada Job (2 en Kubernetes y OMEGA_DOCKER_CPUS por defecto): sin él usa 8 hilos y compite.
-# Sigue deshabilitado mientras no tenga digest en extended_lock.json.
+# Reglas: flujos propios, OWASP y LLM (informativas, ver docs/seguridad/opengrep-reglas-*.md). Las capacidades no
+# cambian: los hallazgos OWASP/LLM entran como SAST y los LLM con la familia «IA / Prompts» (analisis.py).
 CONTRACTS["opengrep"].update({
     "capabilities": ["Flujo de datos"], "output": "opengrep.sarif",
-    "command": ["opengrep", "scan", "--config", "/reglas/omega-flujos.yml", "--enable-interfile",
-                "--jobs", "2", "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]})
+    "command": ["opengrep", "scan", "--config", "/reglas/omega-flujos.yml", "--config", "/reglas/owasp",
+                "--config", "/reglas/llm", "--config", "/reglas/auth", "--enable-interfile", "--jobs", "2", "--sarif", "--output", "/salida/opengrep.sarif", "--quiet", "/repo"]})
 
 
 def manifest() -> dict:

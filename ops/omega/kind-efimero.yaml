@@ -1,0 +1,7 @@
+# Clúster efímero del smoke (ops/omega/smoke-efimero.sh): un solo nodo, sin CNI propio (kindnet) ni Ingress.
+# La imagen de nodo va por digest (kind v0.33.0, Kubernetes v1.35.8). Cambiarla junto con .github/actions/kind/instalar.sh.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0

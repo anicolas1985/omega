@@ -14,6 +14,10 @@ def plan(profile):
     basic = dict(interfaz=20, sesion=20, api=20, red=150)
     if profile == "rapido":
         return dict(basic, gitleaks=120)
+    if profile == "efimero":
+        # Clúster kind (ops/omega/smoke-efimero.sh): sin Cilium no hay egress que probar (`red`) y la primera
+        # evaluación incluye la bajada fría de la imagen del motor desde GHCR.
+        return dict(interfaz=20, sesion=20, api=20, gitleaks=300)
     full = {**basic, **dict.fromkeys(MOTORS, 300), "agenda": 660, "sast": 560,
             "scorecard-test": 560, "inteligencia": 30, "integracion": 1900}
     if profile == "full":

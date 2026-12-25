@@ -419,6 +419,8 @@ def _hallazgo(**extra) -> dict:
         "epss": anulable(numero("hallazgo")),
         "epss_percentil": anulable(numero("hallazgo")),
         "nuevo": booleano("operativo", description="No estaba en la evaluación anterior del repositorio."),
+        "regla_bloqueante": booleano("operativo", description="Regla marcada bloqueante en la biblioteca: el gate OPA rechaza."),
+        "estado_regla": cadena("operativo", enum=["bloqueante"]),
         "detectado": cadena("operativo", format="date-time",
                             description="Primera evaluación del repositorio, sin cortes, en la que apareció."),
         "due_days": anulable(entero("hallazgo"), description="Plazo en días según la prioridad (omega/plazos.py)."),
@@ -479,6 +481,8 @@ def _analisis_normalizado() -> dict:
         "new_findings": entero("hallazgo"),
         "plazos": anulable(_conteo_plazos()),
         "metricas": anulable(_metricas(), description="Del repositorio y la rama hasta esta evaluación; null sin enriquecer."),
+        "reglas_deshabilitadas": mapa(entero("operativo"), description="Hallazgos descartados por regla deshabilitada en "
+                                                                      "la biblioteca de reglas, por id de regla."),
         "findings_count": entero("hallazgo"),
         "components_count": entero("operativo"),
         "limitations": lista(cadena("operativo")),
@@ -1311,6 +1315,20 @@ def _controles() -> dict:
         "options": lista(cualquiera("configuracion"), description="[parámetro, valores admitidos]."),
     })
     plantilla = cadena("operativo", description="Identificador de un control (clave de engines.CHECKS).")
+    estado_regla = cadena("configuracion", enum=["bloqueante", "informativa", "deshabilitada"])
+    severidad_regla = cadena("configuracion", enum=["critica", "alta", "media", "baja"])
+    override = objeto({"estado": estado_regla, "severidad": anulable(severidad_regla)})
+    regla_catalogo = objeto({
+        "id": cadena("operativo"), "mensaje": cadena("operativo"), "motor": cadena("operativo", enum=["semgrep", "opengrep"]),
+        "fuente": cadena("operativo"), "lenguaje": lista(cadena("operativo")),
+        "owasp": lista(cadena("operativo")), "owasp_llm": lista(cadena("operativo")), "cwe": lista(cadena("operativo")),
+        "severidad_original": anulable(cadena("operativo")), "confianza": anulable(cadena("operativo")),
+        "taint": booleano("operativo"), "estado_defecto": anulable(estado_regla),
+        "omega_severidad": anulable(severidad_regla), "ruidosa": booleano("operativo"),
+        "estado_efectivo": anulable(estado_regla, description="null: regla heredada sin override, se comporta como hoy."),
+        "heredada": booleano("operativo"), "severidad_efectiva": anulable(severidad_regla),
+        "override": anulable(override),
+    })
     return {
         ("GET", "/api/v3/controls"): {
             "entrada": entrada(consulta={"product": "operativo"}),
@@ -1337,6 +1355,34 @@ def _controles() -> dict:
                 "previous": cadena("configuracion", description="Comando que el cliente vio; evita pisar un cambio ajeno."),
             })),
             "salida": {"200": descriptor, "409": ERROR},
+        },
+        ("GET", "/api/controles/reglas"): {
+            "entrada": entrada(consulta={"motor": "operativo", "lenguaje": "operativo", "owasp": "operativo",
+                                         "estado": "operativo", "q": "operativo", "limit": "operativo",
+                                         "offset": "operativo"}),
+            "salida": {"200": objeto({
+                "total": entero("operativo", description="Reglas que cumplen los filtros, antes de paginar."),
+                "limit": entero("operativo"),
+                "offset": entero("operativo"),
+                "contadores": objeto({"bloqueante": entero("operativo"), "informativa": entero("operativo"),
+                                      "deshabilitada": entero("operativo"), "heredada": entero("operativo")},
+                                     description="Reglas filtradas por estado efectivo; heredada = sin estado, como hoy."),
+                "reglas": lista(regla_catalogo),
+                "categorias": lista(objeto({
+                    "codigo": cadena("operativo"), "nombre": anulable(cadena("operativo")),
+                    "reglas": entero("operativo"), "override": anulable(override),
+                })),
+            }), "400": ERROR},
+        },
+        ("PATCH", "/api/controles/reglas"): {
+            "entrada": entrada(objeto({
+                "ambito": cadena("operativo", enum=["regla", "categoria"]),
+                "clave": cadena("operativo", description="Id de la regla o código OWASP de la categoría."),
+                "estado": anulable(estado_regla, description="null quita el override."),
+                "severidad": anulable(severidad_regla),
+            }, requeridas=("ambito", "clave", "estado"))),
+            "salida": {"200": objeto({"ambito": cadena("operativo"), "clave": cadena("operativo"),
+                                      "antes": cadena("operativo"), "despues": cadena("operativo")}), "400": ERROR},
         },
         ("GET", "/api/v3/variants"): {
             "entrada": entrada(),

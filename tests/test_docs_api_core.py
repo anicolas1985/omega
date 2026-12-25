@@ -19,7 +19,7 @@ def rutas_del_documento():
         # El \\| dentro de las llaves es una barra de la alternativa, no un separador de celdas.
         celdas = [c.strip() for c in linea.replace("\\|", "\x00").split("|")]
         celdas = [c.replace("\x00", "|") for c in celdas]
-        if len(celdas) < 4 or celdas[1] not in ("GET", "POST"):
+        if len(celdas) < 4 or celdas[1] not in ("GET", "POST", "PATCH"):
             continue
         for ruta in re.findall(r"`([^`]+)`", celdas[2]):
             if ruta.startswith("/"):

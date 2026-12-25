@@ -1,0 +1,5860 @@
+# Generado por motores/opengrep/reglas-owasp/generar.py. NO editar a mano.
+# Fuente: opengrep-rules@f1d2b562b414 (LGPL-2.1 con Commons Clause, uso interno; ver NOTICE). Modo informativo hasta calibrar.
+rules:
+- id: ogr-java-tainted-sql-string
+  languages:
+  - java
+  severity: INFO
+  message: Detected user input used to manually construct a SQL string. This is usually bad practice because manual construction
+    could accidentally result in a SQL injection. An attacker could use a SQL injection to steal or modify contents of the
+    database. Instead, use a parameterized query which is available by default in most database engines. Alternatively, consider
+    using an object-relational mapper (ORM) such as Sequelize which will protect your queries.
+  mode: taint
+  options:
+    interfile: true
+  pattern-sources:
+  - patterns:
+    - focus-metavariable: $EVENT
+    - pattern-either:
+      - pattern: |
+          $HANDLERTYPE $HANDLER($TYPE $EVENT, com.amazonaws.services.lambda.runtime.Context $CONTEXT) {
+            ...
+          }
+      - pattern: |
+          $HANDLERTYPE $HANDLER(InputStream $EVENT, OutputStream $OUT, com.amazonaws.services.lambda.runtime.Context $CONTEXT) {
+            ...
+          }
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          "$SQLSTR" + ...
+      - pattern: |
+          "$SQLSTR".concat(...)
+      - patterns:
+        - pattern-inside: |
+            StringBuilder $SB = new StringBuilder("$SQLSTR");
+            ...
+        - pattern: $SB.append(...)
+      - patterns:
+        - pattern-inside: |
+            $VAR = "$SQLSTR";
+            ...
+        - pattern: $VAR += ...
+      - pattern: String.format("$SQLSTR", ...)
+    - metavariable-regex:
+        metavariable: $SQLSTR
+        regex: (?i)(select|delete|insert|create|update|alter|drop)\b
+    - pattern-not-inside: |
+        System.out.$PRINTLN(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - aws-lambda
+    references:
+    - https://owasp.org/www-community/attacks/SQL_Injection
+- id: ogr-java-tainted-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected SQL statement that is tainted by `$EVENT` object. This could lead to SQL injection if variables in the
+    SQL statement are not properly sanitized. Use parameterized SQL queries or properly sanitize user input instead.
+  mode: taint
+  options:
+    interfile: true
+  pattern-sources:
+  - patterns:
+    - focus-metavariable: $EVENT
+    - pattern-either:
+      - pattern: |
+          $HANDLERTYPE $HANDLER($TYPE $EVENT, com.amazonaws.services.lambda.runtime.Context $CONTEXT) {
+            ...
+          }
+      - pattern: |
+          $HANDLERTYPE $HANDLER(InputStream $EVENT, OutputStream $OUT, com.amazonaws.services.lambda.runtime.Context $CONTEXT) {
+            ...
+          }
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: "(java.sql.CallableStatement $STMT) = ...; \n"
+      - pattern: |
+          (java.sql.Statement $STMT) = ...;
+      - pattern: |
+          (java.sql.PreparedStatement $STMT) = ...;
+      - pattern: |
+          $VAR = $CONN.prepareStatement(...)
+      - pattern: |
+          $PATH.queryForObject(...);
+      - pattern: |
+          (java.util.Map<String, Object> $STMT) = $PATH.queryForMap(...);
+      - pattern: |
+          (org.springframework.jdbc.support.rowset.SqlRowSet $STMT) = ...;
+      - patterns:
+        - pattern-inside: |
+            (String $SQL) = "$SQLSTR" + ...;
+            ...
+        - pattern: $PATH.$SQLCMD(..., $SQL, ...);
+        - metavariable-regex:
+            metavariable: $SQLSTR
+            regex: (?i)(^SELECT.* | ^INSERT.* | ^UPDATE.*)
+        - metavariable-regex:
+            metavariable: $SQLCMD
+            regex: (execute|query|executeUpdate|batchUpdate)
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - sql
+    - java
+    - aws-lambda
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-java-jwt-decode-without-verify
+  languages:
+  - java
+  severity: INFO
+  message: Detected the decoding of a JWT token without a verify step. JWT tokens must be verified before use, otherwise the
+    token's integrity is unknown. This means a malicious actor could forge a JWT token with any claims. Call '.verify()' before
+    using the token.
+  patterns:
+  - pattern: |
+      com.auth0.jwt.JWT.decode(...);
+  - pattern-not-inside: |-
+      class $CLASS {
+        ...
+        $RETURNTYPE $FUNC (...) {
+          ...
+          $VERIFIER.verify(...);
+          ...
+        }
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-345
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jwt
+    references:
+    - https://owasp.org/Top10/A08_2021-Software_and_Data_Integrity_Failures
+- id: ogr-java-java-jwt-hardcoded-secret
+  languages:
+  - java
+  severity: INFO
+  message: A hard-coded credential was detected. It is not recommended to store credentials in source-code, as this risks
+    secrets being leaked and used by either an internal or external malicious adversary. It is recommended to use environment
+    variables to securely provide credentials or retrieve credentials from a secure vault or HSM (Hardware Security Module).
+  patterns:
+  - pattern-either:
+    - pattern: |
+        (Algorithm $ALG) = $ALGO.$HMAC("$Y");
+    - pattern: |
+        $SECRET = "$Y";
+        ...
+        (Algorithm $ALG) = $ALGO.$HMAC($SECRET);
+    - pattern: |
+        class $CLASS {
+          ...
+          $TYPE $SECRET = "$Y";
+          ...
+          $RETURNTYPE $FUNC (...) {
+            ...
+            (Algorithm $ALG) = $ALGO.$HMAC($SECRET);
+            ...
+          }
+          ...
+        }
+  - focus-metavariable: $Y
+  - metavariable-regex:
+      metavariable: $HMAC
+      regex: (HMAC384|HMAC256|HMAC512)
+  metadata:
+    category: security
+    cwe:
+    - CWE-798
+    owasp:
+    - A07:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    - secrets
+    - jwt
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+- id: ogr-java-java-jwt-none-alg
+  languages:
+  - java
+  severity: INFO
+  message: Detected use of the 'none' algorithm in a JWT token. The 'none' algorithm assumes the integrity of the token has
+    already been verified. This would allow a malicious actor to forge a JWT token that will automatically be verified. Do
+    not explicitly use the 'none' algorithm. Instead, use an algorithm such as 'HS256'.
+  pattern-either:
+  - pattern: |
+      $JWT.sign(com.auth0.jwt.algorithms.Algorithm.none());
+  - pattern: |
+      $NONE = com.auth0.jwt.algorithms.Algorithm.none();
+      ...
+      $JWT.sign($NONE);
+  - pattern: |-
+      class $CLASS {
+        ...
+        $TYPE $NONE = com.auth0.jwt.algorithms.Algorithm.none();
+        ...
+        $RETURNTYPE $FUNC (...) {
+          ...
+          $JWT.sign($NONE);
+          ...
+        }
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jwt
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-insecure-resteasy-deserialization
+  languages:
+  - java
+  severity: INFO
+  message: When a Restful webservice endpoint is configured to use wildcard mediaType {*/*} as a value for the @Consumes annotation,
+    an attacker could abuse the SerializableProvider by sending a HTTP Request with a Content-Type of application/x-java-serialized-object.
+    The body of that request would be processed by the SerializationProvider and could contain a malicious payload, which
+    may lead to arbitrary code execution when calling the $Y.getObject method.
+  pattern-either:
+  - pattern: |
+      @Consumes({"application/x-java-serialized-object"})
+  - pattern: |
+      @Consumes({"*/*"})
+  - pattern: |
+      @Consumes("*/*")
+  - pattern: |
+      @Consumes({MediaType.WILDCARD_TYPE})
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jax-rs
+    references:
+    - https://access.redhat.com/blogs/766093/posts/3162112
+- id: ogr-java-default-resteasy-provider-abuse
+  languages:
+  - java
+  severity: INFO
+  message: When a Restful webservice endpoint isn't configured with a @Consumes annotation, an attacker could abuse the SerializableProvider
+    by sending a HTTP Request with a Content-Type of application/x-java-serialized-object. The body of that request would
+    be processed by the SerializationProvider and could contain a malicious payload, which may lead to arbitrary code execution.
+    Instead, add a @Consumes annotation to the function or class.
+  patterns:
+  - pattern: |
+      @Path("...")
+      public $RETURNTYPE $METHOD(...) { ...}
+  - pattern-not-inside: |
+      @GET
+      public $RETURNTYPE $METHOD(...) { ...}
+  - pattern-not-inside: |
+      @Path("...")
+      @Consumes(...)
+      public $RETURNTYPE $METHOD(...) { ...}
+  - pattern-not-inside: |
+      @Consumes(...)
+      public class $CLASSNAME { ... }
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jax-rs
+    references:
+    - https://access.redhat.com/blogs/766093/posts/3162112
+- id: ogr-java-jax-rs-path-traversal
+  languages:
+  - java
+  severity: INFO
+  message: Detected a potential path traversal. A malicious actor could control the location of this file, to include going
+    backwards in the directory with '../'. To address this, ensure that user-controlled variables in file paths are sanitized.
+    You may also consider using a utility method such as org.apache.commons.io.FilenameUtils.getName(...) to only retrieve
+    the file name from the path.
+  pattern-either:
+  - pattern: |
+      $RETURNTYPE $FUNC (..., @PathParam(...) $TYPE $VAR, ...) {
+        ...
+        new File(..., $VAR, ...);
+        ...
+      }
+  - pattern: |-
+      $RETURNTYPE $FUNC (..., @javax.ws.rs.PathParam(...) $TYPE $VAR, ...) {
+        ...
+        new File(..., $VAR, ...);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-22
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jax-rs
+    references:
+    - https://www.owasp.org/index.php/Path_Traversal
+- id: ogr-java-seam-log-injection
+  languages:
+  - java
+  severity: INFO
+  message: Seam Logging API support an expression language to introduce bean property to log messages. The expression language
+    can also be the source to unwanted code execution. In this context, an expression is built with a dynamic value. The source
+    of the value(s) should be verified to avoid that unfiltered values fall into this risky code evaluation.
+  patterns:
+  - pattern: |
+      $LOG.$INFO($X + $Y,...)
+  - pattern-either:
+    - pattern-inside: |
+        import org.jboss.seam.log.Log;
+        ...
+    - pattern-inside: |
+        org.jboss.seam.log.Log $LOG = ...;
+        ...
+  - metavariable-regex:
+      metavariable: $INFO
+      regex: (debug|error|fatal|info|trace|warn)
+  metadata:
+    category: security
+    cwe:
+    - CWE-95
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jboss
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-find-sql-string-concatenation
+  languages:
+  - java
+  severity: INFO
+  message: In $METHOD, $X is used to construct a SQL query via string concatenation.
+  pattern-either:
+  - pattern: |
+      $RETURN $METHOD(...,String $X,...){
+        ...
+        Session $SESSION = ...;
+        ...
+        String $QUERY = ... + $X + ...;
+        ...
+        PreparedStatement $PS = $SESSION.connection().prepareStatement($QUERY);
+        ...
+        ResultSet $RESULT = $PS.executeQuery();
+        ...
+      }
+  - pattern: |
+      $RETURN $METHOD(...,String $X,...){
+        ...
+        String $QUERY = ... + $X + ...;
+        ...
+        Session $SESSION = ...;
+        ...
+        PreparedStatement $PS = $SESSION.connection().prepareStatement($QUERY);
+        ...
+        ResultSet $RESULT = $PS.executeQuery();
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jboss
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-jjwt-none-alg
+  languages:
+  - java
+  severity: INFO
+  message: Detected use of the 'none' algorithm in a JWT token. The 'none' algorithm assumes the integrity of the token has
+    already been verified. This would allow a malicious actor to forge a JWT token that will automatically be verified. Do
+    not explicitly use the 'none' algorithm. Instead, use an algorithm such as 'HS256'.
+  patterns:
+  - pattern: |
+      io.jsonwebtoken.Jwts.builder();
+  - pattern-not-inside: |-
+      $RETURNTYPE $FUNC(...) {
+        ...
+        $JWTS.signWith(...);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jwt
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-anonymous-ldap-bind
+  languages:
+  - java
+  severity: INFO
+  message: Detected anonymous LDAP bind. This permits anonymous users to execute LDAP statements. Consider enforcing authentication
+    for LDAP. See https://docs.oracle.com/javase/tutorial/jndi/ldap/auth_mechs.html for more information.
+  pattern: |
+    $ENV.put($CTX.SECURITY_AUTHENTICATION, "none");
+    ...
+    $DCTX = new InitialDirContext($ENV, ...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-287
+    owasp:
+    - A07:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures
+- id: ogr-java-blowfish-insufficient-key-size
+  languages:
+  - java
+  severity: INFO
+  message: Using less than 128 bits for Blowfish is considered insecure. Use 128 bits or more, or switch to use AES instead.
+  patterns:
+  - pattern: |
+      $KEYGEN = KeyGenerator.getInstance("Blowfish");
+      ...
+      $KEYGEN.init($SIZE);
+  - metavariable-comparison:
+      metavariable: $SIZE
+      comparison: $SIZE < 128
+  metadata:
+    category: security
+    cwe:
+    - CWE-326
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-cbc-padding-oracle
+  languages:
+  - java
+  severity: INFO
+  message: Using CBC with PKCS5Padding is susceptible to padding oracle attacks. A malicious actor could discern the difference
+    between plaintext with valid or invalid padding. Further, CBC mode does not include any integrity checks. Use 'AES/GCM/NoPadding'
+    instead.
+  patterns:
+  - pattern-inside: Cipher.getInstance("=~/.*\/CBC\/PKCS5Padding/")
+  - pattern: |
+      "=~/.*\/CBC\/PKCS5Padding/"
+  fix: |
+    "AES/GCM/NoPadding"
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://capec.mitre.org/data/definitions/463.html
+    - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#cipher-modes
+    - https://find-sec-bugs.github.io/bugs.htm#CIPHER_INTEGRITY
+- id: ogr-java-command-injection-formatted-runtime-call
+  languages:
+  - java
+  severity: INFO
+  message: A formatted or concatenated string was detected as input to a java.lang.Runtime call. This is dangerous if a variable
+    is controlled by user input and could result in a command injection. Ensure your variables are not controlled by users
+    or sufficiently sanitized.
+  patterns:
+  - metavariable-pattern:
+      metavariable: $RUNTIME
+      patterns:
+      - pattern-either:
+        - pattern: (java.lang.Runtime $R)
+        - pattern: java.lang.Runtime.getRuntime(...)
+  - pattern-either:
+    - pattern: $RUNTIME.exec($X + $Y);
+    - pattern: $RUNTIME.exec(String.format(...));
+    - pattern: $RUNTIME.loadLibrary($X + $Y);
+    - pattern: $RUNTIME.loadLibrary(String.format(...));
+    - patterns:
+      - pattern-either:
+        - pattern: |
+            $RUNTIME.exec("=~/(sh|bash|ksh|csh|tcsh|zsh)/", "-c", $ARG,...)
+        - pattern: |
+            $RUNTIME.exec(Arrays.asList("=~/(sh|bash|ksh|csh|tcsh|zsh)/","-c",$ARG,...),...)
+        - pattern: |
+            $RUNTIME.exec(new String[]{"=~/(sh|bash|ksh|csh|tcsh|zsh)/","-c",$ARG,...},...)
+        - patterns:
+          - pattern-either:
+            - pattern: |
+                $RUNTIME.exec($CMD,"-c",$ARG,...)
+            - pattern: |
+                $RUNTIME.exec(Arrays.asList($CMD,"-c",$ARG,...),...)
+            - pattern: |
+                $RUNTIME.exec(new String[]{$CMD,"-c",$ARG,...},...)
+          - pattern-inside: |
+              $CMD = "=~/(sh|bash|ksh|csh|tcsh|zsh)/";
+              ...
+        - patterns:
+          - pattern-either:
+            - pattern: |
+                $RUNTIME.exec($CMD, $EXECUTE, $ARG, ...)
+          - pattern-inside: |
+              $CMD = new String[]{"=~/(sh|bash|ksh|csh|tcsh|zsh)/", ...};
+              ...
+        - patterns:
+          - pattern-either:
+            - pattern: |
+                $RUNTIME.exec("=~/(sh|bash|ksh|csh|tcsh|zsh)/", $BASH, $ARG,...)
+            - pattern: |
+                $RUNTIME.exec(Arrays.asList("=~/(sh|bash|ksh|csh|tcsh|zsh)/",$BASH,$ARG,...),...)
+            - pattern: |
+                $RUNTIME.exec(new String[]{"=~/(sh|bash|ksh|csh|tcsh|zsh)/",$BASH,$ARG,...},...)
+          - pattern-inside: |
+              $BASH = new String[]{"=~/(-c)/", ...};
+              ...
+      - pattern-not-inside: |
+          $ARG = "...";
+          ...
+      - pattern-not: |
+          $RUNTIME.exec("...","...","...",...)
+      - pattern-not: |
+          $RUNTIME.exec(new String[]{"...","...","...",...},...)
+      - pattern-not: |
+          $RUNTIME.exec(Arrays.asList("...","...","...",...),...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-78
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-command-injection-process-builder
+  languages:
+  - java
+  severity: INFO
+  message: A formatted or concatenated string was detected as input to a ProcessBuilder call. This is dangerous if a variable
+    is controlled by user input and could result in a command injection. Ensure your variables are not controlled by users
+    or sufficiently sanitized.
+  pattern-either:
+  - patterns:
+    - pattern: |
+        new ProcessBuilder($CMD,...)
+    - pattern-not-inside: |
+        $CMD = "...";
+        ...
+    - pattern-not-inside: |
+        $CMD = Arrays.asList("...",...);
+        ...
+    - pattern-not-inside: |
+        $CMD = new String[]{"...",...};
+        ...
+    - pattern-not: |
+        new ProcessBuilder("...",...)
+    - pattern-not: |
+        new ProcessBuilder(new String[]{"...",...},...)
+    - pattern-not: |
+        new ProcessBuilder(Arrays.asList("...",...),...)
+  - patterns:
+    - pattern: |
+        $PB.command($CMD,...)
+    - pattern-inside: |
+        $TYPE $PB = new ProcessBuilder(...);
+        ...
+    - pattern-not-inside: |
+        $CMD = "...";
+        ...
+    - pattern-not-inside: |
+        $CMD = Arrays.asList("...",...);
+        ...
+    - pattern-not-inside: |
+        $CMD = new String[]{"...",...};
+        ...
+    - pattern-not: |
+        $PB.command("...",...)
+    - pattern-not: |
+        $PB.command(new String[]{"...",...},...)
+    - pattern-not: |
+        $PB.command(Arrays.asList("...",...),...)
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          new ProcessBuilder("=~/(sh|bash|ksh|csh|tcsh|zsh)/","-c",$ARG,...)
+      - pattern: |
+          new ProcessBuilder("cmd","/c",$ARG,...)
+      - pattern: |
+          new ProcessBuilder(Arrays.asList("cmd","/c",$ARG,...),...)
+      - pattern: |
+          new ProcessBuilder(new String[]{"cmd","/c",$ARG,...},...)
+      - patterns:
+        - pattern-either:
+          - pattern: |
+              new ProcessBuilder($CMD,"/c",$ARG,...)
+          - pattern: |
+              new ProcessBuilder(Arrays.asList($CMD,"/c",$ARG,...),...)
+          - pattern: |
+              new ProcessBuilder(new String[]{$CMD,"/c",$ARG,...},...)
+        - pattern-inside: |
+            $CMD = "cmd";
+            ...
+    - pattern-not-inside: |
+        $ARG = "...";
+        ...
+    - pattern-not: |
+        new ProcessBuilder("...","...","...",...)
+    - pattern-not: |
+        new ProcessBuilder(new String[]{"...","...","...",...},...)
+    - pattern-not: |
+        new ProcessBuilder(Arrays.asList("...","...","...",...),...)
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          $PB.command("=~/(sh|bash|ksh|csh|tcsh|zsh)/","-c",$ARG,...)
+      - pattern: |
+          $PB.command("cmd","/c",$ARG,...)
+      - pattern: |
+          $PB.command(Arrays.asList("=~/(sh|bash|ksh|csh|tcsh|zsh)/","-c",$ARG,...),...)
+      - pattern: |
+          $PB.command(Arrays.asList("cmd","/c",$ARG,...),...)
+      - pattern: |
+          $PB.command(new String[]{"=~/(sh|bash|ksh|csh|tcsh|zsh)/","-c",$ARG,...},...)
+      - pattern: |
+          $PB.command(new String[]{"cmd","/c",$ARG,...},...)
+      - patterns:
+        - pattern-either:
+          - pattern: |
+              $PB.command($CMD,"-c",$ARG,...)
+          - pattern: |
+              $PB.command(Arrays.asList($CMD,"-c",$ARG,...),...)
+          - pattern: |
+              $PB.command(new String[]{$CMD,"-c",$ARG,...},...)
+        - pattern-inside: |
+            $CMD = "=~/(sh|bash|ksh|csh|tcsh|zsh)/";
+            ...
+      - patterns:
+        - pattern-either:
+          - pattern: |
+              $PB.command($CMD,"/c",$ARG,...)
+          - pattern: |
+              $PB.command(Arrays.asList($CMD,"/c",$ARG,...),...)
+          - pattern: |
+              $PB.command(new String[]{$CMD,"/c",$ARG,...},...)
+        - pattern-inside: |
+            $CMD = "cmd";
+            ...
+    - pattern-inside: |
+        $TYPE $PB = new ProcessBuilder(...);
+        ...
+    - pattern-not-inside: |
+        $ARG = "...";
+        ...
+    - pattern-not: |
+        $PB.command("...","...","...",...)
+    - pattern-not: |
+        $PB.command(new String[]{"...","...","...",...},...)
+    - pattern-not: |
+        $PB.command(Arrays.asList("...","...","...",...),...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-78
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-cookie-missing-httponly
+  languages:
+  - java
+  severity: INFO
+  message: A cookie was detected without setting the 'HttpOnly' flag. The 'HttpOnly' flag for cookies instructs the browser
+    to forbid client-side scripts from reading the cookie. Set the 'HttpOnly' flag by calling 'cookie.setHttpOnly(true);'
+  patterns:
+  - pattern-not-inside: $COOKIE.setValue(""); ...
+  - pattern-either:
+    - pattern: $COOKIE.setHttpOnly(false);
+    - patterns:
+      - pattern-not-inside: $COOKIE.setHttpOnly(...); ...
+      - pattern-not-inside: $COOKIE = ResponseCookie.from(...). ...; ...
+      - pattern: $RESPONSE.addCookie($COOKIE);
+  metadata:
+    category: security
+    cwe:
+    - CWE-1004
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration
+- id: ogr-java-cookie-missing-secure-flag
+  languages:
+  - java
+  severity: INFO
+  message: A cookie was detected without setting the 'secure' flag. The 'secure' flag for cookies prevents the client from
+    transmitting the cookie over insecure channels such as HTTP. Set the 'secure' flag by calling '$COOKIE.setSecure(true);'
+  patterns:
+  - pattern-not-inside: $COOKIE.setValue(""); ...
+  - pattern-either:
+    - pattern: $COOKIE.setSecure(false);
+    - patterns:
+      - pattern-not-inside: $COOKIE.setSecure(...); ...
+      - pattern-not-inside: $COOKIE = ResponseCookie.from(...). ...; ...
+      - pattern: $RESPONSE.addCookie($COOKIE);
+  metadata:
+    category: security
+    cwe:
+    - CWE-614
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration
+- id: ogr-java-crlf-injection-logs
+  languages:
+  - java
+  severity: INFO
+  message: When data from an untrusted source is put into a logger and not neutralized correctly, an attacker could forge
+    log entries or include malicious content.
+  patterns:
+  - pattern-either:
+    - patterns:
+      - pattern-inside: |
+          class $CLASS {
+            ...
+            Logger $LOG = ...;
+            ...
+          }
+      - pattern-either:
+        - pattern-inside: |
+            $X $METHOD(...,HttpServletRequest $REQ,...) {
+              ...
+            }
+        - pattern-inside: |
+            $X $METHOD(...,ServletRequest $REQ,...) {
+              ...
+            }
+        - pattern-inside: |
+            $X $METHOD(...) {
+              ...
+              HttpServletRequest $REQ = ...;
+              ...
+            }
+        - pattern-inside: |
+            $X $METHOD(...) {
+              ...
+              ServletRequest $REQ = ...;
+              ...
+            }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          Logger $LOG = ...;
+          ...
+          HttpServletRequest $REQ = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          Logger $LOG = ...;
+          ...
+          ServletRequest $REQ = ...;
+          ...
+        }
+  - pattern-either:
+    - pattern: |
+        String $VAL = $REQ.getParameter(...);
+        ...
+        $LOG.$LEVEL(<... $VAL ...>);
+    - pattern: |
+        String $VAL = $REQ.getParameter(...);
+        ...
+        $LOG.log($LEVEL,<... $VAL ...>);
+    - pattern: |
+        $LOG.$LEVEL(<... $REQ.getParameter(...) ...>);
+    - pattern: |
+        $LOG.log($LEVEL,<... $REQ.getParameter(...) ...>);
+  metadata:
+    category: security
+    cwe:
+    - CWE-93
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-ecb-cipher
+  languages:
+  - java
+  severity: INFO
+  message: Cipher in ECB mode is detected. ECB mode produces the same output for the same input each time which allows an
+    attacker to intercept and replay the data. Further, ECB mode does not provide any integrity checking. See https://find-sec-bugs.github.io/bugs.htm#CIPHER_INTEGRITY.
+  patterns:
+  - pattern: |
+      Cipher $VAR = $CIPHER.getInstance($MODE);
+  - metavariable-regex:
+      metavariable: $MODE
+      regex: .*ECB.*
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-gcm-detection
+  languages:
+  - java
+  severity: INFO
+  message: GCM detected, please check that IV/nonce is not reused, an Initialization Vector (IV) is a nonce used to randomize
+    the encryption, so that even if multiple messages with identical plaintext are encrypted, the generated corresponding
+    ciphertexts are different. Unlike the Key, the IV usually does not need to be secret, rather it is important that it is
+    random and unique. Certain encryption schemes the IV is exchanged in public as part of the ciphertext. Reusing same Initialization
+    Vector with the same Key to encrypt multiple plaintext blocks allows an attacker to compare the ciphertexts and then,
+    with some assumptions on the content of the messages, to gain important information about the data being encrypted.
+  patterns:
+  - pattern-either:
+    - pattern: $METHOD.getInstance("AES/GCM/NoPadding",...);
+    - pattern: new GCMParameterSpec(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-323
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: baja
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://cwe.mitre.org/data/definitions/323.html
+- id: ogr-java-gcm-nonce-reuse
+  languages:
+  - java
+  severity: INFO
+  message: 'GCM IV/nonce is reused: encryption can be totally useless'
+  patterns:
+  - pattern-either:
+    - pattern: new GCMParameterSpec(..., "...".getBytes(...), ...);
+    - pattern: byte[] $NONCE = "...".getBytes(...); ... new GCMParameterSpec(..., $NONCE, ...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-323
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-no-null-cipher
+  languages:
+  - java
+  severity: INFO
+  message: 'NullCipher was detected. This will not encrypt anything; the cipher text will be the same as the plain text. Use
+    a valid, secure cipher: Cipher.getInstance("AES/CBC/PKCS7PADDING"). See https://owasp.org/www-community/Using_the_Java_Cryptographic_Extensions
+    for more information.'
+  patterns:
+  - pattern-either:
+    - pattern: new NullCipher(...);
+    - pattern: new javax.crypto.NullCipher(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-no-static-initialization-vector
+  languages:
+  - java
+  severity: INFO
+  message: Initialization Vectors (IVs) for block ciphers should be randomly generated each time they are used. Using a static
+    IV means the same plaintext encrypts to the same ciphertext every time, weakening the strength of the encryption.
+  pattern-either:
+  - pattern: |
+      byte[] $IV = {
+          ...
+      };
+      ...
+      new IvParameterSpec($IV, ...);
+  - pattern: |
+      class $CLASS {
+          byte[] $IV = {
+              ...
+          };
+          ...
+          $METHOD(...) {
+              ...
+              new IvParameterSpec($IV, ...);
+              ...
+          }
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-329
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://cwe.mitre.org/data/definitions/329.html
+- id: ogr-java-avoid-implementing-custom-digests
+  languages:
+  - java
+  severity: INFO
+  message: 'Cryptographic algorithms are notoriously difficult to get right. By implementing a custom message digest, you
+    risk introducing security issues into your program. Use one of the many sound message digests already available to you:
+    MessageDigest sha256Digest = MessageDigest.getInstance("SHA256");'
+  pattern: |-
+    class $CLASS extends MessageDigest {
+      ...
+    }
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#custom-algorithms
+- id: ogr-java-defaulthttpclient-is-deprecated
+  languages:
+  - java
+  severity: INFO
+  message: DefaultHttpClient is deprecated. Further, it does not support connections using TLS1.2, which makes using DefaultHttpClient
+    a security hazard. Use HttpClientBuilder instead.
+  pattern: new DefaultHttpClient(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-326
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-insecure-hostname-verifier
+  languages:
+  - java
+  severity: INFO
+  message: Insecure HostnameVerifier implementation detected. This will accept any SSL certificate with any hostname, which
+    creates the possibility for man-in-the-middle attacks.
+  pattern-either:
+  - pattern: |
+      class $CLASS implements HostnameVerifier {
+        ...
+        public boolean verify(...) { return true; }
+      }
+  - pattern: |-
+      new HostnameVerifier(...){
+        public boolean verify(...) {
+          return true;
+        }
+      }
+  - pattern: import org.apache.http.conn.ssl.NoopHostnameVerifier;
+  metadata:
+    category: security
+    cwe:
+    - CWE-295
+    owasp:
+    - A07:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures
+- id: ogr-java-insecure-trust-manager
+  languages:
+  - java
+  severity: INFO
+  message: Detected empty trust manager implementations. This is dangerous because it accepts any certificate, enabling man-in-the-middle
+    attacks. Consider using a KeyStore and TrustManagerFactory instead. See https://stackoverflow.com/questions/2642777/trusting-all-certificates-using-httpclient-over-https
+    for more information.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        class $CLASS implements X509TrustManager {
+          ...
+        }
+    - pattern-inside: |
+        new X509TrustManager() {
+          ...
+        }
+    - pattern-inside: |
+        class $CLASS implements X509ExtendedTrustManager {
+          ...
+        }
+    - pattern-inside: |
+        new X509ExtendedTrustManager() {
+          ...
+        }
+  - pattern-not: public void checkClientTrusted(...) { $SOMETHING; }
+  - pattern-not: public void checkServerTrusted(...) { $SOMETHING; }
+  - pattern-either:
+    - pattern: public void checkClientTrusted(...) {}
+    - pattern: public void checkServerTrusted(...) {}
+    - pattern: public X509Certificate[] getAcceptedIssuers(...) { return null; }
+  metadata:
+    category: security
+    cwe:
+    - CWE-295
+    owasp:
+    - A07:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://stackoverflow.com/questions/2642777/trusting-all-certificates-using-httpclient-over-https
+- id: ogr-java-unencrypted-socket
+  languages:
+  - java
+  severity: INFO
+  message: Detected use of a Java socket that is not encrypted. As a result, the traffic could be read by an attacker intercepting
+    the network traffic. Use an SSLSocket created by 'SSLSocketFactory' or 'SSLServerSocketFactory' instead.
+  pattern-either:
+  - pattern: new ServerSocket(...)
+  - pattern: new Socket(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-319
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-use-of-aes-ecb
+  languages:
+  - java
+  severity: INFO
+  message: 'Use of AES with ECB mode detected. ECB doesn''t provide message confidentiality and is not semantically secure
+    so should not be used. Instead, use a strong, secure cipher: Cipher.getInstance("AES/CBC/PKCS7PADDING"). See https://owasp.org/www-community/Using_the_Java_Cryptographic_Extensions
+    for more information.'
+  pattern: $CIPHER.getInstance("=~/AES/ECB.*/")
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    - https://googleprojectzero.blogspot.com/2022/10/rc4-is-still-considered-harmful.html
+- id: ogr-java-use-of-blowfish
+  languages:
+  - java
+  severity: INFO
+  message: 'Use of Blowfish was detected. Blowfish uses a 64-bit block size that makes it vulnerable to birthday attacks,
+    and is therefore considered non-compliant. Instead, use a strong, secure cipher: Cipher.getInstance("AES/CBC/PKCS7PADDING").
+    See https://owasp.org/www-community/Using_the_Java_Cryptographic_Extensions for more information.'
+  pattern: $CIPHER.getInstance("Blowfish")
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    - https://googleprojectzero.blogspot.com/2022/10/rc4-is-still-considered-harmful.html
+- id: ogr-java-use-of-default-aes
+  languages:
+  - java
+  severity: INFO
+  message: 'Use of AES with no settings detected. By default, java.crypto.Cipher uses ECB mode. ECB doesn''t provide message
+    confidentiality and is not semantically secure so should not be used. Instead, use a strong, secure cipher: java.crypto.Cipher.getInstance("AES/CBC/PKCS7PADDING").
+    See https://owasp.org/www-community/Using_the_Java_Cryptographic_Extensions for more information.'
+  pattern-either:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          import javax;
+          ...
+    - pattern-either:
+      - pattern: javax.crypto.Cipher.getInstance("AES")
+      - pattern: (javax.crypto.Cipher $CIPHER).getInstance("AES")
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          import javax.*;
+          ...
+      - pattern-inside: |
+          import javax.crypto;
+          ...
+    - pattern-either:
+      - pattern: crypto.Cipher.getInstance("AES")
+      - pattern: (crypto.Cipher $CIPHER).getInstance("AES")
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          import javax.crypto.*;
+          ...
+      - pattern-inside: |
+          import javax.crypto.Cipher;
+          ...
+    - pattern-either:
+      - pattern: Cipher.getInstance("AES")
+      - pattern: (Cipher $CIPHER).getInstance("AES")
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    - https://googleprojectzero.blogspot.com/2022/10/rc4-is-still-considered-harmful.html
+- id: ogr-java-use-of-md5-digest-utils
+  languages:
+  - java
+  severity: INFO
+  message: Detected MD5 hash algorithm which is considered insecure. MD5 is not collision resistant and is therefore not suitable
+    as a cryptographic signature. Use HMAC instead.
+  patterns:
+  - pattern: |
+      $DU.$GET_ALGO().digest(...)
+  - metavariable-pattern:
+      metavariable: $GET_ALGO
+      pattern: getMd5Digest
+  - metavariable-pattern:
+      metavariable: $DU
+      pattern: DigestUtils
+  - focus-metavariable: $GET_ALGO
+  fix: |
+    getSha512Digest
+  metadata:
+    category: security
+    cwe:
+    - CWE-328
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-use-of-md5
+  languages:
+  - java
+  severity: INFO
+  message: Detected MD5 hash algorithm which is considered insecure. MD5 is not collision resistant and is therefore not suitable
+    as a cryptographic signature. Use HMAC instead.
+  patterns:
+  - pattern: |
+      java.security.MessageDigest.getInstance($ALGO, ...);
+  - metavariable-regex:
+      metavariable: $ALGO
+      regex: (.MD5.)
+  - focus-metavariable: $ALGO
+  fix: |
+    "SHA-512"
+  metadata:
+    category: security
+    cwe:
+    - CWE-328
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-use-of-rc2
+  languages:
+  - java
+  severity: INFO
+  message: 'Use of RC2 was detected. RC2 is vulnerable to related-key attacks, and is therefore considered non-compliant.
+    Instead, use a strong, secure cipher: Cipher.getInstance("AES/CBC/PKCS7PADDING"). See https://owasp.org/www-community/Using_the_Java_Cryptographic_Extensions
+    for more information.'
+  pattern: $CIPHER.getInstance("RC2")
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    - https://googleprojectzero.blogspot.com/2022/10/rc4-is-still-considered-harmful.html
+- id: ogr-java-use-of-rc4
+  languages:
+  - java
+  severity: INFO
+  message: 'Use of RC4 was detected. RC4 is vulnerable to several attacks, including stream cipher attacks and bit flipping
+    attacks. Instead, use a strong, secure cipher: Cipher.getInstance("AES/CBC/PKCS7PADDING"). See https://owasp.org/www-community/Using_the_Java_Cryptographic_Extensions
+    for more information.'
+  pattern: $CIPHER.getInstance("RC4")
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    - https://googleprojectzero.blogspot.com/2022/10/rc4-is-still-considered-harmful.html
+- id: ogr-java-use-of-sha1
+  languages:
+  - java
+  severity: INFO
+  message: Detected SHA1 hash algorithm which is considered insecure. SHA1 is not collision resistant and is therefore not
+    suitable as a cryptographic signature. Instead, use PBKDF2 for password hashing or SHA256 or SHA512 for other hash function
+    applications.
+  pattern-either:
+  - patterns:
+    - pattern: |
+        java.security.MessageDigest.getInstance("$ALGO", ...);
+    - metavariable-regex:
+        metavariable: $ALGO
+        regex: (SHA1|SHA-1)
+  - pattern: |
+      $DU.getSha1Digest().digest(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-328
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-weak-random
+  languages:
+  - java
+  severity: INFO
+  message: Detected use of the functions `Math.random()` or `java.util.Random()`. These are both not cryptographically strong
+    random number generators (RNGs). If you are using these RNGs to create passwords or secret tokens, use `java.security.SecureRandom`
+    instead.
+  pattern-either:
+  - pattern: |
+      new java.util.Random(...).$FUNC(...)
+  - pattern: |
+      java.lang.Math.random(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-330
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+- id: ogr-java-use-of-weak-rsa-key
+  languages:
+  - java
+  severity: INFO
+  message: RSA keys should be at least 2048 bits based on NIST recommendation.
+  patterns:
+  - pattern: |
+      KeyPairGenerator $KEY = $G.getInstance("RSA");
+      ...
+      $KEY.initialize($BITS);
+  - metavariable-comparison:
+      metavariable: $BITS
+      comparison: $BITS < 2048
+  metadata:
+    category: security
+    cwe:
+    - CWE-326
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#algorithms
+- id: ogr-java-dangerous-groovy-shell
+  languages:
+  - java
+  severity: INFO
+  message: A expression is built with a dynamic value. The source of the value(s) should be verified to avoid that unfiltered
+    values fall into this risky code evaluation.
+  patterns:
+  - pattern-either:
+    - pattern: |
+        $SHELL.parse(...)
+    - pattern: |
+        $SHELL.evaluate(...)
+    - pattern: |
+        $SHELL.parseClass(...)
+  - pattern-either:
+    - pattern-inside: |
+        groovy.lang.GroovyShell $SHELL = ...;
+        ...
+    - pattern-inside: |
+        groovy.lang.GroovyClassLoader $SHELL = ...;
+        ...
+  - pattern-not: |
+      $SHELL.parse("...",...)
+  - pattern-not: |
+      $SHELL.evaluate("...",...)
+  - pattern-not: |
+      $SHELL.parseClass("...",...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-94
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - groovy
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-el-injection
+  languages:
+  - java
+  severity: INFO
+  message: An expression is built with a dynamic value. The source of the value(s) should be verified to avoid that unfiltered
+    values fall into this risky code evaluation.
+  patterns:
+  - pattern-either:
+    - pattern: |
+        class $CLASS {
+          ...
+          ExpressionFactory $EF;
+          ...
+          $X $METHOD(...) {
+            ...
+            $EF.createValueExpression($CTX,$INPUT,...);
+            ...
+          }
+          ...
+        }
+    - pattern: |
+        class $CLASS {
+          ...
+          ExpressionFactory $EF = ...;
+          ...
+          $X $METHOD(...) {
+            ...
+            $EF.createValueExpression($CTX,$INPUT,...);
+            ...
+          }
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ExpressionFactory $EF = ...;
+          ...
+          $EF.createValueExpression($CTX,$INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ExpressionFactory $EF,...) {
+          ...
+          $EF.createValueExpression($CTX,$INPUT,...);
+          ...
+        }
+    - pattern: |
+        class $CLASS {
+          ...
+          ExpressionFactory $EF;
+          ...
+          $X $METHOD(...) {
+            ...
+            $EF.createMethodExpression($CTX,$INPUT,...);
+            ...
+          }
+          ...
+        }
+    - pattern: |
+        class $CLASS {
+          ...
+          ExpressionFactory $EF = ...;
+          ...
+          $X $METHOD(...) {
+            ...
+            $EF.createMethodExpression($CTX,$INPUT,...);
+            ...
+          }
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ExpressionFactory $EF = ...;
+          ...
+          $EF.createMethodExpression($CTX,$INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ExpressionFactory $EF,...) {
+          ...
+          $EF.createMethodExpression($CTX,$INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(String $INPUT, ...) {
+          ...
+          $OBJECT.buildConstraintViolationWithTemplate($INPUT, ...);
+          ...
+        }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $EF.createValueExpression($CTX,"...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $EF.createValueExpression($CTX,$S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $EF.createMethodExpression($CTX,"...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $EF.createMethodExpression($CTX,$S,...);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-94
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-formatted-sql-string
+  languages:
+  - java
+  severity: INFO
+  message: Detected a formatted string in a SQL statement. This could lead to SQL injection if variables in the SQL statement
+    are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead. You can obtain a PreparedStatement
+    using 'connection.prepareStatement'.
+  mode: taint
+  options:
+    taint_assume_safe_numbers: true
+    taint_assume_safe_booleans: true
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (HttpServletRequest $REQ)
+      - patterns:
+        - pattern-inside: |
+            $ANNOT $FUNC (..., $INPUT, ...) {
+              ...
+            }
+        - pattern: (String $INPUT)
+    - focus-metavariable: $INPUT
+    label: INPUT
+  - patterns:
+    - pattern-either:
+      - pattern: $X + $INPUT
+      - pattern: $X += $INPUT
+      - pattern: $STRB.append($INPUT)
+      - pattern: String.format(..., $INPUT, ...)
+      - pattern: String.join(..., $INPUT, ...)
+      - pattern: (String $STR).concat($INPUT)
+      - pattern: $INPUT.concat(...)
+      - pattern: new $STRB(..., $INPUT, ...)
+    label: CONCAT
+    requires: INPUT
+  pattern-propagators:
+  - pattern: (StringBuffer $S).append($X)
+    from: $X
+    to: $S
+  - pattern: (StringBuilder $S).append($X)
+    from: $X
+    to: $S
+  pattern-sanitizers:
+  - patterns:
+    - pattern: (CriteriaBuilder $CB).$ANY(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-not: $S.$SQLFUNC(<... "=~/.*TABLE *$/" ...>)
+    - pattern-not: $S.$SQLFUNC(<... "=~/.*TABLE %s$/" ...>)
+    - pattern-either:
+      - pattern: (Statement $S).$SQLFUNC(...)
+      - pattern: (PreparedStatement $P).$SQLFUNC(...)
+      - pattern: (Connection $C).createStatement(...).$SQLFUNC(...)
+      - pattern: (Connection $C).prepareStatement(...).$SQLFUNC(...)
+      - pattern: (EntityManager $EM).$SQLFUNC(...)
+    - metavariable-regex:
+        metavariable: $SQLFUNC
+        regex: execute|executeQuery|createQuery|query|addBatch|nativeSQL|create|prepare
+    requires: CONCAT
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+    - https://docs.oracle.com/javase/tutorial/jdbc/basics/prepared.html#create_ps
+    - https://software-security.sans.org/developer-how-to/fix-sql-injection-in-java-using-prepared-callable-statement
+- id: ogr-java-http-response-splitting
+  languages:
+  - java
+  severity: INFO
+  message: Older Java application servers are vulnerable to HTTP response splitting, which may occur if an HTTP request can
+    be injected with CRLF characters. This finding is reported for completeness; it is recommended to ensure your environment
+    is not affected by testing this yourself.
+  pattern-either:
+  - pattern: |
+      $VAR = $REQ.getParameter(...);
+      ...
+      $COOKIE = new Cookie(..., $VAR, ...);
+      ...
+      $RESP.addCookie($COOKIE, ...);
+  - patterns:
+    - pattern-inside: |
+        $RETTYPE $FUNC(...,@PathVariable $TYPE $VAR, ...) {
+          ...
+        }
+    - pattern: |
+        $COOKIE = new Cookie(..., $VAR, ...);
+        ...
+        $RESP.addCookie($COOKIE, ...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-113
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: baja
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://www.owasp.org/index.php/HTTP_Response_Splitting
+- id: ogr-java-insecure-smtp-connection
+  languages:
+  - java
+  severity: INFO
+  message: Insecure SMTP connection detected. This connection will trust any SSL certificate. Enable certificate verification
+    by setting 'email.setSSLCheckServerIdentity(true)'.
+  patterns:
+  - pattern-not-inside: |
+      $EMAIL.setSSLCheckServerIdentity(true);
+      ...
+  - pattern-inside: |
+      $EMAIL = new SimpleEmail(...);
+      ...
+  - pattern: $EMAIL.send(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-297
+    owasp:
+    - A07:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures
+- id: ogr-java-java-reverse-shell
+  languages:
+  - java
+  severity: INFO
+  message: Semgrep found potential reverse shell behavior
+  patterns:
+  - pattern-either:
+    - pattern: |
+        Socket $S=new Socket(...);
+        ...
+        InputStream $SI = $S.getInputStream();
+        ...
+        while(!$S.isClosed())
+        {
+          ...
+          while($SI.available()>0)$PO.write($SI.read());
+          ...
+          $SO.flush();
+          ...
+        }
+  - pattern-inside: |
+      Process $P=new ProcessBuilder(...).redirectErrorStream(true).start();
+      ...
+      $P.destroy();
+  metadata:
+    category: security
+    cwe:
+    - CWE-78
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-jdbc-sql-formatted-string
+  languages:
+  - java
+  severity: INFO
+  message: 'Possible JDBC injection detected. Use the parameterized query feature available in queryForObject instead of concatenating
+    or formatting strings: ''jdbc.queryForObject("select * from table where name = ?", Integer.class, parameterName);'''
+  patterns:
+  - pattern-inside: |
+      $JDBC = new JdbcTemplate(...);
+      ...
+  - pattern-either:
+    - pattern: $JDBC.queryForObject($STR + $VAR, ...);
+    - pattern: $JDBC.queryForObject(String.format(...), ...);
+    - pattern: |
+        String $Q = $STR + $VAR;
+        ...
+        $JDBC.queryForObject($Q, ...);
+    - pattern: |
+        String $Q = String.format(...);
+        ...
+        $JDBC.queryForObject($Q, ...);
+    - pattern: |
+        StringBuilder $Q = new StringBuilder(...);
+        ...
+        $Q.append($STR + $VAR);
+        ...
+        $JDBC.queryForObject($Q, ...);
+    - pattern: $JDBC.queryForList($STR + $VAR);
+    - pattern: $JDBC.queryForList(String.format(...));
+    - pattern: |
+        String $Q = $STR + $VAR;
+        ...
+        $JDBC.queryForList($Q);
+    - pattern: |
+        String $Q = String.format(...);
+        ...
+        $JDBC.queryForList($Q);
+    - pattern: |
+        StringBuilder $Q = new StringBuilder(...);
+        ...
+        $Q.append($STR + $VAR);
+        ...
+        $JDBC.queryForList($Q, ...);
+    - pattern: $JDBC.update($STR + $VAR);
+    - pattern: $JDBC.update(String.format(...));
+    - pattern: |
+        String $Q = $STR + $VAR;
+        ...
+        $JDBC.update($Q);
+    - pattern: |
+        String $Q = String.format(...);
+        ...
+        $JDBC.update($Q);
+    - pattern: |
+        StringBuilder $Q = new StringBuilder(...);
+        ...
+        $Q.append($STR + $VAR);
+        ...
+        $JDBC.update($Q, ...);
+    - pattern: $JDBC.execute($STR + $VAR);
+    - pattern: $JDBC.execute(String.format(...));
+    - pattern: |
+        String $Q = $STR + $VAR;
+        ...
+        $JDBC.execute($Q);
+    - pattern: |
+        String $Q = String.format(...);
+        ...
+        $JDBC.execute($Q);
+    - pattern: |
+        StringBuilder $Q = new StringBuilder(...);
+        ...
+        $Q.append($STR + $VAR);
+        ...
+        $JDBC.execute($Q, ...);
+    - pattern: $JDBC.insert($STR + $VAR);
+    - pattern: $JDBC.insert(String.format(...));
+    - pattern: |
+        String $Q = $STR + $VAR;
+        ...
+        $JDBC.insert($Q);
+    - pattern: |
+        String $Q = String.format(...);
+        ...
+        $JDBC.insert($Q);
+    - pattern: |
+        StringBuilder $Q = new StringBuilder(...);
+        ...
+        $Q.append($STR + $VAR);
+        ...
+        $JDBC.insert($Q, ...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jdbc
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-ldap-entry-poisoning
+  languages:
+  - java
+  severity: INFO
+  message: An object-returning LDAP search will allow attackers to control the LDAP response. This could lead to Remote Code
+    Execution.
+  pattern-either:
+  - pattern: |
+      new SearchControls($S, $CL, $TL, $AT, true, $DEREF)
+  - pattern: |
+      SearchControls $VAR = new SearchControls();
+      ...
+      $VAR.setReturningObjFlag(true);
+  metadata:
+    category: security
+    cwe:
+    - CWE-90
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://www.blackhat.com/docs/us-16/materials/us-16-Munoz-A-Journey-From-JNDI-LDAP-Manipulation-To-RCE-wp.pdf
+    - https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html
+- id: ogr-java-ldap-injection
+  languages:
+  - java
+  severity: INFO
+  message: Detected non-constant data passed into an LDAP query. If this data can be controlled by an external user, this
+    is an LDAP injection. Ensure data passed to an LDAP query is not controllable; or properly sanitize the data.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          InitialDirContext $CTX = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          DirContext $CTX = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          InitialLdapContext $CTX = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          LdapContext $CTX = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          LdapCtx $CTX = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          EventDirContext $CTX = ...;
+          ...
+        }
+  - pattern: |
+      $X $METHOD(...) {
+        ...
+        $CTX.search($Y,$INPUT,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $CTX.search($Y,"...",...);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-90
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-md5-used-as-password
+  languages:
+  - java
+  severity: INFO
+  message: It looks like MD5 is used as a password hash. MD5 is not considered a secure password hash because it can be cracked
+    by an attacker in a short amount of time. Use a suitable password hashing function such as PBKDF2 or bcrypt. You can use
+    `javax.crypto.SecretKeyFactory` with `SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1")` or, if using Spring, `org.springframework.security.crypto.bcrypt`.
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-inside: |
+        $TYPE $MD = MessageDigest.getInstance("MD5");
+        ...
+    - pattern: $MD.digest(...);
+  pattern-sinks:
+  - patterns:
+    - pattern: $MODEL.$METHOD(...);
+    - metavariable-regex:
+        metavariable: $METHOD
+        regex: (?i)(.*password.*)
+  metadata:
+    category: security
+    cwe:
+    - CWE-327
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - md5
+    references:
+    - https://tools.ietf.org/id/draft-lvelvindron-tls-md5-sha1-deprecate-01.html
+    - https://github.com/returntocorp/semgrep-rules/issues/1609
+    - https://docs.oracle.com/javase/7/docs/technotes/guides/security/StandardNames.html#SecretKeyFactory
+- id: ogr-java-object-deserialization
+  languages:
+  - java
+  severity: INFO
+  message: Found object deserialization using ObjectInputStream. Deserializing entire Java objects is dangerous because malicious
+    actors can create Java object streams with unintended consequences. Ensure that the objects being deserialized are not
+    user-controlled. If this must be done, consider using HMACs to sign the data stream to make sure it is not tampered with,
+    or consider only transmitting object fields and populating a new object.
+  pattern: new ObjectInputStream(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://www.owasp.org/index.php/Deserialization_of_untrusted_data
+    - https://www.oracle.com/java/technologies/javase/seccodeguide.html#8
+- id: ogr-java-ognl-injection
+  languages:
+  - java
+  severity: INFO
+  message: A expression is built with a dynamic value. The source of the value(s) should be verified to avoid that unfiltered
+    values fall into this risky code evaluation.
+  patterns:
+  - pattern-either:
+    - pattern: |
+        $X $METHOD(...,OgnlReflectionProvider $P,...) {
+          ...
+          $P.getGetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlReflectionProvider $P,...) {
+          ...
+          $P.getSetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlReflectionProvider $P,...) {
+          ...
+          $P.getField($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlReflectionProvider $P,...) {
+          ...
+          $P.setProperties($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlReflectionProvider $P,...) {
+          ...
+          $P.setProperty($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlReflectionProvider $P,...) {
+          ...
+          $P.getValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlReflectionProvider $P,...) {
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ReflectionProvider $P,...) {
+          ...
+          $P.getGetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ReflectionProvider $P,...) {
+          ...
+          $P.getSetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ReflectionProvider $P,...) {
+          ...
+          $P.getField($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ReflectionProvider $P,...) {
+          ...
+          $P.setProperties($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ReflectionProvider $P,...) {
+          ...
+          $P.setProperty($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ReflectionProvider $P,...) {
+          ...
+          $P.getValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ReflectionProvider $P,...) {
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,TextParseUtil $P,...) {
+          ...
+          $P.translateVariables($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,TextParseUtil $P,...) {
+          ...
+          $P.translateVariablesCollection($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,TextParseUtil $P,...) {
+          ...
+          $P.shallBeIncluded($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,TextParseUtil $P,...) {
+          ...
+          $P.commaDelimitedStringToSet($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,TextParser $P,...) {
+          ...
+          $P.evaluate($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlTextParser $P,...) {
+          ...
+          $P.evaluate($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlUtil $P,...) {
+          ...
+          $P.setProperties($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlUtil $P,...) {
+          ...
+          $P.setProperty($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlUtil $P,...) {
+          ...
+          $P.getValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlUtil $P,...) {
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlUtil $P,...) {
+          ...
+          $P.callMethod($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlUtil $P,...) {
+          ...
+          $P.compile($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,VelocityStrutsUtil $P,...) {
+          ...
+          $P.evaluate($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,StrutsUtil $P,...) {
+          ...
+          $P.isTrue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,StrutsUtil $P,...) {
+          ...
+          $P.findString($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,StrutsUtil $P,...) {
+          ...
+          $P.findValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,StrutsUtil $P,...) {
+          ...
+          $P.getText($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,StrutsUtil $P,...) {
+          ...
+          $P.translateVariables($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,StrutsUtil $P,...) {
+          ...
+          $P.makeSelectList($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,OgnlTool $P,...) {
+          ...
+          $P.findValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ValueStack $P,...) {
+          ...
+          $P.findString($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ValueStack $P,...) {
+          ...
+          $P.findValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ValueStack $P,...) {
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...,ValueStack $P,...) {
+          ...
+          $P.setParameter($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlReflectionProvider $P = ...;
+          ...
+          $P.getGetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlReflectionProvider $P = ...;
+          ...
+          $P.getSetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlReflectionProvider $P = ...;
+          ...
+          $P.getField($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlReflectionProvider $P = ...;
+          ...
+          $P.setProperties($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlReflectionProvider $P = ...;
+          ...
+          $P.setProperty($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlReflectionProvider $P = ...;
+          ...
+          $P.getValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlReflectionProvider $P = ...;
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ReflectionProvider $P = ...;
+          ...
+          $P.getGetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ReflectionProvider $P = ...;
+          ...
+          $P.getSetMethod($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ReflectionProvider $P = ...;
+          ...
+          $P.getField($T, $INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ReflectionProvider $P = ...;
+          ...
+          $P.setProperties($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ReflectionProvider $P = ...;
+          ...
+          $P.setProperty($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ReflectionProvider $P = ...;
+          ...
+          $P.getValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ReflectionProvider $P = ...;
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          TextParseUtil $P = ...;
+          ...
+          $P.translateVariables($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          TextParseUtil $P = ...;
+          ...
+          $P.translateVariablesCollection($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          TextParseUtil $P = ...;
+          ...
+          $P.shallBeIncluded($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          TextParseUtil $P = ...;
+          ...
+          $P.commaDelimitedStringToSet($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          TextParser $P = ...;
+          ...
+          $P.evaluate($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlTextParser $P = ...;
+          ...
+          $P.evaluate($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlUtil $P = ...;
+          ...
+          $P.setProperties($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlUtil $P = ...;
+          ...
+          $P.setProperty($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlUtil $P = ...;
+          ...
+          $P.getValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlUtil $P = ...;
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlUtil $P = ...;
+          ...
+          $P.callMethod($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlUtil $P = ...;
+          ...
+          $P.compile($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          VelocityStrutsUtil $P = ...;
+          ...
+          $P.evaluate($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          StrutsUtil $P = ...;
+          ...
+          $P.isTrue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          StrutsUtil $P = ...;
+          ...
+          $P.findString($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          StrutsUtil $P = ...;
+          ...
+          $P.findValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          StrutsUtil $P = ...;
+          ...
+          $P.getText($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          StrutsUtil $P = ...;
+          ...
+          $P.translateVariables($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          StrutsUtil $P = ...;
+          ...
+          $P.makeSelectList($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          OgnlTool $P = ...;
+          ...
+          $P.findValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ValueStack $P = ...;
+          ...
+          $P.findString($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ValueStack $P = ...;
+          ...
+          $P.findValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ValueStack $P = ...;
+          ...
+          $P.setValue($INPUT,...);
+          ...
+        }
+    - pattern: |
+        $X $METHOD(...) {
+          ...
+          ValueStack $P = ...;
+          ...
+          $P.setParameter($INPUT,...);
+          ...
+        }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.getGetMethod($T,"...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.getSetMethod($T,"...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.getField($T,"...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.setProperties("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.setProperty("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.getValue("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.setValue("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.translateVariables("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.translateVariablesCollection("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.shallBeIncluded("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.commaDelimitedStringToSet("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.evaluate("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.callMethod("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.compile("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.isTrue("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.findString("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.findValue("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.getText("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.makeSelectList("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $P.setParameter("...",...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.getGetMethod($T,$S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.getSetMethod($T,$S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.getField($T,$S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.setProperties($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.setProperty($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.getValue($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.setValue($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.translateVariables($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.translateVariablesCollection($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.shallBeIncluded($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.commaDelimitedStringToSet($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.evaluate($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.callMethod($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.compile($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.isTrue($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.findString($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.findValue($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.getText($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.makeSelectList($S,...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $P.setParameter($S,...);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-94
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - ognl
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-overly-permissive-file-permission
+  languages:
+  - java
+  severity: INFO
+  message: Detected file permissions that are overly permissive (read, write, and execute). It is generally a bad practices
+    to set overly permissive file permission such as read+write+exec for all users. If the file affected is a configuration,
+    a binary, a script or sensitive data, it can lead to privilege escalation or information leakage. Instead, follow the
+    principle of least privilege and give users only the permissions they need.
+  pattern-either:
+  - pattern: java.nio.file.Files.setPosixFilePermissions($FILE, java.nio.file.attribute.PosixFilePermissions.fromString("=~/(^......r..$)|(^.......w.$)|(^........x$)/"));
+  - pattern: |
+      $TYPE $P = java.nio.file.attribute.PosixFilePermissions.fromString("=~/(^......r..$)|(^.......w.$)|(^........x$)/");
+      ...
+      java.nio.file.Files.setPosixFilePermissions($FILE, $P);
+  - pattern: |
+      $P.add(java.nio.file.attribute.PosixFilePermission.OTHERS_READ);
+      ...
+      java.nio.file.Files.setPosixFilePermissions($FILE, $P);
+  - pattern: |
+      $P.add(java.nio.file.attribute.PosixFilePermission.OTHERS_WRITE);
+      ...
+      java.nio.file.Files.setPosixFilePermissions($FILE, $P);
+  - pattern: |-
+      $P.add(java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE);
+      ...
+      java.nio.file.Files.setPosixFilePermissions($FILE, $P);
+  metadata:
+    category: security
+    cwe:
+    - CWE-276
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A01_2021-Broken_Access_Control
+- id: ogr-java-script-engine-injection
+  languages:
+  - java
+  severity: INFO
+  message: Detected potential code injection using ScriptEngine. Ensure user-controlled data cannot enter '.eval()', otherwise,
+    this is a code injection vulnerability.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          ScriptEngine $SE;
+          ...
+        }
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          ScriptEngine $SE = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          ScriptEngine $SE = ...;
+          ...
+        }
+  - pattern: |
+      $X $METHOD(...) {
+        ...
+        $SE.eval(...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $SE.eval("...");
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $SE.eval($S);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-94
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-hibernate-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected a formatted string in a SQL statement. This could lead to SQL injection if variables in the SQL statement
+    are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead. You can obtain a PreparedStatement
+    using 'connection.prepareStatement'.
+  pattern-either:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          String $SQL = $X + $Y;
+          ...
+      - pattern-inside: |
+          String $SQL = String.format(...);
+          ...
+      - pattern-inside: |
+          $VAL $FUNC(...,String $SQL,...) {
+          ...
+          }
+    - pattern-not-inside: |
+        String $SQL = "..." + "...";
+        ...
+    - pattern: org.hibernate.criterion.Restrictions.sqlRestriction($SQL,...)
+  - pattern: org.hibernate.criterion.Restrictions.sqlRestriction(String.format(...),...)
+  - patterns:
+    - pattern: org.hibernate.criterion.Restrictions.sqlRestriction($X + $Y,...)
+    - pattern-not: org.hibernate.criterion.Restrictions.sqlRestriction("..." + "...",...)
+  - patterns:
+    - pattern-either:
+      - patterns:
+        - pattern-either:
+          - pattern-inside: |
+              String $SQL = $X + $Y;
+              ...
+          - pattern-inside: |
+              String $SQL = String.format(...);
+              ...
+          - pattern-inside: |
+              $TYPE $FUNC(...,String $SQL,...) {
+                ...
+              }
+        - pattern-not-inside: |
+            String $SQL = "..." + "...";
+            ...
+        - pattern: $SESSION.$METHOD($SQL,...)
+      - pattern: |
+          $SESSION.$METHOD(String.format(...),...);
+      - pattern: |
+          $SESSION.$METHOD($X + $Y,...);
+    - pattern-either:
+      - pattern-inside: |
+          org.hibernate.Session $SESSION = ...;
+          ...
+      - pattern-inside: |
+          $TYPE $FUNC(...,org.hibernate.Session $SESSION,...) {
+            ...
+          }
+    - pattern-not: |
+        $SESSION.$METHOD("..." + "...",...);
+    - metavariable-regex:
+        metavariable: $METHOD
+        regex: ^(createQuery|createSQLQuery)$
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - hibernate
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-jdbc-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected a formatted string in a SQL statement. This could lead to SQL injection if variables in the SQL statement
+    are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead. You can obtain a PreparedStatement
+    using 'connection.prepareStatement'.
+  patterns:
+  - pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern-inside: |
+            String $SQL = $X + $Y;
+            ...
+        - pattern-inside: |
+            String $SQL = String.format(...);
+            ...
+        - pattern-inside: |
+            $VAL $FUNC(...,String $SQL,...) {
+              ...
+            }
+      - pattern-not-inside: |
+          String $SQL = "..." + "...";
+          ...
+      - pattern: $S.$METHOD($SQL,...)
+    - pattern: |
+        $S.$METHOD(String.format(...),...);
+    - pattern: |
+        $S.$METHOD($X + $Y,...);
+  - pattern-either:
+    - pattern-inside: |
+        java.sql.Statement $S = ...;
+        ...
+    - pattern-inside: |
+        $TYPE $FUNC(...,java.sql.Statement $S,...) {
+          ...
+        }
+  - pattern-not: |
+      $S.$METHOD("..." + "...",...);
+  - metavariable-regex:
+      metavariable: $METHOD
+      regex: ^(executeQuery|execute|executeUpdate|executeLargeUpdate|addBatch|nativeSQL)$
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jdbc
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-jdo-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected a formatted string in a SQL statement. This could lead to SQL injection if variables in the SQL statement
+    are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead. You can obtain a PreparedStatement
+    using 'connection.prepareStatement'.
+  pattern-either:
+  - patterns:
+    - pattern-either:
+      - patterns:
+        - pattern-either:
+          - pattern-inside: |
+              String $SQL = $X + $Y;
+              ...
+          - pattern-inside: |
+              String $SQL = String.format(...);
+              ...
+          - pattern-inside: |
+              $TYPE $FUNC(...,String $SQL,...) {
+                ...
+              }
+        - pattern-not-inside: |
+            String $SQL = "..." + "...";
+            ...
+        - pattern: $Q.$METHOD($SQL,...)
+      - pattern: |
+          $Q.$METHOD(String.format(...),...);
+      - pattern: |
+          $Q.$METHOD($X + $Y,...);
+    - pattern-either:
+      - pattern-inside: |
+          javax.jdo.Query $Q = ...;
+          ...
+      - pattern-inside: |
+          $TYPE $FUNC(...,javax.jdo.Query $Q,...) {
+            ...
+          }
+    - pattern-not: |
+        $Q.$METHOD("..." + "...",...);
+    - metavariable-regex:
+        metavariable: $METHOD
+        regex: ^(setFilter|setGrouping)$
+  - patterns:
+    - pattern-either:
+      - patterns:
+        - pattern-either:
+          - pattern-inside: |
+              String $SQL = $X + $Y;
+              ...
+          - pattern-inside: |
+              String $SQL = String.format(...);
+              ...
+          - pattern-inside: |
+              $VAL $FUNC(...,String $SQL,...) {
+                ...
+              }
+        - pattern-not-inside: |
+            String $SQL = "..." + "...";
+            ...
+        - pattern: $PM.newQuery(...,$SQL,...)
+      - pattern: |
+          $PM.newQuery(...,String.format(...),...);
+      - pattern: |
+          $PM.newQuery(...,$X + $Y,...);
+    - pattern-either:
+      - pattern-inside: |
+          javax.jdo.PersistenceManager $PM = ...;
+          ...
+      - pattern-inside: |
+          $TYPE $FUNC(...,javax.jdo.PersistenceManager $PM,...) {
+            ...
+          }
+    - pattern-not: |
+        $PM.newQuery(...,"..." + "...",...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-jpa-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected a formatted string in a SQL statement. This could lead to SQL injection if variables in the SQL statement
+    are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead. You can obtain a PreparedStatement
+    using 'connection.prepareStatement'.
+  patterns:
+  - pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern-inside: |
+            String $SQL = $X + $Y;
+            ...
+        - pattern-inside: |
+            String $SQL = String.format(...);
+            ...
+        - pattern-inside: |
+            $TYPE $FUNC(...,String $SQL,...) {
+              ...
+            }
+      - pattern-not-inside: |
+          String $SQL = "..." + "...";
+          ...
+      - pattern: $EM.$METHOD($SQL,...)
+    - pattern: |
+        $EM.$METHOD(String.format(...),...);
+    - pattern: |
+        $EM.$METHOD($X + $Y,...);
+  - pattern-either:
+    - pattern-inside: |
+        EntityManager $EM = ...;
+        ...
+    - pattern-inside: |
+        $TYPE $FUNC(...,EntityManager $EM,...) {
+          ...
+        }
+  - pattern-not: |
+      $EM.$METHOD("..." + "...",...);
+  - metavariable-regex:
+      metavariable: $METHOD
+      regex: ^(createQuery|createNativeQuery)$
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - jpa
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-tainted-sql-from-http-request
+  languages:
+  - java
+  severity: INFO
+  message: Detected input from a HTTPServletRequest going into a SQL sink or statement. This could lead to SQL injection if
+    variables in the SQL statement are not properly sanitized. Use parameterized SQL queries or properly sanitize user input
+    instead.
+  mode: taint
+  options:
+    taint_assume_safe_numbers: true
+    taint_assume_safe_booleans: true
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (HttpServletRequest $REQ).$REQFUNC(...)
+      - pattern: "(ServletRequest $REQ).$REQFUNC(...) \n"
+    - metavariable-regex:
+        metavariable: $REQFUNC
+        regex: (getInputStream|getParameter|getParameterMap|getParameterValues|getReader|getCookies|getHeader|getHeaderNames|getHeaders|getPart|getParts|getQueryString)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: "(java.sql.CallableStatement $STMT) = ...; \n"
+      - pattern: |
+          (java.sql.Statement $STMT) = ...;
+          ...
+          $OUTPUT = $STMT.$FUNC(...);
+      - pattern: |
+          (java.sql.PreparedStatement $STMT) = ...;
+      - pattern: |
+          $VAR = $CONN.prepareStatement(...)
+      - pattern: |
+          $PATH.queryForObject(...);
+      - pattern: |
+          (java.util.Map<String, Object> $STMT) = $PATH.queryForMap(...);
+      - pattern: |
+          (org.springframework.jdbc.support.rowset.SqlRowSet $STMT) = ...;
+      - pattern: |
+          (org.springframework.jdbc.core.JdbcTemplate $TEMPL).batchUpdate(...)
+      - patterns:
+        - pattern-inside: |
+            (String $SQL) = "$SQLSTR" + ...;
+            ...
+        - pattern: $PATH.$SQLCMD(..., $SQL, ...);
+        - metavariable-regex:
+            metavariable: $SQLSTR
+            regex: (?i)(^SELECT.* | ^INSERT.* | ^UPDATE.*)
+        - metavariable-regex:
+            metavariable: $SQLCMD
+            regex: (execute|query|executeUpdate|batchUpdate)
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - sql
+    - java
+    - servlets
+    - spring
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+    - https://owasp.org/www-community/attacks/SQL_Injection
+- id: ogr-java-turbine-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected a formatted string in a SQL statement. This could lead to SQL injection if variables in the SQL statement
+    are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead. You can obtain a PreparedStatement
+    using 'connection.prepareStatement'.
+  pattern-either:
+  - patterns:
+    - pattern-either:
+      - patterns:
+        - pattern-either:
+          - pattern-inside: |
+              String $SQL = $X + $Y;
+              ...
+          - pattern-inside: |
+              String $SQL = String.format(...);
+              ...
+          - pattern-inside: |
+              $VAL $FUNC(...,String $SQL,...) {
+                ...
+              }
+        - pattern-not-inside: |
+            String $SQL = "..." + "...";
+            ...
+        - pattern: $PEER.executeQuery($SQL,...)
+      - pattern: |
+          $PEER.executeQuery(String.format(...),...)
+      - pattern: |
+          $PEER.executeQuery($X + $Y,...)
+    - pattern-not: |
+        $PEER.executeQuery("..." + "...",...)
+    - metavariable-regex:
+        metavariable: $PEER
+        regex: (BasePeer|GroupPeer)
+  - patterns:
+    - pattern-either:
+      - patterns:
+        - pattern-either:
+          - pattern-inside: |
+              String $SQL = $X + $Y;
+              ...
+          - pattern-inside: |
+              String $SQL = String.format(...);
+              ...
+          - pattern-inside: |
+              $VAL $FUNC(...,String $SQL,...) {
+                ...
+              }
+        - pattern-not-inside: |
+            String $SQL = "..." + "...";
+            ...
+        - pattern: $P.executeQuery($SQL,...)
+      - pattern: |
+          $P.executeQuery(String.format(...),...)
+      - pattern: |
+          $P.executeQuery($X + $Y,...)
+    - pattern-either:
+      - pattern-inside: |
+          BasePeer $P = ...;
+          ...
+      - pattern-inside: |
+          GroupPeer $P = ...;
+          ...
+      - pattern-inside: |
+          $VAL $FUNC(...,GroupPeer $P,...) {
+            ...
+          }
+      - pattern-inside: |
+          $VAL $FUNC(...,BasePeer $P,...) {
+            ...
+          }
+    - pattern-not: |
+        $P.executeQuery("..." + "...",...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - turbine
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-vertx-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected a formatted string in a SQL statement. This could lead to SQL injection if variables in the SQL statement
+    are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead. You can obtain a PreparedStatement
+    using 'connection.prepareStatement'.
+  patterns:
+  - pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern-inside: |
+            String $SQL = $X + $Y;
+            ...
+        - pattern-inside: |
+            String $SQL = String.format(...);
+            ...
+        - pattern-inside: |
+            $TYPE $FUNC(...,String $SQL,...) {
+              ...
+            }
+      - pattern-not-inside: |
+          String $SQL = "..." + "...";
+          ...
+      - pattern: $SC.$METHOD($SQL,...)
+    - pattern: |
+        $SC.$METHOD(String.format(...),...);
+    - pattern: |
+        $SC.$METHOD($X + $Y,...);
+  - pattern-either:
+    - pattern-inside: |
+        SqlClient $SC = ...;
+        ...
+    - pattern-inside: |
+        SqlConnection $SC = ...;
+        ...
+    - pattern-inside: |
+        $TYPE $FUNC(...,SqlClient $SC,...) {
+          ...
+        }
+    - pattern-inside: |
+        $TYPE $FUNC(...,SqlConnection $SC,...) {
+          ...
+        }
+  - pattern-not: |
+      $SC.$METHOD("..." + "...",...);
+  - metavariable-regex:
+      metavariable: $METHOD
+      regex: ^(query|preparedQuery|prepare)$
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - vertx
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-tainted-cmd-from-http-request
+  languages:
+  - java
+  severity: INFO
+  message: Detected input from a HTTPServletRequest going into a 'ProcessBuilder' or 'exec' command. This could lead to command
+    injection if variables passed into the exec commands are not properly sanitized. Instead, avoid using these OS commands
+    with user-supplied input, or, if you must use these commands, use a whitelist of specific values.
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (HttpServletRequest $REQ)
+      - patterns:
+        - pattern-inside: |
+            (javax.servlet.http.Cookie[] $COOKIES) = (HttpServletRequest $REQ).getCookies(...);
+            ...
+            for (javax.servlet.http.Cookie $COOKIE: $COOKIES) {
+              ...
+            }
+        - pattern: |
+            $COOKIE.getValue(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (ProcessBuilder $PB) = ...;
+      - patterns:
+        - pattern: |
+            (Process $P) = ...;
+        - pattern-not: |
+            (Process $P) = (java.lang.Runtime $R).exec(...);
+      - patterns:
+        - pattern: (java.lang.Runtime $R).exec($CMD, ...);
+        - focus-metavariable: $CMD
+      - patterns:
+        - pattern-either:
+          - pattern-inside: "(java.util.List<$TYPE> $ARGLIST) = ...;  \n...\n(ProcessBuilder $PB) = ...;\n...\n$PB.command($ARGLIST);\n"
+          - pattern-inside: "(java.util.List<$TYPE> $ARGLIST) = ...;  \n...\n(ProcessBuilder $PB) = ...;\n"
+          - pattern-inside: "(java.util.List<$TYPE> $ARGLIST) = ...;  \n...\n(Process $P) = ...;\n"
+        - pattern: |
+            $ARGLIST.add(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-78
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-tainted-env-from-http-request
+  languages:
+  - java
+  severity: INFO
+  message: Detected input from a HTTPServletRequest going into the environment variables of an 'exec' command. Instead, call
+    the command with user-supplied arguments by using the overloaded method with one String array as the argument. `exec({"command",
+    "arg1", "arg2"})`.
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (HttpServletRequest $REQ)
+      - patterns:
+        - pattern-inside: |
+            (javax.servlet.http.Cookie[] $COOKIES) = (HttpServletRequest $REQ).getCookies(...);
+            ...
+            for (javax.servlet.http.Cookie $COOKIE: $COOKIES) {
+              ...
+            }
+        - pattern: |
+            $COOKIE.getValue(...)
+  pattern-sinks:
+  - patterns:
+    - pattern: (java.lang.Runtime $R).exec($CMD, $ENV_ARGS, ...);
+    - focus-metavariable: $ENV_ARGS
+  metadata:
+    category: security
+    cwe:
+    - CWE-454
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-tainted-ldapi-from-http-request
+  languages:
+  - java
+  severity: INFO
+  message: Detected input from a HTTPServletRequest going into an LDAP query. This could lead to LDAP injection if the input
+    is not properly sanitized, which could result in attackers modifying objects in the LDAP tree structure. Ensure data passed
+    to an LDAP query is not controllable or properly sanitize the data.
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern: (HttpServletRequest $REQ)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (javax.naming.directory.InitialDirContext $IDC).search(...)
+      - pattern: |
+          (javax.naming.directory.DirContext $CTX).search(...)
+    - pattern-not: |
+        (javax.naming.directory.InitialDirContext $IDC).search($Y, "...", ...)
+    - pattern-not: |
+        (javax.naming.directory.DirContext $CTX).search($Y, "...", ...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-90
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    references:
+    - https://sensei.securecodewarrior.com/recipes/scw%3Ajava%3ALDAP-injection
+- id: ogr-java-tainted-xpath-from-http-request
+  languages:
+  - java
+  severity: INFO
+  message: Detected input from a HTTPServletRequest going into a XPath evaluate or compile command. This could lead to xpath
+    injection if variables passed into the evaluate or compile commands are not properly sanitized. Xpath injection could
+    lead to unauthorized access to sensitive information in XML documents. Instead, thoroughly sanitize user input or use
+    parameterized xpath queries if you can.
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern: |
+        (HttpServletRequest $REQ).$FUNC(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (javax.xml.xpath.XPath $XP).evaluate(...)
+      - pattern: |
+          (javax.xml.xpath.XPath $XP).compile(...).evaluate(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-643
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-unsafe-reflection
+  languages:
+  - java
+  severity: INFO
+  message: If an attacker can supply values that the application then uses to determine which class to instantiate or which
+    method to invoke, the potential exists for the attacker to create control flow paths through the application that were
+    not intended by the application developers. This attack vector may allow the attacker to bypass authentication or access
+    control checks or otherwise cause the application to behave in an unexpected manner.
+  patterns:
+  - pattern: |
+      Class.forName($CLASS,...)
+  - pattern-not: |
+      Class.forName("...",...)
+  - pattern-not-inside: |
+      $CLASS = "...";
+      ...
+  metadata:
+    category: security
+    cwe:
+    - CWE-470
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-unvalidated-redirect
+  languages:
+  - java
+  severity: INFO
+  message: Application redirects to a destination URL specified by a user-supplied parameter that is not validated. This could
+    direct users to malicious locations. Consider using an allowlist to validate URLs.
+  pattern-either:
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...,String $URL,...) {
+        ...
+        $RES.sendRedirect($URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,String $URL,...,HttpServletResponse $RES,...) {
+        ...
+        $RES.sendRedirect($URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletRequest $REQ,...,HttpServletResponse $RES,...) {
+        ...
+        String $URL = $REQ.getParameter(...);
+        ...
+        $RES.sendRedirect($URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...,HttpServletRequest $REQ,...) {
+        ...
+        String $URL = $REQ.getParameter(...);
+        ...
+        $RES.sendRedirect($URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,String $URL,...) {
+        ...
+        HttpServletResponse $RES = ...;
+        ...
+        $RES.sendRedirect($URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletRequest $REQ,...,HttpServletResponse $RES,...) {
+        ...
+        $RES.sendRedirect($REQ.getParameter(...));
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...,HttpServletRequest $REQ,...) {
+        ...
+        $RES.sendRedirect($REQ.getParameter(...));
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...,String $URL,...) {
+        ...
+        $RES.addHeader("Location",$URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,String $URL,...,HttpServletResponse $RES,...) {
+        ...
+        $RES.addHeader("Location",$URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletRequest $REQ,...,HttpServletResponse $RES,...) {
+        ...
+        String $URL = $REQ.getParameter(...);
+        ...
+        $RES.addHeader("Location",$URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...,HttpServletRequest $REQ,...) {
+        ...
+        String $URL = $REQ.getParameter(...);
+        ...
+        $RES.addHeader("Location",$URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,String $URL,...) {
+        ...
+        HttpServletResponse $RES = ...;
+        ...
+        $RES.addHeader("Location",$URL);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletRequest $REQ,...,HttpServletResponse $RES,...) {
+        ...
+        $RES.addHeader("Location",$REQ.getParameter(...));
+        ...
+      }
+  - pattern: |-
+      $X $METHOD(...,HttpServletResponse $RES,...,HttpServletRequest $REQ,...) {
+        ...
+        $RES.addHeader("Location",$REQ.getParameter(...));
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-601
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A01_2021-Broken_Access_Control
+- id: ogr-java-url-rewriting
+  languages:
+  - java
+  severity: INFO
+  message: URL rewriting has significant security risks. Since session ID appears in the URL, it may be easily seen by third
+    parties.
+  pattern-either:
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...) {
+        ...
+        $RES.encodeURL(...);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...) {
+        ...
+        $RES.encodeUrl(...);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...) {
+        ...
+        $RES.encodeRedirectURL(...);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,HttpServletResponse $RES,...) {
+        ...
+        $RES.encodeRedirectUrl(...);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...) {
+        ...
+        HttpServletResponse $RES = ...;
+        ...
+        $RES.encodeURL(...);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...) {
+        ...
+        HttpServletResponse $RES = ...;
+        ...
+        $RES.encodeUrl(...);
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...) {
+        ...
+        HttpServletResponse $RES = ...;
+        ...
+        $RES.encodeRedirectURL(...);
+        ...
+      }
+  - pattern: |-
+      $X $METHOD(...) {
+        ...
+        HttpServletResponse $RES = ...;
+        ...
+        $RES.encodeRedirectUrl(...);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-200
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A01_2021-Broken_Access_Control
+- id: ogr-java-weak-ssl-context
+  languages:
+  - java
+  severity: INFO
+  message: An insecure SSL context was detected. TLS versions 1.0, 1.1, and all SSL versions are considered weak encryption
+    and are deprecated. Use SSLContext.getInstance("TLSv1.2") for the best security.
+  patterns:
+  - pattern-not: SSLContext.getInstance("TLSv1.3")
+  - pattern-not: SSLContext.getInstance("TLSv1.2")
+  - pattern: SSLContext.getInstance("...")
+  metadata:
+    category: security
+    cwe:
+    - CWE-326
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://tools.ietf.org/html/rfc7568
+    - https://tools.ietf.org/id/draft-ietf-tls-oldversions-deprecate-02.html
+- id: ogr-java-xml-decoder
+  languages:
+  - java
+  severity: INFO
+  message: XMLDecoder should not be used to parse untrusted data. Deserializing user input can lead to arbitrary code execution.
+    Use an alternative and explicitly disable external entities. See https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+    for alternatives and vulnerability prevention.
+  patterns:
+  - pattern: |
+      $X $METHOD(...) {
+        ...
+        new XMLDecoder(...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        new XMLDecoder("...");
+        ...
+      }
+  - pattern-not: |-
+      $X $METHOD(...) {
+        ...
+        String $STR = "...";
+        ...
+        new XMLDecoder($STR);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+- id: ogr-java-xssrequestwrapper-is-insecure
+  languages:
+  - java
+  severity: INFO
+  message: It looks like you're using an implementation of XSSRequestWrapper from dzone. (https://www.javacodegeeks.com/2012/07/anti-cross-site-scripting-xss-filter.html)
+    The XSS filtering in this code is not secure and can be bypassed by malicious actors. It is recommended to use a stack
+    that automatically escapes in your view or templates instead of filtering yourself.
+  pattern-either:
+  - pattern: |
+      class XSSRequestWrapper extends HttpServletRequestWrapper {
+        ...
+      }
+  - pattern: |-
+      $P = $X.compile("</script>", $X.CASE_INSENSITIVE);
+      $V = $P.matcher(...).replaceAll("");
+  metadata:
+    category: security
+    cwe:
+    - CWE-79
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-documentbuilderfactory-disallow-doctype-decl-false
+  languages:
+  - java
+  severity: INFO
+  message: DOCTYPE declarations are enabled for $DBFACTORY. Without prohibiting external entity declarations, this is vulnerable
+    to XML external entity attacks. Disable this by setting the feature "http://apache.org/xml/features/disallow-doctype-decl"
+    to true. Alternatively, allow DOCTYPE declarations and only prohibit external entities declarations. This can be done
+    by setting the features "http://xml.org/sax/features/external-general-entities" and "http://xml.org/sax/features/external-parameter-entities"
+    to false.
+  patterns:
+  - pattern: $DBFACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
+  - pattern-not-inside: |
+      $RETURNTYPE $METHOD(...){
+        ...
+        $DBF.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        ...
+        $DBF.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        ...
+      }
+  - pattern-not-inside: |
+      $RETURNTYPE $METHOD(...){
+        ...
+        $DBF.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        ...
+        $DBF.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        ...
+      }
+  - pattern-not-inside: |
+      $RETURNTYPE $METHOD(...){
+        ...
+        $DBF.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        ...
+        $DBF.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        ...
+      }
+  - pattern-not-inside: |
+      $RETURNTYPE $METHOD(...){
+        ...
+        $DBF.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        ...
+        $DBF.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    - xml
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://blog.sonarsource.com/secure-xml-processor
+- id: ogr-java-documentbuilderfactory-disallow-doctype-decl-missing
+  languages:
+  - java
+  severity: INFO
+  message: DOCTYPE declarations are enabled for this DocumentBuilderFactory. This is vulnerable to XML external entity attacks.
+    Disable this by setting the feature "http://apache.org/xml/features/disallow-doctype-decl" to true. Alternatively, allow
+    DOCTYPE declarations and only prohibit external entities declarations. This can be done by setting the features "http://xml.org/sax/features/external-general-entities"
+    and "http://xml.org/sax/features/external-parameter-entities" to false.
+  mode: taint
+  pattern-sources:
+  - by-side-effect: true
+    patterns:
+    - pattern-either:
+      - pattern: |
+          $FACTORY = DocumentBuilderFactory.newInstance();
+      - patterns:
+        - pattern: $FACTORY
+        - pattern-inside: |
+            class $C {
+              ...
+              $V $FACTORY = DocumentBuilderFactory.newInstance();
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = DocumentBuilderFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                ...
+              }
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = DocumentBuilderFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                ...
+              }
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = DocumentBuilderFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+              }
+              ...
+            }
+  pattern-sanitizers:
+  - by-side-effect: true
+    pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern: |
+            $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        - pattern: |
+            $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            ...
+            $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        - pattern: |
+            $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            ...
+            $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+      - focus-metavariable: $FACTORY
+    - patterns:
+      - pattern-either:
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl",
+                true);
+                ...
+              }
+              ...
+            }
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+              }
+              ...
+            }
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities",false);
+                ...
+              }
+              ...
+            }
+      - pattern: $M($X)
+      - focus-metavariable: $X
+  pattern-sinks:
+  - patterns:
+    - pattern: $FACTORY.newDocumentBuilder();
+  fix: |
+    $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    $FACTORY.newDocumentBuilder();
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - xml
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://blog.sonarsource.com/secure-xml-processor
+- id: ogr-java-documentbuilderfactory-external-general-entities-true
+  languages:
+  - java
+  severity: INFO
+  message: External entities are allowed for $DBFACTORY. This is vulnerable to XML external entity attacks. Disable this by
+    setting the feature "http://xml.org/sax/features/external-general-entities" to false.
+  pattern: $DBFACTORY.setFeature("http://xml.org/sax/features/external-general-entities", true);
+  fix: $DBFACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    - xml
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://blog.sonarsource.com/secure-xml-processor
+- id: ogr-java-documentbuilderfactory-external-parameter-entities-true
+  languages:
+  - java
+  severity: INFO
+  message: External entities are allowed for $DBFACTORY. This is vulnerable to XML external entity attacks. Disable this by
+    setting the feature "http://xml.org/sax/features/external-parameter-entities" to false.
+  pattern: $DBFACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", true);
+  fix: $DBFACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    - xml
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://blog.sonarsource.com/secure-xml-processor
+- id: ogr-java-saxparserfactory-disallow-doctype-decl-missing
+  languages:
+  - java
+  severity: INFO
+  message: DOCTYPE declarations are enabled for this SAXParserFactory. This is vulnerable to XML external entity attacks.
+    Disable this by setting the feature `http://apache.org/xml/features/disallow-doctype-decl` to true. Alternatively, allow
+    DOCTYPE declarations and only prohibit external entities declarations. This can be done by setting the features `http://xml.org/sax/features/external-general-entities`
+    and `http://xml.org/sax/features/external-parameter-entities` to false. NOTE - The previous links are not meant to be
+    clicked. They are the literal config key values that are supposed to be used to disable these features. For more information,
+    see https://semgrep.dev/docs/cheat-sheets/java-xxe/#3a-documentbuilderfactory.
+  mode: taint
+  pattern-sources:
+  - by-side-effect: true
+    patterns:
+    - pattern-either:
+      - pattern: |
+          $FACTORY = SAXParserFactory.newInstance();
+      - patterns:
+        - pattern: $FACTORY
+        - pattern-inside: |
+            class $C {
+              ...
+              $V $FACTORY = SAXParserFactory.newInstance();
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = SAXParserFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                ...
+              }
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = SAXParserFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                ...
+              }
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = SAXParserFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+              }
+              ...
+            }
+  pattern-sanitizers:
+  - by-side-effect: true
+    pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern: |
+            $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        - pattern: |
+            $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            ...
+            $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        - pattern: |
+            $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            ...
+            $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+      - focus-metavariable: $FACTORY
+    - patterns:
+      - pattern-either:
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl",
+                true);
+                ...
+              }
+              ...
+            }
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+              }
+              ...
+            }
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                ...
+                $FACTORY.setFeature("http://xml.org/sax/features/external-general-entities",false);
+                ...
+              }
+              ...
+            }
+      - pattern: $M($X)
+      - focus-metavariable: $X
+  pattern-sinks:
+  - patterns:
+    - pattern: $FACTORY.newSAXParser();
+  fix: |
+    $FACTORY.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+    $FACTORY.newSAXParser();
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - xml
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://blog.sonarsource.com/secure-xml-processor
+- id: ogr-java-transformerfactory-dtds-not-disabled
+  languages:
+  - java
+  severity: INFO
+  message: DOCTYPE declarations are enabled for this TransformerFactory. This is vulnerable to XML external entity attacks.
+    Disable this by setting the attributes "accessExternalDTD" and "accessExternalStylesheet" to "".
+  mode: taint
+  pattern-sources:
+  - by-side-effect: true
+    patterns:
+    - pattern-either:
+      - pattern: |
+          $FACTORY = TransformerFactory.newInstance();
+      - patterns:
+        - pattern: $FACTORY
+        - pattern-inside: |
+            class $C {
+              ...
+              $V $FACTORY = TransformerFactory.newInstance();
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = TransformerFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+                ...
+              }
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = TransformerFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+                ...
+              }
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = TransformerFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalDTD.*/", "");
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalStylesheet.*/", "");
+                ...
+              }
+              ...
+            }
+        - pattern-not-inside: |
+            class $C {
+              ...
+              $V $FACTORY = TransformerFactory.newInstance();
+              static {
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalStylesheet.*/", "");
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalDTD.*/", "");
+                ...
+              }
+              ...
+            }
+  pattern-sanitizers:
+  - by-side-effect: true
+    pattern-either:
+    - patterns:
+      - pattern-either:
+        - pattern: |
+            $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, ""); ...
+            $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        - pattern: |
+            $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+            ...
+            $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        - pattern: |
+            $FACTORY.setAttribute("=~/.*accessExternalStylesheet.*/", ""); ...
+            $FACTORY.setAttribute("=~/.*accessExternalDTD.*/", "");
+        - pattern: |
+            $FACTORY.setAttribute("=~/.*accessExternalDTD.*/", "");
+            ...
+            $FACTORY.setAttribute("=~/.*accessExternalStylesheet.*/", "");
+      - focus-metavariable: $FACTORY
+    - patterns:
+      - pattern-either:
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+                ...
+              }
+              ...
+            }
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+                ...
+                $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+                ...
+              }
+              ...
+            }
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalStylesheet.*/", "");
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalDTD.*/", "");
+                ...
+              }
+              ...
+            }
+        - pattern-inside: |
+            class $C {
+              ...
+              $T $M(...) {
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalDTD.*/", "");
+                ...
+                $FACTORY.setAttribute("=~/.*accessExternalStylesheet.*/", "");
+                ...
+              }
+              ...
+            }
+      - pattern: $M($X)
+      - focus-metavariable: $X
+  pattern-sinks:
+  - patterns:
+    - pattern: $FACTORY.newTransformer(...);
+  fix: |
+    $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, ""); $FACTORY.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+    $FACTORY.newTransformer(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - xml
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://blog.sonarsource.com/secure-xml-processor
+- id: ogr-java-httpservlet-path-traversal
+  languages:
+  - java
+  severity: INFO
+  message: Detected a potential path traversal. A malicious actor could control the location of this file, to include going
+    backwards in the directory with '../'. To address this, ensure that user-controlled variables in file paths are sanitized.
+    You may also consider using a utility method such as org.apache.commons.io.FilenameUtils.getName(...) to only retrieve
+    the file name from the path.
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (HttpServletRequest $REQ)
+      - patterns:
+        - pattern-inside: |
+            (javax.servlet.http.Cookie[] $COOKIES) = (HttpServletRequest $REQ).getCookies(...);
+            ...
+            for (javax.servlet.http.Cookie $COOKIE: $COOKIES) {
+              ...
+            }
+        - pattern: |
+            $COOKIE.getValue(...)
+      - patterns:
+        - pattern-inside: |
+            $TYPE[] $VALS = (HttpServletRequest $REQ).$GETFUNC(...);
+            ...
+        - pattern: |
+            $PARAM = $VALS[$INDEX];
+  pattern-sanitizers:
+  - pattern: org.apache.commons.io.FilenameUtils.getName(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (java.io.File $FILE) = ...
+      - pattern: |
+          (java.io.FileOutputStream $FOS) = ...
+      - pattern: |
+          new java.io.FileInputStream(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-22
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    references:
+    - https://www.owasp.org/index.php/Path_Traversal
+- id: ogr-java-insecure-jms-deserialization
+  languages:
+  - java
+  severity: INFO
+  message: JMS Object messages depend on Java Serialization for marshalling/unmarshalling of the message payload when ObjectMessage.getObject()
+    is called. Deserialization of untrusted data can lead to security flaws; a remote attacker could via a crafted JMS ObjectMessage
+    to execute arbitrary code with the permissions of the application listening/consuming JMS Messages. In this case, the
+    JMS MessageListener consume an ObjectMessage type received inside the onMessage method, which may lead to arbitrary code
+    execution when calling the $Y.getObject method.
+  patterns:
+  - pattern-inside: |
+      public class $JMS_LISTENER implements MessageListener {
+        ...
+        public void onMessage(Message $JMS_MSG) {
+            ...
+        }
+      }
+  - pattern-either:
+    - pattern-inside: $X = $Y.getObject(...);
+    - pattern-inside: $X = ($Z) $Y.getObject(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://www.blackhat.com/docs/us-16/materials/us-16-Kaiser-Pwning-Your-Java-Messaging-With-Deserialization-Vulnerabilities-wp.pdf
+- id: ogr-java-servletresponse-writer-xss
+  languages:
+  - java
+  severity: INFO
+  message: 'Cross-site scripting detected in HttpServletResponse writer with variable ''$VAR''. User input was detected going
+    directly from the HttpServletRequest into output. Ensure your data is properly encoded using org.owasp.encoder.Encode.forHtml:
+    ''Encode.forHtml($VAR)''.'
+  patterns:
+  - pattern-inside: $TYPE $FUNC(..., HttpServletResponse $RESP, ...) { ... }
+  - pattern-inside: $VAR = $REQ.getParameter(...); ...
+  - pattern-either:
+    - pattern: $RESP.getWriter(...).write(..., $VAR, ...);
+    - pattern: |
+        $WRITER = $RESP.getWriter(...);
+        ...
+        $WRITER.write(..., $VAR, ...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-79
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-use-snakeyaml-constructor
+  languages:
+  - java
+  severity: INFO
+  message: Used SnakeYAML org.yaml.snakeyaml.Yaml() constructor with no arguments, which is vulnerable to deserialization
+    attacks. Use the one-argument Yaml(...) constructor instead, with SafeConstructor or a custom Constructor as the argument.
+  patterns:
+  - pattern: |
+      $Y = new org.yaml.snakeyaml.Yaml();
+      ...
+      $Y.load(...);
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - snakeyaml
+    references:
+    - https://securitylab.github.com/research/swagger-yaml-parser-vulnerability/#snakeyaml-deserialization-vulnerability
+- id: ogr-java-xmlinputfactory-external-entities-enabled
+  languages:
+  - java
+  severity: INFO
+  message: XML external entities are enabled for this XMLInputFactory. This is vulnerable to XML external entity attacks.
+    Disable external entities by setting "javax.xml.stream.isSupportingExternalEntities" to false.
+  patterns:
+  - pattern-either:
+    - pattern: (javax.xml.stream.XMLInputFactory $XMLFACTORY).setProperty("javax.xml.stream.isSupportingExternalEntities",
+        true);
+    - pattern: (javax.xml.stream.XMLInputFactory $XMLFACTORY).setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, true);
+    - pattern: (javax.xml.stream.XMLInputFactory $XMLFACTORY).setProperty("javax.xml.stream.isSupportingExternalEntities",
+        Boolean.TRUE);
+    - pattern: (javax.xml.stream.XMLInputFactory $XMLFACTORY).setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, Boolean.TRUE);
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://www.blackhat.com/docs/us-15/materials/us-15-Wang-FileCry-The-New-Age-Of-XXE-java-wp.pdf
+- id: ogr-java-xmlinputfactory-possible-xxe
+  languages:
+  - java
+  severity: INFO
+  message: XML external entities are not explicitly disabled for this XMLInputFactory. This could be vulnerable to XML external
+    entity vulnerabilities. Explicitly disable external entities by setting "javax.xml.stream.isSupportingExternalEntities"
+    to false.
+  patterns:
+  - pattern-not-inside: |
+      $METHOD(...) {
+        ...
+        $XMLFACTORY.setProperty("javax.xml.stream.isSupportingExternalEntities", false);
+        ...
+      }
+  - pattern-not-inside: |
+      $METHOD(...) {
+        ...
+        $XMLFACTORY.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        ...
+      }
+  - pattern-not-inside: |
+      $METHOD(...) {
+        ...
+        $XMLFACTORY.setProperty("javax.xml.stream.isSupportingExternalEntities", Boolean.FALSE);
+        ...
+      }
+  - pattern-not-inside: |
+      $METHOD(...) {
+        ...
+        $XMLFACTORY.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        ...
+      }
+  - pattern-either:
+    - pattern: javax.xml.stream.XMLInputFactory.newFactory(...)
+    - pattern: new XMLInputFactory(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-611
+    owasp:
+    - A05:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    references:
+    - https://semgrep.dev/blog/2022/xml-security-in-java
+    - https://semgrep.dev/docs/cheat-sheets/java-xxe/
+    - https://www.blackhat.com/docs/us-15/materials/us-15-Wang-FileCry-The-New-Age-Of-XXE-java-wp.pdf
+- id: ogr-java-mongodb-nosqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected non-constant data passed into a NoSQL query using the 'where' evaluation operator. If this data can be
+    controlled by an external user, this is a NoSQL injection. Ensure data passed to the NoSQL query is not user controllable,
+    or properly sanitize the data. Ideally, avoid using the 'where' operator at all and instead use the helper methods provided
+    by com.mongodb.client.model.Filters with comparative operators such as eq, ne, lt, gt, etc.
+  patterns:
+  - pattern-either:
+    - pattern: (com.mongodb.BasicDBObject $QUERY).put("$where", $INPUT);
+    - pattern: |
+        (HashMap<String, String> $MAP).put("$where", $INPUT);
+        ...
+        (com.mongodb.BasicDBObject $QUERY).putAll($MAP);
+    - pattern: (com.mongodb.BasicDBObject $QUERY).append("$where", $INPUT);
+    - pattern: new com.mongodb.BasicDBObject("$where", $INPUT);
+    - pattern: |
+        (HashMap<String, String> $MAP).put("$where", $INPUT);
+        ...
+        new com.mongodb.BasicDBObject($MAP);
+    - pattern: |
+        (HashMap<String, String> $MAP).put("$where", $INPUT);
+        ...
+        String json = new JSONObject($MAP).toString();
+        ...
+        (com.mongodb.BasicDBObject $QUERY).parse((String $JSON));
+    - pattern: com.mongodb.BasicDBObjectBuilder.start().add("$where", $INPUT);
+    - pattern: com.mongodb.BasicDBObjectBuilder.start().append("$where", $INPUT);
+    - pattern: com.mongodb.BasicDBObjectBuilder.start("$where", $INPUT);
+    - pattern: |
+        (HashMap<String, String> $MAP).put("$where", $INPUT);
+        ...
+        com.mongodb.BasicDBObjectBuilder.start($MAP);
+  - metavariable-pattern:
+      metavariable: $INPUT
+      patterns:
+      - pattern: |
+          ...
+      - pattern-not: |
+          "..."
+  metadata:
+    category: security
+    cwe:
+    - CWE-943
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - nosql
+    - mongodb
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+    - https://www.mongodb.com/docs/manual/tutorial/query-documents/
+    - https://www.mongodb.com/docs/manual/reference/operator/query/where/
+- id: ogr-java-server-dangerous-class-deserialization
+  languages:
+  - java
+  severity: INFO
+  message: Using a non-primitive class with Java RMI may be an insecure deserialization vulnerability. Depending on the underlying
+    implementation. This object could be manipulated by a malicious actor allowing them to execute code on your system. Instead,
+    use an integer ID to look up your object, or consider alternative serialization schemes such as JSON.
+  patterns:
+  - pattern: |
+      interface $INTERFACE extends Remote {
+        $RETURNTYPE $METHOD($CLASS $PARAM) throws RemoteException;
+      }
+  - metavariable-regex:
+      metavariable: $CLASS
+      regex: (?!int|boolean|short|long|byte|char|float|double)
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - rmi
+    references:
+    - https://mogwailabs.de/blog/2019/03/attacking-java-rmi-services-after-jep-290/
+- id: ogr-java-server-dangerous-object-deserialization
+  languages:
+  - java
+  severity: INFO
+  message: Using an arbitrary object ('$PARAMTYPE $PARAM') with Java RMI is an insecure deserialization vulnerability. This
+    object can be manipulated by a malicious actor allowing them to execute code on your system. Instead, use an integer ID
+    to look up your object, or consider alternative serialization schemes such as JSON.
+  patterns:
+  - pattern: |
+      interface $INTERFACE extends Remote {
+        $RETURNTYPE $METHOD($PARAMTYPE $PARAM) throws RemoteException;
+      }
+  - metavariable-pattern:
+      metavariable: $PARAMTYPE
+      language: generic
+      patterns:
+      - pattern-not: String
+      - pattern-not: java.lang.String
+      - pattern-not: boolean
+      - pattern-not: Boolean
+      - pattern-not: java.lang.Boolean
+      - pattern-not: byte
+      - pattern-not: Byte
+      - pattern-not: java.lang.Byte
+      - pattern-not: char
+      - pattern-not: Character
+      - pattern-not: java.lang.Character
+      - pattern-not: double
+      - pattern-not: Double
+      - pattern-not: java.lang.Double
+      - pattern-not: float
+      - pattern-not: Float
+      - pattern-not: java.lang.Float
+      - pattern-not: int
+      - pattern-not: Integer
+      - pattern-not: java.lang.Integer
+      - pattern-not: long
+      - pattern-not: Long
+      - pattern-not: java.lang.Long
+      - pattern-not: short
+      - pattern-not: Short
+      - pattern-not: java.lang.Short
+  metadata:
+    category: security
+    cwe:
+    - CWE-502
+    owasp:
+    - A08:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - rmi
+    references:
+    - https://frohoff.github.io/appseccali-marshalling-pickles/
+    - https://book.hacktricks.xyz/network-services-pentesting/1099-pentesting-java-rmi
+    - https://youtu.be/t_aw1mDNhzI
+- id: ogr-java-cookie-issecure-false
+  languages:
+  - java
+  severity: INFO
+  message: 'Default session middleware settings: `setSecure` not set to true. This ensures that the cookie is sent only over
+    HTTPS to prevent cross-site scripting attacks.'
+  patterns:
+  - pattern: $COOKIE = new Cookie($...ARGS);
+  - pattern-not-inside: |
+      $COOKIE = new Cookie(...);
+      ...
+      $COOKIE.setSecure(...);
+  fix: |
+    $COOKIE = new Cookie($...ARGS);
+    $COOKIE.setSecure(true);
+  metadata:
+    category: security
+    cwe:
+    - CWE-319
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    - cookie
+    references:
+    - https://docs.oracle.com/javaee/6/api/javax/servlet/http/Cookie.html#setSecure(boolean)
+    - https://owasp.org/www-community/controls/SecureCookieAttribute
+- id: ogr-java-cookie-setSecure
+  languages:
+  - java
+  severity: INFO
+  message: 'Default session middleware settings: `setSecure` not set to true. This ensures that the cookie is sent only over
+    HTTPS to prevent cross-site scripting attacks.'
+  patterns:
+  - patterns:
+    - pattern-inside: |
+        $COOKIE = new Cookie(...);
+        ...
+    - pattern: |
+        $COOKIE.setSecure(false);
+  - pattern-not-inside: |
+      $COOKIE = new Cookie(...);
+      ...
+      $COOKIE.setSecure(true);
+  metadata:
+    category: security
+    cwe:
+    - CWE-319
+    owasp:
+    - A02:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - java
+    - cookie
+    references:
+    - https://docs.oracle.com/javaee/6/api/javax/servlet/http/Cookie.html#setSecure(boolean)
+    - https://owasp.org/www-community/controls/SecureCookieAttribute
+- id: ogr-java-spel-injection
+  languages:
+  - java
+  severity: INFO
+  message: A Spring expression is built with a dynamic value. The source of the value(s) should be verified to avoid that
+    unfiltered values fall into this risky code evaluation.
+  patterns:
+  - pattern-either:
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          ExpressionParser $PARSER;
+          ...
+        }
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          ExpressionParser $PARSER = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          ExpressionParser $PARSER = ...;
+          ...
+        }
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          SpelExpressionParser $PARSER;
+          ...
+        }
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          SpelExpressionParser $PARSER = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          SpelExpressionParser $PARSER = ...;
+          ...
+        }
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          TemplateAwareExpressionParser $PARSER;
+          ...
+        }
+    - pattern-inside: |
+        class $CLASS {
+          ...
+          TemplateAwareExpressionParser $PARSER = ...;
+          ...
+        }
+    - pattern-inside: |
+        $X $METHOD(...) {
+          ...
+          TemplateAwareExpressionParser $PARSER = ...;
+          ...
+        }
+  - pattern: |
+      $X $METHOD(...) {
+        ...
+        $PARSER.parseExpression(...);
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        $PARSER.parseExpression("...");
+        ...
+      }
+  - pattern-not: |
+      $X $METHOD(...) {
+        ...
+        String $S = "...";
+        ...
+        $PARSER.parseExpression($S);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-94
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-spring-csrf-disabled
+  languages:
+  - java
+  severity: INFO
+  message: CSRF protection is disabled for this configuration. This is a security risk.
+  pattern: $OBJ.csrf(...).disable(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-352
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring
+    references:
+    - https://owasp.org/Top10/A01_2021-Broken_Access_Control
+- id: ogr-java-spring-sqli
+  languages:
+  - java
+  severity: INFO
+  message: Detected a string argument from a public method contract in a raw SQL statement. This could lead to SQL injection
+    if variables in the SQL statement are not properly sanitized. Use a prepared statements (java.sql.PreparedStatement) instead.
+    You can obtain a PreparedStatement using 'connection.prepareStatement'.
+  mode: taint
+  options:
+    taint_assume_safe_numbers: true
+    taint_assume_safe_booleans: true
+  pattern-sources:
+  - patterns:
+    - pattern: $ARG
+    - pattern-inside: |
+        public $T $M (..., String $ARG,...){...}
+  pattern-sanitizers:
+  - not_conflicting: true
+    pattern-either:
+    - patterns:
+      - focus-metavariable: $A
+      - pattern-inside: |
+          new $TYPE(...,$A,...);
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - patterns:
+        - focus-metavariable: $A
+        - pattern: |
+            new PreparedStatementCreatorFactory($A,...);
+      - patterns:
+        - focus-metavariable: $A
+        - pattern: |
+            (JdbcTemplate $T).$M($A,...)
+      - patterns:
+        - pattern: (String $A)
+        - pattern-inside: |
+            (JdbcTemplate $T).batchUpdate(...)
+      - patterns:
+        - focus-metavariable: $A
+        - pattern: |
+            NamedParameterBatchUpdateUtils.$M($A,...)
+      - patterns:
+        - focus-metavariable: $A
+        - pattern: |
+            BatchUpdateUtils.$M($A,...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - spring
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+- id: ogr-java-spring-unvalidated-redirect
+  languages:
+  - java
+  severity: INFO
+  message: Application redirects a user to a destination URL specified by a user supplied parameter that is not validated.
+  pattern-either:
+  - pattern: |
+      $X $METHOD(...,String $URL,...) {
+        return "redirect:" + $URL;
+      }
+  - pattern: |
+      $X $METHOD(...,String $URL,...) {
+        ...
+        String $REDIR = "redirect:" + $URL;
+        ...
+        return $REDIR;
+        ...
+      }
+  - pattern: |
+      $X $METHOD(...,String $URL,...) {
+        ...
+        new ModelAndView("redirect:" + $URL);
+        ...
+      }
+  - pattern: |-
+      $X $METHOD(...,String $URL,...) {
+        ...
+        String $REDIR = "redirect:" + $URL;
+        ...
+        new ModelAndView($REDIR);
+        ...
+      }
+  metadata:
+    category: security
+    cwe:
+    - CWE-601
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring
+    references:
+    - https://owasp.org/Top10/A01_2021-Broken_Access_Control
+- id: ogr-java-tainted-file-path
+  languages:
+  - java
+  severity: INFO
+  message: Detected user input controlling a file path. An attacker could control the location of this file, to include going
+    backwards in the directory with '../'. To address this, ensure that user-controlled variables in file paths are sanitized.
+    You may also consider using a utility method such as org.apache.commons.io.FilenameUtils.getName(...) to only retrieve
+    the file name from the path.
+  mode: taint
+  options:
+    interfile: true
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ(...) $TYPE $SOURCE,...) {
+            ...
+          }
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ $TYPE $SOURCE,...) {
+            ...
+          }
+    - metavariable-regex:
+        metavariable: $TYPE
+        regex: ^(?!(Integer|Long|Float|Double|Char|Boolean|int|long|float|double|char|boolean))
+    - metavariable-regex:
+        metavariable: $REQ
+        regex: (RequestBody|PathVariable|RequestParam|RequestHeader|CookieValue|ModelAttribute)
+    - focus-metavariable: $SOURCE
+  pattern-sanitizers:
+  - pattern: org.apache.commons.io.FilenameUtils.getName(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: new File(...)
+      - pattern: new java.io.File(...)
+      - pattern: new FileReader(...)
+      - pattern: new java.io.FileReader(...)
+      - pattern: new FileInputStream(...)
+      - pattern: new java.io.FileInputStream(...)
+      - pattern: (Paths $PATHS).get(...)
+      - patterns:
+        - pattern: |
+            $CLASS.$FUNC(...)
+        - metavariable-regex:
+            metavariable: $FUNC
+            regex: ^(getResourceAsStream|getResource)$
+      - patterns:
+        - pattern-either:
+          - pattern: new ClassPathResource($FILE, ...)
+          - pattern: ResourceUtils.getFile($FILE, ...)
+          - pattern: new FileOutputStream($FILE, ...)
+          - pattern: new java.io.FileOutputStream($FILE, ...)
+          - pattern: new StreamSource($FILE, ...)
+          - pattern: new javax.xml.transform.StreamSource($FILE, ...)
+          - pattern: FileUtils.openOutputStream($FILE, ...)
+        - focus-metavariable: $FILE
+  metadata:
+    category: security
+    cwe:
+    - CWE-23
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - spring
+    references:
+    - https://owasp.org/www-community/attacks/Path_Traversal
+- id: ogr-java-tainted-html-string
+  languages:
+  - java
+  severity: INFO
+  message: Detected user input flowing into a manually constructed HTML string. You may be accidentally bypassing secure methods
+    of rendering HTML by manually constructing HTML and this could create a cross-site scripting vulnerability, which could
+    let attackers steal sensitive user data. To be sure this is safe, check that the HTML is rendered safely. You can use
+    the OWASP ESAPI encoder if you must render user data.
+  mode: taint
+  pattern-sources:
+  - label: INPUT
+    patterns:
+    - pattern-either:
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ(...) $TYPE $SOURCE,...) {
+            ...
+          }
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ $TYPE $SOURCE,...) {
+            ...
+          }
+    - metavariable-regex:
+        metavariable: $TYPE
+        regex: ^(?!(Integer|Long|Float|Double|Char|Boolean|int|long|float|double|char|boolean))
+    - metavariable-regex:
+        metavariable: $REQ
+        regex: (RequestBody|PathVariable|RequestParam|RequestHeader|CookieValue|ModelAttribute)
+    - focus-metavariable: $SOURCE
+  - label: CONCAT
+    by-side-effect: true
+    requires: INPUT
+    patterns:
+    - pattern-either:
+      - pattern: |
+          "$HTMLSTR" + ...
+      - pattern: |
+          "$HTMLSTR".concat(...)
+      - patterns:
+        - pattern-inside: |
+            StringBuilder $SB = new StringBuilder("$HTMLSTR");
+            ...
+        - pattern: $SB.append(...)
+      - patterns:
+        - pattern-inside: |
+            $VAR = "$HTMLSTR";
+            ...
+        - pattern: $VAR += ...
+      - pattern: String.format("$HTMLSTR", ...)
+      - patterns:
+        - pattern-inside: |
+            String $VAR = "$HTMLSTR";
+            ...
+        - pattern: String.format($VAR, ...)
+    - metavariable-regex:
+        metavariable: $HTMLSTR
+        regex: ^<\w+
+  pattern-propagators:
+  - pattern: (StringBuilder $SB).append($...TAINTED)
+    from: $...TAINTED
+    to: $SB
+  - pattern: $VAR += $...TAINTED
+    from: $...TAINTED
+    to: $VAR
+  pattern-sanitizers:
+  - pattern-either:
+    - pattern: Encode.forHtml(...)
+    - pattern: (PolicyFactory $POLICY).sanitize(...)
+    - pattern: (AntiSamy $AS).scan(...)
+    - pattern: JSoup.clean(...)
+  pattern-sinks:
+  - requires: CONCAT
+    patterns:
+    - pattern-either:
+      - pattern: new ResponseEntity<>($PAYLOAD, ...)
+      - pattern: new ResponseEntity<$ERROR>($PAYLOAD, ...)
+      - pattern: ResponseEntity. ... .body($PAYLOAD)
+      - patterns:
+        - pattern: |
+            ResponseEntity.$RESPFUNC($PAYLOAD). ...
+        - metavariable-regex:
+            metavariable: $RESPFUNC
+            regex: ^(ok|of)$
+    - focus-metavariable: $PAYLOAD
+  metadata:
+    category: security
+    cwe:
+    - CWE-79
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - spring
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+- id: ogr-java-tainted-sql-string-2
+  languages:
+  - java
+  severity: INFO
+  message: User data flows into this manually-constructed SQL string. User data can be safely inserted into SQL strings using
+    prepared statements or an object-relational mapper (ORM). Manually-constructed SQL strings is a possible indicator of
+    SQL injection, which could let an attacker steal or manipulate data from the database. Instead, use prepared statements
+    (`connection.PreparedStatement`) or a safe library.
+  mode: taint
+  options:
+    taint_assume_safe_numbers: true
+    taint_assume_safe_booleans: true
+    interfile: true
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ(...) $TYPE $SOURCE,...) {
+            ...
+          }
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ $TYPE $SOURCE,...) {
+            ...
+          }
+    - metavariable-regex:
+        metavariable: $REQ
+        regex: (RequestBody|PathVariable|RequestParam|RequestHeader|CookieValue)
+    - metavariable-regex:
+        metavariable: $TYPE
+        regex: ^(?!(Integer|Long|Float|Double|Char|Boolean|int|long|float|double|char|boolean))
+    - focus-metavariable: $SOURCE
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          "$SQLSTR" + ...
+      - pattern: |
+          "$SQLSTR".concat(...)
+      - patterns:
+        - pattern-inside: |
+            StringBuilder $SB = new StringBuilder("$SQLSTR");
+            ...
+        - pattern: $SB.append(...)
+      - patterns:
+        - pattern-inside: |
+            $VAR = "$SQLSTR";
+            ...
+        - pattern: $VAR += ...
+      - pattern: String.format("$SQLSTR", ...)
+      - patterns:
+        - pattern-inside: |
+            String $VAR = "$SQLSTR";
+            ...
+        - pattern: String.format($VAR, ...)
+    - pattern-not-inside: System.out.println(...)
+    - pattern-not-inside: $LOG.info(...)
+    - pattern-not-inside: $LOG.warn(...)
+    - pattern-not-inside: $LOG.warning(...)
+    - pattern-not-inside: $LOG.debug(...)
+    - pattern-not-inside: $LOG.debugging(...)
+    - pattern-not-inside: $LOG.error(...)
+    - pattern-not-inside: new Exception(...)
+    - pattern-not-inside: throw ...;
+    - metavariable-regex:
+        metavariable: $SQLSTR
+        regex: (?i)(select|delete|insert|create|update|alter|drop)\b
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - spring
+    references:
+    - https://docs.oracle.com/javase/7/docs/api/java/sql/PreparedStatement.html
+- id: ogr-java-tainted-system-command
+  languages:
+  - java
+  severity: INFO
+  message: 'Detected user input entering a method which executes a system command. This could result in a command injection
+    vulnerability, which allows an attacker to inject an arbitrary system command onto the server. The attacker could download
+    malware onto or steal data from the server. Instead, use ProcessBuilder, separating the command into individual arguments,
+    like this: `new ProcessBuilder("ls", "-al", targetDirectory)`. Further, make sure you hardcode or allowlist the actual
+    command so that attackers can''t run arbitrary commands.'
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ(...) $TYPE $SOURCE,...) {
+            ...
+          }
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ $TYPE $SOURCE,...) {
+            ...
+          }
+    - metavariable-regex:
+        metavariable: $TYPE
+        regex: ^(?!(Integer|Long|Float|Double|Char|Boolean|int|long|float|double|char|boolean))
+    - metavariable-regex:
+        metavariable: $REQ
+        regex: (RequestBody|PathVariable|RequestParam|RequestHeader|CookieValue|ModelAttribute)
+    - focus-metavariable: $SOURCE
+    label: INPUT
+  - patterns:
+    - pattern-either:
+      - pattern: $X + $SOURCE
+      - pattern: $SOURCE + $Y
+      - pattern: String.format("...", ..., $SOURCE, ...)
+      - pattern: String.join("...", ..., $SOURCE, ...)
+      - pattern: (String $STR).concat($SOURCE)
+      - pattern: $SOURCE.concat(...)
+      - pattern: $X += $SOURCE
+      - pattern: $SOURCE += $X
+    label: CONCAT
+    requires: INPUT
+  pattern-propagators:
+  - pattern: (StringBuilder $STRB).append($INPUT)
+    from: $INPUT
+    to: $STRB
+    label: CONCAT
+    requires: INPUT
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          (Process $P) = new Process(...);
+      - pattern: |
+          (ProcessBuilder $PB).command(...);
+      - patterns:
+        - pattern-either:
+          - pattern: |
+              (Runtime $R).$EXEC(...);
+          - pattern: |
+              Runtime.getRuntime(...).$EXEC(...);
+        - metavariable-regex:
+            metavariable: $EXEC
+            regex: (exec|loadLibrary|load)
+      - patterns:
+        - pattern: |
+            (ProcessBuilder $PB).command(...).$ADD(...);
+        - metavariable-regex:
+            metavariable: $ADD
+            regex: (add|addAll)
+      - patterns:
+        - pattern-either:
+          - patterns:
+            - pattern-inside: |
+                $BUILDER = new ProcessBuilder(...);
+                ...
+            - pattern: $BUILDER.start(...)
+          - pattern: |
+              new ProcessBuilder(...). ... .start(...);
+    requires: CONCAT
+  metadata:
+    category: security
+    cwe:
+    - CWE-78
+    owasp:
+    - A03:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: HIGH
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - spring
+    references:
+    - https://www.stackhawk.com/blog/command-injection-java/
+    - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+    - https://github.com/github/codeql/blob/main/java/ql/src/Security/CWE/CWE-078/ExecUnescaped.java
+- id: ogr-java-tainted-url-host
+  languages:
+  - java
+  severity: INFO
+  message: User data flows into the host portion of this manually-constructed URL. This could allow an attacker to send data
+    to their own server, potentially exposing sensitive data such as cookies or authorization information sent with this request.
+    They could also probe internal servers or other resources that the server running this code can access. (This is called
+    server-side request forgery, or SSRF.) Do not allow arbitrary hosts. Instead, create an allowlist for approved hosts,
+    hardcode the correct host, or ensure that the user data can only affect the path or parameters.
+  mode: taint
+  options:
+    interfile: true
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ(...) $TYPE $SOURCE,...) {
+            ...
+          }
+      - pattern-inside: |
+          $METHODNAME(..., @$REQ $TYPE $SOURCE,...) {
+            ...
+          }
+    - metavariable-regex:
+        metavariable: $TYPE
+        regex: ^(?!(Integer|Long|Float|Double|Char|Boolean|int|long|float|double|char|boolean))
+    - metavariable-regex:
+        metavariable: $REQ
+        regex: (RequestBody|PathVariable|RequestParam|RequestHeader|CookieValue|ModelAttribute)
+    - focus-metavariable: $SOURCE
+  pattern-sinks:
+  - pattern-either:
+    - pattern: new URL($ONEARG)
+    - patterns:
+      - pattern-either:
+        - pattern: |
+            "$URLSTR" + ...
+        - pattern: |
+            "$URLSTR".concat(...)
+        - patterns:
+          - pattern-inside: |
+              StringBuilder $SB = new StringBuilder("$URLSTR");
+              ...
+          - pattern: $SB.append(...)
+        - patterns:
+          - pattern-inside: |
+              $VAR = "$URLSTR";
+              ...
+          - pattern: $VAR += ...
+        - patterns:
+          - pattern: String.format("$URLSTR", ...)
+          - pattern-not: String.format("$URLSTR", "...", ...)
+        - patterns:
+          - pattern-inside: |
+              String $VAR = "$URLSTR";
+              ...
+          - pattern: String.format($VAR, ...)
+      - metavariable-regex:
+          metavariable: $URLSTR
+          regex: http(s?)://%(v|s|q).*
+  metadata:
+    category: security
+    cwe:
+    - CWE-918
+    owasp:
+    - A10:2021
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - java
+    - spring
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+- id: ogr-java-unrestricted-request-mapping
+  languages:
+  - java
+  severity: INFO
+  message: Detected a method annotated with 'RequestMapping' that does not specify the HTTP method. CSRF protections are not
+    enabled for GET, HEAD, TRACE, or OPTIONS, and by default all HTTP methods are allowed when the HTTP method is not explicitly
+    specified. This means that a method that performs state changes could be vulnerable to CSRF attacks. To mitigate, add
+    the 'method' field and specify the HTTP method (such as 'RequestMethod.POST').
+  patterns:
+  - pattern-inside: |
+      @RequestMapping(...)
+      $RETURNTYPE $METHOD(...) { ... }
+  - pattern-not-inside: |
+      @RequestMapping(..., method = $X, ...)
+      $RETURNTYPE $METHOD(...) { ... }
+  - pattern: |
+      RequestMapping
+  metadata:
+    category: security
+    cwe:
+    - CWE-352
+    owasp:
+    - A01:2021
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: LOW
+    omega_fuente: opengrep-rules@f1d2b562b414
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring
+    references:
+    - https://find-sec-bugs.github.io/bugs.htm#SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING

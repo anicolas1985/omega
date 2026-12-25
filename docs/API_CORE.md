@@ -1,6 +1,6 @@
 # API del Core de OMEGA
 
-**Fuente:** tabla `RUTAS` en `omega/api.py` (136 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
+**Fuente:** tabla `RUTAS` en `omega/api.py` (139 entradas). La página se mantiene a mano; `tests/test_docs_api_core.py` falla si no coincide con la tabla (rutas, métodos y cantidad).
 
 **Especificación viva:** `GET /api/openapi.json` (OpenAPI 3.0.3, generada desde `RUTAS`). Panel de Swagger en **Ajustes → Priorización y servicio**, visible solo para el rol admin y en solo lectura (sin «Try it out»).
 
@@ -10,7 +10,7 @@
 
 ## Cómo se autoriza cada ruta
 
-El despacho aplica, en este orden, antes de llamar al handler: sesión, permiso, alcance del lector y CSRF. Todo POST exige la cabecera CSRF, salvo los internos. Ninguna protección depende de la posición de una ruta.
+El despacho aplica, en este orden, antes de llamar al handler: sesión, permiso, alcance del lector y CSRF. Todo POST y PATCH exige la cabecera CSRF, salvo los internos. Ninguna protección depende de la posición de una ruta.
 
 | Acceso | Quién la usa |
 |---|---|
@@ -30,7 +30,7 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | GET | `/salud` | Estado del Core |
 | GET | `/api/version` | Versión de OMEGA y motores habilitados |
 | GET | `/`, `/v2`, `/v3` | Páginas de la web |
-| GET | `/v3/app.js`, `/v3/style.css`, `/v3/profiles.js`, `/v3/pipeline.js`, `/v3/dast.js`, `/v3/arquitectura.js`, `/v3/administracion.js`, `/v3/diagramas.css` | Recursos de la web |
+| GET | `/v3/app.js`, `/v3/style.css`, `/v3/profiles.js`, `/v3/pipeline.js`, `/v3/dast.js`, `/v3/arquitectura.js`, `/v3/administracion.js`, `/v3/reglas.js`, `/v3/diagramas.css` | Recursos de la web |
 
 ### Sesión e ingreso
 
@@ -150,6 +150,8 @@ Un lector sin asignaciones no ve datos (#171). El permiso `aprobar` hoy solo hab
 | POST | `/api/v3/profiles` | ajustes | Guardar un perfil de escaneo |
 | GET | `/api/v3/controls` | leer | Biblioteca de controles |
 | POST | `/api/v3/controls` | ajustes | Guardar los controles por defecto |
+| GET | `/api/controles/reglas` | leer | Catálogo de reglas SAST con su estado efectivo |
+| PATCH | `/api/controles/reglas` | ajustes | Cambiar el estado de una regla SAST o de una categoría OWASP |
 | POST | `/api/v3/controls/{control}/test` | evaluar | Probar el comando editado de un control. Para cdxgen, Semgrep, Trivy y Trivy fs acepta también un comando libre (2 a 40 palabras de `A-Za-z0-9_@%+=:,./-`) que debe empezar con el binario de la imagen del motor; solo vale en la prueba, no se guarda |
 | POST | `/api/v3/controls/{control}/command` | ajustes | Guardar el comando editado de un control |
 | POST | `/api/curls/analizar` | ajustes | Analizar un curl pegado, sin guardarlo ni ejecutarlo |

@@ -48,6 +48,12 @@ CONSULTA = {
     "q": ("Texto a buscar.", {"type": "string", "maxLength": 180}),
     "run": ("Evaluación donde buscar.", {"type": "string"}),
     "finding": ("Hallazgo puntual.", {"type": "string"}),
+    "motor_regla": ("Solo reglas de este motor (semgrep u opengrep).", {"type": "string", "enum": ["semgrep", "opengrep"]}),
+    "lenguaje": ("Solo reglas de este lenguaje.", {"type": "string"}),
+    "owasp": ("Solo reglas de esta categoría OWASP (A03:2021, LLM01:2025).", {"type": "string"}),
+    "estado_regla": ("Solo reglas con este estado efectivo (bloqueante, informativa, deshabilitada o heredada).",
+                     {"type": "string", "enum": ["bloqueante", "informativa", "deshabilitada", "heredada"]}),
+    "limit": ("Reglas por página (máximo 200).", {"type": "integer", "minimum": 1, "maximum": 200}),
     "offset": ("Desplazamiento de la página de resultados.", {"type": "integer", "minimum": 0}),
     "current": ("Con «1», solo la evaluación vigente de cada repositorio.", {"type": "string", "enum": ["1"]}),
     "from": ("Desde esta fecha (ISO 8601).", {"type": "string"}),
@@ -180,7 +186,7 @@ def etiqueta(ruta: str) -> str:
 
 def _acceso(ruta, api) -> tuple[list[dict], str]:
     """Requisitos de seguridad y descripción del acceso de una ruta."""
-    post = ruta.metodo == "POST"
+    post = ruta.metodo in ("POST", "PATCH")
     if ruta.acceso == api.PUBLICO:
         return ([{"csrf": []}] if post else []), "Pública." + (" Exige la cabecera CSRF." if post else "")
     if ruta.acceso == api.INTERNO:
@@ -231,7 +237,7 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
             parametro.update(style="form", explode=True)  # ?ids=a&ids=b
         parametros.append(parametro)
     respuestas = {"2XX": {"description": "Respuesta correcta."}, "400": ERROR, "500": ERROR}
-    if ruta.acceso != api.PUBLICO or ruta.metodo == "POST":
+    if ruta.acceso != api.PUBLICO or ruta.metodo in ("POST", "PATCH"):
         respuestas["403"] = ERROR
     if ruta.acceso not in (api.PUBLICO, api.INTERNO):
         respuestas["401"] = ERROR
@@ -267,7 +273,7 @@ def _operacion(ruta, api, componentes: dict) -> tuple[str, dict]:
     }
     if parametros:
         operacion["parameters"] = parametros
-    if ruta.metodo == "POST":
+    if ruta.metodo in ("POST", "PATCH"):
         declarado = esquemas["entrada"]["cuerpo"] if esquemas else None
         if declarado is not None:
             declarado = _componente(componentes, esquemas_api.nombre_componente(operacion_id, "Entrada"), declarado)
@@ -345,7 +351,7 @@ INCONSISTENCIAS = (
     "`GET /api/v3/controls`: `recipes[motor].details` expone la especificación del Job (imagen, uid/gid, cuenta de servicio, namespace, montajes): datos de configuración de la instalación para cualquier rol con permiso «leer».",
 )
 
-ORDEN_METODOS = ("get", "post")
+ORDEN_METODOS = ("get", "post", "patch")
 
 
 def serializar(spec: dict) -> str:

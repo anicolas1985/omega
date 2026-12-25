@@ -387,6 +387,12 @@ def recorrer(base: str, registrar) -> None:
     uno(admin, "GET", "/api/v3/controls")
     uno(admin, "POST", "/api/v3/controls", cuerpo={"defaults": ["sast"]})
     uno(admin, "POST", "/api/v3/controls", cuerpo={"defaults": "no"})
+    uno(admin, "GET", "/api/controles/reglas", consulta={"motor": "opengrep", "owasp": "A03:2021", "limit": "5"})
+    uno(admin, "GET", "/api/controles/reglas", consulta={"estado": "inexistente"})
+    uno(admin, "PATCH", "/api/controles/reglas", cuerpo={"ambito": "categoria", "clave": "A03:2021", "estado": "bloqueante",
+                                                         "severidad": "alta"})
+    uno(admin, "PATCH", "/api/controles/reglas", cuerpo={"ambito": "regla", "clave": "no-existe", "estado": "bloqueante"})
+    uno(admin, "PATCH", "/api/controles/reglas", cuerpo={"ambito": "categoria", "clave": "A03:2021", "estado": None})
     # Pruebas curl: la que usa un secreto no abre red, así que el escenario no depende de ningún host.
     base_curls = "/api/objetos/{repositorio}/curls"
     uno(admin, "POST", "/api/curls/analizar", cuerpo={"texto": "curl https://api.ejemplo.test/x -H 'Authorization: Bearer abc'"})

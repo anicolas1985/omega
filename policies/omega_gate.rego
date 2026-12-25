@@ -98,6 +98,16 @@ deny contains sprintf("prueba curl bloqueante no se pudo ejecutar: %s", [identif
 	not f.excepcion
 }
 
+# Una regla SAST marcada bloqueante en la biblioteca de reglas (omega/reglas_estado.py) rechaza la evaluación apenas
+# tiene un hallazgo que cuenta, sin importar el umbral fail_on. Respeta excepciones aprobadas y «solo nuevos». El campo
+# es `regla_bloqueante` y no `bloqueante`, que es el de las pruebas curl y tiene otro significado (ver arriba).
+deny contains sprintf("regla bloqueante no cumple: %s", [object.get(f, "rule", "sin regla")]) if {
+	input.kind == "run"
+	some f in input.findings
+	f.regla_bloqueante == true
+	cuenta(f)
+}
+
 deny contains "fuente git* sin secretAliasUsed" if {
 	input.kind == "run"
 	input.sourceType in tipos_git

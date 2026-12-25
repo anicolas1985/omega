@@ -6,7 +6,7 @@
   "grype": "omega-registry.invalid/omega/omega-v2-grype@sha256:b13f297e5b34332a51d3e41c61661ddcce94bcfeff32216219e0d49c7e88fb92",
   "guarddog": "omega-registry.invalid/omega/omega-v2-guarddog@sha256:a747550e35a063b6971446a4e05aeb94d546ce5c27af9e70baec4303afc6b389",
   "nuget": "omega-registry.invalid/omega/omega-v2-nuget@sha256:f0045c1478d51aa8248bbcaa0d4a832df795c9cbaeb69ff83fc43634f0736252",
-  "opengrep": "omega-registry.invalid/omega/omega-v2-opengrep@sha256:7495173b17ba72f0d5d65514dc8f97f803aaff284178092f03fad6d9eb0509ad",
+  "opengrep": "omega-registry.invalid/omega/omega-v2-opengrep@sha256:6bd19739e63f4e4b6fc60099e6fe40cfc53834721b91a17007379b28b502fa47",
   "osv": "omega-registry.invalid/omega/omega-v2-osv@sha256:8a6e1290901598eb52c11929b6707a31c4ed91a3723ae7f78bb46d2dbe83697e",
   "presidio": "omega-registry.invalid/omega/omega-v2-presidio@sha256:3cd56e050b2f18c3cbc35fe56949c74a33f249493b40d618d4616aca2bafc313",
   "scorecard": "omega-registry.invalid/omega/omega-v2-scorecard@sha256:a0c6ab3e282a96c558ae03f587dd980ad78d4159eea23d7859c196a0bcdd3ccc",

@@ -135,10 +135,14 @@ def evento_seguridad(evento: str, **campos) -> None:
     print(json.dumps(linea, ensure_ascii=False, separators=(",", ":")), flush=True)
 
 
-def audit(actor: str, action: str, resource: str, detail: str = "") -> None:
-    with data.connect() as con:
-        con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)",
-                    (data.now(), actor[:64], action[:64], resource[:160], detail[:500]))
+def audit(actor: str, action: str, resource: str, detail: str = "", con=None) -> None:
+    """Registra el evento. Con `con` lo escribe en esa conexión y transacción (lo confirma o deshace quien la abrió)."""
+    fila = (data.now(), actor[:64], action[:64], resource[:160], detail[:500])
+    if con is not None:
+        con.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)", fila)
+    else:
+        with data.connect() as propia:
+            propia.execute("INSERT INTO audit_log(at,actor,action,resource,detail) VALUES(?,?,?,?,?)", fila)
     if action.startswith(EVENTOS_DE_SEGURIDAD):
         evento_seguridad(action[:64], actor=actor[:64], recurso=resource[:160], detalle=detail[:200])
 

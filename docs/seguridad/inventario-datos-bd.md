@@ -2,18 +2,18 @@
 
 Generado con `python3 -m omega.inventario_bd` desde el esquema real de la base SQLite: crea una base vacía con los inicializadores de cada módulo y lee `sqlite_master` y los `PRAGMA`, así que no puede quedar desfasado del código. No lee datos de ninguna base real. La clasificación y los metadatos de cada tabla salen de `omega/inventario_bd_registro.py` y usan el mismo vocabulario que el inventario de la API ([inventario-datos-api.md](inventario-datos-api.md)). No se edita a mano: `tests/test_inventario_bd.py` falla si se desvía.
 
-51 tablas, 288 columnas, 1 vista y 5 triggers. Versión del esquema (`PRAGMA user_version`): 10. Para regenerar este inventario y el de la API: `python3 -m omega.inventario_bd` y `python3 -m omega.openapi inventario`.
+53 tablas, 296 columnas, 1 vista y 5 triggers. Versión del esquema (`PRAGMA user_version`): 11. Para regenerar este inventario y el de la API: `python3 -m omega.inventario_bd` y `python3 -m omega.openapi inventario`.
 
 ## Resumen por clasificación
 
 | Clasificación | Columnas | Tablas | Significado |
 |---|---|---|---|
 | credencial | 11 | 6 | Secreto que autentica o autoriza: contraseñas, tokens, códigos TOTP y de recuperación. |
-| personal | 26 | 16 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
+| personal | 27 | 17 | Dato que identifica a una persona: usuario, nombre, correo, dirección de red. |
 | codigo-fuente | 19 | 12 | Código, rutas de archivos o contenido de los repositorios analizados. |
 | hallazgo | 21 | 6 | Resultado de un análisis de seguridad: vulnerabilidades, secretos detectados, evidencias. |
-| operativo | 176 | 50 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
-| configuracion | 35 | 19 | Ajustes de la instalación, de integraciones y de políticas. |
+| operativo | 180 | 52 | Estado, identificadores, contadores y metadatos de funcionamiento de OMEGA. |
+| configuracion | 38 | 21 | Ajustes de la instalación, de integraciones y de políticas. |
 | publico | 0 | 0 | Información que el Core publica sin sesión. |
 
 ### Credenciales: dónde están
@@ -41,6 +41,7 @@ Generado con `python3 -m omega.inventario_bd` desde el esquema real de la base S
 | `defectdojo_sends` | `requested_by` | Texto plano en SQLite, sin cifrado de campo. |
 | `excepciones_hallazgo` | `justificacion`, `solicitado_por`, `aprobado_por`, `revocado_por` | Texto plano en SQLite, sin cifrado de campo. |
 | `oidc_config` | `updated_by` | Texto plano en SQLite, sin cifrado de campo. |
+| `regla_estados` | `actualizado_por` | Texto plano en SQLite, sin cifrado de campo. |
 | `report_versions` | `created_by`, `submitted_by`, `reviewed_by`, `justification`, `published_by` | Texto plano en SQLite, sin cifrado de campo. Triggers `report_content_immutable`, `report_closed_immutable` y `report_no_delete`; `sha256` ata el contenido. |
 | `scan_variants` | `creator` | Texto plano en SQLite, sin cifrado de campo. |
 | `schedules` | `owner` | Texto plano en SQLite, sin cifrado de campo. El `payload` lleva el alias del secreto de lectura, no su valor. |
@@ -153,6 +154,7 @@ La base no declara claves foráneas (`PRAGMA foreign_key_list` vacío en todas l
 - `defectdojo_scheduled.evaluation_id` → `evaluations.id`
 - `defectdojo_scheduled.schedule_id` → `schedules.id`
 - `avisos_criticos.evaluation_id` → `evaluations.id`
+- `evaluacion_reglas_estado.evaluation_id` → `evaluations.id`
 
 ## Vistas
 
@@ -544,6 +546,23 @@ Endpoints:
 | `date` | TEXT | no |  | operativo |  |
 | `fetched` | TEXT | no |  | operativo |  |
 
+### `evaluacion_reglas_estado`
+
+Foto de los estados de las reglas SAST vigentes al crear cada evaluación.
+
+- Retención y borrado: Se borra con la evaluación (`POST /api/evaluations/{evaluacion}/delete`, `data.delete_evaluation`).
+- Respaldo: Sí: `omega/respaldo.py` copia toda la base con la API de backup de SQLite.
+- Protección en reposo: Texto plano en SQLite, sin cifrado de campo.
+
+Endpoints:
+
+- No determinado por ruta.
+
+| Columna | Tipo | Nulo | Clave | Clasificación | Notas |
+|---|---|---|---|---|---|
+| `evaluation_id` | TEXT | no | PK1 | operativo |  |
+| `estados` | TEXT | no |  | configuracion | JSON con los estados de regla y categoría. |
+
 ### `evaluation_context`
 
 Repositorio del catálogo al que pertenece cada evaluación.
@@ -865,6 +884,28 @@ Endpoints:
 |---|---|---|---|---|---|
 | `repo_id` | TEXT | no | PK1 | operativo |  |
 | `branch` | TEXT | no |  | codigo-fuente |  |
+
+### `regla_estados`
+
+Estado (bloqueante, informativa, deshabilitada) y severidad que un administrador fijó para una regla SAST o una categoría OWASP.
+
+- Retención y borrado: Se sobrescribe por regla o categoría; quitar el estado borra la fila.
+- Respaldo: Sí: `omega/respaldo.py` copia toda la base con la API de backup de SQLite.
+- Protección en reposo: Texto plano en SQLite, sin cifrado de campo.
+
+Endpoints:
+
+- Lee: `GET /api/controles/reglas`
+- Escribe: `PATCH /api/controles/reglas`
+
+| Columna | Tipo | Nulo | Clave | Clasificación | Notas |
+|---|---|---|---|---|---|
+| `ambito` | TEXT | no | PK1 | operativo |  |
+| `clave` | TEXT | no | PK2 | operativo | Id de la regla del catálogo o código OWASP. |
+| `estado` | TEXT | no |  | configuracion |  |
+| `severidad` | TEXT | sí |  | configuracion |  |
+| `actualizado_por` | TEXT | no |  | personal | Usuario que hizo el último cambio. |
+| `actualizado_en` | TEXT | no |  | operativo |  |
 
 ### `report_versions`
 

@@ -254,6 +254,7 @@ jobs:
           "$RUNNER_TEMP/ui/bin/python" tests/ui_curls_heredado.py "$RUNNER_TEMP/ui-capturas"
           "$RUNNER_TEMP/ui/bin/python" tests/ui_resolucion.py "$RUNNER_TEMP/ui-capturas"
           "$RUNNER_TEMP/ui/bin/python" tests/ui_coherencia.py "$RUNNER_TEMP/ui-capturas"
+          "$RUNNER_TEMP/ui/bin/python" tests/ui_biblioteca_reglas.py "$RUNNER_TEMP/ui-capturas"
       - name: Capturas de la E2E de interfaz
         if: ${{ github.event_name != 'push' && always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -465,6 +466,8 @@ jobs:
           # PROMOTION_TOKEN (PAT de grano fino: contents y pull-requests en escritura) hace que el PR dispare los checks
           # obligatorios; los PR abiertos con GITHUB_TOKEN no los disparan y el auto-merge nunca se completaria.
           GH_TOKEN: ${{ secrets.PROMOTION_TOKEN || secrets.GITHUB_TOKEN }}
+          # Vacío (por defecto): solo omega/smoke-desa aprueba. `efimero`: también omega/smoke-efimero.
+          OMEGA_SMOKE_ALTERNATIVO: ${{ vars.OMEGA_SMOKE_ALTERNATIVO }}
         run: |
           set -Eeuo pipefail
           OMEGA_REGISTRY="$(bash ops/omega/registro-ci.sh)"
@@ -478,14 +481,17 @@ jobs:
             # se canceló, quedó en cola o falló, el digest no se reconstruye pero smoke-desa lo prueba de nuevo.
             if [[ "$GITHUB_REF_NAME" == desa ]]; then
               smoke_rc=0
-              bash ops/omega/registro-smoke.sh verde "$GITHUB_REPOSITORY" "${image##*@}" || smoke_rc=$?
+              # Con OMEGA_SMOKE_ALTERNATIVO=efimero, omega/smoke-efimero también aprueba el digest (docs/RUNNER_OMEGA.md).
+              aprobado="$(bash ops/omega/registro-smoke.sh verde "$GITHUB_REPOSITORY" "${image##*@}")" || smoke_rc=$?
               if [[ "$smoke_rc" == 3 ]]; then
                 echo "digest_commit=$(bash ops/omega/registro-smoke.sh commit "${image##*@}")" >> "$GITHUB_OUTPUT"
                 echo "promoted=false" >> "$GITHUB_OUTPUT"
-                echo "Digest propuesto sin smoke verde: se vuelve a probar en smoke-desa." >> "$GITHUB_STEP_SUMMARY"
+                echo "Digest propuesto sin smoke verde: se vuelve a probar en smoke-desa y en smoke-efimero." >> "$GITHUB_STEP_SUMMARY"
                 exit 0
               fi
               [[ "$smoke_rc" == 0 ]] || exit "$smoke_rc"
+              echo "$aprobado"
+              echo "- Smoke que aprobó el digest: ${aprobado##*aprobado-por: }" >> "$GITHUB_STEP_SUMMARY"
             fi
             echo "promoted=true" >> "$GITHUB_OUTPUT"
             echo "Imagen inmutable aprobada en main; habilitada la etapa de despliegue." >> "$GITHUB_STEP_SUMMARY"
@@ -672,6 +678,41 @@ jobs:
           echo "::error::Ningún runner self-hosted omega tomó smoke-desa en 30 min. Revisá el servicio del runner en behemoth. Se cancela la corrida para no trabar la cola de desa; el digest no se promueve."
           gh api -X POST "$CANCELAR" >/dev/null
           exit 1
+
+  # Smoke alternativo (docs/RUNNER_OMEGA.md): lanza `omega-smoke-efimero.yml` como corrida APARTE, para que no retenga el
+  # grupo de concurrencia de esta corrida (el vigía de smoke-desa la cancela a los 30 min sin runner omega) y sobreviva a esa
+  # cancelación. Registra `omega/smoke-efimero`, nunca `omega/smoke-desa`. Sin la variable OMEGA_SMOKE_ALTERNATIVO el
+  # resultado no aprueba nada: solo deja evidencia.
+  lanzar-smoke-efimero:
+    needs: publicar
+    if: github.ref == 'refs/heads/desa' && needs.publicar.outputs.promoted == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Lanzar el smoke efímero del digest propuesto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.publicar.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          rc=0
+          bash ops/omega/registro-smoke.sh consultar "$GITHUB_REPOSITORY" "$DIGEST" efimero || rc=$?
+          if [[ "$rc" == 0 ]]; then
+            echo "El digest $DIGEST ya tiene smoke efímero verde; no se repite." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$rc" == 3 ]] || exit "$rc"
+          gh workflow run omega-smoke-efimero.yml --ref desa -f "digest=$DIGEST"
+          echo "Smoke efímero lanzado para $DIGEST (workflow omega-smoke-efimero.yml, corrida aparte)." >> "$GITHUB_STEP_SUMMARY"
 
   smoke-desa:
     needs: publicar

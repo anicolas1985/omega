@@ -1,0 +1,204 @@
+# Reglas propias de OMEGA para aplicaciones con LLM (OWASP Top 10 for LLM Applications 2025), Java.
+# Escritas a mano, modo informativo hasta calibrar. Ver docs/seguridad/opengrep-reglas-llm.md y tests/fixtures_llm/java/.
+# Cobertura: inventario, LLM01 (inyeccion de prompt), LLM05 (ejecucion y SQL) y LLM06 (@Tool). LLM02/LLM07/LLM10 no se cubren en Java
+# porque no hay un patron fiable para ellos con los SDK habituales.
+rules:
+- id: omega-llm-java-inventario
+  languages: [java]
+  severity: INFO
+  message: Llamada a un modelo de lenguaje (inventario de uso de IA). Revisar que el prompt, la salida y las herramientas esten controlados.
+  pattern-either:
+  - pattern: (ChatClient $C).prompt(...)
+  - pattern: (ChatModel $M).call(...)
+  - pattern: (ChatLanguageModel $M).generate(...)
+  - pattern: (ChatLanguageModel $M).chat(...)
+  - pattern: (OpenAIClient $C).getChatCompletions(...)
+  - pattern: (OpenAIClient $C).getChatCompletionsStream(...)
+  - pattern: (OpenAIAsyncClient $C).getChatCompletions(...)
+  metadata:
+    category: security
+    cwe:
+    - CWE-1357
+    owasp:
+    - LLM03:2025 Supply Chain
+    lenguaje: java
+    omega_severidad: baja
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring-ai
+    - langchain4j
+    - azure-openai
+    familia: ia-prompts
+- id: omega-llm-java-inyeccion-prompt
+  languages: [java]
+  severity: INFO
+  message: Dato controlado por el usuario llega al prompt de un modelo sin validar (inyeccion de prompt).
+  mode: taint
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: |
+          $RET $M(..., @RequestParam $T $X, ...) {...}
+      - pattern: |
+          $RET $M(..., @RequestBody $T $X, ...) {...}
+      - pattern: |
+          $RET $M(..., @PathVariable $T $X, ...) {...}
+    - focus-metavariable: $X
+  pattern-sanitizers:
+  - pattern: Integer.parseInt(...)
+  - pattern: Long.parseLong(...)
+  - pattern: Double.parseDouble(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: $C.prompt($P)
+      - pattern: $C.prompt(...).user($P)
+      - pattern: $C.prompt(...).system($P)
+      - pattern: new UserMessage($P)
+      - pattern: new SystemMessage($P)
+      - pattern: UserMessage.from($P)
+      - pattern: SystemMessage.from($P)
+      - pattern: (ChatLanguageModel $M).generate($P)
+    - focus-metavariable: $P
+  metadata:
+    category: security
+    cwe:
+    - CWE-77
+    - CWE-1427
+    owasp:
+    - LLM01:2025 Prompt Injection
+    lenguaje: java
+    omega_severidad: media
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - spring-ai
+    - langchain4j
+    - azure-openai
+    familia: ia-prompts
+- id: omega-llm-java-salida-ejecucion
+  languages: [java]
+  severity: INFO
+  message: La salida del modelo se ejecuta como comando sin validar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: $C.prompt(...).call().content()
+  - pattern: $C.prompt(...).user(...).call().content()
+  - pattern: (ChatModel $M).call(...)
+  - pattern: (ChatLanguageModel $M).generate(...)
+  - pattern: (ChatLanguageModel $M).chat(...)
+  - pattern: $C.getChatCompletions(...).getChoices().get(0).getMessage().getContent()
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: Runtime.getRuntime().exec($X, ...)
+      - pattern: new ProcessBuilder($X, ...)
+      - pattern: new ProcessBuilder(..., $X)
+    - focus-metavariable: $X
+  metadata:
+    category: security
+    cwe:
+    - CWE-78
+    - CWE-94
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - spring-ai
+    - langchain4j
+    - azure-openai
+    familia: ia-prompts
+- id: omega-llm-java-salida-sql
+  languages: [java]
+  severity: INFO
+  message: La salida del modelo llega a una consulta SQL sin parametrizar (manejo inseguro de la salida).
+  mode: taint
+  pattern-sources:
+  - pattern: $C.prompt(...).call().content()
+  - pattern: $C.prompt(...).user(...).call().content()
+  - pattern: (ChatModel $M).call(...)
+  - pattern: (ChatLanguageModel $M).generate(...)
+  - pattern: (ChatLanguageModel $M).chat(...)
+  - pattern: $C.getChatCompletions(...).getChoices().get(0).getMessage().getContent()
+  pattern-sanitizers:
+  - pattern: Integer.parseInt(...)
+  - pattern: Long.parseLong(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: $S.executeQuery($Q)
+      - pattern: $S.executeUpdate($Q)
+      - pattern: $S.execute($Q)
+      - pattern: $J.queryForList($Q, ...)
+    - focus-metavariable: $Q
+  metadata:
+    category: security
+    cwe:
+    - CWE-89
+    owasp:
+    - LLM05:2025 Improper Output Handling
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: MEDIUM
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: true
+    technology:
+    - spring-ai
+    - langchain4j
+    - azure-openai
+    familia: ia-prompts
+- id: omega-llm-java-herramienta-peligrosa
+  languages: [java]
+  severity: INFO
+  message: Herramienta expuesta al modelo (@Tool) que ejecuta comandos o SQL con datos que el modelo controla (agencia excesiva).
+  patterns:
+  - pattern-inside: |
+      @Tool(...)
+      $RET $M(...) {
+        ...
+      }
+  - pattern-either:
+    - pattern: Runtime.getRuntime().exec($X, ...)
+    - pattern: new ProcessBuilder($X, ...)
+    - pattern: $S.executeQuery($Q)
+    - pattern: $S.executeUpdate($Q)
+    - pattern: $S.execute($Q)
+  - pattern-not: Runtime.getRuntime().exec("...")
+  - pattern-not: $S.executeQuery("...")
+  - pattern-not: $S.executeUpdate("...")
+  - pattern-not: $S.execute("...")
+  - pattern-not: Runtime.getRuntime().exec(new String[]{"..."})
+  - pattern-not: Runtime.getRuntime().exec(new String[]{"...", "..."})
+  - pattern-not: Runtime.getRuntime().exec(new String[]{"...", "...", "..."})
+  - pattern-not: new ProcessBuilder("...")
+  - pattern-not: new ProcessBuilder("...", "...")
+  - pattern-not: new ProcessBuilder("...", "...", "...")
+  metadata:
+    category: security
+    cwe:
+    - CWE-250
+    - CWE-78
+    - CWE-89
+    owasp:
+    - LLM06:2025 Excessive Agency
+    lenguaje: java
+    omega_severidad: alta
+    omega_confianza: LOW
+    omega_fuente: omega-propias
+    omega_estado: informativa
+    omega_taint: false
+    technology:
+    - spring-ai
+    - langchain4j
+    familia: ia-prompts
